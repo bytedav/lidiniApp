@@ -1,5 +1,5 @@
 // server.ts
-import express18 from "express";
+import express19 from "express";
 import http from "http";
 import compression from "compression";
 import path5 from "path";
@@ -1089,7 +1089,7 @@ import Fastify from "fastify";
 import fastifyCompress from "@fastify/compress";
 
 // server/modules/admin_saas/adminSaasService.ts
-import { LRUCache as LRUCache4 } from "lru-cache";
+import { LRUCache as LRUCache5 } from "lru-cache";
 
 // server/chatbot/chatbotRealtime.ts
 var SSE_REALTIME_CHANNEL = "lidini:sse:events";
@@ -3519,6 +3519,311 @@ var catalogModule = {
   subscribesTo: {}
 };
 
+// lib/reserved.ts
+var LIDINI_ROOT_DOMAIN = "lidini.com";
+var RESERVED = /* @__PURE__ */ new Set([
+  "app",
+  "web",
+  "www",
+  "api",
+  "admin",
+  "panel",
+  "dashboard",
+  "proxy",
+  "origin",
+  "connect",
+  "orders",
+  "wa",
+  "rsend",
+  "send",
+  "cdn",
+  "static",
+  "assets",
+  "mail",
+  "smtp",
+  "ns1",
+  "ns2",
+  "ftp",
+  "dev",
+  "test",
+  "staging",
+  "beta",
+  "demo",
+  "sandbox",
+  "lidini",
+  "soporte",
+  "support",
+  "help",
+  "ayuda",
+  "status",
+  "blog",
+  "docs",
+  "login",
+  "signup",
+  "register",
+  "logout",
+  "auth",
+  "oauth",
+  "callback",
+  "settings",
+  "billing",
+  "checkout",
+  "webhook",
+  "webhooks",
+  "_next",
+  "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
+  "terminos",
+  "privacidad",
+  "precios",
+  "planes"
+]);
+function validarNombre(raw) {
+  const normalized = String(raw || "").trim().toLowerCase();
+  if (!normalized) {
+    return {
+      valid: false,
+      normalized,
+      reason: "empty",
+      error: "Ingresa un nombre v\xE1lido."
+    };
+  }
+  if (RESERVED.has(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      reason: "reserved",
+      error: `"${normalized}" es un nombre reservado del sistema.`
+    };
+  }
+  if (normalized.length < 3 || normalized.length > 30) {
+    return {
+      valid: false,
+      normalized,
+      reason: "length",
+      error: "Debe tener entre 3 y 30 caracteres."
+    };
+  }
+  if (!/^[a-z0-9-]+$/.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      reason: "charset",
+      error: "Solo se permiten letras min\xFAsculas (a-z), n\xFAmeros (0-9) y guiones (-)."
+    };
+  }
+  if (normalized.startsWith("-") || normalized.endsWith("-")) {
+    return {
+      valid: false,
+      normalized,
+      reason: "hyphen_edge",
+      error: "No puede comenzar ni terminar con un guion (-)."
+    };
+  }
+  if (normalized.includes("--")) {
+    return {
+      valid: false,
+      normalized,
+      reason: "double_hyphen",
+      error: "No se permiten guiones dobles (--)."
+    };
+  }
+  return {
+    valid: true,
+    normalized
+  };
+}
+function sanitizeSlugCandidate(raw, fallbackPrefix = "tienda") {
+  const cleaned = String(raw || "").toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/g, "");
+  if (cleaned.length < 3 || RESERVED.has(cleaned)) {
+    const safeBase = cleaned && !RESERVED.has(cleaned) ? cleaned : fallbackPrefix;
+    const suffix = Date.now().toString(36).slice(-4);
+    return `${safeBase.slice(0, 24)}-${suffix}`.replace(/-+/g, "-").replace(/^-|-$/g, "");
+  }
+  return cleaned;
+}
+function normalizeHost(rawHost) {
+  let value = String(rawHost || "").trim().toLowerCase();
+  if (!value) return "";
+  if (value.includes(",")) {
+    value = value.split(",")[0].trim();
+  }
+  value = value.replace(/^https?:\/\//i, "");
+  const slashIdx = value.indexOf("/");
+  if (slashIdx !== -1) value = value.slice(0, slashIdx);
+  const queryIdx = value.indexOf("?");
+  if (queryIdx !== -1) value = value.slice(0, queryIdx);
+  const hashIdx = value.indexOf("#");
+  if (hashIdx !== -1) value = value.slice(0, hashIdx);
+  if (!value.startsWith("[")) {
+    const colonCount = (value.match(/:/g) || []).length;
+    if (colonCount === 1) {
+      value = value.replace(/:\d+\.?$/, "");
+    }
+  }
+  value = value.replace(/\.+$/, "").trim();
+  return value;
+}
+var IPV4_REGEX = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+var DNS_LABEL_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+function validarDominioPersonalizado(raw) {
+  const trimmed = String(raw || "").trim().toLowerCase();
+  if (!trimmed) {
+    return { valid: false, normalized: "", error: "Ingresa tu dominio personalizado." };
+  }
+  if (/\s/.test(trimmed)) {
+    return { valid: false, normalized: trimmed, error: "El dominio no puede contener espacios." };
+  }
+  if (trimmed.includes("*")) {
+    return { valid: false, normalized: trimmed, error: "No se permiten dominios comod\xEDn (*)." };
+  }
+  if (/^https?:\/\//i.test(trimmed) || trimmed.includes("/")) {
+    return {
+      valid: false,
+      normalized: normalizeHost(trimmed),
+      error: "Escribe solo el dominio sin https:// ni rutas (ej. pedidos.tunegocio.com)."
+    };
+  }
+  const normalized = normalizeHost(trimmed);
+  if (!normalized || normalized.length > 253) {
+    return {
+      valid: false,
+      normalized,
+      error: "El dominio debe tener entre 4 y 253 caracteres."
+    };
+  }
+  if (normalized.includes(":") || normalized.includes("[") || normalized.includes("]")) {
+    return {
+      valid: false,
+      normalized,
+      error: "No se permiten puertos ni direcciones IPv6."
+    };
+  }
+  if (IPV4_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: "No se permiten direcciones IP. Usa un dominio v\xE1lido."
+    };
+  }
+  if (normalized === "localhost" || normalized.endsWith(".localhost")) {
+    return {
+      valid: false,
+      normalized,
+      error: "No se permite localhost como dominio personalizado."
+    };
+  }
+  if (normalized === LIDINI_ROOT_DOMAIN || normalized.endsWith(`.${LIDINI_ROOT_DOMAIN}`)) {
+    return {
+      valid: false,
+      normalized,
+      error: "No puedes usar subdominios de lidini.com como dominio personalizado."
+    };
+  }
+  const labels = normalized.split(".");
+  if (labels.length < 2) {
+    return {
+      valid: false,
+      normalized,
+      error: "Ingresa un dominio completo con extensi\xF3n (ej. pedidos.mirestaurante.com)."
+    };
+  }
+  for (const label of labels) {
+    if (!DNS_LABEL_REGEX.test(label)) {
+      return {
+        valid: false,
+        normalized,
+        error: "Formato de dominio inv\xE1lido. Usa solo letras, n\xFAmeros, puntos y guiones."
+      };
+    }
+  }
+  const tld = labels[labels.length - 1];
+  if (!/^[a-z]{2,24}$/.test(tld)) {
+    return {
+      valid: false,
+      normalized,
+      error: "La extensi\xF3n del dominio (.com, .pe, etc.) no es v\xE1lida."
+    };
+  }
+  return { valid: true, normalized };
+}
+function classifyHost(rawHost, rootDomain = LIDINI_ROOT_DOMAIN) {
+  const host = normalizeHost(rawHost);
+  const root = normalizeHost(rootDomain) || LIDINI_ROOT_DOMAIN;
+  if (!host || host === root || host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") {
+    return { kind: "root", host };
+  }
+  const suffix = `.${root}`;
+  if (host.endsWith(suffix)) {
+    const sub = host.slice(0, -suffix.length);
+    if (!sub || sub.includes(".")) {
+      return { kind: "invalid_subdomain", host, subdomain: sub };
+    }
+    if (RESERVED.has(sub)) {
+      return { kind: "reserved_subdomain", host, subdomain: sub };
+    }
+    const validation = validarNombre(sub);
+    if (!validation.valid) {
+      return { kind: "invalid_subdomain", host, subdomain: sub };
+    }
+    return { kind: "store_subdomain", host, subdomain: validation.normalized };
+  }
+  return { kind: "custom_domain", host };
+}
+function resolvePrimaryStoreLink(params) {
+  const root = normalizeHost(params.rootDomain || LIDINI_ROOT_DOMAIN) || LIDINI_ROOT_DOMAIN;
+  const activeCustom = (params.customDomains || []).find(
+    (d) => d && String(d.estado || "").trim().toLowerCase() === "activo" && (!d.tipo || String(d.tipo).trim().toLowerCase() === "personalizado") && Boolean(normalizeHost(d.hostname))
+  );
+  if (activeCustom) {
+    const host = normalizeHost(activeCustom.hostname);
+    return {
+      kind: "custom_domain",
+      url: `https://${host}`,
+      displayHost: host
+    };
+  }
+  const cleanSub = String(params.subdomain || params.slug || "").trim().toLowerCase();
+  if (params.subdomainEnabled && cleanSub && validarNombre(cleanSub).valid) {
+    const subHost = `${cleanSub}.${root}`;
+    return {
+      kind: "store_subdomain",
+      url: `https://${subHost}`,
+      displayHost: subHost
+    };
+  }
+  const cleanSlug = String(params.slug || "").trim().toLowerCase() || "tienda";
+  const slugPath = `${root}/${encodeURIComponent(cleanSlug)}`;
+  return {
+    kind: "slug",
+    url: `https://${slugPath}`,
+    displayHost: slugPath
+  };
+}
+function resolvePrimaryStoreLinkFromDomainRows(slug, rows, rootDomain = LIDINI_ROOT_DOMAIN) {
+  const list = Array.isArray(rows) ? rows : [];
+  const activeCustom = list.find(
+    (r) => r && r.tipo === "personalizado" && r.estado === "activo" && Boolean(normalizeHost(r.hostname))
+  );
+  const subRow = list.find((r) => r && r.tipo === "subdominio");
+  const root = normalizeHost(rootDomain) || LIDINI_ROOT_DOMAIN;
+  let subName = slug ? String(slug).trim().toLowerCase() : void 0;
+  if (subRow) {
+    const normalizedSubHost = normalizeHost(subRow.hostname);
+    if (normalizedSubHost) {
+      subName = normalizedSubHost.replace(new RegExp(`\\.${root}$`, "i"), "");
+    }
+  }
+  return resolvePrimaryStoreLink({
+    slug,
+    subdomainEnabled: true,
+    subdomain: subName,
+    customDomains: activeCustom ? [activeCustom] : [],
+    rootDomain: root
+  });
+}
+
 // server/modules/shipping_payments/shippingPaymentsRepo.ts
 async function upsertBusinessHoursBatch(prisma2, batch) {
   await prisma2.$executeRawUnsafe(
@@ -3554,7 +3859,7 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
       where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
       select: { id: true }
     }) : [];
-    const badZoneIds = new Set(collidingZones.map((z18) => z18.id));
+    const badZoneIds = new Set(collidingZones.map((z19) => z19.id));
     const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
       where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
       select: { id: true }
@@ -3563,23 +3868,23 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
     await tx.shippingZone.deleteMany({ where: { storeId } });
     const zones = buildZones(badZoneIds, badDtIds);
     if (zones.length === 0) return zones;
-    const zoneRows = zones.map((z18) => ({
-      id: z18.id,
+    const zoneRows = zones.map((z19) => ({
+      id: z19.id,
       storeId,
-      name: z18.name,
-      isActive: z18.isActive,
-      regions: z18.regions,
-      sortOrder: z18.sortOrder
+      name: z19.name,
+      isActive: z19.isActive,
+      regions: z19.regions,
+      sortOrder: z19.sortOrder
     }));
     const dtRows = [];
     const spRows = [];
     const phRows = [];
     const slotRows = [];
-    for (const z18 of zones) {
-      for (const dt of z18.deliveryTypes) {
+    for (const z19 of zones) {
+      for (const dt of z19.deliveryTypes) {
         dtRows.push({
           id: dt.id,
-          zoneId: z18.id,
+          zoneId: z19.id,
           template: dt.template,
           customName: dt.customName,
           isReady: dt.isReady,
@@ -4008,11 +4313,11 @@ function normalizeShippingDeliveryTypeForRead(dt) {
 }
 function normalizeShippingZonesForRead(zones) {
   if (!Array.isArray(zones)) return [];
-  return zones.map((z18) => {
-    if (!z18 || typeof z18 !== "object") return z18;
+  return zones.map((z19) => {
+    if (!z19 || typeof z19 !== "object") return z19;
     return {
-      ...z18,
-      deliveryTypes: Array.isArray(z18.deliveryTypes) ? z18.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
+      ...z19,
+      deliveryTypes: Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
     };
   });
 }
@@ -4085,8 +4390,8 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     "personalizado"
   ]);
   const validCostModes = /* @__PURE__ */ new Set(["gratis", "fijo", "rango", "transportista"]);
-  const candidateZoneIds = rawZones.map((z18) => String(z18?.id || "").trim()).filter(Boolean);
-  const candidateDtIds = rawZones.flatMap((z18) => Array.isArray(z18?.deliveryTypes) ? z18.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
+  const candidateZoneIds = rawZones.map((z19) => String(z19?.id || "").trim()).filter(Boolean);
+  const candidateDtIds = rawZones.flatMap((z19) => Array.isArray(z19?.deliveryTypes) ? z19.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
   const savedZones = await replaceStoreShippingZonesInTx(
     prisma2,
     storeId,
@@ -4095,11 +4400,11 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     (badZoneIds, badDtIds) => {
       const normalizedZones = [];
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-        const z18 = rawZones[zIdx];
-        if (!z18) continue;
-        const rawZoneId = String(z18.id || "").trim();
+        const z19 = rawZones[zIdx];
+        if (!z19) continue;
+        const rawZoneId = String(z19.id || "").trim();
         const zoneId = rawZoneId && !badZoneIds.has(rawZoneId) ? rawZoneId : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
-        const dts = Array.isArray(z18.deliveryTypes) ? z18.deliveryTypes : [];
+        const dts = Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
@@ -4171,9 +4476,9 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
         }
         normalizedZones.push({
           id: zoneId,
-          name: String(z18.name || "Zona").trim() || "Zona",
-          isActive: z18.isActive !== false,
-          regions: Array.isArray(z18.regions) ? z18.regions.map((r) => String(r)) : [],
+          name: String(z19.name || "Zona").trim() || "Zona",
+          isActive: z19.isActive !== false,
+          regions: Array.isArray(z19.regions) ? z19.regions.map((r) => String(r)) : [],
           sortOrder: zIdx,
           deliveryTypes: normalizedDts
         });
@@ -4182,12 +4487,12 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     }
   );
   return normalizeShippingZonesForRead(
-    savedZones.map((z18) => ({
-      id: z18.id,
-      name: z18.name,
-      isActive: z18.isActive,
-      regions: z18.regions,
-      deliveryTypes: z18.deliveryTypes.map((dt) => ({
+    savedZones.map((z19) => ({
+      id: z19.id,
+      name: z19.name,
+      isActive: z19.isActive,
+      regions: z19.regions,
+      deliveryTypes: z19.deliveryTypes.map((dt) => ({
         ...dt,
         deliverySchedules: dt.schedules.map((sp) => ({
           id: sp.id,
@@ -4266,12 +4571,12 @@ async function getShippingAndPaymentsSummaryForAgent(prisma2, storeId) {
         ranges: (d.ranges || []).map((r) => ({ open: r.open, close: r.close }))
       }))
     },
-    shippingZones: zones.map((z18) => ({
-      id: z18.id,
-      name: z18.name,
-      isActive: z18.isActive,
-      regions: z18.regions,
-      deliveryTypes: z18.deliveryTypes.map((dt) => {
+    shippingZones: zones.map((z19) => ({
+      id: z19.id,
+      name: z19.name,
+      isActive: z19.isActive,
+      regions: z19.regions,
+      deliveryTypes: z19.deliveryTypes.map((dt) => {
         const cleanCustomName = (dt.customName || "").trim();
         const fallbackName = DEFAULT_COURIER_CUSTOM_NAMES[dt.template] || (dt.template === "motorizado" ? "Motorizado" : dt.template === "recojo_tienda" ? "Recojo en tienda" : dt.template);
         return {
@@ -4613,7 +4918,24 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
   const meta = DEFAULT_STORE_META;
   const baseAppUrl = (publicAppUrl || process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim().replace(/\/+$/, "");
   const username = String(fullStore?.username || "").trim();
-  const storeUrl = username ? baseAppUrl ? `${baseAppUrl}/${username}` : `/${username}` : baseAppUrl;
+  const priorityLink = resolvePrimaryStoreLinkFromDomainRows(username, fullStore?.domains);
+  const storeUrl = priorityLink.kind !== "slug" ? priorityLink.url : username ? baseAppUrl ? `${baseAppUrl}/${username}` : `/${username}` : baseAppUrl;
+  const effectiveAgentConfig = (() => {
+    if (!options?.agentConfig) return void 0;
+    const vc = options.agentConfig.visualCatalog;
+    if (!vc || vc.customized) return options.agentConfig;
+    const rewriteDefault = (items) => items.map(
+      (it) => it && it.id === "vc-default-store-link" && storeUrl ? { ...it, title: storeUrl, url: storeUrl } : it
+    );
+    return {
+      ...options.agentConfig,
+      visualCatalog: {
+        ...vc,
+        ...Array.isArray(vc.draftItems) ? { draftItems: rewriteDefault(vc.draftItems) } : {},
+        ...Array.isArray(vc.publishedItems) ? { publishedItems: rewriteDefault(vc.publishedItems) } : {}
+      }
+    };
+  })();
   const rawProducts = Array.isArray(fullStore?.products) ? fullStore.products : [];
   const unavailableProducts = [];
   const sellableProducts = rawProducts.filter((p) => {
@@ -4780,11 +5102,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     recojo_tienda: "Recojo en tienda",
     personalizado: "Env\xEDo personalizado"
   };
-  const shippingZones = rawZones.filter((z18) => z18 && z18.isActive !== false).map((z18) => ({
-    id: String(z18.id || ""),
-    name: String(z18.name || "Zona").trim(),
-    regions: Array.isArray(z18.regions) ? z18.regions.map(String) : [],
-    deliveryTypes: (Array.isArray(z18.deliveryTypes) ? z18.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
+  const shippingZones = rawZones.filter((z19) => z19 && z19.isActive !== false).map((z19) => ({
+    id: String(z19.id || ""),
+    name: String(z19.name || "Zona").trim(),
+    regions: Array.isArray(z19.regions) ? z19.regions.map(String) : [],
+    deliveryTypes: (Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
       const tpl = String(dt.template || "personalizado");
       const isPickup = tpl === "recojo_tienda";
       const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
@@ -4830,7 +5152,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
         }))
       };
     })
-  })).filter((z18) => z18.deliveryTypes.length > 0);
+  })).filter((z19) => z19.deliveryTypes.length > 0);
   const rawPayCfg = fullStore?.paymentConfig;
   const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : []).filter((m) => m && m.isActive !== false && m.name).map((m) => ({
     id: String(m.id || m.methodKey || ""),
@@ -4910,17 +5232,17 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     promotions: unifiedPromotions,
     storeUrl,
     openStatus,
-    ...options?.agentConfig !== void 0 ? { agentConfig: options.agentConfig } : {},
+    ...effectiveAgentConfig !== void 0 ? { agentConfig: effectiveAgentConfig } : {},
     ...options?.customerContext !== void 0 ? { customerContext: options.customerContext } : {}
   };
 }
 function buildCompactStoreSummaryForPrompt(ctx) {
   const pickupPoints = [];
-  for (const z18 of ctx.shippingZones || []) {
-    for (const dt of z18.deliveryTypes || []) {
+  for (const z19 of ctx.shippingZones || []) {
+    for (const dt of z19.deliveryTypes || []) {
       if (dt.template === "recojo_tienda" || dt.pickupAddress || dt.pickupPointName) {
         pickupPoints.push({
-          name: dt.pickupPointName || dt.label || z18.name,
+          name: dt.pickupPointName || dt.label || z19.name,
           address: dt.pickupAddress || ctx.address || "",
           promise: dt.pickupPromiseText || "",
           hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.isOpen !== void 0 ? h.isOpen : h.enabled).length : 0
@@ -5013,6 +5335,843 @@ var storeSettingsUpdateProfileToolArgsSchema = z2.object({
 
 // server/modules/store_settings/storeSettingsService.ts
 import { createHash } from "node:crypto";
+
+// server/modules/domains/domainsService.ts
+import { LRUCache as LRUCache2 } from "lru-cache";
+
+// server/modules/domains/cloudflareClient.ts
+function getCloudflareConfig() {
+  const apiToken = String(process.env.CLOUDFLARE_API_TOKEN || "").trim();
+  const zoneId = String(process.env.CLOUDFLARE_ZONE_ID || "").trim();
+  const fallbackOrigin = String(process.env.CLOUDFLARE_FALLBACK_ORIGIN || "").trim().toLowerCase() || `origin.${LIDINI_ROOT_DOMAIN}`;
+  const cnameTarget = String(process.env.CLOUDFLARE_CNAME_TARGET || "").trim().toLowerCase() || `connect.${LIDINI_ROOT_DOMAIN}`;
+  return {
+    apiToken,
+    zoneId,
+    fallbackOrigin,
+    cnameTarget,
+    configured: Boolean(apiToken && zoneId)
+  };
+}
+function isCloudflareConfigured() {
+  return getCloudflareConfig().configured;
+}
+function formatCnameHostLabel(hostname) {
+  const clean = hostname.trim().toLowerCase();
+  const parts = clean.split(".");
+  if (parts.length <= 2) return "@";
+  return parts.slice(0, parts.length - 2).join(".");
+}
+function mapCloudflareHostnameToSnapshot(cf, cnameTarget = getCloudflareConfig().cnameTarget) {
+  const cleanHostname = String(cf.hostname || "").trim().toLowerCase();
+  const cfStatus = String(cf.status || "").trim().toLowerCase();
+  const sslStatusRaw = String(cf.ssl?.status || "").trim().toLowerCase();
+  const ownershipErrors = Array.isArray(cf.verification_errors) ? cf.verification_errors.map((e) => String(e || "").trim()).filter(Boolean) : [];
+  const sslErrors = Array.isArray(cf.ssl?.validation_errors) ? cf.ssl.validation_errors.map((e) => String(e?.message || "").trim()).filter(Boolean) : [];
+  const allErrors = Array.from(/* @__PURE__ */ new Set([...ownershipErrors, ...sslErrors]));
+  let sslEstado = "pendiente";
+  if (sslStatusRaw === "active") {
+    sslEstado = "activo";
+  } else if (sslErrors.length > 0 || sslStatusRaw === "deleted" || sslStatusRaw === "validation_timed_out") {
+    sslEstado = "error";
+  }
+  let estado = "pendiente";
+  if (cfStatus === "active") {
+    estado = "activo";
+  } else if (ownershipErrors.length > 0 || cfStatus === "moved" || cfStatus === "deleted" || cfStatus === "blocked") {
+    estado = "error";
+  }
+  const records = [
+    {
+      id: `dns-cname-${cleanHostname}`,
+      type: "CNAME",
+      host: formatCnameHostLabel(cleanHostname),
+      value: cnameTarget,
+      purpose: "Enruta el tr\xE1fico de tu dominio hacia Lidini"
+    }
+  ];
+  const seenTxt = /* @__PURE__ */ new Set();
+  const ovName = String(cf.ownership_verification?.name || "").trim();
+  const ovVal = String(cf.ownership_verification?.value || "").trim();
+  if (ovName && ovVal) {
+    seenTxt.add(`${ovName}|${ovVal}`);
+    records.push({
+      id: `dns-txt-owner-${cleanHostname}`,
+      type: "TXT",
+      host: ovName,
+      value: ovVal,
+      purpose: "Verifica la propiedad del dominio en Cloudflare"
+    });
+  }
+  const sslRecords = Array.isArray(cf.ssl?.validation_records) ? cf.ssl.validation_records : [];
+  sslRecords.forEach((rec, idx) => {
+    const txtName = String(rec?.txt_name || "").trim();
+    const txtVal = String(rec?.txt_value || "").trim();
+    if (txtName && txtVal && !seenTxt.has(`${txtName}|${txtVal}`)) {
+      seenTxt.add(`${txtName}|${txtVal}`);
+      records.push({
+        id: `dns-txt-ssl-${idx}-${cleanHostname}`,
+        type: "TXT",
+        host: txtName,
+        value: txtVal,
+        purpose: "Emite y renueva el certificado SSL autom\xE1tico"
+      });
+    }
+  });
+  const errorMessages = estado === "error" ? ownershipErrors : [];
+  return {
+    cfCustomHostnameId: String(cf.id || ""),
+    hostname: cleanHostname,
+    estado,
+    sslEstado,
+    errorMensaje: errorMessages.length > 0 ? errorMessages.join(" \xB7 ") : null,
+    verificacionDetalle: records,
+    verificadoEn: estado === "activo" ? /* @__PURE__ */ new Date() : null
+  };
+}
+async function cfRequest(path6, init = {}) {
+  const { apiToken, zoneId, configured } = getCloudflareConfig();
+  if (!configured) {
+    return {
+      status: 503,
+      data: null,
+      errorMessage: "Falta configurar CLOUDFLARE_API_TOKEN y CLOUDFLARE_ZONE_ID en el servidor."
+    };
+  }
+  const url = path6.startsWith("http") ? path6 : `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}${path6}`;
+  const resp = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${apiToken}`,
+      "Content-Type": "application/json",
+      ...init.headers || {}
+    }
+  });
+  const json = await resp.json().catch(() => null);
+  if (!resp.ok || !json?.success) {
+    const cfMsg = json?.errors?.map((e) => e.message).filter(Boolean).join("; ") || `Cloudflare respondi\xF3 HTTP ${resp.status}`;
+    return { status: resp.status, data: json, errorMessage: cfMsg };
+  }
+  return { status: resp.status, data: json };
+}
+async function verifyCloudflareToken() {
+  const { apiToken } = getCloudflareConfig();
+  if (!apiToken) {
+    return { ok: false, status: 503, error: "CLOUDFLARE_API_TOKEN no est\xE1 configurado." };
+  }
+  const resp = await cfRequest(
+    "https://api.cloudflare.com/client/v4/user/tokens/verify",
+    { method: "GET" }
+  );
+  if (!resp.data?.success) {
+    return { ok: false, status: resp.status, error: resp.errorMessage };
+  }
+  return { ok: true, status: 200, tokenStatus: resp.data.result?.status };
+}
+async function findCustomHostnameByName(hostname) {
+  const clean = hostname.trim().toLowerCase();
+  const { cnameTarget } = getCloudflareConfig();
+  const resp = await cfRequest(
+    `/custom_hostnames?hostname=${encodeURIComponent(clean)}`,
+    { method: "GET" }
+  );
+  if (!resp.data?.success || !Array.isArray(resp.data.result) || resp.data.result.length === 0) {
+    return null;
+  }
+  return mapCloudflareHostnameToSnapshot(resp.data.result[0], cnameTarget);
+}
+async function createCustomHostnameInCloudflare(hostname) {
+  const clean = hostname.trim().toLowerCase();
+  const { cnameTarget } = getCloudflareConfig();
+  const resp = await cfRequest("/custom_hostnames", {
+    method: "POST",
+    body: JSON.stringify({
+      hostname: clean,
+      ssl: {
+        method: "txt",
+        type: "dv",
+        settings: {
+          min_tls_version: "1.2"
+        }
+      }
+    })
+  });
+  if (!resp.data?.success) {
+    if (resp.status === 409 || /duplicate|already exists/i.test(resp.errorMessage || "")) {
+      const existing = await findCustomHostnameByName(clean);
+      if (existing) {
+        return { ok: true, snapshot: existing };
+      }
+    }
+    return {
+      ok: false,
+      status: resp.status === 401 || resp.status === 403 ? 502 : resp.status || 502,
+      error: resp.errorMessage || "No se pudo registrar el dominio en Cloudflare."
+    };
+  }
+  let snapshot = mapCloudflareHostnameToSnapshot(resp.data.result, cnameTarget);
+  const hasSslTxt = (res) => Array.isArray(res?.ssl?.validation_records) && res.ssl.validation_records.some((r) => Boolean(r?.txt_name && r?.txt_value));
+  if (!hasSslTxt(resp.data.result) && snapshot.cfCustomHostnameId) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const polled = await cfRequest(
+        `/custom_hostnames/${encodeURIComponent(snapshot.cfCustomHostnameId)}`,
+        { method: "GET" }
+      );
+      if (polled.data?.success && polled.data.result) {
+        snapshot = mapCloudflareHostnameToSnapshot(polled.data.result, cnameTarget);
+        if (hasSslTxt(polled.data.result) || snapshot.estado === "activo") {
+          break;
+        }
+      }
+    }
+  }
+  if (snapshot.estado === "error") {
+    snapshot = {
+      ...snapshot,
+      estado: "pendiente",
+      sslEstado: snapshot.sslEstado === "error" ? "pendiente" : snapshot.sslEstado,
+      errorMensaje: null
+    };
+  }
+  return {
+    ok: true,
+    snapshot
+  };
+}
+async function getCustomHostnameFromCloudflare(cfCustomHostnameId) {
+  const { cnameTarget } = getCloudflareConfig();
+  const resp = await cfRequest(
+    `/custom_hostnames/${encodeURIComponent(cfCustomHostnameId)}`,
+    { method: "GET" }
+  );
+  if (!resp.data?.success) {
+    return {
+      ok: false,
+      status: resp.status || 502,
+      error: resp.errorMessage || "No se pudo consultar el estado en Cloudflare."
+    };
+  }
+  return {
+    ok: true,
+    snapshot: mapCloudflareHostnameToSnapshot(resp.data.result, cnameTarget)
+  };
+}
+async function deleteCustomHostnameFromCloudflare(cfCustomHostnameId) {
+  if (!cfCustomHostnameId) return { ok: true };
+  const resp = await cfRequest(
+    `/custom_hostnames/${encodeURIComponent(cfCustomHostnameId)}`,
+    { method: "DELETE" }
+  );
+  if (resp.status === 404) {
+    return { ok: true };
+  }
+  if (!resp.data?.success) {
+    return { ok: false, error: resp.errorMessage || "Error eliminando hostname en Cloudflare." };
+  }
+  return { ok: true };
+}
+
+// server/modules/domains/domainsRepo.ts
+async function getStoreWithPlanForDomains(prisma2, storeId) {
+  return prisma2.store.findUnique({
+    where: { id: storeId },
+    select: {
+      id: true,
+      username: true,
+      deletedAt: true,
+      subscription: {
+        select: {
+          planConfigId: true,
+          planIsActive: true,
+          planExpiryDate: true,
+          planConfig: {
+            select: {
+              planKey: true,
+              name: true,
+              customDomainLimit: true
+            }
+          }
+        }
+      }
+    }
+  });
+}
+async function listStoreDomainsInRepo(prisma2, storeId) {
+  return prisma2.storeDomain.findMany({
+    where: { storeId },
+    orderBy: { creadoEn: "desc" }
+  });
+}
+async function findStoreDomainByHostnameInRepo(prisma2, hostname) {
+  return prisma2.storeDomain.findUnique({
+    where: { hostname: hostname.trim().toLowerCase() }
+  });
+}
+async function findStoreDomainByIdInRepo(prisma2, domainId, storeId) {
+  return prisma2.storeDomain.findFirst({
+    where: { id: domainId, storeId }
+  });
+}
+async function findAnyStoreByUsernameInRepo(prisma2, username, excludeStoreId) {
+  return prisma2.store.findFirst({
+    where: {
+      username: username.trim().toLowerCase(),
+      id: { not: excludeStoreId }
+    },
+    select: { id: true, deletedAt: true }
+  });
+}
+async function upsertStoreSubdomainInRepo(prisma2, params) {
+  const cleanHost = params.hostname.trim().toLowerCase();
+  const existingRows = await prisma2.storeDomain.findMany({
+    where: { storeId: params.storeId, tipo: "subdominio" },
+    orderBy: { creadoEn: "desc" },
+    select: { id: true, hostname: true }
+  });
+  const targetRow = existingRows.find((r) => r.hostname === cleanHost) || existingRows[0];
+  const staleDuplicateIds = existingRows.filter((r) => !targetRow || r.id !== targetRow.id).map((r) => r.id);
+  if (staleDuplicateIds.length > 0) {
+    await prisma2.storeDomain.deleteMany({
+      where: { id: { in: staleDuplicateIds } }
+    });
+  }
+  if (targetRow) {
+    return prisma2.storeDomain.update({
+      where: { id: targetRow.id },
+      data: {
+        hostname: cleanHost,
+        estado: params.enabled ? "activo" : "pendiente",
+        sslEstado: params.enabled ? "activo" : "pendiente",
+        errorMensaje: null,
+        verificadoEn: params.enabled ? /* @__PURE__ */ new Date() : null
+      }
+    });
+  }
+  return prisma2.storeDomain.create({
+    data: {
+      storeId: params.storeId,
+      tipo: "subdominio",
+      hostname: cleanHost,
+      estado: params.enabled ? "activo" : "pendiente",
+      sslEstado: params.enabled ? "activo" : "pendiente",
+      verificadoEn: params.enabled ? /* @__PURE__ */ new Date() : null
+    }
+  });
+}
+async function countCustomDomainsForStoreInRepo(prisma2, storeId) {
+  return prisma2.storeDomain.count({
+    where: { storeId, tipo: "personalizado" }
+  });
+}
+async function createCustomDomainInRepo(prisma2, data) {
+  return prisma2.storeDomain.create({
+    data: {
+      storeId: data.storeId,
+      tipo: "personalizado",
+      hostname: data.hostname,
+      cfCustomHostnameId: data.cfCustomHostnameId,
+      estado: data.estado,
+      sslEstado: data.sslEstado,
+      verificacionDetalle: data.verificacionDetalle,
+      errorMensaje: data.errorMensaje,
+      verificadoEn: data.verificadoEn
+    }
+  });
+}
+async function updateCustomDomainInRepo(prisma2, domainId, data) {
+  return prisma2.storeDomain.update({
+    where: { id: domainId },
+    data: {
+      ...data.cfCustomHostnameId ? { cfCustomHostnameId: data.cfCustomHostnameId } : {},
+      estado: data.estado,
+      sslEstado: data.sslEstado,
+      verificacionDetalle: data.verificacionDetalle,
+      errorMensaje: data.errorMensaje,
+      verificadoEn: data.verificadoEn
+    }
+  });
+}
+async function deleteStoreDomainByIdInRepo(prisma2, domainId) {
+  return prisma2.storeDomain.delete({
+    where: { id: domainId }
+  });
+}
+async function updateCanonicalRedirectInRepo(prisma2, storeId, canonicalRedirect) {
+  return prisma2.storeDomain.updateMany({
+    where: { storeId, tipo: "personalizado" },
+    data: { canonicalRedirect }
+  });
+}
+async function listPendingCustomDomainsInRepo(prisma2, limit = 15) {
+  return prisma2.storeDomain.findMany({
+    where: {
+      tipo: "personalizado",
+      estado: "pendiente"
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit
+  });
+}
+async function findActiveStoreByHostInRepo(prisma2, normalizedHost) {
+  const domainRow = await prisma2.storeDomain.findFirst({
+    where: {
+      hostname: normalizedHost,
+      estado: "activo",
+      store: { deletedAt: null }
+    },
+    select: {
+      tipo: true,
+      canonicalRedirect: true,
+      store: {
+        select: {
+          id: true,
+          username: true,
+          isDisabled: true
+        }
+      }
+    }
+  });
+  if (domainRow?.store) {
+    const isStaleSubdomainRow = domainRow.tipo === "subdominio" && `${String(domainRow.store.username || "").trim().toLowerCase()}.${LIDINI_ROOT_DOMAIN}` !== normalizedHost;
+    if (!isStaleSubdomainRow) {
+      return {
+        storeId: domainRow.store.id,
+        storeSlug: domainRow.store.username,
+        isAccountDisabled: Boolean(domainRow.store.isDisabled),
+        tipo: domainRow.tipo,
+        canonicalRedirect: Boolean(domainRow.canonicalRedirect)
+      };
+    }
+  }
+  const classified = classifyHost(normalizedHost, LIDINI_ROOT_DOMAIN);
+  if (classified.kind === "store_subdomain" && classified.subdomain) {
+    const store = await prisma2.store.findFirst({
+      where: {
+        username: classified.subdomain,
+        deletedAt: null
+      },
+      select: {
+        id: true,
+        username: true,
+        isDisabled: true
+      }
+    });
+    if (store) {
+      return {
+        storeId: store.id,
+        storeSlug: store.username,
+        isAccountDisabled: Boolean(store.isDisabled),
+        tipo: "subdominio",
+        canonicalRedirect: false
+      };
+    }
+  }
+  return null;
+}
+
+// server/modules/domains/domainsService.ts
+var hostResolutionCache = new LRUCache2({
+  max: 2e3,
+  ttl: 3e4
+});
+function invalidateDomainHostCache(hostname) {
+  if (!hostname) {
+    hostResolutionCache.clear();
+    return;
+  }
+  const clean = normalizeHost(hostname);
+  if (clean) hostResolutionCache.delete(clean);
+}
+function formatDomainDto(row) {
+  return {
+    id: String(row.id),
+    hostname: String(row.hostname),
+    tipo: row.tipo === "subdominio" ? "subdominio" : "personalizado",
+    cfCustomHostnameId: row.cfCustomHostnameId ? String(row.cfCustomHostnameId) : null,
+    estado: row.estado === "activo" || row.estado === "error" ? row.estado : "pendiente",
+    sslEstado: row.sslEstado === "activo" || row.sslEstado === "error" ? row.sslEstado : "pendiente",
+    verificacionDetalle: Array.isArray(row.verificacionDetalle) ? row.verificacionDetalle : [],
+    errorMensaje: row.errorMensaje ? String(row.errorMensaje) : null,
+    canonicalRedirect: Boolean(row.canonicalRedirect),
+    creadoEn: row.creadoEn instanceof Date ? row.creadoEn.toISOString() : String(row.creadoEn),
+    verificadoEn: row.verificadoEn instanceof Date ? row.verificadoEn.toISOString() : row.verificadoEn ? String(row.verificadoEn) : null,
+    lastCheckedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt ? String(row.updatedAt) : null
+  };
+}
+function resolveStoreEntitlements(storeWithPlan) {
+  const sub = storeWithPlan?.subscription;
+  const isExpired = sub?.planExpiryDate != null && new Date(sub.planExpiryDate).getTime() < Date.now();
+  const isActive = Boolean(sub && sub.planIsActive !== false && !isExpired);
+  const rawPlanKey = isActive ? String(sub?.planConfig?.planKey || sub?.planConfigId || "gratuito").trim().toLowerCase() : "gratuito";
+  const dbCustomLimit = Number(sub?.planConfig?.customDomainLimit ?? 0);
+  const isPremium = rawPlanKey.includes("premium") || rawPlanKey.includes("empresarial") || rawPlanKey.includes("enterprise");
+  const isComercial = rawPlanKey.includes("comercial") || rawPlanKey.includes("crecimiento") || rawPlanKey.includes("pro");
+  const customDomainLimit = isActive && (dbCustomLimit > 0 || isPremium) ? 1 : 0;
+  const subdomainIncluded = true;
+  return {
+    planKey: rawPlanKey,
+    subdomainIncluded,
+    customDomainLimit
+  };
+}
+async function getStoreDomainsOverview(prisma2, storeId, storeUsername) {
+  const rows = await listStoreDomainsInRepo(prisma2, storeId);
+  const subRow = rows.find((r) => r.tipo === "subdominio");
+  const customRows = rows.filter((r) => r.tipo === "personalizado");
+  const cfConfig = getCloudflareConfig();
+  const primary = resolvePrimaryStoreLinkFromDomainRows(storeUsername, rows, LIDINI_ROOT_DOMAIN);
+  const subSlug = subRow?.hostname ? subRow.hostname.replace(new RegExp(`\\.${LIDINI_ROOT_DOMAIN}$`, "i"), "") : storeUsername;
+  return {
+    subdomainEnabled: true,
+    subdomain: String(subSlug || storeUsername || "").toLowerCase(),
+    canonicalRedirect: customRows.some((r) => r.canonicalRedirect),
+    cnameTarget: cfConfig.cnameTarget,
+    fallbackOrigin: cfConfig.fallbackOrigin,
+    cloudflareConfigured: cfConfig.configured,
+    primaryUrl: primary.url,
+    primaryHost: primary.displayHost,
+    primaryKind: primary.kind,
+    customDomains: customRows.map(formatDomainDto)
+  };
+}
+async function getPrimaryStoreUrlForStore(prisma2, storeId, storeUsername) {
+  const rows = await listStoreDomainsInRepo(prisma2, storeId);
+  return resolvePrimaryStoreLinkFromDomainRows(storeUsername, rows, LIDINI_ROOT_DOMAIN);
+}
+async function setStoreSubdomain(prisma2, params) {
+  const store = await getStoreWithPlanForDomains(prisma2, params.storeId);
+  if (!store || store.deletedAt) {
+    return { ok: false, status: 404, error: "Tienda no encontrada." };
+  }
+  const candidateRaw = params.requestedName?.trim() ? params.requestedName : store.username;
+  const nameCheck = validarNombre(candidateRaw);
+  if (!nameCheck.valid) {
+    return {
+      ok: false,
+      status: 400,
+      error: nameCheck.error || "Nombre de subdominio inv\xE1lido."
+    };
+  }
+  const normalizedName = nameCheck.normalized;
+  const isRenamingUsername = normalizedName !== store.username;
+  if (isRenamingUsername && params.isOwnerOrPlatformAdmin === false) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Solo el propietario puede modificar el enlace o subdominio de la tienda."
+    };
+  }
+  const fullHostname = `${normalizedName}.${LIDINI_ROOT_DOMAIN}`;
+  const [conflictingStore, existingDomain, existingRows] = await Promise.all([
+    findAnyStoreByUsernameInRepo(prisma2, normalizedName, store.id),
+    findStoreDomainByHostnameInRepo(prisma2, fullHostname),
+    listStoreDomainsInRepo(prisma2, store.id)
+  ]);
+  if (conflictingStore) {
+    return {
+      ok: false,
+      status: 409,
+      error: `El nombre "${normalizedName}" ya est\xE1 en uso por otro negocio.`
+    };
+  }
+  if (existingDomain && existingDomain.storeId !== store.id) {
+    return {
+      ok: false,
+      status: 409,
+      error: `El subdominio ${fullHostname} ya est\xE1 en uso por otro negocio.`
+    };
+  }
+  const prevSubHosts = existingRows.filter((r) => r.tipo === "subdominio").map((r) => r.hostname);
+  try {
+    await prisma2.$transaction(async (tx) => {
+      if (isRenamingUsername) {
+        await tx.store.update({
+          where: { id: store.id },
+          data: { username: normalizedName }
+        });
+      }
+      await upsertStoreSubdomainInRepo(tx, {
+        storeId: store.id,
+        hostname: fullHostname,
+        enabled: params.enabled
+      });
+    });
+  } catch (e) {
+    if (e?.code === "P2002") {
+      return {
+        ok: false,
+        status: 409,
+        error: `El enlace o subdominio "${normalizedName}" ya est\xE1 en uso por otro negocio.`
+      };
+    }
+    throw e;
+  }
+  for (const prevHost of prevSubHosts) {
+    invalidateDomainHostCache(prevHost);
+  }
+  invalidateDomainHostCache(`${store.username}.${LIDINI_ROOT_DOMAIN}`);
+  invalidateDomainHostCache(fullHostname);
+  invalidateStoreContextCache(store.id);
+  params.invalidateStoreLookupCache?.(store.id, ["core", "settings"], [
+    store.username,
+    normalizedName
+  ]);
+  publishStoreInvalidate(store.id, ["core", "settings"], null, params.originClientId || null);
+  return {
+    ok: true,
+    subdomainEnabled: params.enabled,
+    subdomain: normalizedName,
+    newUsername: normalizedName
+  };
+}
+async function connectCustomDomain(prisma2, params) {
+  const store = await getStoreWithPlanForDomains(prisma2, params.storeId);
+  if (!store || store.deletedAt) {
+    return { ok: false, status: 404, error: "Tienda no encontrada." };
+  }
+  const entitlements = resolveStoreEntitlements(store);
+  if (entitlements.customDomainLimit <= 0) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Tu plan actual no incluye dominio propio. Disponible en Plan Premium."
+    };
+  }
+  const validation = validarDominioPersonalizado(params.rawHostname);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      status: 400,
+      error: validation.error || "Dominio inv\xE1lido."
+    };
+  }
+  const cleanHostname = validation.normalized;
+  const [existingDomain, currentCount] = await Promise.all([
+    findStoreDomainByHostnameInRepo(prisma2, cleanHostname),
+    countCustomDomainsForStoreInRepo(prisma2, store.id)
+  ]);
+  if (existingDomain) {
+    return {
+      ok: false,
+      status: 409,
+      error: existingDomain.storeId === store.id ? "Este dominio ya est\xE1 agregado en tu tienda." : "Este dominio ya est\xE1 conectado a otro negocio en Lidini."
+    };
+  }
+  if (currentCount >= entitlements.customDomainLimit) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Cada negocio solo puede conectar 1 dominio propio."
+    };
+  }
+  if (!isCloudflareConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      error: "Cloudflare for SaaS a\xFAn no est\xE1 configurado en el servidor (falta CLOUDFLARE_API_TOKEN)."
+    };
+  }
+  const cfRes = await createCustomHostnameInCloudflare(cleanHostname);
+  if (!cfRes.ok) {
+    return {
+      ok: false,
+      status: cfRes.status,
+      error: cfRes.error
+    };
+  }
+  const created = await createCustomDomainInRepo(prisma2, {
+    storeId: store.id,
+    hostname: cleanHostname,
+    cfCustomHostnameId: cfRes.snapshot.cfCustomHostnameId,
+    estado: cfRes.snapshot.estado,
+    sslEstado: cfRes.snapshot.sslEstado,
+    verificacionDetalle: cfRes.snapshot.verificacionDetalle,
+    errorMensaje: cfRes.snapshot.errorMensaje,
+    verificadoEn: cfRes.snapshot.verificadoEn
+  });
+  invalidateDomainHostCache(cleanHostname);
+  invalidateStoreContextCache(store.id);
+  return { ok: true, domain: formatDomainDto(created) };
+}
+async function verifyCustomDomain(prisma2, params) {
+  const existing = await findStoreDomainByIdInRepo(prisma2, params.domainId, params.storeId);
+  if (!existing || existing.tipo !== "personalizado") {
+    return { ok: false, status: 404, error: "Dominio no encontrado." };
+  }
+  if (!isCloudflareConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      error: "Cloudflare for SaaS a\xFAn no est\xE1 configurado en el servidor (falta CLOUDFLARE_API_TOKEN)."
+    };
+  }
+  let cfSnapshotRes = existing.cfCustomHostnameId ? await getCustomHostnameFromCloudflare(existing.cfCustomHostnameId) : null;
+  if (!cfSnapshotRes || !cfSnapshotRes.ok) {
+    const byName = await findCustomHostnameByName(existing.hostname);
+    if (byName) {
+      cfSnapshotRes = { ok: true, snapshot: byName };
+    } else if (!existing.cfCustomHostnameId) {
+      cfSnapshotRes = await createCustomHostnameInCloudflare(existing.hostname);
+    }
+  }
+  if (!cfSnapshotRes || !cfSnapshotRes.ok) {
+    return {
+      ok: false,
+      status: cfSnapshotRes?.status || 502,
+      error: cfSnapshotRes?.error || "No se pudo verificar el dominio en Cloudflare."
+    };
+  }
+  const snap = cfSnapshotRes.snapshot;
+  const updated = await updateCustomDomainInRepo(prisma2, existing.id, {
+    cfCustomHostnameId: snap.cfCustomHostnameId,
+    estado: snap.estado,
+    sslEstado: snap.sslEstado,
+    verificacionDetalle: snap.verificacionDetalle,
+    errorMensaje: snap.errorMensaje,
+    verificadoEn: snap.verificadoEn ?? existing.verificadoEn
+  });
+  invalidateDomainHostCache(existing.hostname);
+  invalidateStoreContextCache(params.storeId);
+  return { ok: true, domain: formatDomainDto(updated) };
+}
+async function removeCustomDomain(prisma2, params) {
+  const existing = await findStoreDomainByIdInRepo(prisma2, params.domainId, params.storeId);
+  if (!existing || existing.tipo !== "personalizado") {
+    return { ok: false, status: 404, error: "Dominio no encontrado." };
+  }
+  if (existing.cfCustomHostnameId && isCloudflareConfigured()) {
+    const cfDel = await deleteCustomHostnameFromCloudflare(existing.cfCustomHostnameId);
+    if (!cfDel.ok) {
+      return {
+        ok: false,
+        status: 502,
+        error: cfDel.error || "No se pudo eliminar el dominio de Cloudflare."
+      };
+    }
+  }
+  await deleteStoreDomainByIdInRepo(prisma2, existing.id);
+  invalidateDomainHostCache(existing.hostname);
+  invalidateStoreContextCache(params.storeId);
+  return { ok: true };
+}
+async function setCanonicalRedirectForStore(prisma2, params) {
+  await updateCanonicalRedirectInRepo(prisma2, params.storeId, params.canonicalRedirect);
+  const rows = await listStoreDomainsInRepo(prisma2, params.storeId);
+  for (const r of rows) invalidateDomainHostCache(r.hostname);
+  return { ok: true, canonicalRedirect: params.canonicalRedirect };
+}
+async function resolveHostToStore(prisma2, rawHost) {
+  const normalized = normalizeHost(rawHost);
+  const classified = classifyHost(normalized, LIDINI_ROOT_DOMAIN);
+  if (classified.kind === "root" || classified.kind === "reserved_subdomain" || classified.kind === "invalid_subdomain") {
+    return classified;
+  }
+  const cached = hostResolutionCache.get(normalized);
+  if (cached) {
+    if (!cached.found) {
+      return { kind: classified.kind, host: normalized, found: false };
+    }
+    return {
+      kind: classified.kind,
+      host: normalized,
+      found: true,
+      storeId: cached.storeId,
+      storeSlug: cached.storeSlug,
+      isAccountDisabled: cached.isAccountDisabled,
+      canonicalRedirect: cached.canonicalRedirect
+    };
+  }
+  const hit = await findActiveStoreByHostInRepo(prisma2, normalized).catch(() => null);
+  if (!hit) {
+    hostResolutionCache.set(normalized, { found: false }, { ttl: 1e4 });
+    return { kind: classified.kind, host: normalized, found: false };
+  }
+  hostResolutionCache.set(normalized, {
+    found: true,
+    storeId: hit.storeId,
+    storeSlug: hit.storeSlug,
+    isAccountDisabled: hit.isAccountDisabled,
+    tipo: hit.tipo === "subdominio" ? "subdominio" : "personalizado",
+    canonicalRedirect: hit.canonicalRedirect
+  });
+  return {
+    kind: classified.kind,
+    host: normalized,
+    found: true,
+    storeId: hit.storeId,
+    storeSlug: hit.storeSlug,
+    isAccountDisabled: hit.isAccountDisabled,
+    canonicalRedirect: hit.canonicalRedirect
+  };
+}
+async function ensureAllStoreSubdomainsActive(prisma2) {
+  const stores = await prisma2.store.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      username: true,
+      domains: {
+        where: { tipo: "subdominio" },
+        select: { id: true, hostname: true, estado: true, sslEstado: true }
+      }
+    }
+  });
+  let createdOrUpdated = 0;
+  for (const store of stores) {
+    const check = validarNombre(store.username);
+    if (!check.valid) continue;
+    const expectedHostname = `${check.normalized}.${LIDINI_ROOT_DOMAIN}`;
+    const existingSub = store.domains[0];
+    if (existingSub && existingSub.hostname === expectedHostname && existingSub.estado === "activo" && existingSub.sslEstado === "activo") {
+      continue;
+    }
+    const hostnameOwner = await findStoreDomainByHostnameInRepo(prisma2, expectedHostname);
+    if (hostnameOwner && hostnameOwner.storeId !== store.id) {
+      continue;
+    }
+    await upsertStoreSubdomainInRepo(prisma2, {
+      storeId: store.id,
+      hostname: expectedHostname,
+      enabled: true
+    });
+    if (existingSub?.hostname) invalidateDomainHostCache(existingSub.hostname);
+    invalidateDomainHostCache(expectedHostname);
+    invalidateStoreContextCache(store.id);
+    createdOrUpdated += 1;
+  }
+  return {
+    totalStores: stores.length,
+    createdOrUpdated
+  };
+}
+function startCustomDomainVerificationMonitor(prisma2) {
+  let running = false;
+  const intervalMs = 12e4;
+  void ensureAllStoreSubdomainsActive(prisma2).catch((err) => {
+    console.warn("[Domains] ensureAllStoreSubdomainsActive failed:", err?.message || err);
+  });
+  const tick = async () => {
+    if (running || !isCloudflareConfigured()) return;
+    running = true;
+    try {
+      const pending = await listPendingCustomDomainsInRepo(prisma2, 15);
+      for (const dom of pending) {
+        await verifyCustomDomain(prisma2, {
+          storeId: dom.storeId,
+          domainId: dom.id
+        }).catch(() => {
+        });
+      }
+    } catch {
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void tick(), intervalMs);
+  if (typeof timer.unref === "function") timer.unref();
+  return () => clearInterval(timer);
+}
 
 // server/chatbot/agentConfigTypes.ts
 var DEFAULT_GENERAL_SELLER_INSTRUCTIONS = [
@@ -5353,10 +6512,10 @@ var DEFAULT_FLOW_EDGES = [
     isActive: true
   }
 ];
-function buildDefaultStoreVisualCatalogItem(storeSlug) {
+function buildDefaultStoreVisualCatalogItem(storeSlug, primaryUrl) {
   const cleanSlug = String(storeSlug || "").trim();
   if (!cleanSlug || cleanSlug.toLowerCase() === "default") return null;
-  const publicUrl = `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
+  const publicUrl = String(primaryUrl || "").trim() || `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
   return {
     id: "vc-default-store-link",
     title: publicUrl,
@@ -7376,13 +8535,13 @@ function getCanonicalPaymentLabels(ctx, allowOnlineOverride) {
 }
 function getCanonicalDeliveryOptions(ctx) {
   const flat = [];
-  for (const z18 of ctx.shippingZones || []) {
-    for (const dt of z18.deliveryTypes || []) {
+  for (const z19 of ctx.shippingZones || []) {
+    for (const dt of z19.deliveryTypes || []) {
       flat.push({
         optionLabel: dt.label,
-        zoneId: z18.id,
-        zoneName: z18.name,
-        regions: Array.isArray(z18.regions) ? z18.regions : [],
+        zoneId: z19.id,
+        zoneName: z19.name,
+        regions: Array.isArray(z19.regions) ? z19.regions : [],
         dt
       });
     }
@@ -8356,8 +9515,8 @@ function collectAllowedContextUrls(ctx) {
       if (img) urls.push(img);
     }
   }
-  for (const z18 of ctx.shippingZones || []) {
-    for (const dt of z18.deliveryTypes || []) {
+  for (const z19 of ctx.shippingZones || []) {
+    for (const dt of z19.deliveryTypes || []) {
       if (dt.pickupMapsUrl) urls.push(dt.pickupMapsUrl);
     }
   }
@@ -8991,7 +10150,7 @@ ${otherNodes.map(formatNodeSummary).join("\n")}`
   const handoffIdHint = handoffNode?.id || "derivacion";
   const isAntiSpamEnabled = messagesCfg?.antiSpamEnabled !== false;
   const onlinePaymentAllowedForTurn = activeCheckoutVar ? Boolean(activeCheckoutVar.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
-  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z18) => z18.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
+  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z19) => z19.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
   const dynamicPayHint = [
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...onlinePaymentAllowedForTurn ? ["Mercado Pago"] : []
@@ -12077,9 +13236,9 @@ async function generateAiReminderMessage(params) {
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected ? ["Mercado Pago"] : []
   ];
-  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z18) => ({
-    zone: z18.name,
-    methods: z18.deliveryTypes.map((d) => ({
+  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z19) => ({
+    zone: z19.name,
+    methods: z19.deliveryTypes.map((d) => ({
       label: d.label,
       costMode: d.costMode,
       fixedCost: d.fixedCost,
@@ -16340,7 +17499,12 @@ var envBaseSchema = z3.object({
   // Google OAuth directo (Opción B)
   GOOGLE_CLIENT_ID: optionalString(),
   GOOGLE_CLIENT_SECRET: optionalString(),
-  GOOGLE_REDIRECT_URI: optionalHttpUrl("GOOGLE_REDIRECT_URI")
+  GOOGLE_REDIRECT_URI: optionalHttpUrl("GOOGLE_REDIRECT_URI"),
+  // Cloudflare for SaaS (subdominios y dominios propios)
+  CLOUDFLARE_API_TOKEN: optionalString(),
+  CLOUDFLARE_ZONE_ID: optionalString(),
+  CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? "origin.lidini.com"),
+  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com")
 });
 function validateEnv(rawEnv = process.env, options) {
   const isStrict = Boolean(options?.strict ?? rawEnv.NODE_ENV === "production");
@@ -16447,6 +17611,11 @@ function validateEnv(rawEnv = process.env, options) {
   if (Boolean(data.GOOGLE_CLIENT_ID) !== Boolean(data.GOOGLE_CLIENT_SECRET)) {
     warnings.push(
       "[GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET] Deben configurarse juntos para activar Google OAuth directo; mientras falte alguno se usar\xE1 el flujo est\xE1ndar de Supabase."
+    );
+  }
+  if (Boolean(data.CLOUDFLARE_API_TOKEN) !== Boolean(data.CLOUDFLARE_ZONE_ID)) {
+    warnings.push(
+      "[CLOUDFLARE_*] CLOUDFLARE_API_TOKEN y CLOUDFLARE_ZONE_ID deben definirse juntos para conectar dominios propios con Cloudflare for SaaS."
     );
   }
   const r2CredCount = [data.R2_ACCOUNT_ID, data.R2_ACCESS_KEY_ID, data.R2_SECRET_ACCESS_KEY].filter(
@@ -19110,7 +20279,7 @@ var promotionsModule = {
 // server/modules/auth/authService.ts
 import crypto10 from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
-import { LRUCache as LRUCache2 } from "lru-cache";
+import { LRUCache as LRUCache3 } from "lru-cache";
 
 // server/modules/shipping_payments/shippingPaymentsSchemas.ts
 import { z as z5 } from "zod";
@@ -22756,7 +23925,7 @@ var shippingPaymentsModule = {
             error: "STORE_NOT_FOUND"
           };
         }
-        const activeZones = data.shippingZones.filter((z18) => z18.isActive).length;
+        const activeZones = data.shippingZones.filter((z19) => z19.isActive).length;
         const activePayMethods = data.payments.manualMethods.filter((m) => m.isActive).length;
         return {
           success: true,
@@ -23122,17 +24291,19 @@ async function resolveBusinessCategoryForIndustry(prisma2, industryName) {
   return null;
 }
 async function generateUniqueStoreSlug(prisma2, businessName) {
-  const normalized = String(businessName || "").toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-  const base = normalized.length >= 3 ? normalized : `tienda-${Date.now().toString(36).slice(-4)}`;
+  const base = sanitizeSlugCandidate(businessName, "tienda").slice(0, 24);
   for (let attempt = 0; attempt < 8; attempt++) {
-    const candidate = attempt === 0 ? base : attempt <= 4 ? `${base}-${attempt + 1}` : `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    const rawCandidate = attempt === 0 ? base : attempt <= 4 ? `${base}-${attempt + 1}` : `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    const check = validarNombre(rawCandidate);
+    if (!check.valid) continue;
+    const candidate = check.normalized;
     const existing = await prisma2.store.findUnique({
       where: { username: candidate },
       select: { id: true }
     }).catch(() => null);
     if (!existing) return candidate;
   }
-  return `${base}-${Date.now().toString(36).slice(-5)}`;
+  return `${base.slice(0, 22)}-${Date.now().toString(36).slice(-5)}`;
 }
 async function executeRegisterStoreRpc(prisma2, params) {
   return prisma2.$transaction(async (tx) => {
@@ -23490,6 +24661,16 @@ async function createStoreAtomicOnRegister(prisma2, params) {
           mode: "abierto_24h"
         })),
         skipDuplicates: true
+      }),
+      txPrisma.storeDomain.create({
+        data: {
+          storeId: store.id,
+          tipo: "subdominio",
+          hostname: `${cleanUsername}.${LIDINI_ROOT_DOMAIN}`,
+          estado: "activo",
+          sslEstado: "activo",
+          verificadoEn: /* @__PURE__ */ new Date()
+        }
       })
     ];
     if (bonusAmount > 0) {
@@ -24205,7 +25386,7 @@ async function getCachedJwks(forceRefresh = false) {
   return jwksInFlight;
 }
 var USER_CACHE_TTL_MS = 6e4;
-var userCacheById = new LRUCache2({
+var userCacheById = new LRUCache3({
   max: 2e3,
   ttl: USER_CACHE_TTL_MS
 });
@@ -24721,15 +25902,19 @@ async function completePendingStoreForUser(prisma2, auth, storeInput) {
     ).trim();
     const cleanWhatsapp = String(storeInput.whatsappNumber || fallbackUserPhone || "").trim();
     const cleanPhone = String(storeInput.personalPhone || cleanWhatsapp || fallbackUserPhone || "").trim();
-    let cleanUsername = String(storeInput.username || "").toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
-    if (storeInput.username && cleanUsername.length < 3) {
-      return {
-        status: 400,
-        body: {
-          success: false,
-          error: "El nombre de usuario/enlace debe tener al menos 3 caracteres."
-        }
-      };
+    let cleanUsername = "";
+    if (storeInput.username) {
+      const slugCheck = validarNombre(String(storeInput.username));
+      if (!slugCheck.valid) {
+        return {
+          status: 400,
+          body: {
+            success: false,
+            error: slugCheck.error || "El nombre de usuario/enlace no es v\xE1lido."
+          }
+        };
+      }
+      cleanUsername = slugCheck.normalized;
     }
     if (!cleanUsername) {
       cleanUsername = await generateUniqueStoreSlug(prisma2, cleanBusinessName);
@@ -24898,18 +26083,19 @@ async function registerUserAndStore(params) {
   }
   const cleanEmail = String(email).trim().toLowerCase();
   const cleanPassword = String(password).trim();
-  const cleanUsername = String(username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
+  const usernameCheck = validarNombre(String(username));
+  const cleanUsername = usernameCheck.normalized;
   const cleanBusinessName = String(businessName).trim();
   const cleanCategory = String(category).trim();
   const cleanWhatsapp = String(whatsappNumber).trim();
   const cleanPhone = String(personalPhone || whatsappNumber).trim();
   const cleanCountry = String(country || "Per\xFA").trim();
-  if (cleanUsername.length < 3) {
+  if (!usernameCheck.valid) {
     return {
       status: 400,
       body: {
         success: false,
-        error: "El nombre de usuario/enlace debe tener al menos 3 caracteres."
+        error: usernameCheck.error || "El nombre de usuario/enlace no es v\xE1lido."
       }
     };
   }
@@ -26261,7 +27447,7 @@ function serializePublicStorefront(store) {
   } = store;
   const activePublicPromotions = Array.isArray(rawPromotions) ? rawPromotions.filter((p) => p && p.isActive !== false) : [];
   const activePublicZones = normalizeShippingZonesForRead(
-    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z18) => z18 && z18.isActive !== false) : []
+    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z19) => z19 && z19.isActive !== false) : []
   );
   const sanitizedPublicPaymentConfig = rawPaymentConfig ? {
     onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
@@ -26300,9 +27486,44 @@ async function publishMiWebStorefront(deps, params) {
   const { store, cleanSlug, config, storePatch, categories: incomingCategories } = params;
   let targetUsername = store.username;
   if (storePatch?.username !== void 0 && String(storePatch.username).trim() !== "") {
-    const cleanNew = String(storePatch.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
-    if (cleanNew && cleanNew !== store.username) {
-      targetUsername = cleanNew;
+    const slugCheck = validarNombre(String(storePatch.username));
+    if (slugCheck.normalized !== store.username) {
+      if (params.isOwnerOrPlatformAdmin === false) {
+        const permErr = new Error(
+          "Solo el propietario puede modificar el enlace o subdominio de la tienda."
+        );
+        permErr.statusCode = 403;
+        throw permErr;
+      }
+      if (!slugCheck.valid) {
+        const valErr = new Error(slugCheck.error || "El enlace de la tienda no es v\xE1lido.");
+        valErr.statusCode = 400;
+        throw valErr;
+      }
+      if (process.env.DATABASE_URL) {
+        const [conflictingStore, conflictingDomain] = await Promise.all([
+          findAnyStoreByUsernameInRepo(prisma2, slugCheck.normalized, store.id),
+          findStoreDomainByHostnameInRepo(
+            prisma2,
+            `${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN}`
+          )
+        ]);
+        if (conflictingStore) {
+          const dupErr = new Error(
+            `El enlace "${slugCheck.normalized}" ya est\xE1 en uso por otra tienda.`
+          );
+          dupErr.statusCode = 409;
+          throw dupErr;
+        }
+        if (conflictingDomain && conflictingDomain.storeId !== store.id) {
+          const dupErr = new Error(
+            `El subdominio ${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN} ya est\xE1 en uso por otra tienda.`
+          );
+          dupErr.statusCode = 409;
+          throw dupErr;
+        }
+      }
+      targetUsername = slugCheck.normalized;
     }
   }
   const sanitizedConfig = stripLegacyStorefrontStyle(config);
@@ -26383,10 +27604,20 @@ async function publishMiWebStorefront(deps, params) {
     const cleanReason = String(storePatch.disabledReason || "").trim();
     storeUpdate.disabledReason = cleanReason || resolvedSelfPauseReason;
   }
-  const updatedStore = await updateStoreForMiWebPublish(prisma2, store.id, storeUpdate).catch((e) => {
+  const isUsernameRenamed = targetUsername !== store.username;
+  const existingSubHosts = isUsernameRenamed && process.env.DATABASE_URL ? (await listStoreDomainsInRepo(prisma2, store.id)).filter((r) => r.tipo === "subdominio").map((r) => r.hostname) : [];
+  const updatedStore = await (isUsernameRenamed && process.env.DATABASE_URL ? prisma2.$transaction(async (tx) => {
+    const updated = await updateStoreForMiWebPublish(tx, store.id, storeUpdate);
+    await upsertStoreSubdomainInRepo(tx, {
+      storeId: store.id,
+      hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
+      enabled: true
+    });
+    return updated;
+  }) : updateStoreForMiWebPublish(prisma2, store.id, storeUpdate)).catch((e) => {
     if (e?.code === "P2002") {
       const dupErr = new Error(`El enlace "${targetUsername}" ya est\xE1 en uso por otra tienda.`);
-      dupErr.statusCode = 400;
+      dupErr.statusCode = 409;
       throw dupErr;
     }
     throw e;
@@ -26408,11 +27639,25 @@ async function publishMiWebStorefront(deps, params) {
   if (Array.isArray(storePatch?.businessHoursSchedule) && Boolean(process.env.DATABASE_URL)) {
     await saveStoreBusinessHoursSchedule(prisma2, store.id, storePatch.businessHoursSchedule);
   }
-  invalidateStoreLookupCache2(cleanSlug);
-  invalidateStoreLookupCache2(store.id);
+  if (isUsernameRenamed) {
+    for (const prevHost of existingSubHosts) {
+      invalidateDomainHostCache(prevHost);
+    }
+    invalidateDomainHostCache(`${store.username}.${LIDINI_ROOT_DOMAIN}`);
+    invalidateDomainHostCache(`${targetUsername}.${LIDINI_ROOT_DOMAIN}`);
+  }
   invalidateStoreContextCache(store.id);
-  if (targetUsername) invalidateStoreLookupCache2(targetUsername);
-  publishStoreInvalidate(store.id, ["catalog", "core", "settings"]);
+  invalidateStoreLookupCache2(store.id, ["catalog", "core", "settings"], [
+    cleanSlug,
+    store.username,
+    targetUsername
+  ]);
+  publishStoreInvalidate(
+    store.id,
+    ["catalog", "core", "settings"],
+    null,
+    params.originClientId || null
+  );
   return {
     newUsername: updatedStore.username,
     lastPublishedAt: updatedStore.lastPublishedAt ? new Date(updatedStore.lastPublishedAt).toISOString() : null,
@@ -26464,7 +27709,7 @@ async function getMiWebLiveContext(prisma2, storeId) {
   const outOfStockCount = visibleProds.filter((p) => p.productType === "Sin stock:").length;
   const consultCount = visibleProds.filter((p) => p.productType === "A consultar:").length;
   const deliveryTypesCount = shippingZonesList.reduce(
-    (sum, z18) => sum + (z18.deliveryTypes?.length || 0),
+    (sum, z19) => sum + (z19.deliveryTypes?.length || 0),
     0
   );
   const promoCodes = promotionsList.map((pr) => pr.code ? String(pr.code).trim().toUpperCase() : "").filter(Boolean);
@@ -26631,6 +27876,7 @@ async function toggleMiWebCategoryVisibilityForAgent(deps, params) {
 import { z as z6 } from "zod";
 var publishMiWebRequestSchema = z6.object({
   storeSlug: z6.any().optional(),
+  originClientId: z6.string().optional(),
   config: z6.record(z6.string(), z6.any()).optional(),
   storePatch: z6.record(z6.string(), z6.any()).optional(),
   categories: z6.array(z6.any()).optional()
@@ -26662,6 +27908,7 @@ function createMiWebRouter(deps) {
     getCachedStoreSummary: getCachedStoreSummary3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
     isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreOwnerOnly: isStoreOwnerOnly2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
     fetchFullStoreBySlug: fetchFullStoreBySlug3,
@@ -26729,12 +27976,20 @@ function createMiWebRouter(deps) {
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
         return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
       }
+      const isOwnerOrPlatformAdmin = isStoreOwnerOnly2 ? isStoreOwnerOnly2(auth, store.userId) : Boolean(
+        auth.isAdmin || store.userId === auth.user?.id || store.userId === auth.dbUser?.id
+      );
+      const headerClientId = String(req.headers["x-lidini-client-id"] || "").trim();
+      const bodyClientId = typeof parsed.data.originClientId === "string" ? parsed.data.originClientId.trim() : "";
+      const originClientId = headerClientId || bodyClientId || null;
       const result = await publishMiWebStorefront(serviceDeps, {
         store,
         cleanSlug,
         config,
         storePatch,
-        categories: incomingCategories
+        categories: incomingCategories,
+        isOwnerOrPlatformAdmin,
+        originClientId
       });
       return res.json({ success: true, ...result });
     } catch (err) {
@@ -27488,6 +28743,21 @@ var STORE_WORKSPACE_SQL = `
       AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago')
   ), '[]'::json) AS integrations
 `;
+var STORE_DOMAINS_SQL = `
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sd.id,
+        'tipo', sd.tipo,
+        'hostname', sd.hostname,
+        'estado', sd.estado,
+        'canonicalRedirect', sd."canonicalRedirect"
+      ) ORDER BY sd."creadoEn" DESC
+    )
+    FROM store_domains sd
+    WHERE sd."storeId" = s.id
+  ), '[]'::json) AS domains
+`;
 var FULL_STORE_SUBQUERIES_SQL = `
   ${STORE_CORE_ROW_SQL},
   ${STORE_CATALOG_SQL},
@@ -27499,7 +28769,8 @@ var FULL_STORE_SUBQUERIES_SQL = `
   '[]'::json AS customers,
   ${STORE_SHIPPING_SQL},
   ${STORE_PAYMENT_SQL},
-  ${STORE_WORKSPACE_SQL}
+  ${STORE_WORKSPACE_SQL},
+  ${STORE_DOMAINS_SQL}
 `;
 var PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
   (
@@ -27864,6 +29135,7 @@ async function findStoreSectionsBySlugRaw(prisma2, cleanSlug, sections) {
   ];
   if (set.has("core") || set.has("settings")) {
     selectParts.push(STORE_CORE_ROW_SQL);
+    selectParts.push(STORE_DOMAINS_SQL);
   }
   if (set.has("catalog")) {
     selectParts.push(STORE_CATALOG_SQL);
@@ -28089,6 +29361,16 @@ async function findFullStoreBySlugPrismaFallback(prisma2, cleanSlug) {
       },
       mayaNumbers: { orderBy: { createdAt: "asc" } },
       billingCards: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
+      domains: {
+        orderBy: { creadoEn: "desc" },
+        select: {
+          id: true,
+          tipo: true,
+          hostname: true,
+          estado: true,
+          canonicalRedirect: true
+        }
+      },
       apiKeys: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -28118,6 +29400,16 @@ async function findStoreSectionsBySlugPrismaFallback(prisma2, cleanSlug, section
   const include = {};
   if (set.has("core") || set.has("settings")) {
     include.subscription = { include: { planConfig: true } };
+    include.domains = {
+      orderBy: { creadoEn: "desc" },
+      select: {
+        id: true,
+        tipo: true,
+        hostname: true,
+        estado: true,
+        canonicalRedirect: true
+      }
+    };
   }
   if (set.has("catalog")) {
     include.products = {
@@ -28307,7 +29599,7 @@ async function updateStoreSettingsRecord(prisma2, storeId, storeUpdateData, targ
         const dupErr = new Error(
           `El nombre de usuario "${targetUsername}" ya est\xE1 en uso por otra tienda.`
         );
-        dupErr.statusCode = 400;
+        dupErr.statusCode = 409;
         throw dupErr;
       }
       throw e;
@@ -28349,228 +29641,261 @@ async function markStoreNewsSeenInRepo(prisma2, storeId, seenAt) {
     select: { id: true, lastSeenNewsAt: true }
   });
 }
-async function saveWorkspaceSettingsInRepo(prisma2, params) {
-  return prisma2.$transaction(async (tx) => {
-    const affectedUserIds = /* @__PURE__ */ new Set();
-    const affectedEmails = /* @__PURE__ */ new Set();
-    if (Object.keys(params.storePatch).length > 0) {
-      await tx.store.update({
-        where: { id: params.storeId },
-        data: params.storePatch
-      });
+var workspaceWriteQueueByStoreId = /* @__PURE__ */ new Map();
+function enqueueStoreWorkspaceWrite(storeId, task) {
+  const previous = workspaceWriteQueueByStoreId.get(storeId) || Promise.resolve();
+  const next = previous.catch(() => void 0).then(task);
+  const cleanup = next.finally(() => {
+    if (workspaceWriteQueueByStoreId.get(storeId) === cleanup) {
+      workspaceWriteQueueByStoreId.delete(storeId);
     }
-    if (params.members !== void 0) {
-      const [existingMembers, storeOwner] = await Promise.all([
-        tx.storeMember.findMany({
-          where: { storeId: params.storeId },
+  });
+  workspaceWriteQueueByStoreId.set(storeId, cleanup);
+  return next;
+}
+async function saveWorkspaceSettingsInRepo(prisma2, params) {
+  return enqueueStoreWorkspaceWrite(params.storeId, async () => {
+    const storeOwner = params.members !== void 0 ? await prisma2.store.findUnique({
+      where: { id: params.storeId },
+      select: {
+        userId: true,
+        emailNormalized: true,
+        email: true,
+        businessName: true,
+        personalPhone: true,
+        whatsappNumber: true,
+        user: {
           select: {
             id: true,
             email: true,
-            name: true,
-            phone: true,
-            userId: true,
-            grantedByUserId: true,
-            invitedAt: true,
-            acceptedAt: true,
-            isOwner: true
+            fullName: true,
+            phone: true
           }
-        }),
-        tx.store.findUnique({
-          where: { id: params.storeId },
-          select: {
-            userId: true,
-            emailNormalized: true,
-            email: true,
-            businessName: true,
-            personalPhone: true,
-            whatsappNumber: true,
-            user: {
-              select: {
-                id: true,
-                email: true,
-                fullName: true,
-                phone: true
-              }
+        }
+      }
+    }) : null;
+    const precomputedEmails = /* @__PURE__ */ new Set();
+    if (params.members !== void 0) {
+      for (const raw of params.members) {
+        const cleanEmail = String(raw.email || "").trim().toLowerCase();
+        if (cleanEmail) precomputedEmails.add(cleanEmail);
+      }
+      const ownerMail = (storeOwner?.user?.email || storeOwner?.emailNormalized || storeOwner?.email || "").trim().toLowerCase();
+      if (ownerMail) precomputedEmails.add(ownerMail);
+    }
+    const matchedUsers = params.members !== void 0 && precomputedEmails.size > 0 ? await prisma2.user.findMany({
+      where: {
+        OR: Array.from(precomputedEmails).map((e) => ({
+          email: { equals: e, mode: "insensitive" }
+        }))
+      },
+      select: { id: true, email: true }
+    }) : [];
+    const userIdByEmail = new Map(
+      matchedUsers.map((u) => [u.email.trim().toLowerCase(), u.id])
+    );
+    const runTransaction = () => prisma2.$transaction(
+      async (tx) => {
+        const affectedUserIds = /* @__PURE__ */ new Set();
+        const affectedEmails = /* @__PURE__ */ new Set();
+        const hasStorePatch = Object.keys(params.storePatch).length > 0;
+        const [existingMembers, existingKeys] = await Promise.all([
+          params.members !== void 0 ? tx.storeMember.findMany({
+            where: { storeId: params.storeId },
+            select: {
+              id: true,
+              email: true,
+              name: true,
+              phone: true,
+              userId: true,
+              grantedByUserId: true,
+              invitedAt: true,
+              acceptedAt: true,
+              isOwner: true
+            }
+          }) : Promise.resolve([]),
+          params.apiKeys !== void 0 ? tx.storeApiKey.findMany({
+            where: { storeId: params.storeId },
+            select: { id: true, keyHash: true }
+          }) : Promise.resolve([]),
+          hasStorePatch ? tx.store.update({
+            where: { id: params.storeId },
+            data: params.storePatch
+          }) : Promise.resolve(null)
+        ]);
+        if (params.members !== void 0) {
+          const realOwnerEmail = (storeOwner?.user?.email || storeOwner?.emailNormalized || storeOwner?.email || "").trim().toLowerCase();
+          const realOwnerFullName = (storeOwner?.user?.fullName || "").trim();
+          const realOwnerDisplayName = realOwnerFullName || (storeOwner?.businessName || "").trim() || (realOwnerEmail ? realOwnerEmail.split("@")[0] : "Propietario");
+          const realOwnerPhone = (storeOwner?.user?.phone || storeOwner?.personalPhone || storeOwner?.whatsappNumber || "").trim();
+          const isPlaceholderDemoEmail = (email) => email === "contacto@lidini.com" && Boolean(realOwnerEmail) && realOwnerEmail !== "contacto@lidini.com";
+          const isGenericOwnerLabel = (label) => {
+            const low = label.trim().toLowerCase();
+            return !low || low === "mi tienda" || low === "administrador" || low === "propietario";
+          };
+          const existingByEmail = /* @__PURE__ */ new Map();
+          for (const em of existingMembers) {
+            const cleanEmail = em.email.trim().toLowerCase();
+            existingByEmail.set(cleanEmail, em);
+            affectedEmails.add(cleanEmail);
+            if (em.userId) affectedUserIds.add(em.userId);
+          }
+          const uniqueNormalizedMembers = /* @__PURE__ */ new Map();
+          for (const raw of params.members) {
+            if (uniqueNormalizedMembers.size >= 15) break;
+            const cleanEmail = String(raw.email || "").trim().toLowerCase();
+            if (!cleanEmail || isPlaceholderDemoEmail(cleanEmail)) continue;
+            affectedEmails.add(cleanEmail);
+            const isActualOwner = Boolean(realOwnerEmail && realOwnerEmail === cleanEmail);
+            const normalizedRole = isActualOwner ? "Admin" : String(raw.role || "").trim().toLowerCase() === "admin" ? "Admin" : "Usuario";
+            const normalizedStatus = isActualOwner ? "active" : String(raw.status || "").trim().toLowerCase() === "pending" ? "pending" : "active";
+            const rawName = String(raw.name || "").trim();
+            const normalizedName = isActualOwner ? realOwnerFullName || (isGenericOwnerLabel(rawName) ? realOwnerDisplayName : rawName) : rawName || cleanEmail.split("@")[0];
+            const normalizedPhone = String(raw.phone || "").trim() || (isActualOwner ? realOwnerPhone : "");
+            uniqueNormalizedMembers.set(cleanEmail, {
+              id: raw.id && raw.id !== "owner-1" && !raw.id.startsWith("owner-") ? raw.id : void 0,
+              name: normalizedName,
+              email: cleanEmail,
+              phone: normalizedPhone,
+              role: normalizedRole,
+              status: normalizedStatus,
+              isOwner: isActualOwner,
+              invitedAt: raw.invitedAt
+            });
+          }
+          if (realOwnerEmail) {
+            affectedEmails.add(realOwnerEmail);
+            if (!uniqueNormalizedMembers.has(realOwnerEmail)) {
+              const prevOwner = existingByEmail.get(realOwnerEmail);
+              uniqueNormalizedMembers.set(realOwnerEmail, {
+                id: prevOwner?.id && prevOwner.id !== "owner-1" ? prevOwner.id : void 0,
+                name: realOwnerFullName || (prevOwner?.name && !isGenericOwnerLabel(prevOwner.name) ? prevOwner.name.trim() : realOwnerDisplayName),
+                email: realOwnerEmail,
+                phone: (prevOwner?.phone || realOwnerPhone || "").trim(),
+                role: "Admin",
+                status: "active",
+                isOwner: true,
+                invitedAt: prevOwner?.invitedAt || void 0
+              });
             }
           }
-        })
-      ]);
-      const realOwnerEmail = (storeOwner?.user?.email || storeOwner?.emailNormalized || storeOwner?.email || "").trim().toLowerCase();
-      const realOwnerFullName = (storeOwner?.user?.fullName || "").trim();
-      const realOwnerDisplayName = realOwnerFullName || (storeOwner?.businessName || "").trim() || (realOwnerEmail ? realOwnerEmail.split("@")[0] : "Propietario");
-      const realOwnerPhone = (storeOwner?.user?.phone || storeOwner?.personalPhone || storeOwner?.whatsappNumber || "").trim();
-      const isPlaceholderDemoEmail = (email) => email === "contacto@lidini.com" && Boolean(realOwnerEmail) && realOwnerEmail !== "contacto@lidini.com";
-      const isGenericOwnerLabel = (label) => {
-        const low = label.trim().toLowerCase();
-        return !low || low === "mi tienda" || low === "administrador" || low === "propietario";
-      };
-      const existingByEmail = /* @__PURE__ */ new Map();
-      for (const em of existingMembers) {
-        const cleanEmail = em.email.trim().toLowerCase();
-        existingByEmail.set(cleanEmail, em);
-        affectedEmails.add(cleanEmail);
-        if (em.userId) affectedUserIds.add(em.userId);
-      }
-      const uniqueNormalizedMembers = /* @__PURE__ */ new Map();
-      for (const raw of params.members) {
-        if (uniqueNormalizedMembers.size >= 15) break;
-        const cleanEmail = String(raw.email || "").trim().toLowerCase();
-        if (!cleanEmail || isPlaceholderDemoEmail(cleanEmail)) continue;
-        affectedEmails.add(cleanEmail);
-        const isActualOwner = Boolean(realOwnerEmail && realOwnerEmail === cleanEmail);
-        const normalizedRole = isActualOwner ? "Admin" : String(raw.role || "").trim().toLowerCase() === "admin" ? "Admin" : "Usuario";
-        const normalizedStatus = isActualOwner ? "active" : String(raw.status || "").trim().toLowerCase() === "pending" ? "pending" : "active";
-        const rawName = String(raw.name || "").trim();
-        const normalizedName = isActualOwner ? realOwnerFullName || (isGenericOwnerLabel(rawName) ? realOwnerDisplayName : rawName) : rawName || cleanEmail.split("@")[0];
-        const normalizedPhone = String(raw.phone || "").trim() || (isActualOwner ? realOwnerPhone : "");
-        uniqueNormalizedMembers.set(cleanEmail, {
-          id: raw.id && raw.id !== "owner-1" && !raw.id.startsWith("owner-") ? raw.id : void 0,
-          name: normalizedName,
-          email: cleanEmail,
-          phone: normalizedPhone,
-          role: normalizedRole,
-          status: normalizedStatus,
-          isOwner: isActualOwner,
-          invitedAt: raw.invitedAt
-        });
-      }
-      if (realOwnerEmail) {
-        affectedEmails.add(realOwnerEmail);
-        if (!uniqueNormalizedMembers.has(realOwnerEmail)) {
-          const prevOwner = existingByEmail.get(realOwnerEmail);
-          uniqueNormalizedMembers.set(realOwnerEmail, {
-            id: prevOwner?.id && prevOwner.id !== "owner-1" ? prevOwner.id : void 0,
-            name: realOwnerFullName || (prevOwner?.name && !isGenericOwnerLabel(prevOwner.name) ? prevOwner.name.trim() : realOwnerDisplayName),
-            email: realOwnerEmail,
-            phone: (prevOwner?.phone || realOwnerPhone || "").trim(),
-            role: "Admin",
-            status: "active",
-            isOwner: true,
-            invitedAt: prevOwner?.invitedAt || void 0
+          await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
+          if (uniqueNormalizedMembers.size > 0) {
+            const rowsToCreate = Array.from(uniqueNormalizedMembers.values()).map((m) => {
+              const prev = existingByEmail.get(m.email);
+              const resolvedUserId = prev?.userId || (m.isOwner ? storeOwner?.userId : null) || userIdByEmail.get(m.email) || null;
+              if (resolvedUserId) affectedUserIds.add(resolvedUserId);
+              const resolvedAcceptedAt = m.status === "active" ? prev?.acceptedAt || /* @__PURE__ */ new Date() : null;
+              const preservedId = m.id && m.id !== "owner-1" ? m.id : prev?.id && prev.id !== "owner-1" ? prev.id : void 0;
+              return {
+                ...preservedId ? { id: preservedId } : {},
+                storeId: params.storeId,
+                userId: resolvedUserId,
+                grantedByUserId: prev?.grantedByUserId || (!m.isOwner && params.actorUserId ? params.actorUserId : null),
+                name: m.name,
+                email: m.email,
+                phone: m.phone,
+                role: m.role,
+                status: m.status,
+                isOwner: m.isOwner,
+                invitedAt: m.invitedAt || prev?.invitedAt || /* @__PURE__ */ new Date(),
+                acceptedAt: resolvedAcceptedAt
+              };
+            });
+            await tx.storeMember.createMany({ data: rowsToCreate });
+          }
+        }
+        if (params.mayaNumbers !== void 0) {
+          await tx.storeMayaNumber.deleteMany({ where: { storeId: params.storeId } });
+          if (params.mayaNumbers.length > 0) {
+            await tx.storeMayaNumber.createMany({
+              data: params.mayaNumbers.map((mn) => ({
+                ...mn.id ? { id: mn.id } : {},
+                storeId: params.storeId,
+                label: mn.label,
+                phone: mn.phone,
+                permissions: mn.permissions,
+                active: mn.active
+              }))
+            });
+          }
+        }
+        if (params.billingCards !== void 0) {
+          await tx.storeBillingCard.deleteMany({ where: { storeId: params.storeId } });
+          if (params.billingCards.length > 0) {
+            await tx.storeBillingCard.createMany({
+              data: params.billingCards.map((bc) => ({
+                ...bc.id ? { id: bc.id } : {},
+                storeId: params.storeId,
+                brand: bc.brand,
+                last4: bc.last4,
+                expiry: bc.expiry,
+                holderName: bc.holderName,
+                isDefault: bc.isDefault
+              }))
+            });
+          }
+        }
+        if (params.apiKeys !== void 0) {
+          const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
+          await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
+          if (params.apiKeys.length > 0) {
+            const toInsert = params.apiKeys.map((ak) => {
+              const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || "" : "");
+              if (!resolvedHash && !ak.secretPreview) return null;
+              return {
+                ...ak.id ? { id: ak.id } : {},
+                storeId: params.storeId,
+                name: ak.name,
+                prefix: ak.prefix,
+                secretPreview: ak.secretPreview,
+                keyHash: resolvedHash,
+                scope: ak.scope,
+                active: ak.active,
+                lastUsedAt: ak.lastUsedAt ?? null
+              };
+            }).filter((x) => Boolean(x));
+            if (toInsert.length > 0) {
+              await tx.storeApiKey.createMany({ data: toInsert });
+            }
+          }
+        }
+        if (params.integrations !== void 0) {
+          await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
+          const activeIntegrations = params.integrations.filter((si) => {
+            const key = String(si.providerKey || "").trim().toLowerCase();
+            return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
           });
+          if (activeIntegrations.length > 0) {
+            await tx.storeIntegration.createMany({
+              data: activeIntegrations.map((si) => ({
+                ...si.id ? { id: si.id } : {},
+                storeId: params.storeId,
+                providerKey: si.providerKey,
+                isConnected: si.isConnected,
+                externalLabel: si.externalLabel ?? null,
+                configJson: si.configJson ?? void 0,
+                connectedAt: si.connectedAt ?? null
+              }))
+            });
+          }
         }
+        return {
+          affectedUserIds: Array.from(affectedUserIds),
+          affectedEmails: Array.from(affectedEmails)
+        };
+      },
+      { maxWait: 15e3, timeout: 25e3 }
+    );
+    try {
+      return await runTransaction();
+    } catch (err) {
+      if (err?.code === "P2028") {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await runTransaction();
       }
-      const emailList = Array.from(uniqueNormalizedMembers.keys());
-      const matchedUsers = emailList.length > 0 ? await tx.user.findMany({
-        where: {
-          OR: emailList.map((e) => ({
-            email: { equals: e, mode: "insensitive" }
-          }))
-        },
-        select: { id: true, email: true }
-      }) : [];
-      const userIdByEmail = new Map(
-        matchedUsers.map((u) => [u.email.trim().toLowerCase(), u.id])
-      );
-      await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
-      if (uniqueNormalizedMembers.size > 0) {
-        const rowsToCreate = Array.from(uniqueNormalizedMembers.values()).map((m) => {
-          const prev = existingByEmail.get(m.email);
-          const resolvedUserId = prev?.userId || (m.isOwner ? storeOwner?.userId : null) || userIdByEmail.get(m.email) || null;
-          if (resolvedUserId) affectedUserIds.add(resolvedUserId);
-          const resolvedAcceptedAt = m.status === "active" ? prev?.acceptedAt || /* @__PURE__ */ new Date() : null;
-          const preservedId = m.id && m.id !== "owner-1" ? m.id : prev?.id && prev.id !== "owner-1" ? prev.id : void 0;
-          return {
-            ...preservedId ? { id: preservedId } : {},
-            storeId: params.storeId,
-            userId: resolvedUserId,
-            grantedByUserId: prev?.grantedByUserId || (!m.isOwner && params.actorUserId ? params.actorUserId : null),
-            name: m.name,
-            email: m.email,
-            phone: m.phone,
-            role: m.role,
-            status: m.status,
-            isOwner: m.isOwner,
-            invitedAt: m.invitedAt || prev?.invitedAt || /* @__PURE__ */ new Date(),
-            acceptedAt: resolvedAcceptedAt
-          };
-        });
-        await tx.storeMember.createMany({ data: rowsToCreate });
-      }
+      throw err;
     }
-    if (params.mayaNumbers !== void 0) {
-      await tx.storeMayaNumber.deleteMany({ where: { storeId: params.storeId } });
-      if (params.mayaNumbers.length > 0) {
-        await tx.storeMayaNumber.createMany({
-          data: params.mayaNumbers.map((mn) => ({
-            ...mn.id ? { id: mn.id } : {},
-            storeId: params.storeId,
-            label: mn.label,
-            phone: mn.phone,
-            permissions: mn.permissions,
-            active: mn.active
-          }))
-        });
-      }
-    }
-    if (params.billingCards !== void 0) {
-      await tx.storeBillingCard.deleteMany({ where: { storeId: params.storeId } });
-      if (params.billingCards.length > 0) {
-        await tx.storeBillingCard.createMany({
-          data: params.billingCards.map((bc) => ({
-            ...bc.id ? { id: bc.id } : {},
-            storeId: params.storeId,
-            brand: bc.brand,
-            last4: bc.last4,
-            expiry: bc.expiry,
-            holderName: bc.holderName,
-            isDefault: bc.isDefault
-          }))
-        });
-      }
-    }
-    if (params.apiKeys !== void 0) {
-      const existingKeys = await tx.storeApiKey.findMany({
-        where: { storeId: params.storeId },
-        select: { id: true, keyHash: true }
-      });
-      const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
-      await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
-      if (params.apiKeys.length > 0) {
-        const toInsert = params.apiKeys.map((ak) => {
-          const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || "" : "");
-          if (!resolvedHash && !ak.secretPreview) return null;
-          return {
-            ...ak.id ? { id: ak.id } : {},
-            storeId: params.storeId,
-            name: ak.name,
-            prefix: ak.prefix,
-            secretPreview: ak.secretPreview,
-            keyHash: resolvedHash,
-            scope: ak.scope,
-            active: ak.active,
-            lastUsedAt: ak.lastUsedAt ?? null
-          };
-        }).filter((x) => Boolean(x));
-        if (toInsert.length > 0) {
-          await tx.storeApiKey.createMany({ data: toInsert });
-        }
-      }
-    }
-    if (params.integrations !== void 0) {
-      await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
-      const activeIntegrations = params.integrations.filter((si) => {
-        const key = String(si.providerKey || "").trim().toLowerCase();
-        return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
-      });
-      if (activeIntegrations.length > 0) {
-        await tx.storeIntegration.createMany({
-          data: activeIntegrations.map((si) => ({
-            ...si.id ? { id: si.id } : {},
-            storeId: params.storeId,
-            providerKey: si.providerKey,
-            isConnected: si.isConnected,
-            externalLabel: si.externalLabel ?? null,
-            configJson: si.configJson ?? void 0,
-            connectedAt: si.connectedAt ?? null
-          }))
-        });
-      }
-    }
-    return {
-      affectedUserIds: Array.from(affectedUserIds),
-      affectedEmails: Array.from(affectedEmails)
-    };
   });
 }
 async function createStoreInvitationInRepo(prisma2, params) {
@@ -28578,90 +29903,93 @@ async function createStoreInvitationInRepo(prisma2, params) {
   if (!cleanEmail) {
     return { ok: false, status: 400, error: "Ingresa un correo electr\xF3nico v\xE1lido." };
   }
-  return prisma2.$transaction(async (tx) => {
-    const [storeOwner, existingMembers, matchedUser] = await Promise.all([
-      tx.store.findUnique({
-        where: { id: params.storeId },
+  return prisma2.$transaction(
+    async (tx) => {
+      const [storeOwner, existingMembers, matchedUser] = await Promise.all([
+        tx.store.findUnique({
+          where: { id: params.storeId },
+          select: {
+            id: true,
+            email: true,
+            emailNormalized: true,
+            user: { select: { email: true } }
+          }
+        }),
+        tx.storeMember.findMany({
+          where: { storeId: params.storeId },
+          select: { id: true, email: true, status: true, isOwner: true }
+        }),
+        tx.user.findFirst({
+          where: { email: { equals: cleanEmail, mode: "insensitive" } },
+          select: { id: true }
+        })
+      ]);
+      if (!storeOwner) {
+        return { ok: false, status: 404, error: "Tienda no encontrada." };
+      }
+      const realOwnerEmail = (storeOwner.user?.email || storeOwner.emailNormalized || storeOwner.email || "").trim().toLowerCase();
+      if (realOwnerEmail && realOwnerEmail === cleanEmail) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Este correo pertenece al propietario del negocio."
+        };
+      }
+      const nonPlaceholderMembers = existingMembers.filter(
+        (m) => !(m.email.trim().toLowerCase() === "contacto@lidini.com" && realOwnerEmail && realOwnerEmail !== "contacto@lidini.com")
+      );
+      const duplicate = nonPlaceholderMembers.find(
+        (m) => m.email.trim().toLowerCase() === cleanEmail
+      );
+      if (duplicate) {
+        return {
+          ok: false,
+          status: 409,
+          error: duplicate.status === "pending" ? "Este correo ya tiene una invitaci\xF3n pendiente." : "Este correo ya pertenece al equipo."
+        };
+      }
+      if (nonPlaceholderMembers.length >= 15) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Alcanzaste el l\xEDmite de 15 miembros en tu plan."
+        };
+      }
+      const created = await tx.storeMember.create({
+        data: {
+          storeId: params.storeId,
+          userId: matchedUser?.id || null,
+          grantedByUserId: params.actorUserId || null,
+          name: cleanEmail.split("@")[0] || "Invitado",
+          email: cleanEmail,
+          phone: "",
+          role: params.role === "Admin" ? "Admin" : "Usuario",
+          status: "pending",
+          isOwner: false,
+          invitedAt: /* @__PURE__ */ new Date(),
+          acceptedAt: null
+        },
         select: {
           id: true,
           email: true,
-          emailNormalized: true,
-          user: { select: { email: true } }
+          role: true,
+          invitedAt: true,
+          userId: true
         }
-      }),
-      tx.storeMember.findMany({
-        where: { storeId: params.storeId },
-        select: { id: true, email: true, status: true, isOwner: true }
-      }),
-      tx.user.findFirst({
-        where: { email: { equals: cleanEmail, mode: "insensitive" } },
-        select: { id: true }
-      })
-    ]);
-    if (!storeOwner) {
-      return { ok: false, status: 404, error: "Tienda no encontrada." };
-    }
-    const realOwnerEmail = (storeOwner.user?.email || storeOwner.emailNormalized || storeOwner.email || "").trim().toLowerCase();
-    if (realOwnerEmail && realOwnerEmail === cleanEmail) {
+      });
       return {
-        ok: false,
-        status: 400,
-        error: "Este correo pertenece al propietario del negocio."
+        ok: true,
+        member: {
+          id: created.id,
+          email: created.email,
+          role: created.role === "Admin" ? "Admin" : "Usuario",
+          invitedAt: created.invitedAt,
+          userId: created.userId
+        }
       };
-    }
-    const nonPlaceholderMembers = existingMembers.filter(
-      (m) => !(m.email.trim().toLowerCase() === "contacto@lidini.com" && realOwnerEmail && realOwnerEmail !== "contacto@lidini.com")
-    );
-    const duplicate = nonPlaceholderMembers.find(
-      (m) => m.email.trim().toLowerCase() === cleanEmail
-    );
-    if (duplicate) {
-      return {
-        ok: false,
-        status: 409,
-        error: duplicate.status === "pending" ? "Este correo ya tiene una invitaci\xF3n pendiente." : "Este correo ya pertenece al equipo."
-      };
-    }
-    if (nonPlaceholderMembers.length >= 15) {
-      return {
-        ok: false,
-        status: 400,
-        error: "Alcanzaste el l\xEDmite de 15 miembros en tu plan."
-      };
-    }
-    const created = await tx.storeMember.create({
-      data: {
-        storeId: params.storeId,
-        userId: matchedUser?.id || null,
-        grantedByUserId: params.actorUserId || null,
-        name: cleanEmail.split("@")[0] || "Invitado",
-        email: cleanEmail,
-        phone: "",
-        role: params.role === "Admin" ? "Admin" : "Usuario",
-        status: "pending",
-        isOwner: false,
-        invitedAt: /* @__PURE__ */ new Date(),
-        acceptedAt: null
-      },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        invitedAt: true,
-        userId: true
-      }
-    });
-    return {
-      ok: true,
-      member: {
-        id: created.id,
-        email: created.email,
-        role: created.role === "Admin" ? "Admin" : "Usuario",
-        invitedAt: created.invitedAt,
-        userId: created.userId
-      }
-    };
-  });
+    },
+    { maxWait: 15e3, timeout: 25e3 }
+  );
 }
 async function deleteStoreInvitationInRepo(prisma2, params) {
   const existing = await prisma2.storeMember.findFirst({
@@ -29163,7 +30491,8 @@ function mapSqlRowToFullStore(r) {
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
     apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
-    integrations: filterActiveStoreIntegrations(r.integrations)
+    integrations: filterActiveStoreIntegrations(r.integrations),
+    domains: Array.isArray(r.domains) ? r.domains : []
   };
 }
 async function fetchFullStoreBySlug(prisma2, cleanSlug) {
@@ -29288,6 +30617,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
       };
       if (sectionSet.has("core") || sectionSet.has("settings")) {
         partial.subscription = r.subscription || null;
+        partial.domains = Array.isArray(r.domains) ? r.domains : [];
       }
       if (sectionSet.has("catalog")) {
         partial.products = r.products || [];
@@ -29495,8 +30825,8 @@ async function updateStoreSettings(params) {
     );
     let targetUsername = store.username;
     if (updatedSettings.username !== void 0 && String(updatedSettings.username).trim() !== "") {
-      const cleanNew = String(updatedSettings.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
-      if (cleanNew && cleanNew !== store.username) {
+      const slugCheck = validarNombre(String(updatedSettings.username));
+      if (slugCheck.normalized !== store.username) {
         if (!isOwnerOrPlatformAdmin) {
           return {
             status: 403,
@@ -29506,7 +30836,43 @@ async function updateStoreSettings(params) {
             }
           };
         }
-        targetUsername = cleanNew;
+        if (!slugCheck.valid) {
+          return {
+            status: 400,
+            body: {
+              success: false,
+              error: slugCheck.error || "El enlace de la tienda no es v\xE1lido."
+            }
+          };
+        }
+        if (process.env.DATABASE_URL) {
+          const [conflictingStore, conflictingDomain] = await Promise.all([
+            findAnyStoreByUsernameInRepo(prisma2, slugCheck.normalized, store.id).catch(() => null),
+            findStoreDomainByHostnameInRepo(
+              prisma2,
+              `${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN}`
+            ).catch(() => null)
+          ]);
+          if (conflictingStore) {
+            return {
+              status: 409,
+              body: {
+                success: false,
+                error: `El enlace "${slugCheck.normalized}" ya est\xE1 en uso por otra tienda.`
+              }
+            };
+          }
+          if (conflictingDomain && conflictingDomain.storeId !== store.id) {
+            return {
+              status: 409,
+              body: {
+                success: false,
+                error: `El subdominio ${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN} ya est\xE1 en uso por otra tienda.`
+              }
+            };
+          }
+        }
+        targetUsername = slugCheck.normalized;
       }
     }
     const storeUpdateData = {};
@@ -29673,12 +31039,29 @@ async function updateStoreSettings(params) {
     let savedShippingZones;
     let savedPaymentConfig;
     let removedPaymentQrUrls = [];
+    const isRenamingUsername = storeUpdateData.username !== void 0 && hasDatabase;
+    const prevSubHosts = isRenamingUsername ? (await listStoreDomainsInRepo(prisma2, store.id).catch(() => [])).filter((r) => r.tipo === "subdominio").map((r) => r.hostname) : [];
     if (Object.keys(storeUpdateData).length > 0) {
       tasks.push(
-        timer.measure(
-          "db_store_update",
-          () => updateStoreSettingsRecord(prisma2, store.id, storeUpdateData, targetUsername)
-        )
+        timer.measure("db_store_update", async () => {
+          if (isRenamingUsername) {
+            return prisma2.$transaction(async (tx) => {
+              const updated = await updateStoreSettingsRecord(
+                tx,
+                store.id,
+                storeUpdateData,
+                targetUsername
+              );
+              await upsertStoreSubdomainInRepo(tx, {
+                storeId: store.id,
+                hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
+                enabled: true
+              });
+              return updated;
+            });
+          }
+          return updateStoreSettingsRecord(prisma2, store.id, storeUpdateData, targetUsername);
+        })
       );
     }
     if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule) && hasDatabase) {
@@ -29738,6 +31121,16 @@ async function updateStoreSettings(params) {
         });
       }
     }
+    if (storeUpdateData.username !== void 0 && process.env.DATABASE_URL) {
+      const oldSubHost = `${store.username}.${LIDINI_ROOT_DOMAIN}`;
+      const newSubHost = `${targetUsername}.${LIDINI_ROOT_DOMAIN}`;
+      for (const prevHost of prevSubHosts) {
+        invalidateDomainHostCache(prevHost);
+      }
+      invalidateDomainHostCache(oldSubHost);
+      invalidateDomainHostCache(newSubHost);
+      invalidateStoreContextCache(store.id);
+    }
     if (storeUpdateData.showMiWebModule !== void 0) {
       invalidateStoreFeatureFlagsCache(store.id);
     }
@@ -29753,7 +31146,11 @@ async function updateStoreSettings(params) {
     if (updatedSettings.paymentConfig !== void 0) invalidateScopes.push("payment");
     const effectiveScopes = invalidateScopes.length > 0 ? invalidateScopes : ["settings"];
     timer.measureSync("cache_invalidate", () => {
-      invalidateStoreLookupCache(store.id, effectiveScopes, [cleanSlug, targetUsername]);
+      invalidateStoreLookupCache(store.id, effectiveScopes, [
+        cleanSlug,
+        store.username,
+        targetUsername
+      ]);
       publishStoreInvalidate(store.id, effectiveScopes, null, originClientId || null);
     });
     const storePatchResponse = {};
@@ -30249,12 +31646,12 @@ import { Router } from "express";
 
 // server/modules/auth/googleOAuthService.ts
 import crypto11 from "node:crypto";
-import { LRUCache as LRUCache3 } from "lru-cache";
+import { LRUCache as LRUCache4 } from "lru-cache";
 var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 var GOOGLE_CALLBACK_PATH = "/api/auth/google/callback";
 var GOOGLE_STATE_TTL_MS = 10 * 60 * 1e3;
-var googleOAuthStateStore = new LRUCache3({
+var googleOAuthStateStore = new LRUCache4({
   max: 2e3,
   ttl: GOOGLE_STATE_TTL_MS
 });
@@ -31032,6 +32429,85 @@ function createStoreSettingsRouter(deps) {
         success: false,
         rubros: [],
         error: err?.message || "Error al obtener rubros"
+      });
+    }
+  });
+  router.get("/api/domains/availability", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth3(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: "No autenticado" });
+      }
+      const rawName = String(req.query.name || "").trim();
+      const excludeStoreId = String(req.query.excludeStoreId || "").trim();
+      const excludeStoreSlug = String(req.query.excludeStoreSlug || "").trim().toLowerCase();
+      const check = validarNombre(rawName);
+      if (!check.valid) {
+        return res.json({
+          success: true,
+          name: check.normalized,
+          valid: false,
+          available: false,
+          reason: check.reason === "reserved" ? "reserved" : "invalid",
+          message: check.error || "Nombre inv\xE1lido."
+        });
+      }
+      const normalized = check.normalized;
+      if (process.env.DATABASE_URL) {
+        let effectiveExcludeStoreId = excludeStoreId;
+        if (!effectiveExcludeStoreId && excludeStoreSlug) {
+          const excludedStore = await getCachedStoreSummary(prisma2, excludeStoreSlug).catch(
+            () => null
+          );
+          if (excludedStore?.id) {
+            effectiveExcludeStoreId = excludedStore.id;
+          }
+        }
+        const existingStore = await prisma2.store.findFirst({
+          where: {
+            username: normalized,
+            ...effectiveExcludeStoreId ? { id: { not: effectiveExcludeStoreId } } : {}
+          },
+          select: { id: true, username: true }
+        }).catch(() => null);
+        if (existingStore && existingStore.id !== effectiveExcludeStoreId && existingStore.username.toLowerCase() !== excludeStoreSlug) {
+          return res.json({
+            success: true,
+            name: normalized,
+            valid: true,
+            available: false,
+            reason: "taken",
+            message: `"${normalized}" ya est\xE1 ocupado por otra tienda.`
+          });
+        }
+        const existingDomain = await prisma2.storeDomain?.findUnique?.({
+          where: { hostname: `${normalized}.${LIDINI_ROOT_DOMAIN}` },
+          select: { storeId: true }
+        }).catch(() => null);
+        if (existingDomain && existingDomain.storeId !== effectiveExcludeStoreId) {
+          return res.json({
+            success: true,
+            name: normalized,
+            valid: true,
+            available: false,
+            reason: "taken",
+            message: `El subdominio ${normalized}.${LIDINI_ROOT_DOMAIN} ya est\xE1 en uso.`
+          });
+        }
+      }
+      return res.json({
+        success: true,
+        name: normalized,
+        valid: true,
+        available: true,
+        reason: null,
+        message: `${normalized}.${LIDINI_ROOT_DOMAIN} est\xE1 disponible.`
+      });
+    } catch (err) {
+      console.error("Error in GET /api/domains/availability:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error verificando disponibilidad"
       });
     }
   });
@@ -34389,10 +35865,16 @@ async function adjustStoreBalanceInTransaction(prisma2, params) {
     if (!store) {
       throw new Error("Tienda no encontrada");
     }
+    const safeAmount = Number(Number(params.amount || 0).toFixed(2));
+    const safeBonus = Number(Math.max(0, Number(params.numericBonus || 0)).toFixed(2));
+    const safeDelta = Number(Number(params.delta || 0).toFixed(2));
     const currentBalance = Number(store.balance) || 0;
-    const nextBalance = Number((currentBalance + params.delta).toFixed(2));
+    const nextBalance = Number((currentBalance + safeDelta).toFixed(2));
     if (nextBalance < 0) {
       throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
+    }
+    if (!Number.isFinite(nextBalance) || Math.abs(nextBalance) > 9999999999e-2) {
+      throw new Error("El saldo resultante supera el l\xEDmite m\xE1ximo permitido (S/ 99,999,999.99)");
     }
     await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
     const updatedStore = await txPrisma.store.update({
@@ -34406,8 +35888,8 @@ async function adjustStoreBalanceInTransaction(prisma2, params) {
         storeId: params.storeId,
         type: params.isDebit ? "ajuste_admin" : "recarga_manual_admin",
         title: params.isDebit ? `Ajuste administrativo: ${params.reason}` : `Acreditaci\xF3n manual: ${params.reason}`,
-        amount: params.isDebit ? -params.amount : params.amount,
-        bonusAmount: !params.isDebit && params.numericBonus > 0 ? params.numericBonus : null,
+        amount: params.isDebit ? -safeAmount : safeAmount,
+        bonusAmount: !params.isDebit && safeBonus > 0 ? safeBonus : null,
         status: "completado",
         approvedAt: /* @__PURE__ */ new Date(),
         adminNotes: params.reason,
@@ -35094,7 +36576,7 @@ var saasConfigCache = null;
 var saasConfigInFlight = null;
 var newsGlobalCache = null;
 var newsGlobalInFlight = null;
-var adminMetricsCache = new LRUCache4({
+var adminMetricsCache = new LRUCache5({
   max: 5,
   ttl: ADMIN_METRICS_CACHE_TTL_MS
 });
@@ -38179,7 +39661,7 @@ async function createFullOrder(prisma2, params) {
     const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
     let shippingCost = 0;
     if (!freeShippingFromPromo && shouldLoadShippingZones) {
-      const allReadyTypes = prefetchedActiveZones.flatMap((z18) => z18.deliveryTypes || []);
+      const allReadyTypes = prefetchedActiveZones.flatMap((z19) => z19.deliveryTypes || []);
       const matchedDeliveryType = allReadyTypes.find((dt) => {
         const tplName = normalizeStr(dt.template);
         const customName = normalizeStr(dt.customName);
@@ -48970,8 +50452,12 @@ var updateAdminStoreNotesRequestSchema = z14.object({
 var adjustAdminStoreBalanceRequestSchema = z14.object({
   storeId: z14.string().trim().min(1, "Falta storeId"),
   mode: z14.enum(["credit", "debit"]).optional().default("credit"),
-  amount: z14.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }),
-  bonusAmount: z14.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n), { message: "Bono inv\xE1lido" }),
+  amount: z14.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }).refine((n) => n <= 9999999999e-2, {
+    message: "El monto m\xE1ximo permitido es S/ 99,999,999.99"
+  }).transform((n) => Number(n.toFixed(2))),
+  bonusAmount: z14.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n) && n >= 0 && n <= 9999999999e-2, {
+    message: "Bono inv\xE1lido (m\xE1ximo S/ 99,999,999.99)"
+  }).transform((n) => Number(n.toFixed(2))),
   reason: z14.string().trim().min(1, "Debes indicar el motivo del movimiento")
 });
 var updateAdminStoreSubscriptionRequestSchema = z14.object({
@@ -51950,7 +53436,7 @@ async function buildToolImpactPreview(params) {
       const data = spRes.data || null;
       if (toolName === "shipping_toggle_zone") {
         const zone = (data?.shippingZones || []).find(
-          (z18) => z18.id === args.zoneIdentifier || String(z18.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
+          (z19) => z19.id === args.zoneIdentifier || String(z19.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
         );
         const beforeJson2 = zone ? {
           kind: "shipping_zone",
@@ -53728,6 +55214,387 @@ function createPushRouter(deps) {
   return router;
 }
 
+// server/modules/domains/domainsRouter.ts
+import express18 from "express";
+import { z as z18 } from "zod";
+var subdomainBodySchema = z18.object({
+  storeSlug: z18.string().trim().min(1).max(60),
+  enabled: z18.boolean(),
+  subdomain: z18.string().trim().max(40).optional()
+});
+var customDomainBodySchema = z18.object({
+  storeSlug: z18.string().trim().min(1).max(60),
+  hostname: z18.string().trim().min(4).max(253)
+});
+var canonicalBodySchema = z18.object({
+  storeSlug: z18.string().trim().min(1).max(60),
+  canonicalRedirect: z18.boolean()
+});
+var storeSlugQuerySchema = z18.object({
+  storeSlug: z18.string().trim().min(1).max(60)
+});
+function createDomainsRouter(deps) {
+  const {
+    prisma: prisma2,
+    getVerifiedAuth: getVerifiedAuth3,
+    getCachedStoreSummary: getCachedStoreSummary3,
+    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreOwnerOnly: isStoreOwnerOnly2,
+    isStoreAdminSuspended: isStoreAdminSuspended2,
+    invalidateStoreLookupCache: invalidateStoreLookupCache2,
+    fetchPublicStorefrontBySlug: fetchPublicStorefrontBySlug2
+  } = deps;
+  const router = express18.Router();
+  async function resolveAuthorizedStore(req, res, rawSlug) {
+    const cleanSlug = String(rawSlug || "").toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
+    if (!cleanSlug) {
+      res.status(400).json({ success: false, error: "Falta storeSlug" });
+      return null;
+    }
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary3(cleanSlug),
+      getVerifiedAuth3(req, res)
+    ]);
+    if (!store) {
+      res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      return null;
+    }
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
+      return null;
+    }
+    if (!(isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2)(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: "Acceso denegado: Solo propietarios o administradores pueden configurar dominios."
+      });
+      return null;
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+      res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      return null;
+    }
+    return { store, auth, cleanSlug };
+  }
+  router.get("/api/domains", async (req, res) => {
+    try {
+      const parsed = storeSlugQuerySchema.safeParse(req.query || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Falta storeSlug" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const overview = await getStoreDomainsOverview(prisma2, ctx.store.id, ctx.store.username);
+      return res.json({ success: true, ...overview });
+    } catch (err) {
+      console.error("Error in GET /api/domains:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al cargar dominios"
+      });
+    }
+  });
+  router.post("/api/domains/subdomain", async (req, res) => {
+    try {
+      const parsed = subdomainBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Par\xE1metros inv\xE1lidos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const isOwnerOrPlatformAdmin = isStoreOwnerOnly2 ? isStoreOwnerOnly2(ctx.auth, ctx.store.userId) : Boolean(
+        ctx.auth.isAdmin || ctx.store.userId === ctx.auth.user?.id || ctx.store.userId === ctx.auth.dbUser?.id
+      );
+      const originClientId = String(req.headers["x-lidini-client-id"] || "").trim() || null;
+      const result = await setStoreSubdomain(prisma2, {
+        storeId: ctx.store.id,
+        enabled: parsed.data.enabled,
+        requestedName: parsed.data.subdomain,
+        isOwnerOrPlatformAdmin,
+        originClientId,
+        invalidateStoreLookupCache: invalidateStoreLookupCache2
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({
+        success: true,
+        subdomainEnabled: result.subdomainEnabled,
+        subdomain: result.subdomain,
+        newUsername: result.newUsername
+      });
+    } catch (err) {
+      console.error("Error in POST /api/domains/subdomain:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al configurar subdominio"
+      });
+    }
+  });
+  router.post("/api/domains/custom", async (req, res) => {
+    try {
+      const parsed = customDomainBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: "Ingresa un dominio v\xE1lido (ej. pedidos.mirestaurante.com)."
+        });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const result = await connectCustomDomain(prisma2, {
+        storeId: ctx.store.id,
+        rawHostname: parsed.data.hostname
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.status(201).json({ success: true, domain: result.domain });
+    } catch (err) {
+      console.error("Error in POST /api/domains/custom:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al conectar dominio propio"
+      });
+    }
+  });
+  router.post("/api/domains/custom/:domainId/verify", async (req, res) => {
+    try {
+      const domainId = String(req.params.domainId || "").trim();
+      const rawSlug = String(req.body?.storeSlug || req.query?.storeSlug || "").trim();
+      if (!domainId || !rawSlug) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, rawSlug);
+      if (!ctx) return;
+      const result = await verifyCustomDomain(prisma2, {
+        storeId: ctx.store.id,
+        domainId
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, domain: result.domain });
+    } catch (err) {
+      console.error("Error in POST /api/domains/custom/:domainId/verify:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al verificar dominio"
+      });
+    }
+  });
+  router.delete("/api/domains/custom/:domainId", async (req, res) => {
+    try {
+      const domainId = String(req.params.domainId || "").trim();
+      const rawSlug = String(req.query?.storeSlug || req.body?.storeSlug || "").trim();
+      if (!domainId || !rawSlug) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, rawSlug);
+      if (!ctx) return;
+      const result = await removeCustomDomain(prisma2, {
+        storeId: ctx.store.id,
+        domainId
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("Error in DELETE /api/domains/custom/:domainId:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al eliminar dominio"
+      });
+    }
+  });
+  router.patch("/api/domains/canonical", async (req, res) => {
+    try {
+      const parsed = canonicalBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Par\xE1metros inv\xE1lidos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const result = await setCanonicalRedirectForStore(prisma2, {
+        storeId: ctx.store.id,
+        canonicalRedirect: parsed.data.canonicalRedirect
+      });
+      return res.json({ success: true, canonicalRedirect: result.canonicalRedirect });
+    } catch (err) {
+      console.error("Error in PATCH /api/domains/canonical:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al actualizar redirecci\xF3n"
+      });
+    }
+  });
+  router.get("/api/domains/cloudflare-status", async (req, res) => {
+    const auth = await getVerifiedAuth3(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: "No autenticado" });
+    }
+    const status = await verifyCloudflareToken();
+    return res.status(status.ok ? 200 : status.status).json({
+      success: status.ok,
+      tokenStatus: status.tokenStatus || null,
+      error: status.error || null
+    });
+  });
+  router.get("/api/domains/resolve", async (req, res) => {
+    try {
+      const rawHost = String(
+        req.query.host || req.headers["x-forwarded-host"] || req.headers.host || ""
+      );
+      const resolved = await resolveHostToStore(prisma2, rawHost);
+      if (resolved.kind === "invalid_subdomain") {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          error: "Subdominio inv\xE1lido"
+        });
+      }
+      if (resolved.kind === "root") {
+        return res.json({
+          success: true,
+          kind: "root",
+          host: resolved.host,
+          redirectUrl: "https://web.lidini.com"
+        });
+      }
+      if (resolved.kind === "reserved_subdomain") {
+        return res.json({
+          success: true,
+          kind: "reserved_subdomain",
+          host: resolved.host,
+          subdomain: resolved.subdomain
+        });
+      }
+      if (resolved.kind !== "store_subdomain" && resolved.kind !== "custom_domain") {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          host: resolved.host,
+          error: "Tienda no encontrada para este dominio."
+        });
+      }
+      if (!resolved.found || !resolved.storeSlug) {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          host: resolved.host,
+          error: "Tienda no encontrada para este dominio."
+        });
+      }
+      const includeStore = String(req.query.includeStore || "") === "1";
+      const [store, primary] = await Promise.all([
+        includeStore ? fetchPublicStorefrontBySlug2(prisma2, resolved.storeSlug) : Promise.resolve(void 0),
+        resolved.storeId ? getPrimaryStoreUrlForStore(prisma2, resolved.storeId, resolved.storeSlug) : Promise.resolve(null)
+      ]);
+      return res.json({
+        success: true,
+        kind: resolved.kind,
+        host: resolved.host,
+        storeId: resolved.storeId,
+        storeSlug: resolved.storeSlug,
+        canonicalRedirect: Boolean(resolved.canonicalRedirect),
+        ...primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {},
+        ...includeStore ? { store } : {}
+      });
+    } catch (err) {
+      console.error("Error in GET /api/domains/resolve:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al resolver dominio"
+      });
+    }
+  });
+  router.get("/api/public/store-by-host", async (req, res) => {
+    try {
+      const rawHost = String(
+        req.query.host || req.headers["x-forwarded-host"] || req.headers.host || ""
+      );
+      const resolved = await resolveHostToStore(prisma2, rawHost);
+      if (resolved.kind !== "store_subdomain" && resolved.kind !== "custom_domain" || !resolved.found || !resolved.storeSlug) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      }
+      const [publicStore, primary] = await Promise.all([
+        fetchPublicStorefrontBySlug2(prisma2, resolved.storeSlug),
+        resolved.storeId ? getPrimaryStoreUrlForStore(prisma2, resolved.storeId, resolved.storeSlug) : Promise.resolve(null)
+      ]);
+      if (!publicStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      }
+      res.setHeader("Cache-Control", "public, max-age=5, stale-while-revalidate=20");
+      return res.json({
+        success: true,
+        kind: resolved.kind,
+        storeSlug: resolved.storeSlug,
+        ...primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {},
+        store: publicStore
+      });
+    } catch (err) {
+      console.error("Error in GET /api/public/store-by-host:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error cargando tienda" });
+    }
+  });
+  return router;
+}
+
+// server/modules/domains/hostResolution.ts
+var PREVIEW_HOST_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
+function isPreviewOrLocalHost(normalizedHost) {
+  if (!normalizedHost) return true;
+  if (normalizedHost === "localhost" || normalizedHost === "127.0.0.1" || normalizedHost === "0.0.0.0") {
+    return true;
+  }
+  return PREVIEW_HOST_SUFFIXES.some((suffix) => normalizedHost.endsWith(suffix));
+}
+function resolveRequestHost(rawHostHeader, rootDomain = LIDINI_ROOT_DOMAIN) {
+  const normalizedHost = normalizeHost(rawHostHeader || "");
+  const isPlatformPreviewHost = isPreviewOrLocalHost(normalizedHost);
+  const classification = isPlatformPreviewHost ? { kind: "root", host: normalizedHost } : classifyHost(normalizedHost, rootDomain);
+  return {
+    normalizedHost,
+    classification,
+    isPlatformPreviewHost
+  };
+}
+function createHostResolutionMiddleware(options) {
+  const rootDomain = options?.rootDomain || LIDINI_ROOT_DOMAIN;
+  const prisma2 = options?.prisma;
+  return async (req, res, next) => {
+    try {
+      const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+      const context = resolveRequestHost(rawHost, rootDomain);
+      res.locals.resolvedHost = context;
+      if (context.classification.kind === "invalid_subdomain") {
+        return res.status(404).send("Subdominio no encontrado");
+      }
+      if (context.isPlatformPreviewHost) {
+        return next();
+      }
+      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
+      if (!isApiOrAsset && req.method === "GET" && req.path === "/" && (context.classification.kind === "root" || context.classification.kind === "reserved_subdomain" && context.classification.subdomain === "www")) {
+        return res.redirect(302, `https://web.${rootDomain}`);
+      }
+      if (prisma2 && !isApiOrAsset && (context.classification.kind === "store_subdomain" || context.classification.kind === "custom_domain")) {
+        const resolved = await resolveHostToStore(prisma2, context.normalizedHost);
+        if ((resolved.kind === "store_subdomain" || resolved.kind === "custom_domain") && resolved.found && resolved.storeSlug) {
+          res.locals.resolvedStore = resolved;
+          res.setHeader("X-Lidini-Store-Slug", resolved.storeSlug);
+          return next();
+        }
+        return res.status(404).send("Tienda no encontrada");
+      }
+      return next();
+    } catch {
+      return next();
+    }
+  };
+}
+
 // server.ts
 var runtimeNodeEnv = process.env.NODE_ENV;
 var runtimePort = process.env.PORT;
@@ -53809,7 +55676,11 @@ if (!normalizedDatabaseUrl) {
 } else {
   try {
     prisma = new PrismaClient({
-      datasources: { db: { url: normalizedDatabaseUrl } }
+      datasources: { db: { url: normalizedDatabaseUrl } },
+      transactionOptions: {
+        maxWait: 1e4,
+        timeout: 25e3
+      }
     });
     if (!isProductionEnv) {
       void prisma.$connect().catch(() => {
@@ -53824,7 +55695,7 @@ if (!normalizedDatabaseUrl) {
     prisma = createMockPrisma();
   }
 }
-var app = express18();
+var app = express19();
 app.set("etag", "weak");
 var portArgIdx = process.argv.indexOf("--port");
 var cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
@@ -53866,11 +55737,11 @@ var chatbotModule2 = createChatbotModule({
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(prisma, cutoffDate)
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule2.invalidateStoreCache?.(keyOrId));
-var webhookJsonParser = express18.json({ limit: "30mb" });
+var webhookJsonParser = express19.json({ limit: "30mb" });
 app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
 app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
-app.use("/api/r2/upload", express18.json({ limit: "25mb" }));
-var mpWebhookJsonParser = express18.json({ limit: "1mb" });
+app.use("/api/r2/upload", express19.json({ limit: "25mb" }));
+var mpWebhookJsonParser = express19.json({ limit: "1mb" });
 app.post(
   "/api/webhooks/mercadopago",
   mpWebhookJsonParser,
@@ -53880,9 +55751,10 @@ app.post(
     notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
   })
 );
-app.use(express18.json({ limit: "1mb" }));
-app.use(express18.urlencoded({ extended: true, limit: "1mb" }));
+app.use(express19.json({ limit: "1mb" }));
+app.use(express19.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
+app.use(createHostResolutionMiddleware({ prisma }));
 app.use("/api", createRouteTimingMiddleware(200));
 app.use("/api", (req, res, next) => {
   const accept = String(req.headers["accept-encoding"] || "");
@@ -54117,6 +55989,7 @@ app.use(
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
     isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchFullStoreBySlug: fetchFullStoreBySlug2,
@@ -54193,6 +56066,19 @@ app.use(
     invalidateStoreLookupCache
   })
 );
+app.use(
+  createDomainsRouter({
+    prisma,
+    getVerifiedAuth: getVerifiedAuth2,
+    getCachedStoreSummary: getCachedStoreSummary2,
+    isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
+    isStoreAdminSuspended,
+    invalidateStoreLookupCache,
+    fetchPublicStorefrontBySlug
+  })
+);
 app.all("/api/{*splat}", (_req, res) => {
   res.status(404).json({ success: false, error: "Ruta API no encontrada" });
 });
@@ -54218,6 +56104,7 @@ async function startServer() {
   });
   chatbotModule2.startChatbotHealthMonitor();
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
+  const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
     prisma,
     getAppVersionInfo,
@@ -54275,7 +56162,7 @@ async function startServer() {
       "version.json"
     ]);
     app.use(
-      express18.static(distDir, {
+      express19.static(distDir, {
         setHeaders(res, filePath) {
           const base = path5.basename(filePath);
           if (NO_CACHE_FILES.has(base) || /^workbox-.*\.js$/i.test(base)) {
@@ -54302,6 +56189,7 @@ async function startServer() {
     console.log(`Lidini app and R2 storage API running on http://0.0.0.0:${port}`);
   });
   const gracefulShutdown = async () => {
+    stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);
     process.exit(0);

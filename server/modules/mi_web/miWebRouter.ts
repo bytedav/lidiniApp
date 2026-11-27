@@ -11,11 +11,14 @@ import {
   updateMiWebCategoriesRequestSchema,
 } from './miWebSchemas';
 
+import type { StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
+
 export interface MiWebRouterDeps {
   prisma: PrismaClient;
   getVerifiedAuth: (req: Request, res: Response) => Promise<{
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
+    dbUser?: { id?: string } | null;
     isAdmin: boolean;
     memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
@@ -30,8 +33,13 @@ export interface MiWebRouterDeps {
   } | null>;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreOwnerOnly?: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
-  invalidateStoreLookupCache: (keyOrId?: string) => void;
+  invalidateStoreLookupCache: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
   fetchFullStoreBySlug: (cleanSlug: string) => Promise<any>;
   selfPauseReason: string;
 }
@@ -43,6 +51,7 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchFullStoreBySlug,
@@ -133,12 +142,24 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
       }
 
+      const isOwnerOrPlatformAdmin = isStoreOwnerOnly
+        ? isStoreOwnerOnly(auth, store.userId)
+        : Boolean(
+            auth.isAdmin || store.userId === auth.user?.id || store.userId === auth.dbUser?.id
+          );
+      const headerClientId = String(req.headers['x-lidini-client-id'] || '').trim();
+      const bodyClientId =
+        typeof parsed.data.originClientId === 'string' ? parsed.data.originClientId.trim() : '';
+      const originClientId = headerClientId || bodyClientId || null;
+
       const result = await publishMiWebStorefront(serviceDeps, {
         store,
         cleanSlug,
         config,
         storePatch,
         categories: incomingCategories,
+        isOwnerOrPlatformAdmin,
+        originClientId,
       });
 
       return res.json({ success: true, ...result });

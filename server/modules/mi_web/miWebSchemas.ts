@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const publishMiWebRequestSchema = z
   .object({
     storeSlug: z.any().optional(),
+    originClientId: z.string().optional(),
     config: z.record(z.string(), z.any()).optional(),
     storePatch: z.record(z.string(), z.any()).optional(),
     categories: z.array(z.any()).optional(),

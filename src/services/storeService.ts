@@ -3,6 +3,7 @@ import { authRedirectUrl } from './authRedirect';
 import { CLIENT_TAB_ID } from '../utils/clientTabId';
 import { clearBootSnapshot } from '../lib/bootSnapshot';
 import { clearAllSessionSwrStores } from '../lib/swrStorage';
+import { validarNombre } from '@/lib/reserved';
 import { 
   Product, 
   StoreSettings, 
@@ -473,6 +474,17 @@ export function primeStoreDataCache(slug: string, rawStore: any): void {
       },
       expiresAt: Date.now() + 5 * 60_000,
     });
+  }
+}
+
+export function invalidateResolvedStoreCache(slugOrId?: string): void {
+  const raw = (slugOrId || '').toLowerCase().trim();
+  if (!raw) return;
+  const clean = raw.replace(/[^a-z0-9_-]/g, '');
+  for (const key of new Set([raw, clean].filter(Boolean))) {
+    prefetchedStoreCache.delete(key);
+    resolvedStoreCache.delete(key);
+    resolveStoreInFlight.delete(key);
   }
 }
 
@@ -1646,6 +1658,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     billingCards: Array.isArray(storeRow.billingCards) ? storeRow.billingCards : undefined,
     apiKeys: Array.isArray(storeRow.apiKeys) ? storeRow.apiKeys : undefined,
     integrations: Array.isArray(storeRow.integrations) ? storeRow.integrations : undefined,
+    domains: Array.isArray(storeRow.domains) ? storeRow.domains : undefined,
     transactions: [],
     links: [],
   };
@@ -2480,24 +2493,31 @@ const SETTINGS_SAVE_TIMEOUT_MS = 12_000;
 
 export async function syncStoreSettingsToSupabase(
   username: string,
-  updatedSettings: Partial<StoreSettings>
+  updatedSettings: Partial<StoreSettings>,
+  storeId?: string
 ): Promise<SyncStoreSettingsResult> {
   try {
     const currentSlug = username.toLowerCase().trim();
+    const lookupSlug = (storeId || currentSlug).trim();
     let targetUsername = currentSlug;
+    let payloadSettings = updatedSettings;
 
     if (updatedSettings.username !== undefined && updatedSettings.username.trim() !== '') {
-      const cleanNew = updatedSettings.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
-      if (!cleanNew) {
+      const nameCheck = validarNombre(updatedSettings.username);
+      if (!nameCheck.valid) {
         return {
           success: false,
           error:
-            'El nombre de usuario no es válido. Debe contener solo letras, números, guiones (-) o guiones bajos (_).',
+            nameCheck.error ||
+            'El nombre de usuario no es válido. Debe contener solo letras, números o guiones (-).',
         };
       }
 
-      if (cleanNew !== currentSlug) {
-        targetUsername = cleanNew;
+      if (nameCheck.normalized !== currentSlug) {
+        targetUsername = nameCheck.normalized;
+      }
+      if (nameCheck.normalized !== updatedSettings.username) {
+        payloadSettings = { ...updatedSettings, username: nameCheck.normalized };
       }
     }
 
@@ -2515,8 +2535,8 @@ export async function syncStoreSettingsToSupabase(
             ...(authHeader ? { Authorization: authHeader } : {}),
           },
           body: JSON.stringify({
-            storeSlug: currentSlug,
-            settings: updatedSettings,
+            storeSlug: lookupSlug,
+            settings: payloadSettings,
             originClientId: CLIENT_TAB_ID,
           }),
         });
@@ -2538,8 +2558,11 @@ export async function syncStoreSettingsToSupabase(
 
     const srvData = await srvRes.json().catch(() => null);
     if (srvRes.ok && srvData?.success) {
-      if (targetUsername !== currentSlug) {
-        resolvedStoreCache.delete(currentSlug);
+      const resolvedNext = (srvData.newUsername || targetUsername || '').toLowerCase().trim();
+      if (resolvedNext !== currentSlug) {
+        invalidateResolvedStoreCache(currentSlug);
+        invalidateResolvedStoreCache(resolvedNext);
+        if (storeId) invalidateResolvedStoreCache(storeId);
       }
 
       const rawUpdated = srvData.updatedFields as Record<string, any> | undefined;

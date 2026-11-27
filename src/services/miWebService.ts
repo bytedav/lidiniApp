@@ -1,5 +1,6 @@
 import { DaySchedule, MiWebConfig, MiWebLiveDbContext, StoreCategoryItem } from '../types';
-import { fetchWithAuthRetry } from './storeService';
+import { fetchWithAuthRetry, invalidateResolvedStoreCache } from './storeService';
+import { CLIENT_TAB_ID } from '../utils/clientTabId';
 
 export interface PublishMiWebPayload {
   storeSlug: string;
@@ -32,6 +33,7 @@ export interface PublishMiWebPayload {
     disabledReason?: string;
   };
   categories?: StoreCategoryItem[];
+  originClientId?: string;
 }
 
 export async function publishMiWebApi(payload: PublishMiWebPayload): Promise<{
@@ -46,14 +48,22 @@ export async function publishMiWebApi(payload: PublishMiWebPayload): Promise<{
   error?: string;
 }> {
   try {
+    const clientId = payload.originClientId || CLIENT_TAB_ID;
     const res = await fetchWithAuthRetry('/api/mi-web/publish', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Lidini-Client-Id': clientId,
+      },
+      body: JSON.stringify({ ...payload, originClientId: clientId }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success) {
       return { success: false, error: data?.error || 'No se pudo publicar la web.' };
+    }
+    if (data.newUsername && data.newUsername !== payload.storeSlug) {
+      invalidateResolvedStoreCache(payload.storeSlug);
+      invalidateResolvedStoreCache(data.newUsername);
     }
     return {
       success: true,

@@ -139,11 +139,21 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
 
       const normalized = check.normalized;
       if (process.env.DATABASE_URL) {
+        let effectiveExcludeStoreId = excludeStoreId;
+        if (!effectiveExcludeStoreId && excludeStoreSlug) {
+          const excludedStore = await getCachedStoreSummary(prisma, excludeStoreSlug).catch(
+            () => null
+          );
+          if (excludedStore?.id) {
+            effectiveExcludeStoreId = excludedStore.id;
+          }
+        }
+
         const existingStore = await prisma.store
           .findFirst({
             where: {
               username: normalized,
-              deletedAt: null,
+              ...(effectiveExcludeStoreId ? { id: { not: effectiveExcludeStoreId } } : {}),
             },
             select: { id: true, username: true },
           })
@@ -151,7 +161,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
 
         if (
           existingStore &&
-          existingStore.id !== excludeStoreId &&
+          existingStore.id !== effectiveExcludeStoreId &&
           existingStore.username.toLowerCase() !== excludeStoreSlug
         ) {
           return res.json({
@@ -171,7 +181,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
           })
           .catch(() => null);
 
-        if (existingDomain && existingDomain.storeId !== excludeStoreId) {
+        if (existingDomain && existingDomain.storeId !== effectiveExcludeStoreId) {
           return res.json({
             success: true,
             name: normalized,

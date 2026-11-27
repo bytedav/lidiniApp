@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 export async function updateStoreForMiWebPublish(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   storeId: string,
   data: Record<string, any>
 ) {

@@ -67,11 +67,13 @@ import {
   clearPendingInviteToken,
   fetchStoreInvitationPreview,
   acceptStoreInvitationByToken,
+  invalidateResolvedStoreCache,
   type StoreInvitePreview
 } from './services/storeService';
 import {
   hasPendingWorkspaceWrites,
   hydrateStoreWorkspaceFromSettings,
+  migrateWorkspaceConfigSlug,
 } from './services/workspaceConfigService';
 import { syncStoreDomainsToWorkspace } from './services/domainService';
 import { deleteImageFromR2 } from './services/r2Service';
@@ -1490,12 +1492,13 @@ export default function App() {
   const syncBalance = async () => {
     if (!resolveStorePermissions(settingsRef.current).canManageBilling) return;
     const slug = settingsRef.current.username;
-    if (!slug || isSyncingBalanceRef.current) return;
+    const lookupKey = settingsRef.current.id || slug;
+    if (!lookupKey || isSyncingBalanceRef.current) return;
     // Evita pisar el estado optimista justo después de crear una recarga local
     if (Date.now() - lastLocalTxAtRef.current < 2500) return;
     isSyncingBalanceRef.current = true;
     try {
-      const fresh = await refreshBalanceData(slug);
+      const fresh = await refreshBalanceData(lookupKey);
       if (!fresh) return;
       setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
       setTransactions((prev) => {
@@ -1698,8 +1701,73 @@ export default function App() {
     };
   };
 
+  const applyStoreUsernameChange = (
+    oldSlug?: string | null,
+    newSlug?: string | null,
+    storeIdHint?: string | null
+  ) => {
+    const cleanOld = (oldSlug || '').toLowerCase().trim();
+    const cleanNew = (newSlug || '').toLowerCase().trim();
+    if (!cleanNew || cleanOld === cleanNew) return;
+
+    migrateWorkspaceConfigSlug(cleanOld, cleanNew);
+    setPreferredStoreSlug(cleanNew);
+    if (cleanOld) invalidateResolvedStoreCache(cleanOld);
+    invalidateResolvedStoreCache(cleanNew);
+    if (storeIdHint) invalidateResolvedStoreCache(storeIdHint);
+
+    const activeSess = getActiveSession();
+    if (activeSess) {
+      const nextStores = Array.isArray(activeSess.stores)
+        ? activeSess.stores.map((s) =>
+            (storeIdHint && s.id === storeIdHint) ||
+            (cleanOld && s.username.toLowerCase() === cleanOld)
+              ? { ...s, username: cleanNew }
+              : s
+          )
+        : activeSess.stores;
+      setActiveSession({
+        ...activeSess,
+        slug:
+          !activeSess.slug || activeSess.slug.toLowerCase() === cleanOld
+            ? cleanNew
+            : activeSess.slug,
+        ...(nextStores ? { stores: nextStores } : {}),
+      });
+    }
+
+    setUserBusinesses((prev) => {
+      const updated = prev.map((b) =>
+        (storeIdHint && b.id === storeIdHint) ||
+        (cleanOld && b.username.toLowerCase() === cleanOld)
+          ? { ...b, username: cleanNew }
+          : b
+      );
+      const cached = businessesSwrCache.get('current');
+      if (cached) {
+        businessesSwrCache.set('current', {
+          ...cached,
+          businesses: updated,
+        });
+      }
+      return updated;
+    });
+
+    void syncStoreDomainsToWorkspace(cleanNew).catch(() => {});
+  };
+
   const applyPartialSectionsPayload = (partial: PartialStoreSectionsPayload) => {
-    const slug = settingsRef.current.username;
+    const prevUsername = settingsRef.current.username;
+    const prevStoreId = settingsRef.current.id;
+    const incomingUsername = partial.settings?.username || partial.username;
+    if (
+      incomingUsername &&
+      prevUsername &&
+      incomingUsername.toLowerCase().trim() !== prevUsername.toLowerCase().trim()
+    ) {
+      applyStoreUsernameChange(prevUsername, incomingUsername, partial.storeId || prevStoreId);
+    }
+    const slug = incomingUsername || prevUsername;
     const skipWorkspaceHydration =
       (activeTabRef.current === 'configuracion' && settingsDirtyRef.current) ||
       hasPendingWorkspaceWrites(slug);
@@ -1815,7 +1883,8 @@ export default function App() {
 
   const syncStoreSections = async (scopes: StoreInvalidateScope[]) => {
     const slug = settingsRef.current.username;
-    if (!slug || scopes.length === 0) return;
+    const storeLookupKey = settingsRef.current.id || slug;
+    if (!storeLookupKey || scopes.length === 0) return;
     if (scopes.includes('all')) {
       await syncCatalog();
       return;
@@ -1828,7 +1897,7 @@ export default function App() {
     if (scopeSet.has('contacts')) {
       setContactsSyncTick((t) => t + 1);
       if (customersLoadedRef.current) {
-        void loadCustomersOnDemand(slug, true);
+        void loadCustomersOnDemand(storeLookupKey, true);
       }
     }
 
@@ -1858,9 +1927,11 @@ export default function App() {
 
     const startedAt = Date.now();
     const [catalogPage, ordersPage, partial] = await Promise.all([
-      wantsCatalog ? loadFullPaginatedCatalog(slug) : Promise.resolve(null),
-      wantsOrders ? fetchPaginatedOrders(slug, { limit: 30 }) : Promise.resolve(null),
-      metadataSections.length > 0 ? fetchStoreSections(slug, metadataSections) : Promise.resolve(null),
+      wantsCatalog ? loadFullPaginatedCatalog(storeLookupKey) : Promise.resolve(null),
+      wantsOrders ? fetchPaginatedOrders(storeLookupKey, { limit: 30 }) : Promise.resolve(null),
+      metadataSections.length > 0
+        ? fetchStoreSections(storeLookupKey, metadataSections)
+        : Promise.resolve(null),
     ]);
 
     if (
@@ -1923,13 +1994,14 @@ export default function App() {
 
   const syncCatalog = async () => {
     const slug = settingsRef.current.username;
-    if (!slug || isSyncingCatalogRef.current) return;
+    const storeLookupKey = settingsRef.current.id || slug;
+    if (!storeLookupKey || isSyncingCatalogRef.current) return;
     if (pendingWritesRef.current > 0) return;
     if (Date.now() - lastWriteAtRef.current < 1500) return;
     isSyncingCatalogRef.current = true;
     const startedAt = Date.now();
     try {
-      const fresh = await loadStoreData(slug, { forceFull: true });
+      const fresh = await loadStoreData(storeLookupKey, { forceFull: true });
       // Si durante la consulta empezó o terminó otra escritura, se descarta este resultado para no revertir cambios recién guardados
       if (
         !fresh ||
@@ -1941,10 +2013,18 @@ export default function App() {
       }
       hasFullStoreRef.current = true;
       lastStoreLoadedAtRef.current = Date.now();
+      const freshUsername = fresh.settings.username;
+      if (
+        freshUsername &&
+        slug &&
+        freshUsername.toLowerCase().trim() !== slug.toLowerCase().trim()
+      ) {
+        applyStoreUsernameChange(slug, freshUsername, fresh.settings.id || settingsRef.current.id);
+      }
       // Configuración (datos del negocio, horarios, medios de pago, campos del pedido, cupones, apariencia)
       const skipWorkspaceHydration =
         (activeTabRef.current === 'configuracion' && settingsDirtyRef.current) ||
-        hasPendingWorkspaceWrites(slug);
+        hasPendingWorkspaceWrites(freshUsername || slug);
       if (!skipWorkspaceHydration) {
         hydrateStoreWorkspaceFromSettings(fresh.settings);
         setSettings((prev) => {
@@ -2719,7 +2799,12 @@ export default function App() {
     }));
 
     const res = await trackWrite(
-      () => syncStoreSettingsToSupabase(prevSettingsSnapshot.username, newSettings),
+      () =>
+        syncStoreSettingsToSupabase(
+          prevSettingsSnapshot.username,
+          newSettings,
+          prevSettingsSnapshot.id
+        ),
       ['settings'],
       { skipPostWriteRefetch: true }
     );
@@ -2743,6 +2828,17 @@ export default function App() {
     if (newSettings.paymentConfig !== undefined) sectionLoadedAtRef.current.payment = now;
 
     const finalUsername = res.newUsername || newSettings.username || prevSettingsSnapshot.username;
+    if (
+      finalUsername &&
+      prevSettingsSnapshot.username &&
+      finalUsername.toLowerCase().trim() !== prevSettingsSnapshot.username.toLowerCase().trim()
+    ) {
+      applyStoreUsernameChange(
+        prevSettingsSnapshot.username,
+        finalUsername,
+        prevSettingsSnapshot.id
+      );
+    }
     const uf = res.updatedFields;
     setSettings((prev) => ({
       ...prev,
@@ -4105,10 +4201,30 @@ export default function App() {
                     navigateDashboardRoute({ tab: 'mi-web', miWebRail: rail, miWebDrill: drill })
                   }
                   onUpdateSettings={(nextSettings) => {
+                    const prevUsername = settingsRef.current.username;
+                    if (
+                      nextSettings.username &&
+                      prevUsername &&
+                      nextSettings.username.toLowerCase().trim() !== prevUsername.toLowerCase().trim()
+                    ) {
+                      applyStoreUsernameChange(
+                        prevUsername,
+                        nextSettings.username,
+                        nextSettings.id || settingsRef.current.id
+                      );
+                    }
                     setSettings(nextSettings);
                     if (nextSettings.categoriesFull) {
                       setCategories(nextSettings.categoriesFull.map((c) => c.name));
                     }
+                  }}
+                  onSaveStoreSlug={async (nextSlug) => {
+                    const res = await handleUpdateSettings({ username: nextSlug });
+                    return {
+                      success: res.success,
+                      error: res.error,
+                      newUsername: res.newUsername,
+                    };
                   }}
                   onSavePaymentConfig={async (nextPaymentConfig) => {
                     const res = await handleUpdateSettings({ paymentConfig: nextPaymentConfig });

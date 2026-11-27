@@ -4,8 +4,19 @@
 import { notifyAction } from '../components/ActionToast';
 import { AgentDbSummaryDTO, saveAgentConfigApi } from './chatbotService';
 import { getActiveSession, saveWorkspaceSettingsToBackend } from './storeService';
-import type { StoreDomainsWorkspaceConfig, StoreSettings } from '../types';
-import { resolvePrimaryStoreLink, sanitizeSlugCandidate, validarNombre } from '@/lib/reserved';
+import type {
+  CustomDomainRecord,
+  StoreDomainSslStatus,
+  StoreDomainStatus,
+  StoreDomainsWorkspaceConfig,
+  StoreSettings,
+} from '../types';
+import {
+  LIDINI_ROOT_DOMAIN,
+  resolvePrimaryStoreLink,
+  sanitizeSlugCandidate,
+  validarNombre,
+} from '@/lib/reserved';
 
 export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'directo';
 export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
@@ -2331,6 +2342,163 @@ export function hydrateWorkspaceConfigFromServer(
   return nextBundle;
 }
 
+function resolveDomainsFromSettings(
+  slug: string,
+  rawDomains: StoreSettings['domains'],
+  fallback: StoreDomainsWorkspaceConfig
+): StoreDomainsWorkspaceConfig {
+  if (!Array.isArray(rawDomains)) {
+    return {
+      ...fallback,
+      subdomainEnabled: true,
+      subdomain: slug || fallback.subdomain,
+    };
+  }
+  const suffix = `.${LIDINI_ROOT_DOMAIN}`;
+  const subRow = rawDomains.find((d) => d.tipo === 'subdominio' && d.estado !== 'error');
+  let nextSubdomain = slug || fallback.subdomain;
+  if (subRow?.hostname) {
+    const cleanHost = String(subRow.hostname).trim().toLowerCase();
+    nextSubdomain = cleanHost.endsWith(suffix)
+      ? cleanHost.slice(0, -suffix.length) || nextSubdomain
+      : cleanHost;
+  }
+
+  const existingCustomById = new Map<string, CustomDomainRecord>();
+  const existingCustomByHost = new Map<string, CustomDomainRecord>();
+  for (const c of fallback.customDomains || []) {
+    if (c.id) existingCustomById.set(c.id, c);
+    if (c.hostname) existingCustomByHost.set(c.hostname.toLowerCase(), c);
+  }
+
+  const customRows = rawDomains.filter((d) => d.tipo === 'personalizado');
+  const nextCustomDomains: CustomDomainRecord[] = customRows.map((row) => {
+    const cleanHost = String(row.hostname || '').trim().toLowerCase();
+    const prev = existingCustomById.get(row.id) || existingCustomByHost.get(cleanHost);
+    const estado: StoreDomainStatus =
+      row.estado === 'activo' || row.estado === 'error' ? row.estado : 'pendiente';
+    const sslEstado: StoreDomainSslStatus =
+      row.sslEstado === 'activo' || row.sslEstado === 'validando' || row.sslEstado === 'error'
+        ? row.sslEstado
+        : estado === 'activo'
+          ? 'activo'
+          : 'pendiente';
+    return {
+      id: row.id,
+      hostname: cleanHost,
+      tipo: 'personalizado',
+      cfCustomHostnameId: prev?.cfCustomHostnameId ?? null,
+      estado,
+      sslEstado,
+      verificacionDetalle: prev?.verificacionDetalle ?? [],
+      errorMensaje: prev?.errorMensaje ?? null,
+      creadoEn: prev?.creadoEn ?? new Date().toISOString(),
+      verificadoEn: prev?.verificadoEn ?? null,
+      lastCheckedAt: prev?.lastCheckedAt ?? null,
+    };
+  });
+
+  const canonicalRedirect = customRows.some(
+    (d) => d.estado === 'activo' && Boolean(d.canonicalRedirect)
+  );
+
+  return {
+    ...fallback,
+    subdomainEnabled: true,
+    subdomain: nextSubdomain,
+    canonicalRedirect,
+    customDomains: nextCustomDomains,
+  };
+}
+
+export function migrateWorkspaceConfigSlug(oldSlug?: string, newSlug?: string): void {
+  if (typeof window === 'undefined') return;
+  const cleanOld = (oldSlug || '').toLowerCase().trim();
+  const cleanNew = (newSlug || '').toLowerCase().trim();
+  if (!cleanNew || cleanOld === cleanNew) return;
+
+  try {
+    let hadPendingAgentTimer = false;
+    let hadPendingWsTimer = false;
+    if (cleanOld) {
+      const agentTimer = syncTimersBySlug.get(cleanOld);
+      if (agentTimer) {
+        window.clearTimeout(agentTimer);
+        syncTimersBySlug.delete(cleanOld);
+        hadPendingAgentTimer = true;
+      }
+      const wsTimer = workspaceSyncTimersBySlug.get(cleanOld);
+      if (wsTimer) {
+        window.clearTimeout(wsTimer);
+        workspaceSyncTimersBySlug.delete(cleanOld);
+        hadPendingWsTimer = true;
+      }
+      const oldSummary = dbSummaryBySlug.get(cleanOld);
+      if (oldSummary && !dbSummaryBySlug.has(cleanNew)) {
+        dbSummaryBySlug.set(cleanNew, oldSummary);
+      }
+      dbSummaryBySlug.delete(cleanOld);
+    }
+
+    const oldRaw = cleanOld ? window.localStorage.getItem(storageKey(cleanOld)) : null;
+    const base = oldRaw ? loadWorkspaceConfig(cleanOld) : loadWorkspaceConfig(cleanNew);
+    const nextDomains: StoreDomainsWorkspaceConfig = {
+      ...base.business.domains,
+      subdomainEnabled: true,
+      subdomain: cleanNew,
+      subdomainUpdatedAt: new Date().toISOString(),
+    };
+    const defaultItem = !base.visualCatalog.customized
+      ? buildDefaultStoreVisualCatalogItem(cleanNew, nextDomains)
+      : null;
+    const nextVisualCatalog =
+      !base.visualCatalog.customized && defaultItem
+        ? {
+            ...base.visualCatalog,
+            draftItems: [{ ...defaultItem }],
+            publishedItems: [{ ...defaultItem }],
+          }
+        : base.visualCatalog;
+
+    const nextBundle: WorkspaceConfigBundle = {
+      ...base,
+      business: {
+        ...base.business,
+        domains: nextDomains,
+      },
+      visualCatalog: nextVisualCatalog,
+    };
+
+    window.localStorage.setItem(storageKey(cleanNew), JSON.stringify(nextBundle));
+    if (cleanOld && cleanOld !== 'default') {
+      window.localStorage.removeItem(storageKey(cleanOld));
+    }
+
+    if (!isRestrictedSessionMember() && cleanNew !== 'default') {
+      if (hadPendingAgentTimer) {
+        const timerId = window.setTimeout(() => {
+          syncTimersBySlug.delete(cleanNew);
+          executeAgentBackendSync(cleanNew);
+        }, 550);
+        syncTimersBySlug.set(cleanNew, timerId);
+      }
+      if (hadPendingWsTimer) {
+        const timerId = window.setTimeout(() => {
+          workspaceSyncTimersBySlug.delete(cleanNew);
+          executeWorkspaceBackendSync(cleanNew);
+        }, 450);
+        workspaceSyncTimersBySlug.set(cleanNew, timerId);
+      }
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'domains' } })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): WorkspaceConfigBundle {
   const slug = (settings.username || '').toLowerCase().trim();
   const current = loadWorkspaceConfig(slug, {
@@ -2433,6 +2601,12 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
       }))
     : current.business.apiKeys;
 
+  const hydratedDomains = resolveDomainsFromSettings(
+    slug,
+    settings.domains,
+    current.business.domains
+  );
+
   const nextBusiness: BusinessWorkspaceConfig = {
     country: settings.country || current.business.country,
     currency: settings.currency || current.business.currency,
@@ -2476,8 +2650,20 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     },
     billingCards,
     apiKeys,
-    domains: current.business.domains,
+    domains: hydratedDomains,
   };
+
+  const defaultStoreVisItem = !current.visualCatalog.customized
+    ? buildDefaultStoreVisualCatalogItem(slug, hydratedDomains)
+    : null;
+  const nextVisualCatalog =
+    !current.visualCatalog.customized && defaultStoreVisItem
+      ? {
+          ...current.visualCatalog,
+          draftItems: [{ ...defaultStoreVisItem }],
+          publishedItems: [{ ...defaultStoreVisItem }],
+        }
+      : current.visualCatalog;
 
   const nextIntegrations: IntegrationsWorkspaceConfig = Array.isArray(settings.integrations)
     ? (() => {
@@ -2525,6 +2711,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     business: nextBusiness,
     integrations: nextIntegrations,
     metrics: nextMetrics,
+    visualCatalog: nextVisualCatalog,
   };
 
   if (typeof window !== 'undefined') {

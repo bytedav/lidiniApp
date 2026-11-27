@@ -1,7 +1,15 @@
 import { PrismaClient } from '@prisma/client';
+import { LIDINI_ROOT_DOMAIN, validarNombre } from '../../../lib/reserved';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
-import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
+import { publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 import { SELF_PAUSE_REASON, isStoreAdminSuspended } from '../auth/authService';
+import {
+  findAnyStoreByUsernameInRepo,
+  findStoreDomainByHostnameInRepo,
+  listStoreDomainsInRepo,
+  upsertStoreSubdomainInRepo,
+} from '../domains/domainsRepo';
+import { invalidateDomainHostCache } from '../domains/domainsService';
 import {
   normalizeShippingZonesForRead,
   saveStoreBusinessHoursSchedule,
@@ -21,7 +29,11 @@ import {
 
 export interface MiWebServiceDeps {
   prisma: PrismaClient;
-  invalidateStoreLookupCache: (keyOrId?: string) => void;
+  invalidateStoreLookupCache: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
   fetchFullStoreBySlug?: (cleanSlug: string) => Promise<any>;
   selfPauseReason?: string;
 }
@@ -245,6 +257,8 @@ export async function publishMiWebStorefront(
     config: Record<string, any>;
     storePatch?: Record<string, any>;
     categories?: any[];
+    isOwnerOrPlatformAdmin?: boolean;
+    originClientId?: string | null;
   }
 ) {
   const { prisma, invalidateStoreLookupCache } = deps;
@@ -253,9 +267,44 @@ export async function publishMiWebStorefront(
 
   let targetUsername = store.username;
   if (storePatch?.username !== undefined && String(storePatch.username).trim() !== '') {
-    const cleanNew = String(storePatch.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
-    if (cleanNew && cleanNew !== store.username) {
-      targetUsername = cleanNew;
+    const slugCheck = validarNombre(String(storePatch.username));
+    if (slugCheck.normalized !== store.username) {
+      if (params.isOwnerOrPlatformAdmin === false) {
+        const permErr: any = new Error(
+          'Solo el propietario puede modificar el enlace o subdominio de la tienda.'
+        );
+        permErr.statusCode = 403;
+        throw permErr;
+      }
+      if (!slugCheck.valid) {
+        const valErr: any = new Error(slugCheck.error || 'El enlace de la tienda no es válido.');
+        valErr.statusCode = 400;
+        throw valErr;
+      }
+      if (process.env.DATABASE_URL) {
+        const [conflictingStore, conflictingDomain] = await Promise.all([
+          findAnyStoreByUsernameInRepo(prisma, slugCheck.normalized, store.id),
+          findStoreDomainByHostnameInRepo(
+            prisma,
+            `${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN}`
+          ),
+        ]);
+        if (conflictingStore) {
+          const dupErr: any = new Error(
+            `El enlace "${slugCheck.normalized}" ya está en uso por otra tienda.`
+          );
+          dupErr.statusCode = 409;
+          throw dupErr;
+        }
+        if (conflictingDomain && conflictingDomain.storeId !== store.id) {
+          const dupErr: any = new Error(
+            `El subdominio ${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN} ya está en uso por otra tienda.`
+          );
+          dupErr.statusCode = 409;
+          throw dupErr;
+        }
+      }
+      targetUsername = slugCheck.normalized;
     }
   }
 
@@ -355,10 +404,29 @@ export async function publishMiWebStorefront(
     storeUpdate.disabledReason = cleanReason || resolvedSelfPauseReason;
   }
 
-  const updatedStore = await updateStoreForMiWebPublish(prisma, store.id, storeUpdate).catch((e: any) => {
+  const isUsernameRenamed = targetUsername !== store.username;
+  const existingSubHosts =
+    isUsernameRenamed && process.env.DATABASE_URL
+      ? (await listStoreDomainsInRepo(prisma, store.id))
+          .filter((r) => r.tipo === 'subdominio')
+          .map((r) => r.hostname)
+      : [];
+
+  const updatedStore = await (isUsernameRenamed && process.env.DATABASE_URL
+    ? prisma.$transaction(async (tx) => {
+        const updated = await updateStoreForMiWebPublish(tx, store.id, storeUpdate);
+        await upsertStoreSubdomainInRepo(tx, {
+          storeId: store.id,
+          hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
+          enabled: true,
+        });
+        return updated;
+      })
+    : updateStoreForMiWebPublish(prisma, store.id, storeUpdate)
+  ).catch((e: any) => {
     if (e?.code === 'P2002') {
       const dupErr: any = new Error(`El enlace "${targetUsername}" ya está en uso por otra tienda.`);
-      dupErr.statusCode = 400;
+      dupErr.statusCode = 409;
       throw dupErr;
     }
     throw e;
@@ -388,11 +456,26 @@ export async function publishMiWebStorefront(
     await saveStoreBusinessHoursSchedule(prisma, store.id, storePatch.businessHoursSchedule);
   }
 
-  invalidateStoreLookupCache(cleanSlug);
-  invalidateStoreLookupCache(store.id);
+  if (isUsernameRenamed) {
+    for (const prevHost of existingSubHosts) {
+      invalidateDomainHostCache(prevHost);
+    }
+    invalidateDomainHostCache(`${store.username}.${LIDINI_ROOT_DOMAIN}`);
+    invalidateDomainHostCache(`${targetUsername}.${LIDINI_ROOT_DOMAIN}`);
+  }
+
   invalidateStoreContextCache(store.id);
-  if (targetUsername) invalidateStoreLookupCache(targetUsername);
-  publishStoreInvalidate(store.id, ['catalog', 'core', 'settings']);
+  invalidateStoreLookupCache(store.id, ['catalog', 'core', 'settings'], [
+    cleanSlug,
+    store.username,
+    targetUsername,
+  ]);
+  publishStoreInvalidate(
+    store.id,
+    ['catalog', 'core', 'settings'],
+    null,
+    params.originClientId || null
+  );
 
   return {
     newUsername: updatedStore.username,

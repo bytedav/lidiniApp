@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { LIDINI_ROOT_DOMAIN, validarNombre } from '../../../lib/reserved';
 import { invalidateDomainHostCache } from '../domains/domainsService';
-import { upsertStoreSubdomainInRepo } from '../domains/domainsRepo';
+import {
+  findAnyStoreByUsernameInRepo,
+  findStoreDomainByHostnameInRepo,
+  listStoreDomainsInRepo,
+  upsertStoreSubdomainInRepo,
+} from '../domains/domainsRepo';
 import {
   StepTimer,
   bumpStoreEtagVersion,
@@ -847,6 +852,7 @@ export async function fetchStoreSectionsBySlug(
           };
       if (sectionSet.has('core') || sectionSet.has('settings')) {
         partial.subscription = r.subscription || null;
+        partial.domains = Array.isArray(r.domains) ? r.domains : [];
       }
       if (sectionSet.has('catalog')) {
         partial.products = r.products || [];
@@ -1150,16 +1156,13 @@ export async function updateStoreSettings(
           };
         }
         if (process.env.DATABASE_URL) {
-          const conflictingStore = await prisma.store
-            .findFirst({
-              where: {
-                username: slugCheck.normalized,
-                id: { not: store.id },
-                deletedAt: null,
-              },
-              select: { id: true },
-            })
-            .catch(() => null);
+          const [conflictingStore, conflictingDomain] = await Promise.all([
+            findAnyStoreByUsernameInRepo(prisma, slugCheck.normalized, store.id).catch(() => null),
+            findStoreDomainByHostnameInRepo(
+              prisma,
+              `${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN}`
+            ).catch(() => null),
+          ]);
           if (conflictingStore) {
             return {
               status: 409,
@@ -1169,12 +1172,6 @@ export async function updateStoreSettings(
               },
             };
           }
-          const conflictingDomain = await prisma.storeDomain
-            .findUnique({
-              where: { hostname: `${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN}` },
-              select: { storeId: true },
-            })
-            .catch(() => null);
           if (conflictingDomain && conflictingDomain.storeId !== store.id) {
             return {
               status: 409,
@@ -1424,11 +1421,34 @@ export async function updateStoreSettings(
     let savedPaymentConfig: Record<string, any> | undefined;
     let removedPaymentQrUrls: string[] = [];
 
+    const isRenamingUsername = storeUpdateData.username !== undefined && hasDatabase;
+    const prevSubHosts = isRenamingUsername
+      ? (await listStoreDomainsInRepo(prisma, store.id).catch(() => []))
+          .filter((r) => r.tipo === 'subdominio')
+          .map((r) => r.hostname)
+      : [];
+
     if (Object.keys(storeUpdateData).length > 0) {
       tasks.push(
-        timer.measure('db_store_update', () =>
-          updateStoreSettingsRecord(prisma, store.id, storeUpdateData, targetUsername)
-        )
+        timer.measure('db_store_update', async () => {
+          if (isRenamingUsername) {
+            return prisma.$transaction(async (tx) => {
+              const updated = await updateStoreSettingsRecord(
+                tx,
+                store.id,
+                storeUpdateData,
+                targetUsername
+              );
+              await upsertStoreSubdomainInRepo(tx, {
+                storeId: store.id,
+                hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
+                enabled: true,
+              });
+              return updated;
+            });
+          }
+          return updateStoreSettingsRecord(prisma, store.id, storeUpdateData, targetUsername);
+        })
       );
     }
 
@@ -1517,13 +1537,12 @@ export async function updateStoreSettings(
     if (storeUpdateData.username !== undefined && process.env.DATABASE_URL) {
       const oldSubHost = `${store.username}.${LIDINI_ROOT_DOMAIN}`;
       const newSubHost = `${targetUsername}.${LIDINI_ROOT_DOMAIN}`;
-      await upsertStoreSubdomainInRepo(prisma, {
-        storeId: store.id,
-        hostname: newSubHost,
-        enabled: true,
-      }).catch(() => {});
+      for (const prevHost of prevSubHosts) {
+        invalidateDomainHostCache(prevHost);
+      }
       invalidateDomainHostCache(oldSubHost);
       invalidateDomainHostCache(newSubHost);
+      invalidateStoreContextCache(store.id);
     }
 
     if (storeUpdateData.showMiWebModule !== undefined) {
@@ -1554,7 +1573,11 @@ export async function updateStoreSettings(
       invalidateScopes.length > 0 ? invalidateScopes : ['settings'];
 
     timer.measureSync('cache_invalidate', () => {
-      invalidateStoreLookupCache(store.id, effectiveScopes, [cleanSlug, targetUsername]);
+      invalidateStoreLookupCache(store.id, effectiveScopes, [
+        cleanSlug,
+        store.username,
+        targetUsername,
+      ]);
       publishStoreInvalidate(store.id, effectiveScopes, null, originClientId || null);
     });
 

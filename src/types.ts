@@ -316,6 +316,14 @@ export interface StoreSettings {
     configJson?: Record<string, any> | null;
     connectedAt?: string | null;
   }>;
+  domains?: Array<{
+    id: string;
+    tipo: string;
+    hostname: string;
+    estado: string;
+    sslEstado?: string;
+    canonicalRedirect?: boolean;
+  }>;
 }
 
 export type MiWebColorMode = 'automatico' | 'claro' | 'oscuro';

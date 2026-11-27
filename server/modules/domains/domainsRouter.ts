@@ -13,13 +13,21 @@ import {
 } from './domainsService';
 import { verifyCloudflareToken } from './cloudflareClient';
 
+import type { StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
+
 export interface DomainsRouterDeps {
   prisma: PrismaClient;
   getVerifiedAuth: (req: express.Request, res: express.Response) => Promise<any>;
   getCachedStoreSummary: (slugOrId: string) => Promise<any>;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreManagerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreOwnerOnly?: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
+  invalidateStoreLookupCache?: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
   fetchPublicStorefrontBySlug: (prisma: PrismaClient, cleanSlug: string) => Promise<any>;
 }
 
@@ -50,7 +58,9 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
+    invalidateStoreLookupCache,
     fetchPublicStorefrontBySlug,
   } = deps;
 
@@ -128,10 +138,22 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
       const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
       if (!ctx) return;
 
+      const isOwnerOrPlatformAdmin = isStoreOwnerOnly
+        ? isStoreOwnerOnly(ctx.auth, ctx.store.userId)
+        : Boolean(
+            ctx.auth.isAdmin ||
+              ctx.store.userId === ctx.auth.user?.id ||
+              ctx.store.userId === ctx.auth.dbUser?.id
+          );
+      const originClientId = String(req.headers['x-lidini-client-id'] || '').trim() || null;
+
       const result = await setStoreSubdomain(prisma, {
         storeId: ctx.store.id,
         enabled: parsed.data.enabled,
         requestedName: parsed.data.subdomain,
+        isOwnerOrPlatformAdmin,
+        originClientId,
+        invalidateStoreLookupCache,
       });
 
       if (!result.ok) {
@@ -142,6 +164,7 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
         success: true,
         subdomainEnabled: result.subdomainEnabled,
         subdomain: result.subdomain,
+        newUsername: result.newUsername,
       });
     } catch (err: any) {
       console.error('Error in POST /api/domains/subdomain:', err);

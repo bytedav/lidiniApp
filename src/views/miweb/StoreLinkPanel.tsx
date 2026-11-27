@@ -62,6 +62,11 @@ interface StoreLinkPanelProps {
   draftSlug: string;
   planKey?: string;
   onApplyDraftSlug: (nextSlug: string) => void;
+  onSaveStoreSlug?: (nextSlug: string) => Promise<{
+    success: boolean;
+    error?: string;
+    newUsername?: string;
+  }>;
   onNavigateToPlans?: () => void;
 }
 
@@ -85,6 +90,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
   draftSlug,
   planKey,
   onApplyDraftSlug,
+  onSaveStoreSlug,
   onNavigateToPlans,
 }) => {
   const savedStoreSlug = String(settings.username || '').trim().toLowerCase();
@@ -94,6 +100,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
   );
   const [connectingCustomDomain, setConnectingCustomDomain] = useState<boolean>(false);
   const [deletingDomainId, setDeletingDomainId] = useState<string | null>(null);
+  const [savingSlug, setSavingSlug] = useState<boolean>(false);
 
   const persistDomains = (nextDomains: StoreDomainsWorkspaceConfig) => {
     setDomainsConfig(nextDomains);
@@ -194,9 +201,9 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     return () => window.clearTimeout(timer);
   }, [slugInput, currentDraftSlug, savedStoreSlug, domainsConfig.subdomain, settings.id]);
 
-  const handleApplySlug = (e: React.FormEvent) => {
+  const handleApplySlug = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditStoreIdentity || !isSlugDirty) return;
+    if (!canEditStoreIdentity || !isSlugDirty || savingSlug) return;
     const check = validarNombre(slugInput);
     if (!check.valid) {
       notifyAction(check.error || 'Nombre inválido.', 'error');
@@ -206,6 +213,48 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       notifyAction(slugAvailability.message || 'No disponible.', 'error');
       return;
     }
+
+    if (onSaveStoreSlug) {
+      setSavingSlug(true);
+      try {
+        const res = await onSaveStoreSlug(check.normalized);
+        if (!res.success) {
+          notifyAction(res.error || 'No se pudo actualizar el enlace.', 'error');
+          return;
+        }
+        const finalSlug = String(res.newUsername || check.normalized).trim().toLowerCase();
+        onApplyDraftSlug(finalSlug);
+        setSlugInput(finalSlug);
+        setSlugAvailability(null);
+        const nextLocalDomains: StoreDomainsWorkspaceConfig = {
+          ...domainsConfig,
+          subdomainEnabled: true,
+          subdomain: finalSlug,
+          subdomainUpdatedAt: new Date().toISOString(),
+        };
+        setDomainsConfig(nextLocalDomains);
+        setStoreDomainsLocally(finalSlug, nextLocalDomains);
+        void fetchStoreDomainsFromApi(finalSlug).then((domRes) => {
+          if (!domRes.success) return;
+          const synced: StoreDomainsWorkspaceConfig = {
+            ...nextLocalDomains,
+            subdomainEnabled: true,
+            subdomain: domRes.subdomain || finalSlug,
+            canonicalRedirect: Boolean(domRes.canonicalRedirect),
+            customDomains: Array.isArray(domRes.customDomains)
+              ? domRes.customDomains
+              : nextLocalDomains.customDomains,
+          };
+          setDomainsConfig(synced);
+          setStoreDomainsLocally(finalSlug, synced);
+        });
+        notifyAction('Enlace y subdominio actualizados.', 'success');
+      } finally {
+        setSavingSlug(false);
+      }
+      return;
+    }
+
     onApplyDraftSlug(check.normalized);
     persistDomains({
       ...domainsConfig,
@@ -399,7 +448,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
               type="text"
               value={slugInput}
               maxLength={30}
-              disabled={!canEditStoreIdentity}
+              disabled={!canEditStoreIdentity || savingSlug}
               onChange={(e) =>
                 setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
               }
@@ -413,12 +462,20 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             disabled={
               !canEditStoreIdentity ||
               !isSlugDirty ||
+              savingSlug ||
               !slugValidation.valid ||
               Boolean(slugAvailability && !slugAvailability.available)
             }
             className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-35"
           >
-            Guardar
+            {savingSlug ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Spinner className="size-3.5" />
+                Guardando...
+              </span>
+            ) : (
+              'Guardar'
+            )}
           </Button>
         </div>
 

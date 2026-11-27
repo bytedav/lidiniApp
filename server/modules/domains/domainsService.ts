@@ -8,6 +8,7 @@ import {
   validarDominioPersonalizado,
   validarNombre,
 } from '../../../lib/reserved';
+import { publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   createCustomHostnameInCloudflare,
@@ -22,7 +23,7 @@ import {
   createCustomDomainInRepo,
   deleteStoreDomainByIdInRepo,
   findActiveStoreByHostInRepo,
-  findConflictingStoreByUsernameInRepo,
+  findAnyStoreByUsernameInRepo,
   findStoreDomainByHostnameInRepo,
   findStoreDomainByIdInRepo,
   getStoreWithPlanForDomains,
@@ -187,9 +188,16 @@ export async function setStoreSubdomain(
     storeId: string;
     enabled: boolean;
     requestedName?: string;
+    isOwnerOrPlatformAdmin?: boolean;
+    originClientId?: string | null;
+    invalidateStoreLookupCache?: (
+      keyOrId?: string,
+      scopes?: StoreInvalidateScope[],
+      extraAliases?: string[]
+    ) => void;
   }
 ): Promise<
-  | { ok: true; subdomainEnabled: boolean; subdomain: string }
+  | { ok: true; subdomainEnabled: boolean; subdomain: string; newUsername: string }
   | { ok: false; status: number; error: string }
 > {
   const store = await getStoreWithPlanForDomains(prisma, params.storeId);
@@ -208,11 +216,21 @@ export async function setStoreSubdomain(
   }
 
   const normalizedName = nameCheck.normalized;
+  const isRenamingUsername = normalizedName !== store.username;
+  if (isRenamingUsername && params.isOwnerOrPlatformAdmin === false) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Solo el propietario puede modificar el enlace o subdominio de la tienda.',
+    };
+  }
+
   const fullHostname = `${normalizedName}.${LIDINI_ROOT_DOMAIN}`;
 
-  const [conflictingStore, existingDomain] = await Promise.all([
-    findConflictingStoreByUsernameInRepo(prisma, normalizedName, store.id),
+  const [conflictingStore, existingDomain, existingRows] = await Promise.all([
+    findAnyStoreByUsernameInRepo(prisma, normalizedName, store.id),
     findStoreDomainByHostnameInRepo(prisma, fullHostname),
+    listStoreDomainsInRepo(prisma, store.id),
   ]);
 
   if (conflictingStore) {
@@ -231,24 +249,52 @@ export async function setStoreSubdomain(
     };
   }
 
-  const prevSub = await listStoreDomainsInRepo(prisma, store.id).then((rows) =>
-    rows.find((r) => r.tipo === 'subdominio')
-  );
+  const prevSubHosts = existingRows
+    .filter((r) => r.tipo === 'subdominio')
+    .map((r) => r.hostname);
 
-  await upsertStoreSubdomainInRepo(prisma, {
-    storeId: store.id,
-    hostname: fullHostname,
-    enabled: params.enabled,
-  });
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (isRenamingUsername) {
+        await tx.store.update({
+          where: { id: store.id },
+          data: { username: normalizedName },
+        });
+      }
+      await upsertStoreSubdomainInRepo(tx, {
+        storeId: store.id,
+        hostname: fullHostname,
+        enabled: params.enabled,
+      });
+    });
+  } catch (e: any) {
+    if (e?.code === 'P2002') {
+      return {
+        ok: false,
+        status: 409,
+        error: `El enlace o subdominio "${normalizedName}" ya está en uso por otro negocio.`,
+      };
+    }
+    throw e;
+  }
 
-  if (prevSub?.hostname) invalidateDomainHostCache(prevSub.hostname);
+  for (const prevHost of prevSubHosts) {
+    invalidateDomainHostCache(prevHost);
+  }
+  invalidateDomainHostCache(`${store.username}.${LIDINI_ROOT_DOMAIN}`);
   invalidateDomainHostCache(fullHostname);
   invalidateStoreContextCache(store.id);
+  params.invalidateStoreLookupCache?.(store.id, ['core', 'settings'], [
+    store.username,
+    normalizedName,
+  ]);
+  publishStoreInvalidate(store.id, ['core', 'settings'], null, params.originClientId || null);
 
   return {
     ok: true,
     subdomainEnabled: params.enabled,
     subdomain: normalizedName,
+    newUsername: normalizedName,
   };
 }
 

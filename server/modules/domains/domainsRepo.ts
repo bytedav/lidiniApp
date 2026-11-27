@@ -1,5 +1,7 @@
-import type { PrismaClient, StoreDomainSslStatus, StoreDomainStatus } from '@prisma/client';
+import type { Prisma, PrismaClient, StoreDomainSslStatus, StoreDomainStatus } from '@prisma/client';
 import { classifyHost, LIDINI_ROOT_DOMAIN } from '../../../lib/reserved';
+
+type DbClient = PrismaClient | Prisma.TransactionClient;
 
 export async function getStoreWithPlanForDomains(prisma: PrismaClient, storeId: string) {
   return prisma.store.findUnique({
@@ -40,14 +42,14 @@ export async function findStoreSubdomainInRepo(prisma: PrismaClient, storeId: st
   });
 }
 
-export async function findStoreDomainByHostnameInRepo(prisma: PrismaClient, hostname: string) {
+export async function findStoreDomainByHostnameInRepo(prisma: DbClient, hostname: string) {
   return prisma.storeDomain.findUnique({
     where: { hostname: hostname.trim().toLowerCase() },
   });
 }
 
 export async function findStoreDomainByIdInRepo(
-  prisma: PrismaClient,
+  prisma: DbClient,
   domainId: string,
   storeId: string
 ) {
@@ -56,8 +58,8 @@ export async function findStoreDomainByIdInRepo(
   });
 }
 
-export async function findConflictingStoreByUsernameInRepo(
-  prisma: PrismaClient,
+export async function findAnyStoreByUsernameInRepo(
+  prisma: DbClient,
   username: string,
   excludeStoreId: string
 ) {
@@ -65,32 +67,53 @@ export async function findConflictingStoreByUsernameInRepo(
     where: {
       username: username.trim().toLowerCase(),
       id: { not: excludeStoreId },
-      deletedAt: null,
     },
-    select: { id: true },
+    select: { id: true, deletedAt: true },
   });
 }
 
+export async function findConflictingStoreByUsernameInRepo(
+  prisma: DbClient,
+  username: string,
+  excludeStoreId: string
+) {
+  return findAnyStoreByUsernameInRepo(prisma, username, excludeStoreId);
+}
+
 export async function upsertStoreSubdomainInRepo(
-  prisma: PrismaClient,
+  prisma: DbClient,
   params: {
     storeId: string;
     hostname: string;
     enabled: boolean;
   }
 ) {
-  const existing = await prisma.storeDomain.findFirst({
+  const cleanHost = params.hostname.trim().toLowerCase();
+  const existingRows = await prisma.storeDomain.findMany({
     where: { storeId: params.storeId, tipo: 'subdominio' },
-    select: { id: true },
+    orderBy: { creadoEn: 'desc' },
+    select: { id: true, hostname: true },
   });
 
-  if (existing) {
+  const targetRow = existingRows.find((r) => r.hostname === cleanHost) || existingRows[0];
+  const staleDuplicateIds = existingRows
+    .filter((r) => !targetRow || r.id !== targetRow.id)
+    .map((r) => r.id);
+
+  if (staleDuplicateIds.length > 0) {
+    await prisma.storeDomain.deleteMany({
+      where: { id: { in: staleDuplicateIds } },
+    });
+  }
+
+  if (targetRow) {
     return prisma.storeDomain.update({
-      where: { id: existing.id },
+      where: { id: targetRow.id },
       data: {
-        hostname: params.hostname,
+        hostname: cleanHost,
         estado: params.enabled ? 'activo' : 'pendiente',
         sslEstado: params.enabled ? 'activo' : 'pendiente',
+        errorMensaje: null,
         verificadoEn: params.enabled ? new Date() : null,
       },
     });
@@ -100,7 +123,7 @@ export async function upsertStoreSubdomainInRepo(
     data: {
       storeId: params.storeId,
       tipo: 'subdominio',
-      hostname: params.hostname,
+      hostname: cleanHost,
       estado: params.enabled ? 'activo' : 'pendiente',
       sslEstado: params.enabled ? 'activo' : 'pendiente',
       verificadoEn: params.enabled ? new Date() : null,
@@ -216,13 +239,20 @@ export async function findActiveStoreByHostInRepo(prisma: PrismaClient, normaliz
   });
 
   if (domainRow?.store) {
-    return {
-      storeId: domainRow.store.id,
-      storeSlug: domainRow.store.username,
-      isAccountDisabled: Boolean(domainRow.store.isDisabled),
-      tipo: domainRow.tipo,
-      canonicalRedirect: Boolean(domainRow.canonicalRedirect),
-    };
+    const isStaleSubdomainRow =
+      domainRow.tipo === 'subdominio' &&
+      `${String(domainRow.store.username || '').trim().toLowerCase()}.${LIDINI_ROOT_DOMAIN}` !==
+        normalizedHost;
+
+    if (!isStaleSubdomainRow) {
+      return {
+        storeId: domainRow.store.id,
+        storeSlug: domainRow.store.username,
+        isAccountDisabled: Boolean(domainRow.store.isDisabled),
+        tipo: domainRow.tipo,
+        canonicalRedirect: Boolean(domainRow.canonicalRedirect),
+      };
+    }
   }
 
   const classified = classifyHost(normalizedHost, LIDINI_ROOT_DOMAIN);

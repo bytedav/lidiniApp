@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { measureDb } from '../../core';
 
 export const REMOVED_INTEGRATION_PROVIDER_KEYS = [
@@ -565,18 +565,7 @@ const STORE_WORKSPACE_SQL = `
   ), '[]'::json) AS integrations
 `;
 
-export const FULL_STORE_SUBQUERIES_SQL = `
-  ${STORE_CORE_ROW_SQL},
-  ${STORE_CATALOG_SQL},
-  ${STORE_SCHEDULES_SQL},
-  ${STORE_PROMOTIONS_SQL},
-  ${STORE_BALANCE_SQL},
-  ${STORE_ORDERS_SQL},
-  ${STORE_VISITS_SQL},
-  '[]'::json AS customers,
-  ${STORE_SHIPPING_SQL},
-  ${STORE_PAYMENT_SQL},
-  ${STORE_WORKSPACE_SQL},
+const STORE_DOMAINS_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -590,6 +579,21 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     FROM store_domains sd
     WHERE sd."storeId" = s.id
   ), '[]'::json) AS domains
+`;
+
+export const FULL_STORE_SUBQUERIES_SQL = `
+  ${STORE_CORE_ROW_SQL},
+  ${STORE_CATALOG_SQL},
+  ${STORE_SCHEDULES_SQL},
+  ${STORE_PROMOTIONS_SQL},
+  ${STORE_BALANCE_SQL},
+  ${STORE_ORDERS_SQL},
+  ${STORE_VISITS_SQL},
+  '[]'::json AS customers,
+  ${STORE_SHIPPING_SQL},
+  ${STORE_PAYMENT_SQL},
+  ${STORE_WORKSPACE_SQL},
+  ${STORE_DOMAINS_SQL}
 `;
 
 export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
@@ -968,6 +972,7 @@ export async function findStoreSectionsBySlugRaw(
 
   if (set.has('core') || set.has('settings')) {
     selectParts.push(STORE_CORE_ROW_SQL);
+    selectParts.push(STORE_DOMAINS_SQL);
   }
   if (set.has('catalog')) {
     selectParts.push(STORE_CATALOG_SQL);
@@ -1245,6 +1250,16 @@ export async function findStoreSectionsBySlugPrismaFallback(
 
   if (set.has('core') || set.has('settings')) {
     include.subscription = { include: { planConfig: true } };
+    include.domains = {
+      orderBy: { creadoEn: 'desc' },
+      select: {
+        id: true,
+        tipo: true,
+        hostname: true,
+        estado: true,
+        canonicalRedirect: true,
+      },
+    };
   }
   if (set.has('catalog')) {
     include.products = {
@@ -1435,7 +1450,7 @@ export async function findStoreMediaUrlsById(prisma: PrismaClient, storeId: stri
 }
 
 export async function updateStoreSettingsRecord(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   storeId: string,
   storeUpdateData: any,
   targetUsername: string
@@ -1451,7 +1466,7 @@ export async function updateStoreSettingsRecord(
           const dupErr: any = new Error(
             `El nombre de usuario "${targetUsername}" ya está en uso por otra tienda.`
           );
-          dupErr.statusCode = 400;
+          dupErr.statusCode = 409;
           throw dupErr;
         }
         throw e;

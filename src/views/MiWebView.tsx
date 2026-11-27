@@ -81,6 +81,11 @@ const BUSINESS_HOURS_TIMEZONES = [
 interface MiWebViewProps {
   settings: StoreSettings;
   onUpdateSettings: (newSettings: StoreSettings) => void | Promise<boolean | void>;
+  onSaveStoreSlug?: (nextSlug: string) => Promise<{
+    success: boolean;
+    error?: string;
+    newUsername?: string;
+  }>;
   onSavePaymentConfig?: (nextPaymentConfig: PaymentPageConfig) => Promise<boolean>;
   onBackToHome: () => void;
   onNavigateToSettings: (subTab: ConfiguracionSubTab) => void;
@@ -126,6 +131,7 @@ const EmeraldSwitch: React.FC<{
 export const MiWebView: React.FC<MiWebViewProps> = ({
   settings,
   onUpdateSettings,
+  onSaveStoreSlug,
   onSavePaymentConfig,
   onBackToHome,
   onNavigateToSettings,
@@ -436,7 +442,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     setIsPublishing(true);
     try {
       const res = await publishMiWebApi({
-        storeSlug: targetSlug,
+        storeSlug: settings.id || targetSlug,
         config: draft,
         storePatch: {
           username: canEditStoreIdentity
@@ -1066,6 +1072,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             draftSlug={draftSlug}
             planKey={subscriptionPlanKey}
             onApplyDraftSlug={(nextSlug) => setDraftSlug(nextSlug)}
+            onSaveStoreSlug={onSaveStoreSlug}
             onNavigateToPlans={onNavigateToPlans}
           />
         </div>

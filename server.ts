@@ -565,6 +565,7 @@ app.use(
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchFullStoreBySlug,
@@ -656,7 +657,9 @@ app.use(
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
+    invalidateStoreLookupCache,
     fetchPublicStorefrontBySlug,
   })
 );
