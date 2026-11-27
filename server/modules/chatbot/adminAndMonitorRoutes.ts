@@ -150,6 +150,73 @@ export function registerChatbotAdminAndMonitor(
     }
   });
 
+  adminRouter.post('/disconnect', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res
+          .status(adminCheck.status || 403)
+          .json({ success: false, error: adminCheck.error });
+      }
+
+      const storeId = typeof req.body?.storeId === 'string' ? req.body.storeId.trim() : '';
+      const instanceName =
+        typeof req.body?.instanceName === 'string' ? req.body.instanceName.trim() : '';
+
+      if (!storeId && !instanceName) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Se requiere storeId o instanceName' });
+      }
+
+      if (instanceName && getEvolutionConfig().isConfigured) {
+        await deleteEvolutionInstance(instanceName).catch(() => false);
+      }
+
+      let targetName = instanceName || storeId;
+      if (storeId && process.env.DATABASE_URL) {
+        const store = await prisma.store
+          .findUnique({ where: { id: storeId }, select: { username: true } })
+          .catch(() => null);
+        if (store?.username) targetName = store.username;
+        await clearDisconnectedInstanceConfig(storeId);
+        publishStoreEvent({
+          type: 'config:updated',
+          storeId,
+          config: { connectionStatus: 'disconnected', connectedPhone: null, lastQrCode: null },
+        });
+      }
+
+      if (process.env.DATABASE_URL) {
+        await prisma.adminAuditLog
+          .create({
+            data: {
+              adminUserId: adminCheck.user?.id || null,
+              action: 'EDITAR_CONFIG_SAAS',
+              targetEntity: storeId ? 'Store' : 'SaasSetting',
+              targetId: storeId || instanceName,
+              targetName,
+              details: {
+                operation: 'admin_force_disconnect_whatsapp',
+                storeId: storeId || null,
+                instanceName: instanceName || null,
+                executedBy: adminCheck.user?.email || null,
+              },
+              ip: String(req.ip || '').slice(0, 120) || null,
+              userAgent: String(req.headers['user-agent'] || '').slice(0, 300) || null,
+            },
+          })
+          .catch(() => {});
+      }
+
+      return res.json({ success: true, disconnected: true, storeId: storeId || null, instanceName: instanceName || null });
+    } catch (err: any) {
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al desconectar instancia WhatsApp' });
+    }
+  });
+
   async function notifyOrderStatusChangeToWhatsapp(
     orderId: string,
     newStatus: string

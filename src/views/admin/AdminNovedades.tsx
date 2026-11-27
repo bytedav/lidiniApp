@@ -8,6 +8,10 @@ import {
   IoCalendarOutline,
   IoStorefrontOutline,
   IoChevronForwardOutline,
+  IoCreateOutline,
+  IoSearchOutline,
+  IoEyeOutline,
+  IoEyeOffOutline,
 } from '../../components/Icons';
 import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
 import { getCanonicalPlanMeta } from '../../utils/planMeta';
@@ -22,6 +26,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '../../components/ui/empty';
+import { Input } from '../../components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 import {
   Sheet,
   SheetContent,
@@ -36,6 +48,8 @@ interface AdminNovedadesProps {
   isLoading: boolean;
   onRefresh: () => void;
   onOpenCreate: () => void;
+  onEditNews: (news: AdminNewsItem) => void;
+  onTogglePublish: (news: AdminNewsItem) => void;
   onDeleteNews: (news: AdminNewsItem) => void;
 }
 
@@ -44,10 +58,41 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
   isLoading,
   onRefresh,
   onOpenCreate,
+  onEditNews,
+  onTogglePublish,
   onDeleteNews,
 }) => {
   const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [publishFilter, setPublishFilter] = useState<'todas' | 'publicadas' | 'borradores'>('todas');
+  const [badgeFilter, setBadgeFilter] = useState<string>('todos');
+
   const selectedNews = selectedNewsId ? newsList.find((n) => n.id === selectedNewsId) || null : null;
+
+  const availableFilterBadges = useMemo(() => {
+    const set = new Set<string>();
+    newsList.forEach((n) => {
+      if (n.badge) set.add(n.badge);
+    });
+    return Array.from(set);
+  }, [newsList]);
+
+  const filteredNews = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return newsList.filter((item) => {
+      const isPub = item.isPublished !== false;
+      if (publishFilter === 'publicadas' && !isPub) return false;
+      if (publishFilter === 'borradores' && isPub) return false;
+      if (badgeFilter !== 'todos' && item.badge !== badgeFilter) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        (item.storeName || '').toLowerCase().includes(q) ||
+        item.badge.toLowerCase().includes(q)
+      );
+    });
+  }, [newsList, searchQuery, publishFilter, badgeFilter]);
 
   const columns = useMemo<LidiniColumnDef<AdminNewsItem>[]>(
     () => [
@@ -75,9 +120,12 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
       {
         accessorKey: 'title',
         header: 'Título',
-        meta: { cellClassName: 'max-w-[300px]' },
+        meta: { cellClassName: 'max-w-[280px]' },
         cell: ({ row }) => (
-          <div className="font-bold text-slate-900 truncate">{row.original.title}</div>
+          <div>
+            <div className="font-bold text-slate-900 truncate">{row.original.title}</div>
+            <div className="text-[11px] text-slate-500 truncate mt-0.5">{row.original.description}</div>
+          </div>
         ),
       },
       {
@@ -115,12 +163,26 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
         },
       },
       {
+        id: 'estado',
+        accessorFn: (row) => (row.isPublished !== false ? 'publicado' : 'borrador'),
+        header: 'Estado',
+        meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
+        cell: ({ row }) => {
+          const isPub = row.original.isPublished !== false;
+          return (
+            <Badge variant={isPub ? 'success' : 'secondary'} appearance="light" size="xs">
+              {isPub ? 'Publicado' : 'Borrador'}
+            </Badge>
+          );
+        },
+      },
+      {
         id: 'fecha',
         accessorFn: (row) => row.createdAt || row.dateStr || '',
         header: 'Fecha',
         meta: {
           headerClassName: 'whitespace-nowrap',
-          cellClassName: 'whitespace-nowrap text-xs text-slate-500',
+          cellClassName: 'whitespace-nowrap text-xs font-mono tabular-nums text-slate-500',
         },
         cell: ({ row }) => {
           const item = row.original;
@@ -132,62 +194,139 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
       {
         id: 'acciones',
         enableSorting: false,
-        header: () => <span className="block text-right">Detalle</span>,
+        header: () => <span className="block text-right">Acciones</span>,
         meta: {
           headerClassName: 'text-right whitespace-nowrap',
           cellClassName: 'text-right whitespace-nowrap',
         },
-        cell: ({ row }) => (
-          <Button
-            type="button"
-            variant="soft"
-            size="xs"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedNewsId(row.original.id);
-            }}
-          >
-            <span>Ver</span>
-            <IoChevronForwardOutline className="w-3.5 h-3.5" />
-          </Button>
-        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const isPub = item.isPublished !== false;
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePublish(item);
+                }}
+                title={isPub ? 'Pausar / pasar a borrador' : 'Publicar comunicado'}
+                className="text-slate-500 hover:text-[#164e43]"
+              >
+                {isPub ? <IoEyeOutline className="w-4 h-4" /> : <IoEyeOffOutline className="w-4 h-4" />}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditNews(item);
+                }}
+                title="Editar comunicado"
+                className="text-slate-500 hover:text-[#164e43]"
+              >
+                <IoCreateOutline className="w-4 h-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="soft"
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedNewsId(item.id);
+                }}
+              >
+                <span>Ver</span>
+                <IoChevronForwardOutline className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          );
+        },
       },
     ],
-    []
+    [onEditNews, onTogglePublish]
   );
 
   return (
-    <div className="space-y-6">
-      {/* Barra superior */}
-      <Card className="p-4 rounded-xl border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
-        <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
-          <IoMegaphoneOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-          <span className="truncate">Novedades y Anuncios</span>
-        </h3>
+    <div className="space-y-5">
+      {/* Barra superior y filtros */}
+      <Card className="p-4 rounded-xl border-slate-200/80 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
+            <IoMegaphoneOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+            <span className="truncate">Novedades y Anuncios</span>
+            <Badge variant="secondary" size="xs" className="font-mono tabular-nums">
+              {newsList.length}
+            </Badge>
+          </h3>
 
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon-sm"
-            onClick={onRefresh}
-            title="Refrescar novedades"
-          >
-            <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              onClick={onRefresh}
+              title="Refrescar novedades"
+            >
+              <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </Button>
 
-          <Button type="button" size="sm" onClick={onOpenCreate} className="whitespace-nowrap">
-            <IoAddCircleOutline className="w-4 h-4 shrink-0" />
-            <span className="sm:hidden">Nueva</span>
-            <span className="hidden sm:inline">Nueva Novedad</span>
-          </Button>
+            <Button type="button" size="sm" onClick={onOpenCreate} className="whitespace-nowrap">
+              <IoAddCircleOutline className="w-4 h-4 shrink-0" />
+              <span className="sm:hidden">Nueva</span>
+              <span className="hidden sm:inline">Nueva Novedad</span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-slate-100">
+          <div className="relative flex-1 min-w-0">
+            <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar comunicado, mensaje o empresa destino..."
+              className="h-8 pl-9 text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Select value={publishFilter} onValueChange={(v) => setPublishFilter(v as any)}>
+              <SelectTrigger className="w-36 h-8 text-xs bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todos estados</SelectItem>
+                <SelectItem value="publicadas">Publicadas</SelectItem>
+                <SelectItem value="borradores">Borradores</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={badgeFilter} onValueChange={setBadgeFilter}>
+              <SelectTrigger className="w-36 h-8 text-xs bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todas etiquetas</SelectItem>
+                {availableFilterBadges.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {b}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </Card>
 
       {/* Tabla ordenable y paginada */}
       <DataTable
         columns={columns}
-        data={newsList}
+        data={filteredNews}
         isLoading={isLoading}
         loadingRows={5}
         pageSize={20}
@@ -200,7 +339,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                 <IoMegaphoneOutline className="size-5 text-slate-400" />
               </EmptyMedia>
               <EmptyTitle className="text-sm font-semibold text-slate-700">
-                Sin novedades publicadas
+                Sin novedades coincidentes
               </EmptyTitle>
               <EmptyDescription className="text-xs text-slate-500">
                 Publica un comunicado para avisar novedades o mejoras a los comercios.
@@ -210,12 +349,12 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
         }
       />
 
-      {/* Ventana lateral (Drawer) de Detalle de Novedad */}
+      {/* Drawer de Detalle de Novedad */}
       <Sheet open={Boolean(selectedNews)} onOpenChange={(open) => !open && setSelectedNewsId(null)}>
-        <SheetContent side="right" className="p-0 overflow-y-auto">
+        <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
           {selectedNews && (
             <>
-              <SheetHeader className="p-5 sm:p-6 pr-12 sticky top-0 bg-white z-20">
+              <SheetHeader className="p-5 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20">
                 <div className="flex items-center gap-2 min-w-0">
                   <IoMegaphoneOutline className="w-5 h-5 text-[#164e43] shrink-0" />
                   <SheetTitle className="text-lg md:text-xl truncate">Detalle del Comunicado</SheetTitle>
@@ -225,64 +364,72 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {(() => {
-                    const cfg = NEWS_BADGE_CONFIG[selectedNews.badge] || {
-                      bg: 'bg-emerald-100',
-                      text: 'text-emerald-800',
-                      border: 'border-emerald-200',
-                    };
-                    return (
-                      <Badge
-                        size="sm"
-                        className={`uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
-                      >
-                        {selectedNews.badge}
-                      </Badge>
-                    );
-                  })()}
-                  {selectedNews.storeName ? (
-                    <Badge variant="warning" size="sm" className="gap-1">
-                      <IoStorefrontOutline className="w-3.5 h-3.5" />
-                      <span>{selectedNews.storeName}</span>
-                    </Badge>
-                  ) : selectedNews.targetAudience === 'todos' ? (
-                    <Badge variant="secondary" size="sm" className="gap-1">
-                      <IoPeopleOutline className="w-3.5 h-3.5" />
-                      <span>Todas las empresas</span>
-                    </Badge>
-                  ) : (
-                    (() => {
-                      const planMeta = getCanonicalPlanMeta(selectedNews.targetAudience);
+              <div className="p-5 sm:p-6 divide-y divide-slate-100 flex-1 text-xs">
+                <div className="pb-4 space-y-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {(() => {
+                      const cfg = NEWS_BADGE_CONFIG[selectedNews.badge] || {
+                        bg: 'bg-emerald-100',
+                        text: 'text-emerald-800',
+                        border: 'border-emerald-200',
+                      };
                       return (
                         <Badge
-                          appearance="solid"
-                          className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+                          size="sm"
+                          className={`uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
                         >
-                          {planMeta.name}
+                          {selectedNews.badge}
                         </Badge>
                       );
-                    })()
-                  )}
-                </div>
+                    })()}
+                    <Badge
+                      variant={selectedNews.isPublished !== false ? 'success' : 'secondary'}
+                      appearance="light"
+                      size="sm"
+                    >
+                      {selectedNews.isPublished !== false ? 'Publicado' : 'Borrador'}
+                    </Badge>
+                    {selectedNews.storeName ? (
+                      <Badge variant="warning" size="sm" className="gap-1">
+                        <IoStorefrontOutline className="w-3.5 h-3.5" />
+                        <span>{selectedNews.storeName}</span>
+                      </Badge>
+                    ) : selectedNews.targetAudience === 'todos' ? (
+                      <Badge variant="secondary" size="sm" className="gap-1">
+                        <IoPeopleOutline className="w-3.5 h-3.5" />
+                        <span>Todas las empresas</span>
+                      </Badge>
+                    ) : (
+                      (() => {
+                        const planMeta = getCanonicalPlanMeta(selectedNews.targetAudience);
+                        return (
+                          <Badge
+                            appearance="solid"
+                            className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+                          >
+                            {planMeta.name}
+                          </Badge>
+                        );
+                      })()
+                    )}
+                  </div>
 
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 leading-snug">{selectedNews.title}</h3>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-1.5">
-                    <IoCalendarOutline className="w-3.5 h-3.5" />
-                    <span>
-                      Publicado el{' '}
-                      {selectedNews.createdAt
-                        ? new Date(selectedNews.createdAt).toLocaleString('es-PE', {
-                            timeZone: 'America/Lima',
-                          })
-                        : selectedNews.dateStr}
-                    </span>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 leading-snug">{selectedNews.title}</h3>
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-1.5 font-mono tabular-nums">
+                      <IoCalendarOutline className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedNews.createdAt
+                          ? new Date(selectedNews.createdAt).toLocaleString('es-PE', {
+                              timeZone: 'America/Lima',
+                            })
+                          : selectedNews.dateStr}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4">
+                <div className="pt-4">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
                     Contenido del mensaje
                   </span>
@@ -292,28 +439,62 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                 </div>
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    const target = selectedNews;
-                    setSelectedNewsId(null);
-                    onDeleteNews(target);
-                  }}
-                  className="w-full sm:flex-1 text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
-                >
-                  <IoTrashOutline className="w-4 h-4 shrink-0" />
-                  <span>Eliminar Comunicado</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelectedNewsId(null)}
-                  className="w-full sm:flex-1"
-                >
-                  Cerrar
-                </Button>
+              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2 w-full">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedNews;
+                      setSelectedNewsId(null);
+                      onEditNews(target);
+                    }}
+                    className="w-full"
+                  >
+                    <IoCreateOutline className="w-4 h-4 shrink-0" />
+                    <span>Editar</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onTogglePublish(selectedNews)}
+                    className="w-full"
+                  >
+                    {selectedNews.isPublished !== false ? (
+                      <>
+                        <IoEyeOffOutline className="w-4 h-4 shrink-0" />
+                        <span>Pasar a borrador</span>
+                      </>
+                    ) : (
+                      <>
+                        <IoEyeOutline className="w-4 h-4 shrink-0" />
+                        <span>Publicar</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 w-full">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const target = selectedNews;
+                      setSelectedNewsId(null);
+                      onDeleteNews(target);
+                    }}
+                    className="w-full text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+                  >
+                    <IoTrashOutline className="w-4 h-4 shrink-0" />
+                    <span>Eliminar</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedNewsId(null)}
+                    className="w-full"
+                  >
+                    Cerrar
+                  </Button>
+                </div>
               </SheetFooter>
             </>
           )}

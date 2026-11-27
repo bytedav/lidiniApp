@@ -2,6 +2,7 @@ import express from 'express';
 import { sendWithConditionalEtag } from '../../core';
 import {
   createStoreFeedback,
+  deleteAdminFeedback,
   deleteAdminNews,
   deleteAdminRubro,
   getPublicNews,
@@ -80,6 +81,27 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
     } catch (err: any) {
       console.error('Error in GET /api/admin/feedbacks:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar feedbacks' });
+    }
+  });
+
+  router.delete('/api/admin/feedbacks/:id', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const deleted = await deleteAdminFeedback(prisma, {
+        id: req.params.id,
+        audit: buildAuditContext(req, adminCheck.user),
+      });
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      console.error('Error in DELETE /api/admin/feedbacks/:id:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar feedback' });
     }
   });
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, XAxis, YAxis } from 'recharts';
 import {
   IoStorefrontOutline,
   IoWalletOutline,
@@ -8,13 +8,14 @@ import {
   IoAlertCircleOutline,
   IoArrowForwardOutline,
   IoChatbubbleEllipsesOutline,
-  IoCloseOutline,
   IoCalendarOutline,
   IoChevronForwardOutline,
   IoCashOutline,
   IoTimeOutline,
   IoLogoWhatsapp,
   IoPeopleOutline,
+  IoCubeOutline,
+  IoCheckmarkCircleOutline,
 } from '../../components/Icons';
 import {
   ONBOARDING_ACQUISITION_LABELS,
@@ -30,6 +31,7 @@ import { Badge } from '../../components/ui/badge';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader } from '../../components/ui/empty';
+import { Progress } from '../../components/ui/progress';
 import {
   Sheet,
   SheetContent,
@@ -55,12 +57,14 @@ const MetricCard: React.FC<{
   value: React.ReactNode;
   footer?: React.ReactNode;
 }> = ({ label, icon, iconClass, value, footer }) => (
-  <Card className="rounded-xl border-slate-200/80 p-5 shadow-2xs gap-0">
+  <Card className="rounded-xl border-slate-200/80 p-5 shadow-2xs gap-0 bg-white">
     <div className="flex items-center justify-between gap-2 mb-3">
       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>{icon}</div>
     </div>
-    <div className="text-2xl sm:text-3xl font-bold tabular-nums text-slate-900 whitespace-nowrap">{value}</div>
+    <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 whitespace-nowrap">
+      {value}
+    </div>
     {footer && <div className="flex items-center gap-2 mt-2 text-xs font-medium flex-wrap">{footer}</div>}
   </Card>
 );
@@ -93,9 +97,12 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
     ...(metrics.expiringSoonSubs || []).map((x) => ({ ...x, isExpired: false })),
   ];
 
+  const monthlySeries = metrics.monthlySeries || [];
+  const waConnected = Number(metrics.waConnected || 0);
+  const waWaitingQr = Number(metrics.waWaitingQr || 0);
+
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* SubTabs estilo Admin Clientes */}
       <SubTabsNav<ResumenSubTab>
         tabs={[
           { id: 'general', label: 'Resumen' },
@@ -105,7 +112,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             label: 'Vencimientos',
             badge:
               expiringAll.length > 0 ? (
-                <Badge variant="warning" appearance="light" size="xs" className="px-1.5 py-0.5 font-bold tabular-nums rounded-full">
+                <Badge variant="warning" appearance="light" size="xs" className="px-1.5 py-0.5 font-bold font-mono tabular-nums rounded-full">
                   {expiringAll.length}
                 </Badge>
               ) : undefined,
@@ -117,7 +124,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
       />
 
       {/* ===================================================================== */}
-      {/* SUB-TAB 1: RESUMEN GENERAL (Limpio y ligero)                          */}
+      {/* SUB-TAB 1: RESUMEN GENERAL                                            */}
       {/* ===================================================================== */}
       {subTab === 'general' && (
         <div className="space-y-6">
@@ -126,17 +133,22 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateTab('recargas')}
-              className="w-full h-auto text-left bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-amber-100/80 shadow-2xs"
+              className="w-full h-auto text-left bg-amber-50 border border-amber-200/90 rounded-xl p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-amber-100/70 shadow-2xs"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
                   <IoAlertCircleOutline className="w-5 h-5" />
                 </div>
-                <h4 className="font-bold text-amber-900 text-sm">
-                  {metrics.pendingRecharges} recarga(s) pendiente(s) de verificación
-                </h4>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-amber-900 text-sm">
+                    <span className="font-mono tabular-nums">{metrics.pendingRecharges}</span> recarga(s) pendiente(s) de verificación
+                  </h4>
+                  <p className="text-xs text-amber-800/80">
+                    Revisa y acredita los comprobantes pendientes para activar el saldo de los comercios.
+                  </p>
+                </div>
               </div>
-              <span className="text-xs font-bold text-amber-800 flex items-center gap-1 whitespace-nowrap shrink-0">
+              <span className="text-xs font-bold text-amber-900 flex items-center gap-1 whitespace-nowrap shrink-0">
                 Revisar <IoArrowForwardOutline className="w-4 h-4" />
               </span>
             </Button>
@@ -151,13 +163,19 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={<AnimatedNumber value={Number(metrics.totalStores || 0)} formatter={(v) => Math.round(v)} />}
               footer={
                 <>
-                  <span className="text-emerald-700 font-bold whitespace-nowrap">{metrics.activeStores} activas</span>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-rose-600 font-bold whitespace-nowrap">{metrics.disabledStores} suspendidas</span>
+                  <span className="text-emerald-700 font-bold whitespace-nowrap tabular-nums">
+                    {metrics.activeStores} activas
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <span className="text-rose-600 font-bold whitespace-nowrap tabular-nums">
+                    {metrics.disabledStores} suspendidas
+                  </span>
                   {(metrics.pausedStores || 0) > 0 && (
                     <>
-                      <span className="text-slate-300">•</span>
-                      <span className="text-amber-700 font-bold whitespace-nowrap">{metrics.pausedStores} deshabilitadas</span>
+                      <span className="text-slate-300">·</span>
+                      <span className="text-amber-700 font-bold whitespace-nowrap tabular-nums">
+                        {metrics.pausedStores} pausadas
+                      </span>
                     </>
                   )}
                 </>
@@ -169,16 +187,17 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               icon={<IoWalletOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
               value={
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  <AnimatedNumber
-                    value={Number(metrics.totalCirculatingBalance || 0)}
-                    formatter={(v) => `S/ ${v.toFixed(2)}`}
-                  />
-                </span>
+                <AnimatedNumber
+                  value={Number(metrics.totalCirculatingBalance || 0)}
+                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                />
               }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
-                  Ingresos mes: <b className="font-mono tabular-nums text-slate-800">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</b>
+                  Ingresos mes:{' '}
+                  <b className="font-mono tabular-nums text-slate-800">
+                    S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}
+                  </b>
                 </span>
               }
             />
@@ -196,7 +215,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   onClick={() => onNavigateTab('recargas')}
                   className="h-auto p-0 text-[#1b4d3e] font-bold whitespace-nowrap"
                 >
-                  Ver lista →
+                  Auditar recargas →
                 </Button>
               }
             />
@@ -208,58 +227,172 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={<AnimatedNumber value={Number(metrics.activeSubs || 0)} formatter={(v) => Math.round(v)} />}
               footer={
                 <>
-                  <span className="text-[#e05248] font-bold whitespace-nowrap">{metrics.commercialSubs} {CANONICAL_PLAN_META.comercial.name}</span>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-[#a855f7] font-bold whitespace-nowrap">{metrics.premiumSubs} {CANONICAL_PLAN_META.premium.name}</span>
+                  <span className="text-[#e05248] font-bold whitespace-nowrap tabular-nums">
+                    {metrics.commercialSubs} {CANONICAL_PLAN_META.comercial.name}
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <span className="text-[#a855f7] font-bold whitespace-nowrap tabular-nums">
+                    {metrics.premiumSubs} {CANONICAL_PLAN_META.premium.name}
+                  </span>
                 </>
               }
             />
           </div>
 
-          {/* Últimos feedbacks */}
-          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
-                <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
-                <span>Últimos feedbacks</span>
-              </h3>
-              <Button
-                type="button"
-                variant="link"
-                size="xs"
-                onClick={() => onNavigateTab('feedbacks')}
-                className="h-auto p-0 text-xs text-[#1b4d3e] font-bold whitespace-nowrap"
-              >
-                Ver todos ({feedbacks.length}) →
-              </Button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Cola de Atención Prioritaria */}
+            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-slate-900">Cola de Atención Operativa</h3>
+                <span className="text-xs text-slate-500 font-medium">Estado en tiempo real</span>
+              </div>
+
+              <div className="divide-y divide-slate-100 text-xs">
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                      <IoReceiptOutline className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">Recargas por verificar</div>
+                      <div className="text-slate-500 font-mono tabular-nums">
+                        {metrics.pendingRecharges > 0
+                          ? `${metrics.pendingRecharges} comprobante(s) en espera`
+                          : 'Al día, sin comprobantes pendientes'}
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => onNavigateTab('recargas')}
+                    className="shrink-0 text-[#1b4d3e]"
+                  >
+                    Revisar →
+                  </Button>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
+                      <IoTimeOutline className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">Suscripciones vencidas o por vencer</div>
+                      <div className="text-slate-500 font-mono tabular-nums">
+                        {expiringAll.length > 0
+                          ? `${expiringAll.length} plan(es) de pago requieren seguimiento`
+                          : 'Sin vencimientos en los próximos 7 días'}
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setSubTab('vencimientos')}
+                    className="shrink-0 text-[#1b4d3e]"
+                  >
+                    Ver lista →
+                  </Button>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
+                      <IoLogoWhatsapp className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">Instancias Chatbot WhatsApp</div>
+                      <div className="text-slate-500 font-mono tabular-nums">
+                        {waConnected} en línea · {waWaitingQr} esperando QR
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => onNavigateTab('chatbot')}
+                    className="shrink-0 text-[#1b4d3e]"
+                  >
+                    Monitorear →
+                  </Button>
+                </div>
+
+                <div className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      <IoCubeOutline className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">Comercios sin catálogo publicado</div>
+                      <div className="text-slate-500 font-mono tabular-nums">
+                        {metrics.storesWithoutProducts} empresa(s) aún con 0 productos
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => onNavigateTab('tiendas')}
+                    className="shrink-0 text-[#1b4d3e]"
+                  >
+                    Explorar →
+                  </Button>
+                </div>
+              </div>
             </div>
 
-            {feedbacks.length === 0 ? (
-              <Empty className="py-8 md:py-8 p-4 gap-2">
-                <EmptyHeader>
-                  <EmptyDescription className="text-sm text-slate-500">Sin feedbacks.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {feedbacks.slice(0, 3).map((f) => (
-                  <div
-                    key={f.id}
-                    onClick={() => setSelectedFeedback(f)}
-                    className="py-3 px-2 -mx-2 rounded-lg hover:bg-slate-50 transition flex items-center justify-between gap-3 cursor-pointer text-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 truncate">{f.storeName}</span>
-                        <span className="text-xs text-slate-400 whitespace-nowrap">{f.createdAt}</span>
-                      </div>
-                      <p className="text-slate-600 truncate mt-0.5">{f.message}</p>
-                    </div>
-                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                  </div>
-                ))}
+            {/* Últimos feedbacks */}
+            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
+                  <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
+                  <span>Últimos feedbacks</span>
+                </h3>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => onNavigateTab('feedbacks')}
+                  className="h-auto p-0 text-xs text-[#1b4d3e] font-bold whitespace-nowrap"
+                >
+                  Ver todos ({feedbacks.length}) →
+                </Button>
               </div>
-            )}
+
+              {feedbacks.length === 0 ? (
+                <Empty className="py-8 md:py-8 p-4 gap-2">
+                  <EmptyHeader>
+                    <EmptyDescription className="text-sm text-slate-500">Sin feedbacks.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {feedbacks.slice(0, 4).map((f) => (
+                    <div
+                      key={f.id}
+                      onClick={() => setSelectedFeedback(f)}
+                      className="py-3 px-2 -mx-2 rounded-lg hover:bg-slate-50 transition flex items-center justify-between gap-3 cursor-pointer text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900 truncate">{f.storeName}</span>
+                          <span className="text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
+                            {f.createdAt}
+                          </span>
+                        </div>
+                        <p className="text-slate-600 truncate mt-0.5">{f.message}</p>
+                      </div>
+                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -286,21 +419,22 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               icon={<IoCashOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
               value={
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  <AnimatedNumber
-                    value={Number(metrics.revenueThisMonth || 0)}
-                    formatter={(v) => `S/ ${v.toFixed(2)}`}
-                  />
-                </span>
+                <AnimatedNumber
+                  value={Number(metrics.revenueThisMonth || 0)}
+                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                />
               }
               footer={
                 <>
                   <span className="text-slate-500 whitespace-nowrap">
-                    Mes ant: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.revenueLastMonth || 0).toFixed(2)}</b>
+                    Mes ant:{' '}
+                    <b className="font-mono tabular-nums text-slate-700">
+                      S/ {Number(metrics.revenueLastMonth || 0).toFixed(2)}
+                    </b>
                   </span>
                   {revenueDelta !== null && (
                     <span
-                      className={`font-bold tabular-nums whitespace-nowrap ${
+                      className={`font-bold font-mono tabular-nums whitespace-nowrap ${
                         Number(revenueDelta) >= 0 ? 'text-emerald-700' : 'text-rose-600'
                       }`}
                     >
@@ -316,16 +450,17 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               icon={<IoTrendingUpOutline className="w-5 h-5" />}
               iconClass="bg-sky-50 text-sky-700"
               value={
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  <AnimatedNumber
-                    value={Number(metrics.revenueTotal || 0)}
-                    formatter={(v) => `S/ ${v.toFixed(2)}`}
-                  />
-                </span>
+                <AnimatedNumber
+                  value={Number(metrics.revenueTotal || 0)}
+                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                />
               }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
-                  Últ. 30d: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.revenueLast30Days || 0).toFixed(2)}</b>
+                  Últ. 30d:{' '}
+                  <b className="font-mono tabular-nums text-slate-700">
+                    S/ {Number(metrics.revenueLast30Days || 0).toFixed(2)}
+                  </b>
                 </span>
               }
             />
@@ -335,16 +470,17 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               icon={<IoReceiptOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
               value={
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  <AnimatedNumber
-                    value={Number(metrics.planSalesThisMonth || 0)}
-                    formatter={(v) => `S/ ${v.toFixed(2)}`}
-                  />
-                </span>
+                <AnimatedNumber
+                  value={Number(metrics.planSalesThisMonth || 0)}
+                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                />
               }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
-                  Bonos totales: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.bonusesGrantedTotal || 0).toFixed(2)}</b>
+                  Bonos totales:{' '}
+                  <b className="font-mono tabular-nums text-slate-700">
+                    S/ {Number(metrics.bonusesGrantedTotal || 0).toFixed(2)}
+                  </b>
                 </span>
               }
             />
@@ -356,14 +492,16 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={
                 <span>
                   +<AnimatedNumber value={Number(metrics.newStoresThisMonth || 0)} formatter={(v) => Math.round(v)} />{' '}
-                  <span className="text-sm font-semibold text-slate-500">este mes</span>
+                  <span className="text-sm font-sans font-semibold text-slate-500">este mes</span>
                 </span>
               }
               footer={
                 <>
-                  <span className="text-emerald-700 font-bold whitespace-nowrap">+{metrics.newStoresThisWeek} últimos 7d</span>
-                  <span className="text-slate-300">•</span>
-                  <span className="text-amber-700 font-semibold whitespace-nowrap">
+                  <span className="text-emerald-700 font-bold whitespace-nowrap tabular-nums">
+                    +{metrics.newStoresThisWeek} últimos 7d
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <span className="text-amber-700 font-semibold whitespace-nowrap tabular-nums">
                     {metrics.storesWithoutProducts} sin productos
                   </span>
                 </>
@@ -371,11 +509,92 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             />
           </div>
 
+          {/* Gráfico de evolución mensual (últimos 6 meses) */}
+          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Evolución Mensual de Ingresos y Registros
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Recargas verificadas, cobros de suscripciones y altas de empresas en los últimos 6 meses.
+                </p>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#164e43]" />
+                  Recargas (S/)
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#34d399]" />
+                  Planes (S/)
+                </span>
+              </div>
+            </div>
+
+            {monthlySeries.length === 0 ? (
+              <Empty className="py-8 p-4 gap-1">
+                <EmptyHeader>
+                  <EmptyDescription className="text-xs text-slate-500">
+                    Sin movimientos mensuales registrados todavía.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <ChartContainer
+                config={{
+                  revenue: { label: 'Recargas aprobadas', color: '#164e43' },
+                  planSales: { label: 'Venta de planes', color: '#34d399' },
+                }}
+                className="h-[220px] w-full"
+              >
+                <ComposedChart data={monthlySeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={8} />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    width={54}
+                    tickFormatter={(v) => `S/${v}`}
+                  />
+                  <ChartTooltip
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const entry = (payload[0] as any)?.payload;
+                      return (
+                        <ChartTooltipContent
+                          active={active}
+                          label={`${label} · +${entry?.newStores ?? 0} empresa(s)`}
+                          payload={[
+                            {
+                              name: 'Recargas aprobadas',
+                              value: `S/ ${Number(entry?.revenue || 0).toFixed(2)}`,
+                              color: '#164e43',
+                              dataKey: 'revenue',
+                            } as any,
+                            {
+                              name: 'Venta de planes',
+                              value: `S/ ${Number(entry?.planSales || 0).toFixed(2)}`,
+                              color: '#34d399',
+                              dataKey: 'planSales',
+                            } as any,
+                          ]}
+                        />
+                      );
+                    }}
+                  />
+                  <Bar dataKey="revenue" fill="#164e43" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                  <Bar dataKey="planSales" fill="#34d399" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                </ComposedChart>
+              </ChartContainer>
+            )}
+          </div>
+
           {/* Distribución de planes */}
           <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <h3 className="text-base font-bold text-slate-900">Distribución de Suscripciones</h3>
-              <span className="text-xs font-bold text-[#1b4d3e] tabular-nums">
+              <span className="text-xs font-bold text-[#1b4d3e] font-mono tabular-nums">
                 Conversión a pago: {metrics.conversionRate}% ({metrics.paidSubs} de pago)
               </span>
             </div>
@@ -384,25 +603,25 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
                   {CANONICAL_PLAN_META.gratuito.name}
                 </span>
-                <div className="text-xl font-bold tabular-nums text-emerald-950 mt-2">{metrics.freeSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-emerald-950 mt-2">{metrics.freeSubs}</div>
               </div>
               <div className="p-3.5 rounded-lg bg-[#86efac]/20 border border-[#86efac]">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
                   {CANONICAL_PLAN_META.inicial.name}
                 </span>
-                <div className="text-xl font-bold tabular-nums text-slate-900 mt-2">{metrics.inicialSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-2">{metrics.inicialSubs}</div>
               </div>
               <div className="p-3.5 rounded-lg bg-[#ff7b72]/10 border border-[#ff7b72]/40">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
                   {CANONICAL_PLAN_META.comercial.name}
                 </span>
-                <div className="text-xl font-bold tabular-nums text-slate-900 mt-2">{metrics.commercialSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-2">{metrics.commercialSubs}</div>
               </div>
               <div className="p-3.5 rounded-lg bg-[#a855f7]/10 border border-[#a855f7]/35">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
                   {CANONICAL_PLAN_META.premium.name}
                 </span>
-                <div className="text-xl font-bold tabular-nums text-slate-900 mt-2">{metrics.premiumSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-2">{metrics.premiumSubs}</div>
               </div>
             </div>
 
@@ -496,7 +715,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                       Datos recopilados en el formulario inicial de registro y personalización de tienda.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 text-xs font-semibold tabular-nums flex-wrap">
+                  <div className="flex items-center gap-2 text-xs font-semibold font-mono tabular-nums flex-wrap">
                     <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
                       {onb?.completedProfiles ?? 0} cuestionarios completos
                     </span>
@@ -531,16 +750,11 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                                 <span className="font-medium text-slate-800 truncate">
                                   {label}
                                 </span>
-                                <span className="font-bold tabular-nums text-slate-900 shrink-0">
+                                <span className="font-bold font-mono tabular-nums text-slate-900 shrink-0">
                                   {item.count} ({pct}%)
                                 </span>
                               </div>
-                              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-[#164e43]"
-                                  style={{ width: `${Math.max(4, pct)}%` }}
-                                />
-                              </div>
+                              <Progress value={Math.max(4, pct)} className="h-2" />
                             </div>
                           );
                         })}
@@ -562,7 +776,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                                 <div className="text-slate-600 font-medium truncate">
                                   {ONBOARDING_MODEL_LABELS[m.model] || m.model}
                                 </div>
-                                <div className="text-lg font-bold tabular-nums text-slate-900 mt-0.5">
+                                <div className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
                                   {m.count}
                                 </div>
                               </div>
@@ -585,7 +799,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                                 <span className="text-slate-800 font-medium truncate">
                                   {od.detail}
                                 </span>
-                                <span className="text-slate-400 shrink-0 tabular-nums">
+                                <span className="text-slate-400 shrink-0 font-mono tabular-nums">
                                   {od.storeName ? `${od.storeName} · ` : ''}
                                   {od.createdAt}
                                 </span>
@@ -633,6 +847,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             {expiringAll.length === 0 ? (
               <Empty className="py-10 md:py-10 p-4 gap-2">
                 <EmptyHeader>
+                  <IoCheckmarkCircleOutline className="w-8 h-8 text-emerald-600 mx-auto" />
                   <EmptyDescription className="text-sm text-slate-500">
                     Sin suscripciones de pago vencidas o por vencer en los próximos 7 días.
                   </EmptyDescription>
@@ -661,7 +876,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                             variant={item.isExpired ? 'destructive' : 'warning'}
                             appearance="light"
                             size="xs"
-                            className="px-2 py-0.5 rounded-full font-bold"
+                            className="px-2 py-0.5 rounded-full font-bold font-mono tabular-nums"
                           >
                             {item.isExpired
                               ? `Vencido hace ${Math.abs(item.daysRemaining)} d`
@@ -674,7 +889,9 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${planMeta.badgeClass}`}>
                             {planMeta.name}
                           </span>
-                          <span>({item.billingCycle}) • Fecha límite: {new Date(item.planExpiryDate).toLocaleDateString('es-PE')}</span>
+                          <span className="font-mono tabular-nums">
+                            ({item.billingCycle}) · Límite: {new Date(item.planExpiryDate).toLocaleDateString('es-PE')}
+                          </span>
                         </div>
                       </div>
 
@@ -717,9 +934,9 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
         </div>
       )}
 
-      {/* Ventana lateral (Drawer) de Detalle de Feedback */}
+      {/* Drawer de Detalle de Feedback */}
       <Sheet open={Boolean(selectedFeedback)} onOpenChange={(open) => { if (!open) setSelectedFeedback(null); }}>
-        <SheetContent side="right" className="w-full sm:max-w-lg p-0 gap-0">
+        <SheetContent side="right" className="w-full sm:max-w-lg p-0 gap-0 flex flex-col justify-between">
           {selectedFeedback && (
             <>
               <SheetHeader className="p-5 sm:p-6 pr-14 border-b border-slate-200 bg-white">
@@ -734,36 +951,50 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 space-y-5 flex-1 overflow-y-auto text-xs">
-                <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
+              <div className="p-5 sm:p-6 divide-y divide-slate-100 flex-1 overflow-y-auto text-xs">
+                <div className="pb-4 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
                     <IoStorefrontOutline className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
-                    <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-slate-900 truncate">{selectedFeedback.storeName}</div>
+                    <div className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5 font-mono tabular-nums">
                       <IoCalendarOutline className="w-3.5 h-3.5" />
                       <span>{selectedFeedback.createdAt}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                <div className="pt-4 space-y-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Sugerencia o comentario completo
                   </span>
                   <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                    "{selectedFeedback.message}"
+                    &ldquo;{selectedFeedback.message}&rdquo;
                   </p>
                 </div>
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200">
+              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 flex-col sm:flex-row gap-2">
+                {onInspectStore && selectedFeedback.storeId && (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const storeId = selectedFeedback.storeId;
+                      setSelectedFeedback(null);
+                      onInspectStore(storeId);
+                    }}
+                    className="w-full sm:flex-1 bg-[#164e43] hover:bg-[#123e35] text-white"
+                  >
+                    <span>Gestionar empresa</span>
+                    <IoChevronForwardOutline className="w-4 h-4" />
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setSelectedFeedback(null)}
-                  className="w-full py-2.5 text-xs font-bold text-slate-700 rounded-lg"
+                  className="w-full sm:flex-1 text-xs font-bold text-slate-700"
                 >
                   Cerrar
                 </Button>

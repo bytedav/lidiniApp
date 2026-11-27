@@ -423,8 +423,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               <div className="lg:col-span-6 space-y-4">
                 {/* Tarjeta 1: Yape / Plin */}
                 <Card
-                  className={`rounded-xl transition-colors border overflow-hidden ${
-                    config.yapeEnabled ? 'border-emerald-300' : 'border-slate-200'
+                  className={`rounded-xl transition-colors border overflow-hidden shadow-2xs ${
+                    config.yapeEnabled ? 'border-emerald-200/90' : 'border-slate-200/80'
                   }`}
                 >
                   <Collapsible
@@ -482,8 +482,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
                 {/* Tarjeta 2: Transferencia Bancaria */}
                 <Card
-                  className={`rounded-xl transition-colors border overflow-hidden ${
-                    config.transferEnabled ? 'border-emerald-300' : 'border-slate-200'
+                  className={`rounded-xl transition-colors border overflow-hidden shadow-2xs ${
+                    config.transferEnabled ? 'border-emerald-200/90' : 'border-slate-200/80'
                   }`}
                 >
                   <Collapsible
@@ -579,7 +579,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 </Card>
 
                 {/* Tarjeta 3: Bono de Bienvenida y Soporte */}
-                <Card className="border-emerald-300 rounded-xl overflow-hidden">
+                <Card className="border-slate-200/80 shadow-2xs rounded-xl overflow-hidden">
                   <Collapsible
                     open={openSection === 'bonos'}
                     onOpenChange={(isOpen) => setOpenSection(isOpen ? 'bonos' : 'yape')}
@@ -641,7 +641,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
               {/* Columna derecha: Paquetes de Recarga */}
               <div className="lg:col-span-6">
-                <Card className="border-emerald-300 rounded-xl p-4 space-y-3">
+                <Card className="border-slate-200/80 shadow-2xs rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
                       <h3 className="font-bold text-base text-slate-900">Paquetes de Recarga</h3>
@@ -812,7 +812,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           </div>
 
           {showRubroForm && (
-            <Card className="rounded-xl border-emerald-300 p-4">
+            <Card className="rounded-xl border-slate-200/80 shadow-2xs p-4">
               <form
                 onSubmit={handleSaveRubro}
                 className="flex flex-col sm:flex-row items-end gap-3 text-xs"
@@ -900,8 +900,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               rubros.map((r) => (
                 <Card
                   key={r.id}
-                  className={`rounded-xl p-3.5 px-4 flex items-center justify-between gap-2 sm:gap-3 transition ${
-                    r.isActive ? 'border-emerald-300' : 'border-slate-200 opacity-75'
+                  className={`rounded-xl p-3.5 px-4 flex items-center justify-between gap-2 sm:gap-3 shadow-2xs transition ${
+                    r.isActive ? 'border-slate-200/80' : 'border-slate-200 opacity-75'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -980,6 +980,34 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               </AlertDescription>
             </Alert>
           )}
+
+          {/* KPI Strip de Roles en vista */}
+          <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-3 divide-x divide-slate-100">
+            <div className="p-3.5 sm:px-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                SuperAdmins
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
+                {users.filter((u) => u.role === 'superadmin').length}
+              </div>
+            </div>
+            <div className="p-3.5 sm:px-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Operadores Admin
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                {users.filter((u) => u.role === 'admin').length}
+              </div>
+            </div>
+            <div className="p-3.5 sm:px-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Usuarios Comercio
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-slate-700 mt-0.5">
+                {users.filter((u) => u.role === 'user').length}
+              </div>
+            </div>
+          </div>
 
           {/* Barra de filtro estilo ReportsView */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1096,12 +1124,17 @@ const AdminUsersDataTable: React.FC<AdminUsersDataTableProps> = ({
           const u = row.original;
           const isSelf = Boolean(currentUserId && u.id === currentUserId);
           return (
-            <div className="font-bold text-slate-900 flex items-center gap-1.5">
-              <span>{u.email}</span>
-              {isSelf && (
-                <Badge variant="success" size="xs" className="rounded">
-                  TÚ
-                </Badge>
+            <div>
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <span>{u.email}</span>
+                {isSelf && (
+                  <Badge variant="success" size="xs" className="rounded">
+                    TÚ
+                  </Badge>
+                )}
+              </div>
+              {u.fullName && (
+                <div className="text-[11px] text-slate-500 truncate mt-0.5">{u.fullName}</div>
               )}
             </div>
           );

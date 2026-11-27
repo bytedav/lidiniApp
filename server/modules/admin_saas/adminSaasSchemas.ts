@@ -111,3 +111,26 @@ export const upsertAdminStoreMemberRequestSchema = z.object({
   status: z.enum(['active', 'pending']).optional().default('active'),
 });
 
+export const bulkToggleStoresRequestSchema = z.object({
+  storeIds: z.array(z.string().trim().min(1)).min(1, 'Selecciona al menos una empresa').max(100),
+  isDisabled: z.boolean(),
+  reason: z.string().trim().max(300).optional().nullable(),
+});
+
+export const bulkNotifyStoresRequestSchema = z.object({
+  storeIds: z.array(z.string().trim().min(1)).min(1, 'Selecciona al menos una empresa').max(100),
+  badge: z
+    .enum(['NUEVO', 'MEJORA', 'ACTUALIZACION', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO', 'PROMO'])
+    .optional()
+    .default('AVISO'),
+  title: z.string().trim().min(1, 'El título es obligatorio').max(160),
+  description: z.string().trim().min(1, 'El mensaje es obligatorio').max(2000),
+});
+
+export const updateAdminStoreModulesRequestSchema = z.object({
+  storeId: z.string().trim().min(1, 'Falta storeId'),
+  showMiWebModule: z.boolean().optional(),
+  moduleMayoristas: z.boolean().optional(),
+  moduleAsesores: z.boolean().optional(),
+});
+

@@ -2,21 +2,27 @@ import express from 'express';
 import { sendWithConditionalEtag } from '../../core';
 import {
   adjustAdminStoreBalance,
+  bulkToggleAdminStores,
   deleteAdminStore,
   getAdminSaasMetrics,
   getAdminStoreHistory,
   grantOrUpdateAdminStoreMember,
   listAdminStoreMembers,
   listAdminStores,
+  notifyAdminStores,
   revokeAdminStoreMember,
   toggleAdminStoreStatus,
+  updateAdminStoreModules,
   updateAdminStoreNotes,
   updateAdminStoreSubscription,
 } from './adminSaasService';
 import {
   adjustAdminStoreBalanceRequestSchema,
+  bulkNotifyStoresRequestSchema,
+  bulkToggleStoresRequestSchema,
   deleteAdminStoreRequestSchema,
   toggleAdminStoreStatusRequestSchema,
+  updateAdminStoreModulesRequestSchema,
   updateAdminStoreNotesRequestSchema,
   updateAdminStoreSubscriptionRequestSchema,
   upsertAdminStoreMemberRequestSchema,
@@ -69,6 +75,7 @@ export function registerAdminStoresRoutes(router: express.Router, ctx: AdminSubR
       const stores = await listAdminStores(prisma, {
         q: String(req.query.q || ''),
         filter: String(req.query.filter || 'todas'),
+        plan: String(req.query.plan || 'todos'),
         isStoreAdminSuspended,
       });
 
@@ -392,6 +399,97 @@ export function registerAdminStoresRoutes(router: express.Router, ctx: AdminSubR
     } catch (err: any) {
       console.error('Error in /api/admin/stores/delete:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar tienda y usuario' });
+    }
+  });
+
+  router.post('/api/admin/stores/bulk-toggle', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const parsed = bulkToggleStoresRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Parámetros inválidos',
+        });
+      }
+
+      const result = await bulkToggleAdminStores(prisma, {
+        storeIds: parsed.data.storeIds,
+        isDisabled: parsed.data.isDisabled,
+        reason: parsed.data.reason || undefined,
+        invalidateStoreLookupCache,
+        audit: buildAuditContext(req, adminCheck.user),
+      });
+
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/stores/bulk-toggle:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error en acción masiva' });
+    }
+  });
+
+  router.post('/api/admin/stores/notify', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const parsed = bulkNotifyStoresRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Parámetros inválidos para el aviso',
+        });
+      }
+
+      const result = await notifyAdminStores(prisma, {
+        storeIds: parsed.data.storeIds,
+        badge: parsed.data.badge,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        audit: buildAuditContext(req, adminCheck.user),
+      });
+
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/stores/notify:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al enviar avisos' });
+    }
+  });
+
+  router.post('/api/admin/stores/modules', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const parsed = updateAdminStoreModulesRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Datos inválidos',
+        });
+      }
+
+      const store = await updateAdminStoreModules(prisma, {
+        storeId: parsed.data.storeId,
+        showMiWebModule: parsed.data.showMiWebModule,
+        moduleMayoristas: parsed.data.moduleMayoristas,
+        moduleAsesores: parsed.data.moduleAsesores,
+        invalidateStoreLookupCache,
+        audit: buildAuditContext(req, adminCheck.user),
+      });
+
+      return res.json({ success: true, store });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/stores/modules:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar módulos' });
     }
   });
 }

@@ -11,6 +11,13 @@ import {
   IoSettingsOutline,
   IoCalendarOutline,
   IoLogoWhatsapp,
+  IoAddOutline,
+  IoChevronUpOutline,
+  IoChevronDownOutline,
+  IoTrashOutline,
+  IoCreateOutline,
+  IoCheckmarkCircleOutline,
+  IoCloseCircleOutline,
 } from '../../components/Icons';
 import { DashboardLayout } from '../../components/Header';
 import { notifyAction } from '../../components/ActionToast';
@@ -25,6 +32,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group';
 import { Spinner } from '../../components/ui/spinner';
+import { Switch } from '../../components/ui/switch';
 import { Textarea } from '../../components/ui/textarea';
 import {
   Select,
@@ -72,7 +80,12 @@ import {
   reviewRechargeTransaction,
   updateSaaSPlan,
   createAdminNews,
+  updateAdminNews,
   deleteAdminNews,
+  deleteAdminFeedback,
+  bulkToggleStoresStatus,
+  sendAdminStoreNotice,
+  updateStoreModulesByAdmin,
   fetchNewsBadgesFromDB,
   DEFAULT_NEWS_BADGES,
   NEWS_BADGE_CONFIG,
@@ -166,6 +179,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [storesLoading, setStoresLoading] = useState(false);
   const [storesSearch, setStoresSearch] = useState('');
   const [storesFilter, setStoresFilter] = useState('todas');
+  const [storesPlanFilter, setStoresPlanFilter] = useState('todos');
 
   const [recharges, setRecharges] = useState<any[]>(() => cachedPortal?.recharges ?? []);
   const [rechargesLoading, setRechargesLoading] = useState(false);
@@ -226,20 +240,41 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   // 6. Editar Plan
   const [planForEdit, setPlanForEdit] = useState<AdminPlanItem | null>(null);
   const [editPlanData, setEditPlanData] = useState<Partial<AdminPlanItem>>({});
+  const [newPlanFeatureText, setNewPlanFeatureText] = useState('');
   const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
 
-  // 7. Crear Novedad
+  // 7. Crear / Editar Novedad
   const [isCreateNewsOpen, setIsCreateNewsOpen] = useState(false);
+  const [editingNews, setEditingNews] = useState<AdminNewsItem | null>(null);
   const [availableBadges, setAvailableBadges] = useState<string[]>(DEFAULT_NEWS_BADGES);
   const [newNewsTitle, setNewNewsTitle] = useState('');
   const [newNewsBadge, setNewNewsBadge] = useState('NUEVO');
   const [newNewsAudience, setNewNewsAudience] = useState('todos');
   const [newNewsDesc, setNewNewsDesc] = useState('');
+  const [newNewsIsPublished, setNewNewsIsPublished] = useState(true);
+  const [newNewsStoreId, setNewNewsStoreId] = useState('__none__');
   const [isSubmittingNews, setIsSubmittingNews] = useState(false);
 
   // 8. Confirmar Eliminación de Novedad
   const [newsToDelete, setNewsToDelete] = useState<AdminNewsItem | null>(null);
   const [isDeletingNews, setIsDeletingNews] = useState(false);
+
+  // 10. Acción masiva (Suspender / Reactivar en lote)
+  const [bulkToggleConfig, setBulkToggleConfig] = useState<{
+    stores: AdminStoreItem[];
+    isDisabled: boolean;
+  } | null>(null);
+  const [bulkToggleReason, setBulkToggleReason] = useState('');
+  const [isSubmittingBulkToggle, setIsSubmittingBulkToggle] = useState(false);
+
+  // 11. Aviso directo / masivo a empresas
+  const [storesForNotice, setStoresForNotice] = useState<
+    Array<{ id: string; businessName: string; username?: string }> | null
+  >(null);
+  const [noticeBadge, setNoticeBadge] = useState('AVISO');
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeDescription, setNoticeDescription] = useState('');
+  const [isSubmittingNotice, setIsSubmittingNotice] = useState(false);
 
   // Notificación tipo toast
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -276,7 +311,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       adminUser: { id: adminUser.id, email: adminUser.email },
       adminRole,
       metrics,
-      stores: !storesSearch && storesFilter === 'todas' ? stores.slice(0, 150) : cachedPortal?.stores ?? [],
+      stores:
+        !storesSearch && storesFilter === 'todas' && storesPlanFilter === 'todos'
+          ? stores.slice(0, 150)
+          : cachedPortal?.stores ?? [],
       recharges: rechargesFilter === 'pendientes' ? recharges.slice(0, 100) : cachedPortal?.recharges ?? [],
       plans,
       newsList: newsList.slice(0, 80),
@@ -292,6 +330,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     stores,
     storesSearch,
     storesFilter,
+    storesPlanFilter,
     recharges,
     rechargesFilter,
     plans,
@@ -309,7 +348,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   const loadStores = async (silent = false) => {
     if (!silent) setStoresLoading(true);
-    const data = await fetchAllStoresForAdmin(storesSearch, storesFilter);
+    const data = await fetchAllStoresForAdmin(storesSearch, storesFilter, storesPlanFilter);
     setStores(data);
     setStoresLoading(false);
   };
@@ -395,7 +434,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       planForEdit ||
       isCreateNewsOpen ||
       newsToDelete ||
-      viewingReceiptUrl
+      viewingReceiptUrl ||
+      bulkToggleConfig ||
+      storesForNotice
   );
 
   const refreshActiveTab = () => {
@@ -465,7 +506,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       loadStores(stores.length > 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storesFilter]);
+  }, [storesFilter, storesPlanFilter]);
 
   const storesSearchDidMountRef = React.useRef(false);
   useEffect(() => {
@@ -790,37 +831,170 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     }
   };
 
-  // Manejador de creación de novedad
-  const handleConfirmCreateNews = async () => {
+  // Manejador de creación o edición de novedad
+  const handleOpenCreateNews = () => {
+    setEditingNews(null);
+    setNewNewsTitle('');
+    setNewNewsBadge('NUEVO');
+    setNewNewsAudience('todos');
+    setNewNewsDesc('');
+    setNewNewsIsPublished(true);
+    setNewNewsStoreId('__none__');
+    setIsCreateNewsOpen(true);
+    if (stores.length === 0) void loadStores(true);
+  };
+
+  const handleOpenEditNews = (item: AdminNewsItem) => {
+    setEditingNews(item);
+    setNewNewsTitle(item.title || '');
+    setNewNewsBadge(item.badge || 'NUEVO');
+    setNewNewsAudience(item.targetAudience || 'todos');
+    setNewNewsDesc(item.description || '');
+    setNewNewsIsPublished(item.isPublished !== false);
+    setNewNewsStoreId(item.storeId || '__none__');
+    setIsCreateNewsOpen(true);
+    if (stores.length === 0) void loadStores(true);
+  };
+
+  const handleConfirmSaveNews = async () => {
     if (!newNewsTitle.trim() || !newNewsDesc.trim()) {
       showToast('Por favor completa el título y la descripción', 'error');
       return;
     }
 
+    const effectiveStoreId = newNewsStoreId !== '__none__' ? newNewsStoreId : undefined;
+    const effectiveAudience = effectiveStoreId ? 'todos' : newNewsAudience;
+    const matchedStore = effectiveStoreId ? stores.find((s) => s.id === effectiveStoreId) : undefined;
+
     setIsSubmittingNews(true);
+
+    if (editingNews) {
+      const targetId = editingNews.id;
+      const res = await updateAdminNews(
+        targetId,
+        {
+          title: newNewsTitle.trim(),
+          badge: newNewsBadge,
+          description: newNewsDesc.trim(),
+          targetAudience: effectiveAudience,
+          isPublished: newNewsIsPublished,
+          storeId: effectiveStoreId ?? null,
+        },
+        adminUser?.id
+      );
+      setIsSubmittingNews(false);
+      if (res.success) {
+        setNewsList((prev) =>
+          prev.map((n) =>
+            n.id === targetId
+              ? {
+                  ...n,
+                  title: newNewsTitle.trim(),
+                  badge: newNewsBadge,
+                  description: newNewsDesc.trim(),
+                  targetAudience: effectiveAudience,
+                  isPublished: newNewsIsPublished,
+                  storeId: effectiveStoreId ?? null,
+                  storeName: matchedStore
+                    ? matchedStore.businessName
+                    : effectiveStoreId
+                    ? n.storeName
+                    : undefined,
+                  storeUsername: matchedStore
+                    ? matchedStore.username
+                    : effectiveStoreId
+                    ? n.storeUsername
+                    : undefined,
+                }
+              : n
+          )
+        );
+        showToast('Comunicado actualizado con éxito');
+        skipNextModalRefreshRef.current = true;
+        setIsCreateNewsOpen(false);
+        setEditingNews(null);
+        void loadMetrics();
+      } else {
+        showToast(res.error || 'Error al actualizar comunicado', 'error');
+      }
+      return;
+    }
+
     const res = await createAdminNews(
       {
-        title: newNewsTitle,
+        title: newNewsTitle.trim(),
         badge: newNewsBadge,
-        description: newNewsDesc,
-        targetAudience: newNewsAudience,
+        description: newNewsDesc.trim(),
+        targetAudience: effectiveAudience,
+        storeId: effectiveStoreId,
       },
       adminUser?.id
     );
 
+    if (res.success && res.news && !newNewsIsPublished) {
+      await updateAdminNews(
+        res.news.id,
+        {
+          title: newNewsTitle.trim(),
+          badge: newNewsBadge,
+          description: newNewsDesc.trim(),
+          targetAudience: effectiveAudience,
+          isPublished: false,
+          storeId: effectiveStoreId ?? null,
+        },
+        adminUser?.id
+      );
+    }
+
     setIsSubmittingNews(false);
     if (res.success) {
       if (res.news) {
-        setNewsList((prev) => [res.news!, ...prev]);
+        const createdItem: AdminNewsItem = {
+          ...res.news,
+          isPublished: newNewsIsPublished,
+          storeName: matchedStore?.businessName || res.news.storeName,
+          storeUsername: matchedStore?.username || res.news.storeUsername,
+        };
+        setNewsList((prev) => [createdItem, ...prev]);
       }
-      showToast('Novedad publicada para los usuarios');
+      showToast(
+        newNewsIsPublished
+          ? 'Novedad publicada para los usuarios'
+          : 'Comunicado guardado como borrador'
+      );
       skipNextModalRefreshRef.current = true;
       setIsCreateNewsOpen(false);
+      setEditingNews(null);
       setNewNewsTitle('');
       setNewNewsDesc('');
       void loadMetrics();
     } else {
       showToast(res.error || 'Error al crear novedad', 'error');
+    }
+  };
+
+  const handleToggleNewsPublished = async (item: AdminNewsItem) => {
+    const nextPublished = item.isPublished === false;
+    const res = await updateAdminNews(
+      item.id,
+      {
+        badge: item.badge,
+        title: item.title,
+        description: item.description,
+        targetAudience: item.targetAudience || 'todos',
+        isPublished: nextPublished,
+        storeId: item.storeId ?? null,
+      },
+      adminUser?.id
+    );
+    if (res.success) {
+      setNewsList((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, isPublished: nextPublished } : n))
+      );
+      showToast(nextPublished ? 'Comunicado publicado' : 'Comunicado pausado como borrador');
+      void loadMetrics();
+    } else {
+      showToast(res.error || 'Error al cambiar visibilidad del comunicado', 'error');
     }
   };
 
@@ -843,6 +1017,130 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     } finally {
       setIsDeletingNews(false);
     }
+  };
+
+  // Manejador de eliminación de feedback
+  const handleDeleteFeedback = async (feedbackId: string): Promise<boolean> => {
+    const res = await deleteAdminFeedback(feedbackId);
+    if (res.success) {
+      setFeedbacks((prev) => prev.filter((f) => f.id !== feedbackId));
+      showToast('Feedback eliminado correctamente');
+      void loadMetrics();
+      return true;
+    }
+    showToast(res.error || 'Error al eliminar feedback', 'error');
+    return false;
+  };
+
+  // Manejador de módulos por empresa (Mi Web, Mayoristas, Asesores)
+  const handleToggleStoreModules = async (
+    store: AdminStoreItem,
+    modules: { showMiWebModule?: boolean; moduleMayoristas?: boolean; moduleAsesores?: boolean }
+  ): Promise<boolean> => {
+    const res = await updateStoreModulesByAdmin(store.id, modules);
+    if (res.success) {
+      setStores((prev) =>
+        prev.map((st) =>
+          st.id === store.id ? { ...st, ...modules, ...(res.store || {}) } : st
+        )
+      );
+      showToast(`Módulos actualizados para ${store.businessName}`);
+      return true;
+    }
+    showToast(res.error || 'Error al actualizar módulos', 'error');
+    return false;
+  };
+
+  // Manejador de suspensión / reactivación masiva
+  const handleConfirmBulkToggle = async () => {
+    if (!bulkToggleConfig || bulkToggleConfig.stores.length === 0) return;
+    setIsSubmittingBulkToggle(true);
+    const { stores: targetStores, isDisabled } = bulkToggleConfig;
+    const cleanedReason = bulkToggleReason.trim();
+    const safeReason =
+      isDisabled && cleanedReason.toLowerCase() === CLIENT_SELF_DISABLE_REASON.toLowerCase()
+        ? 'Suspensión masiva por el administrador'
+        : cleanedReason;
+    const ids = targetStores.map((s) => s.id);
+    const res = await bulkToggleStoresStatus(ids, isDisabled, safeReason);
+    setIsSubmittingBulkToggle(false);
+
+    if (res.success) {
+      const idSet = new Set(ids);
+      const finalReason = isDisabled ? safeReason || 'Suspendido por el administrador' : '';
+      setStores((prev) =>
+        prev.map((st) =>
+          idSet.has(st.id)
+            ? {
+                ...st,
+                isDisabled,
+                disabledReason: finalReason,
+                suspensionReason: isDisabled ? 'admin_suspension' : null,
+              }
+            : st
+        )
+      );
+      showToast(
+        isDisabled
+          ? `${res.count ?? ids.length} empresa(s) suspendida(s) correctamente`
+          : `${res.count ?? ids.length} empresa(s) reactivada(s) correctamente`
+      );
+      skipNextModalRefreshRef.current = true;
+      setBulkToggleConfig(null);
+      setBulkToggleReason('');
+      void loadMetrics();
+    } else {
+      showToast(res.error || 'Error en acción masiva', 'error');
+    }
+  };
+
+  // Manejador de envío de aviso directo / masivo a empresas
+  const handleOpenNoticeModal = (
+    targets: Array<{ id: string; businessName: string; username?: string }>
+  ) => {
+    if (!targets.length) return;
+    setStoresForNotice(targets);
+    setNoticeBadge('AVISO');
+    setNoticeTitle('');
+    setNoticeDescription('');
+  };
+
+  const handleConfirmSendNotice = async () => {
+    if (!storesForNotice || storesForNotice.length === 0) return;
+    if (!noticeTitle.trim() || !noticeDescription.trim()) {
+      showToast('Completa el asunto y el mensaje del aviso', 'error');
+      return;
+    }
+    setIsSubmittingNotice(true);
+    const res = await sendAdminStoreNotice({
+      storeIds: storesForNotice.map((s) => s.id),
+      badge: noticeBadge,
+      title: noticeTitle.trim(),
+      description: noticeDescription.trim(),
+    });
+    setIsSubmittingNotice(false);
+
+    if (res.success) {
+      showToast(
+        `Aviso enviado a ${res.count ?? storesForNotice.length} empresa(s)`
+      );
+      skipNextModalRefreshRef.current = true;
+      setStoresForNotice(null);
+      setNoticeTitle('');
+      setNoticeDescription('');
+      void loadNews(true);
+      void loadMetrics();
+    } else {
+      showToast(res.error || 'Error al enviar aviso', 'error');
+    }
+  };
+
+  const handleInspectStore = (storeId: string) => {
+    setStoreToInspect(storeId);
+    setStoresFilter('todas');
+    setStoresPlanFilter('todos');
+    setStoresSearch('');
+    setActiveTab('tiendas');
   };
 
   // Pantalla de carga mientras se verifica el rol
@@ -915,12 +1213,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             metrics={metrics}
             feedbacks={feedbacks}
             onNavigateTab={(tab) => setActiveTab(tab)}
-            onInspectStore={(storeId) => {
-              setStoreToInspect(storeId);
-              setStoresFilter('todas');
-              setStoresSearch('');
-              setActiveTab('tiendas');
-            }}
+            onInspectStore={handleInspectStore}
           />
         )}
 
@@ -932,6 +1225,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             setSearchQuery={setStoresSearch}
             statusFilter={storesFilter}
             setStatusFilter={setStoresFilter}
+            planFilter={storesPlanFilter}
+            setPlanFilter={setStoresPlanFilter}
             onRefresh={loadStores}
             onAddBalance={(st) => {
               setStoreForBalance(st);
@@ -947,6 +1242,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               setToggleReason('');
             }}
             onDeleteStore={(st) => setStoreForDelete(st)}
+            onToggleStoreModules={handleToggleStoreModules}
+            onBulkToggleStatus={(list, isDisabled) => {
+              setBulkToggleConfig({ stores: list, isDisabled });
+              setBulkToggleReason('');
+            }}
+            onNotifyStores={handleOpenNoticeModal}
             initialSelectedStoreId={storeToInspect}
             onClearInitialSelectedStore={() => setStoreToInspect(null)}
           />
@@ -975,11 +1276,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         {activeTab === 'planes' && (
           <AdminPlanes
             plans={plans}
+            metrics={metrics}
             isLoading={plansLoading}
             onRefresh={loadPlans}
             onEditPlan={(p) => {
               setPlanForEdit(p);
-              setEditPlanData({ ...p });
+              setEditPlanData({ ...p, features: [...(p.features || [])] });
+              setNewPlanFeatureText('');
             }}
           />
         )}
@@ -989,7 +1292,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             newsList={newsList}
             isLoading={newsLoading}
             onRefresh={loadNews}
-            onOpenCreate={() => setIsCreateNewsOpen(true)}
+            onOpenCreate={handleOpenCreateNews}
+            onEditNews={handleOpenEditNews}
+            onTogglePublish={handleToggleNewsPublished}
             onDeleteNews={(item) => setNewsToDelete(item)}
           />
         )}
@@ -999,6 +1304,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             feedbacks={feedbacks}
             isLoading={feedbacksLoading}
             onRefresh={loadFeedbacks}
+            onInspectStore={handleInspectStore}
+            onNotifyStore={(st) => handleOpenNoticeModal([st])}
+            onDeleteFeedback={handleDeleteFeedback}
           />
         )}
 
@@ -1025,7 +1333,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         )}
 
         {activeTab === 'chatbot' && (
-          <AdminChatbot onToast={showToast} />
+          <AdminChatbot onToast={showToast} onInspectStore={handleInspectStore} />
         )}
       </main>
       </DashboardLayout>
@@ -1483,7 +1791,22 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 space-y-3 flex-1 min-h-0 overflow-y-auto">
+              <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
+                <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
+                  <div>
+                    <p className="text-xs font-bold text-slate-800">Plan visible para los comercios</p>
+                    <p className="text-[11px] text-slate-500">
+                      Si está oculto, los comercios no podrán contratarlo directamente.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={editPlanData.isActive !== false}
+                    onCheckedChange={(checked) =>
+                      setEditPlanData({ ...editPlanData, isActive: checked })
+                    }
+                  />
+                </div>
+
                 <div>
                   <Label className="text-xs font-bold text-slate-700 block mb-1">Nombre Público:</Label>
                   <Input
@@ -1507,7 +1830,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       onChange={(e) =>
                         setEditPlanData({ ...editPlanData, monthlyRatePEN: Number(e.target.value) })
                       }
-                      className="bg-slate-50 font-mono text-xs"
+                      className="bg-slate-50 font-mono tabular-nums text-xs"
                     />
                   </div>
 
@@ -1529,7 +1852,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                           maxProducts: num === null ? 'Sin límite.' : `Hasta ${num} productos.`,
                         });
                       }}
-                      className="bg-slate-50 font-mono text-xs"
+                      className="bg-slate-50 font-mono tabular-nums text-xs"
                     />
                   </div>
                 </div>
@@ -1551,7 +1874,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                         storeLimit: num,
                       });
                     }}
-                    className="bg-slate-50 font-mono text-xs"
+                    className="bg-slate-50 font-mono tabular-nums text-xs"
                   />
                 </div>
 
@@ -1573,7 +1896,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                               trimestralTotalPricePEN: Number(e.target.value),
                             })
                           }
-                          className="bg-slate-50 font-mono text-xs"
+                          className="bg-slate-50 font-mono tabular-nums text-xs"
                         />
                       </div>
 
@@ -1591,7 +1914,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                               trimestralDiscountPercent: Number(e.target.value),
                             })
                           }
-                          className="bg-slate-50 font-mono text-xs"
+                          className="bg-slate-50 font-mono tabular-nums text-xs"
                         />
                       </div>
                     </div>
@@ -1612,7 +1935,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                               anualTotalPricePEN: Number(e.target.value),
                             })
                           }
-                          className="bg-slate-50 font-mono text-xs"
+                          className="bg-slate-50 font-mono tabular-nums text-xs"
                         />
                       </div>
 
@@ -1630,12 +1953,120 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                               anualDiscountPercent: Number(e.target.value),
                             })
                           }
-                          className="bg-slate-50 font-mono text-xs"
+                          className="bg-slate-50 font-mono tabular-nums text-xs"
                         />
                       </div>
                     </div>
                   </>
                 )}
+
+                <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-bold text-slate-700">
+                      Beneficios Incluidos ({(editPlanData.features || []).length})
+                    </Label>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {(editPlanData.features || []).map((feat, idx, arr) => (
+                      <div key={`feat-${idx}`} className="flex items-center gap-1.5">
+                        <Input
+                          type="text"
+                          value={feat}
+                          onChange={(e) => {
+                            const next = [...arr];
+                            next[idx] = e.target.value;
+                            setEditPlanData({ ...editPlanData, features: next });
+                          }}
+                          className="bg-slate-50 text-xs flex-1"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-xs"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            if (idx === 0) return;
+                            const next = [...arr];
+                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                            setEditPlanData({ ...editPlanData, features: next });
+                          }}
+                          title="Subir"
+                        >
+                          <IoChevronUpOutline className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-xs"
+                          disabled={idx === arr.length - 1}
+                          onClick={() => {
+                            if (idx === arr.length - 1) return;
+                            const next = [...arr];
+                            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                            setEditPlanData({ ...editPlanData, features: next });
+                          }}
+                          title="Bajar"
+                        >
+                          <IoChevronDownOutline className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-xs"
+                          onClick={() => {
+                            const next = arr.filter((_, i) => i !== idx);
+                            setEditPlanData({ ...editPlanData, features: next });
+                          }}
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                          title="Quitar beneficio"
+                        >
+                          <IoTrashOutline className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="text"
+                      placeholder="Agregar nuevo beneficio al plan..."
+                      value={newPlanFeatureText}
+                      onChange={(e) => setNewPlanFeatureText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const val = newPlanFeatureText.trim();
+                          if (!val) return;
+                          setEditPlanData({
+                            ...editPlanData,
+                            features: [...(editPlanData.features || []), val],
+                          });
+                          setNewPlanFeatureText('');
+                        }
+                      }}
+                      className="bg-slate-50 text-xs flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const val = newPlanFeatureText.trim();
+                        if (!val) return;
+                        setEditPlanData({
+                          ...editPlanData,
+                          features: [...(editPlanData.features || []), val],
+                        });
+                        setNewPlanFeatureText('');
+                      }}
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      <IoAddOutline className="w-4 h-4" />
+                      <span>Agregar</span>
+                    </Button>
+                  </div>
+                </div>
               </div>
 
               <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 shrink-0 gap-2">
@@ -1663,16 +2094,28 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         </DialogContent>
       </Dialog>
 
-      {/* 7. Modal: Crear Novedad */}
-      <Dialog open={isCreateNewsOpen} onOpenChange={(open) => !open && setIsCreateNewsOpen(false)}>
+      {/* 7. Modal: Crear / Editar Novedad */}
+      <Dialog
+        open={isCreateNewsOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsCreateNewsOpen(false);
+            setEditingNews(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-0 gap-0">
           <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
             <DialogTitle className="text-sm flex items-center gap-2">
-              <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
-              <span>Publicar Nueva Novedad</span>
+              {editingNews ? (
+                <IoCreateOutline className="w-5 h-5 text-[#164e43]" />
+              ) : (
+                <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
+              )}
+              <span>{editingNews ? 'Editar Comunicado' : 'Publicar Nueva Novedad'}</span>
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Crear un comunicado visible para los comercios
+              Crear o editar un comunicado visible para los comercios
             </DialogDescription>
           </DialogHeader>
 
@@ -1721,7 +2164,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <Label className="text-xs font-bold text-slate-700 block mb-1">
                   Audiencia Objetivo:
                 </Label>
-                <Select value={newNewsAudience} onValueChange={setNewNewsAudience}>
+                <Select
+                  disabled={newNewsStoreId !== '__none__'}
+                  value={newNewsStoreId !== '__none__' ? 'todos' : newNewsAudience}
+                  onValueChange={setNewNewsAudience}
+                >
                   <SelectTrigger className="bg-slate-50 font-medium">
                     <SelectValue />
                   </SelectTrigger>
@@ -1733,16 +2180,32 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                         const meta = getCanonicalPlanMeta(p.planKey);
                         return (
                           <SelectItem key={p.id} value={p.planKey}>
-                            <span className="inline-flex items-center gap-2">
-                              <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dotClass}`} />
-                              <span>Solo {meta.name}</span>
-                            </span>
+                            Solo {meta.name}
                           </SelectItem>
                         );
                       })}
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-bold text-slate-700 block mb-1">
+                Empresa específica (opcional):
+              </Label>
+              <Select value={newNewsStoreId} onValueChange={setNewNewsStoreId}>
+                <SelectTrigger className="bg-slate-50 text-xs">
+                  <SelectValue placeholder="Aviso general por plan" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Global / Por plan (sin empresa fija)</SelectItem>
+                  {stores.map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.businessName} (/{st.username})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div>
@@ -1757,14 +2220,41 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 className="bg-slate-50 text-xs leading-relaxed"
               />
             </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <div>
+                <p className="text-xs font-bold text-slate-800">Visible para los comercios</p>
+                <p className="text-[11px] text-slate-500">
+                  Desactívalo para guardarlo como borrador.
+                </p>
+              </div>
+              <Switch
+                checked={newNewsIsPublished}
+                onCheckedChange={setNewNewsIsPublished}
+              />
+            </div>
           </div>
 
           <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setIsCreateNewsOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setIsCreateNewsOpen(false);
+                setEditingNews(null);
+              }}
+            >
               Cancelar
             </Button>
-            <Button type="button" size="sm" disabled={isSubmittingNews} onClick={handleConfirmCreateNews}>
-              {isSubmittingNews ? 'Publicando...' : 'Publicar Ahora'}
+            <Button type="button" size="sm" disabled={isSubmittingNews} onClick={handleConfirmSaveNews}>
+              {isSubmittingNews
+                ? 'Guardando...'
+                : editingNews
+                ? 'Guardar Cambios'
+                : newNewsIsPublished
+                ? 'Publicar Ahora'
+                : 'Guardar Borrador'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1973,6 +2463,217 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   {isSubmittingSub ? 'Guardando...' : 'Guardar plan'}
                 </Button>
               </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 10. Modal: Confirmación de Suspensión / Reactivación Masiva */}
+      <AlertDialog
+        open={Boolean(bulkToggleConfig)}
+        onOpenChange={(open) => !open && !isSubmittingBulkToggle && setBulkToggleConfig(null)}
+      >
+        <AlertDialogContent className="max-w-md p-0 gap-0 overflow-hidden">
+          {bulkToggleConfig && (
+            <>
+              <AlertDialogHeader className="p-4 border-b border-slate-100 bg-slate-50">
+                <AlertDialogTitle className="text-sm flex items-center gap-2">
+                  {bulkToggleConfig.isDisabled ? (
+                    <IoCloseCircleOutline className="w-5 h-5 text-rose-600" />
+                  ) : (
+                    <IoCheckmarkCircleOutline className="w-5 h-5 text-emerald-600" />
+                  )}
+                  <span>
+                    {bulkToggleConfig.isDisabled
+                      ? `Suspender ${bulkToggleConfig.stores.length} empresa(s)`
+                      : `Reactivar ${bulkToggleConfig.stores.length} empresa(s)`}
+                  </span>
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-xs text-slate-500">
+                  {bulkToggleConfig.isDisabled
+                    ? 'Los catálogos y paneles administrativos de las empresas seleccionadas quedarán suspendidos.'
+                    : 'Las empresas seleccionadas volverán a estar operativas inmediatamente.'}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              <div className="p-4 space-y-3">
+                <div className="text-xs text-slate-600 bg-slate-50 rounded-xl border border-slate-200/80 p-3 max-h-32 overflow-y-auto space-y-1">
+                  {bulkToggleConfig.stores.slice(0, 8).map((st) => (
+                    <div key={st.id} className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-800 truncate">{st.businessName}</span>
+                      <span className="text-[11px] font-mono text-slate-400 shrink-0">/{st.username}</span>
+                    </div>
+                  ))}
+                  {bulkToggleConfig.stores.length > 8 && (
+                    <p className="text-[11px] text-slate-400 pt-1">
+                      +{bulkToggleConfig.stores.length - 8} empresa(s) más...
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <Label className="text-xs font-bold text-slate-700 block mb-1">
+                    Motivo de la acción (opcional):
+                  </Label>
+                  <Textarea
+                    rows={2}
+                    placeholder={
+                      bulkToggleConfig.isDisabled
+                        ? 'Ej: Verificación administrativa o incumplimiento de términos...'
+                        : 'Ej: Regularización verificada por soporte...'
+                    }
+                    value={bulkToggleReason}
+                    onChange={(e) => setBulkToggleReason(e.target.value)}
+                    className="min-h-[64px] bg-slate-50 text-xs"
+                  />
+                </div>
+              </div>
+
+              <AlertDialogFooter className="p-4 bg-slate-50 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSubmittingBulkToggle}
+                  onClick={() => setBulkToggleConfig(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  variant={bulkToggleConfig.isDisabled ? 'destructive' : 'default'}
+                  size="sm"
+                  disabled={isSubmittingBulkToggle}
+                  onClick={handleConfirmBulkToggle}
+                >
+                  {isSubmittingBulkToggle ? (
+                    <>
+                      <Spinner className="size-3.5" />
+                      <span>Procesando...</span>
+                    </>
+                  ) : bulkToggleConfig.isDisabled ? (
+                    `Suspender (${bulkToggleConfig.stores.length})`
+                  ) : (
+                    `Reactivar (${bulkToggleConfig.stores.length})`
+                  )}
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 11. Modal: Enviar Aviso Directo / Masivo a Empresas */}
+      <Dialog
+        open={Boolean(storesForNotice)}
+        onOpenChange={(open) => !open && !isSubmittingNotice && setStoresForNotice(null)}
+      >
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-0 gap-0">
+          {storesForNotice && (
+            <>
+              <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
+                <DialogTitle className="text-sm flex items-center gap-2">
+                  <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
+                  <span>
+                    {storesForNotice.length === 1
+                      ? `Aviso para ${storesForNotice[0].businessName}`
+                      : `Enviar aviso a ${storesForNotice.length} empresas`}
+                  </span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  El comunicado aparecerá en la bandeja de Notificaciones de cada empresa seleccionada.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="p-4 space-y-3">
+                {storesForNotice.length > 1 && (
+                  <div className="text-xs text-slate-600 bg-slate-50 rounded-xl border border-slate-200/80 px-3 py-2 max-h-24 overflow-y-auto">
+                    <span className="font-semibold text-slate-700">Destinatarios: </span>
+                    <span>
+                      {storesForNotice.map((s) => s.businessName).join(', ')}
+                    </span>
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <Label className="text-xs font-bold text-slate-700">Etiqueta (Badge):</Label>
+                    {NEWS_BADGE_CONFIG[noticeBadge] && (
+                      <Badge
+                        size="xs"
+                        className={`uppercase rounded border ${NEWS_BADGE_CONFIG[noticeBadge].bg} ${NEWS_BADGE_CONFIG[noticeBadge].text} ${NEWS_BADGE_CONFIG[noticeBadge].border}`}
+                      >
+                        {noticeBadge}
+                      </Badge>
+                    )}
+                  </div>
+                  <Select value={noticeBadge} onValueChange={setNoticeBadge}>
+                    <SelectTrigger className="bg-slate-50 font-bold">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableBadges.map((badge) => (
+                        <SelectItem key={badge} value={badge}>
+                          {badge} {NEWS_BADGE_CONFIG[badge]?.desc ? `• ${NEWS_BADGE_CONFIG[badge].desc}` : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label className="text-xs font-bold text-slate-700 block mb-1">
+                    Asunto del Aviso:
+                  </Label>
+                  <Input
+                    type="text"
+                    placeholder="Ej: Regularización de datos o recordatorio importante"
+                    value={noticeTitle}
+                    onChange={(e) => setNoticeTitle(e.target.value)}
+                    className="bg-slate-50 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-xs font-bold text-slate-700 block mb-1">
+                    Mensaje para la empresa:
+                  </Label>
+                  <Textarea
+                    rows={3}
+                    placeholder="Escribe el mensaje que verá el comercio..."
+                    value={noticeDescription}
+                    onChange={(e) => setNoticeDescription(e.target.value)}
+                    className="bg-slate-50 text-xs leading-relaxed"
+                  />
+                </div>
+              </div>
+
+              <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSubmittingNotice}
+                  onClick={() => setStoresForNotice(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isSubmittingNotice || !noticeTitle.trim() || !noticeDescription.trim()}
+                  onClick={handleConfirmSendNotice}
+                >
+                  {isSubmittingNotice ? (
+                    <>
+                      <Spinner className="size-3.5" />
+                      <span>Enviando...</span>
+                    </>
+                  ) : (
+                    `Enviar Aviso (${storesForNotice.length})`
+                  )}
+                </Button>
+              </DialogFooter>
             </>
           )}
         </DialogContent>

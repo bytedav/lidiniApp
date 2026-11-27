@@ -24,12 +24,16 @@ import {
   IoArrowDownCircleOutline,
   IoPeopleOutline,
   IoAddOutline,
+  IoOpenOutline,
+  IoCopyOutline,
+  IoMegaphoneOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { Checkbox } from '../../components/ui/checkbox';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '../../components/ui/empty';
 import { Input } from '../../components/ui/input';
 import {
@@ -39,6 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select';
+import { Switch } from '../../components/ui/switch';
 import { Textarea } from '../../components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '../../components/ui/toggle-group';
 import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
@@ -49,6 +54,7 @@ import {
   SheetTitle,
 } from '../../components/ui/sheet';
 import {
+  AdminStoreInsight,
   AdminStoreItem,
   AdminStoreMemberItem,
   AdminStoreMemberOwner,
@@ -75,12 +81,20 @@ interface AdminTiendasProps {
   setSearchQuery: (q: string) => void;
   statusFilter: string;
   setStatusFilter: (f: string) => void;
+  planFilter: string;
+  setPlanFilter: (p: string) => void;
   onRefresh: () => void;
   onAddBalance: (store: AdminStoreItem) => void;
   onManageSubscription: (store: AdminStoreItem) => void;
   onSaveAdminNotes: (store: AdminStoreItem, notes: string) => Promise<boolean>;
   onToggleStatus: (store: AdminStoreItem) => void;
   onDeleteStore: (store: AdminStoreItem) => void;
+  onToggleStoreModules: (
+    store: AdminStoreItem,
+    modules: { showMiWebModule?: boolean; moduleMayoristas?: boolean; moduleAsesores?: boolean }
+  ) => Promise<boolean>;
+  onBulkToggleStatus: (stores: AdminStoreItem[], isDisabled: boolean) => void;
+  onNotifyStores: (stores: AdminStoreItem[]) => void;
   initialSelectedStoreId?: string | null;
   onClearInitialSelectedStore?: () => void;
 }
@@ -116,18 +130,26 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   setSearchQuery,
   statusFilter,
   setStatusFilter,
+  planFilter,
+  setPlanFilter,
   onRefresh,
   onAddBalance,
   onManageSubscription,
   onSaveAdminNotes,
   onToggleStatus,
   onDeleteStore,
+  onToggleStoreModules,
+  onBulkToggleStatus,
+  onNotifyStores,
   initialSelectedStoreId,
   onClearInitialSelectedStore,
 }) => {
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [storeHistory, setStoreHistory] = useState<any[]>([]);
+  const [storeInsight, setStoreInsight] = useState<AdminStoreInsight | null>(null);
+  const [updatingModuleKey, setUpdatingModuleKey] = useState<string | null>(null);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
@@ -152,6 +174,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   useEffect(() => {
     if (!selectedStore) {
       setStoreHistory([]);
+      setStoreInsight(null);
       setStoreMembers([]);
       setStoreOwnerInfo(null);
       setNewMemberEmail('');
@@ -166,6 +189,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     fetchStoreFinancialHistory(selectedStore.id).then((res) => {
       if (!active) return;
       setStoreHistory(res.transactions || []);
+      setStoreInsight(res.insight || null);
       setHistoryLoading(false);
     });
     fetchAdminStoreMembers(selectedStore.id).then((res) => {
@@ -196,6 +220,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         fetchAdminStoreMembers(selectedStore.id),
       ]);
       setStoreHistory(histRes.transactions || []);
+      setStoreInsight(histRes.insight || null);
       if (memRes.success) {
         setStoreOwnerInfo(memRes.owner || null);
         setStoreMembers(memRes.members || []);
@@ -212,8 +237,75 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     [stores, statusFilter]
   );
 
+  // Sync row selection if stores leave displayed list
+  useEffect(() => {
+    const validIds = new Set(displayedStores.map((s) => s.id));
+    setSelectedRowIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [displayedStores]);
+
+  const selectedStores = useMemo(() => {
+    const idSet = new Set(selectedRowIds);
+    return displayedStores.filter((s) => idSet.has(s.id));
+  }, [displayedStores, selectedRowIds]);
+
+  const summaryKpis = useMemo(() => {
+    const total = displayedStores.length;
+    const active = displayedStores.filter((s) => !s.isDisabled).length;
+    const suspended = displayedStores.filter((s) => isAdminSuspendedStore(s)).length;
+    const paid = displayedStores.filter((s) => s.planName !== 'PLAN_GRATUITO').length;
+    return { total, active, suspended, paid };
+  }, [displayedStores]);
+
+  const allDisplayedSelected =
+    displayedStores.length > 0 && selectedRowIds.length === displayedStores.length;
+
+  const toggleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedRowIds(displayedStores.map((s) => s.id));
+    } else {
+      setSelectedRowIds([]);
+    }
+  };
+
+  const toggleRowSelection = (storeId: string, checked: boolean) => {
+    setSelectedRowIds((prev) => {
+      if (checked) return prev.includes(storeId) ? prev : [...prev, storeId];
+      return prev.filter((id) => id !== storeId);
+    });
+  };
+
   const columns = useMemo<LidiniColumnDef<AdminStoreItem>[]>(
     () => [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: () => (
+          <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              checked={allDisplayedSelected}
+              onCheckedChange={(checked) => toggleSelectAll(Boolean(checked))}
+              aria-label="Seleccionar todas las empresas"
+            />
+          </div>
+        ),
+        meta: { headerClassName: 'w-10 px-3', cellClassName: 'w-10 px-3' },
+        cell: ({ row }) => {
+          const store = row.original;
+          const isChecked = selectedRowIds.includes(store.id);
+          return (
+            <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+              <Checkbox
+                checked={isChecked}
+                onCheckedChange={(checked) => toggleRowSelection(store.id, Boolean(checked))}
+                aria-label={`Seleccionar ${store.businessName}`}
+              />
+            </div>
+          );
+        },
+      },
       {
         id: 'businessName',
         accessorFn: (row) => row.businessName || '',
@@ -318,7 +410,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         ),
       },
     ],
-    []
+    [allDisplayedSelected, displayedStores, selectedRowIds]
   );
 
   const handleExportCsv = () => {
@@ -380,6 +472,25 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     setIsSavingNotes(false);
     if (ok) {
       setIsEditingNotes(false);
+    }
+  };
+
+  const handleModuleToggle = async (
+    key: 'showMiWebModule' | 'moduleMayoristas' | 'moduleAsesores',
+    value: boolean
+  ) => {
+    if (!selectedStore || updatingModuleKey) return;
+    setUpdatingModuleKey(key);
+    const ok = await onToggleStoreModules(selectedStore, { [key]: value });
+    setUpdatingModuleKey(null);
+    if (ok && storeInsight) {
+      setStoreInsight({
+        ...storeInsight,
+        modules: {
+          ...storeInsight.modules,
+          [key]: value,
+        },
+      });
     }
   };
 
@@ -448,23 +559,72 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     notifyAction(`Acceso revocado a ${member.email}`, 'info');
   };
 
+  const resolvedModules = storeInsight?.modules ?? {
+    showMiWebModule: Boolean(selectedStore?.showMiWebModule),
+    moduleMayoristas: Boolean(selectedStore?.moduleMayoristas),
+    moduleAsesores: Boolean(selectedStore?.moduleAsesores),
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Barra superior estilo ReportsView */}
-      <div className="bg-white border border-slate-200/85 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="relative w-full lg:w-80">
-          <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-          <Input
-            type="text"
-            placeholder="Buscar por nombre, slug, email o teléfono..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-auto pl-9 pr-3 py-2 md:text-sm bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
-          />
+    <div className="space-y-4">
+      {/* KPI Summary Strip */}
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">En vista</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+            {summaryKpis.total}
+          </div>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Activas</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-emerald-700 mt-0.5">
+            {summaryKpis.active}
+          </div>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Suspendidas</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-rose-600 mt-0.5">
+            {summaryKpis.suspended}
+          </div>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Planes de pago</div>
+          <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
+            {summaryKpis.paid}
+          </div>
+        </div>
+      </div>
+
+      {/* Barra superior */}
+      <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full xl:w-auto">
+          <div className="relative w-full sm:w-72">
+            <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <Input
+              type="text"
+              placeholder="Buscar por nombre, slug, email o teléfono..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-9 pl-9 pr-3 md:text-xs bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
+            />
+          </div>
+
+          <Select value={planFilter} onValueChange={setPlanFilter}>
+            <SelectTrigger className="w-full sm:w-44 h-9 bg-white text-xs font-semibold">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos los planes</SelectItem>
+              <SelectItem value="gratuito">Plan Gratuito</SelectItem>
+              <SelectItem value="inicial">Plan Inicial</SelectItem>
+              <SelectItem value="comercial">Plan Comercial</SelectItem>
+              <SelectItem value="premium">Plan Premium</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto lg:justify-end">
-          <div className="w-full lg:w-auto overflow-x-auto max-w-full pb-1 lg:pb-0">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full xl:w-auto xl:justify-end">
+          <div className="w-full xl:w-auto overflow-x-auto max-w-full pb-1 xl:pb-0">
             <ToggleGroup
               type="single"
               variant="outline"
@@ -520,6 +680,56 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         </div>
       </div>
 
+      {/* Bulk Action Bar */}
+      {selectedStores.length > 0 && (
+        <div className="bg-emerald-50/70 border border-[#164e43]/25 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="text-xs font-bold text-[#164e43] font-mono tabular-nums">
+            {selectedStores.length} empresa(s) seleccionada(s)
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => onNotifyStores(selectedStores)}
+              className="bg-white border-emerald-200 text-[#164e43] hover:bg-emerald-50"
+            >
+              <IoMegaphoneOutline className="w-3.5 h-3.5" />
+              <span>Enviar aviso</span>
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => onBulkToggleStatus(selectedStores, true)}
+              className="bg-white border-rose-200 text-rose-700 hover:bg-rose-50"
+            >
+              <IoCloseCircleOutline className="w-3.5 h-3.5" />
+              <span>Suspender</span>
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => onBulkToggleStatus(selectedStores, false)}
+              className="bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+            >
+              <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
+              <span>Reactivar</span>
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => setSelectedRowIds([])}
+              className="text-slate-600"
+            >
+              Deseleccionar
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Tabla TanStack Table + ReUI */}
       <DataTable
         columns={columns}
@@ -550,7 +760,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         }
       />
 
-      {/* Ventana lateral (Radix Sheet) de Detalle de Comercio */}
+      {/* Drawer de Detalle de Comercio (sin card-in-card, divisores limpios) */}
       <Sheet
         open={Boolean(selectedStore)}
         onOpenChange={(open) => {
@@ -590,8 +800,32 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 <SheetDescription className="sr-only">
                   Detalle financiero, catálogo y acciones de {selectedStore.businessName}
                 </SheetDescription>
-                <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                <div className="flex items-center gap-2.5 mt-1.5 text-xs text-slate-500 flex-wrap">
                   <span className="font-mono text-[#164e43] font-semibold">/{selectedStore.username}</span>
+                  <span className="text-slate-300">·</span>
+                  <a
+                    href={`/${selectedStore.username}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#164e43] hover:underline"
+                  >
+                    <span>Ver tienda</span>
+                    <IoOpenOutline className="w-3.5 h-3.5" />
+                  </a>
+                  <span className="text-slate-300">·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (navigator.clipboard) {
+                        void navigator.clipboard.writeText(`/${selectedStore.username}`);
+                        notifyAction('Slug copiado al portapapeles', 'success');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 font-medium"
+                  >
+                    <IoCopyOutline className="w-3.5 h-3.5" />
+                    <span>Copiar</span>
+                  </button>
                 </div>
               </div>
 
@@ -607,20 +841,20 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               </Button>
             </div>
 
-            {/* Body */}
-            <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
-              {/* Tarjetas de métricas principales */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            {/* Body con secciones separadas por divisores de 1px */}
+            <div className="px-5 sm:px-6 divide-y divide-slate-100 flex-1 text-xs">
+              {/* Resumen financiero y plan */}
+              <div className="py-5 grid grid-cols-2 gap-4">
+                <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Saldo actual
                   </span>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
+                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
                     S/ {Number(selectedStore.balance || 0).toFixed(2)}
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Plan actual
                   </span>
@@ -632,9 +866,9 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       {getPlanLabel(selectedStore.planName)}
                     </Badge>
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">
+                  <div className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
                     {selectedStore.planName === 'PLAN_GRATUITO' ? (
-                      <span className="text-emerald-700 font-semibold">Permanente</span>
+                      <span className="text-emerald-700 font-semibold font-sans">Permanente</span>
                     ) : selectedStore.planExpiryDate && !isNaN(new Date(selectedStore.planExpiryDate).getTime()) ? (
                       <span>Vence: {new Date(selectedStore.planExpiryDate).toLocaleDateString('es-PE')}</span>
                     ) : (
@@ -644,19 +878,19 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
               </div>
 
-              {/* Contenido y uso */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              {/* Visión 360°: Catálogo, Pedidos reales y Chatbot WA */}
+              <div className="py-5 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Catálogo y Actividad
+                  Visión 360° y Actividad Real
                 </h4>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3.5">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
                       <IoCubeOutline className="w-4 h-4" />
                     </div>
                     <div>
                       <div className="text-xs text-slate-500">Productos</div>
-                      <div className="font-bold text-slate-900">
+                      <div className="font-bold font-mono tabular-nums text-slate-900">
                         {selectedStore.productCount}
                         {selectedStore.productLimit ? ` / ${selectedStore.productLimit}` : ' (Sin límite)'}
                       </div>
@@ -667,15 +901,92 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       <IoReceiptOutline className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Pedidos</div>
-                      <div className="font-bold text-slate-900">{selectedStore.orderCount}</div>
+                      <div className="text-xs text-slate-500">Pedidos reales</div>
+                      <div className="font-bold font-mono tabular-nums text-slate-900">
+                        {storeInsight?.orderStats.totalOrders ?? selectedStore.orderCount}
+                      </div>
                     </div>
                   </div>
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
+                      <IoWalletOutline className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs text-slate-500">Ventas acumuladas</div>
+                      <div className="font-bold font-mono tabular-nums text-slate-900">
+                        S/ {Number(storeInsight?.orderStats.totalSales || 0).toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <IoLogoWhatsapp className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs text-slate-500">Chatbot WA</div>
+                      <div className="font-bold text-slate-900 truncate">
+                        {storeInsight?.chatbot?.connectionStatus === 'connected'
+                          ? `En línea${storeInsight.chatbot.connectedPhone ? ` (+${storeInsight.chatbot.connectedPhone})` : ''}`
+                          : storeInsight?.chatbot?.connectionStatus === 'qr'
+                          ? 'Esperando QR'
+                          : 'Sin vincular'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                {storeInsight?.orderStats.lastOrderAt && (
+                  <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                    Último pedido:{' '}
+                    {new Date(storeInsight.orderStats.lastOrderAt).toLocaleString('es-PE', {
+                      timeZone: 'America/Lima',
+                    })}
+                  </p>
+                )}
+              </div>
+
+              {/* Módulos de la Empresa */}
+              <div className="py-5 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Módulos de la Empresa
+                </h4>
+                <div className="space-y-2.5">
+                  {[
+                    {
+                      key: 'showMiWebModule' as const,
+                      label: 'Módulo Mi Web',
+                      desc: 'Página web comercial y bloques del comercio',
+                      checked: resolvedModules.showMiWebModule,
+                    },
+                    {
+                      key: 'moduleMayoristas' as const,
+                      label: 'Módulo Mayoristas',
+                      desc: 'Listas y precios por volumen mayorista',
+                      checked: resolvedModules.moduleMayoristas,
+                    },
+                    {
+                      key: 'moduleAsesores' as const,
+                      label: 'Módulo Asesores',
+                      desc: 'Gestión de asesores comerciales',
+                      checked: resolvedModules.moduleAsesores,
+                    },
+                  ].map((mod) => (
+                    <div key={mod.key} className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-800">{mod.label}</div>
+                        <div className="text-[11px] text-slate-500">{mod.desc}</div>
+                      </div>
+                      <Switch
+                        checked={mod.checked}
+                        disabled={updatingModuleKey === mod.key}
+                        onCheckedChange={(checked) => void handleModuleToggle(mod.key, checked)}
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
 
               {/* Contacto y datos generales */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="py-5 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Información de Contacto y Registro
                 </h4>
@@ -687,7 +998,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <IoLogoWhatsapp className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span className="font-medium truncate">
+                      <span className="font-medium font-mono truncate">
                         {selectedStore.whatsappNumber || 'Sin teléfono'}
                       </span>
                     </div>
@@ -715,14 +1026,16 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   </div>
                   <div className="flex items-center gap-2.5">
                     <IoCalendarOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>Registrado el {selectedStore.createdAt || '-'}</span>
+                    <span className="font-mono tabular-nums">
+                      Registrado el {selectedStore.createdAt || '-'}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Perfil Comercial y Origen (Onboarding) */}
               {selectedStore.onboardingProfile && (
-                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+                <div className="py-5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                       Perfil Comercial y Origen (Onboarding)
@@ -809,7 +1122,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               )}
 
               {/* Equipo y Accesos de Usuario */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="py-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-bold text-slate-800">
                     <IoPeopleOutline className="w-4 h-4 text-[#164e43]" />
@@ -817,13 +1130,13 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       Equipo y Accesos de Usuario
                     </span>
                   </div>
-                  <span className="text-[11px] font-semibold text-slate-400">
+                  <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-400">
                     {storeMembers.length} / 15
                   </span>
                 </div>
 
                 {storeOwnerInfo?.email && (
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200/70">
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-50/70">
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-900 truncate">
                         {storeOwnerInfo.fullName || selectedStore.businessName}
@@ -943,7 +1256,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               </div>
 
               {/* Notas internas editables */}
-              <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-4 space-y-2.5">
+              <div className="py-5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-bold text-amber-900">
                     <IoAlertCircleOutline className="w-4 h-4" />
@@ -967,12 +1280,12 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
 
                 {isAdminSuspendedStore(selectedStore) && selectedStore.disabledReason && (
-                  <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-2 leading-relaxed">
+                  <p className="text-rose-800 bg-rose-50 rounded-lg p-2.5 leading-relaxed">
                     <b>Motivo suspensión:</b> {selectedStore.disabledReason}
                   </p>
                 )}
                 {isClientDisabledStore(selectedStore) && (
-                  <p className="text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-relaxed">
+                  <p className="text-amber-900 bg-amber-50 rounded-lg p-2.5 leading-relaxed">
                     <b>Estado de la tienda:</b> Deshabilitada temporalmente por el cliente (puede reactivarla desde su panel).
                   </p>
                 )}
@@ -1008,21 +1321,21 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     </div>
                   </div>
                 ) : selectedStore.adminNotes ? (
-                  <p className="text-amber-900 leading-relaxed whitespace-pre-line">
+                  <p className="text-amber-900 bg-amber-50/70 rounded-lg p-3 leading-relaxed whitespace-pre-line">
                     {selectedStore.adminNotes}
                   </p>
                 ) : (
-                  <p className="text-amber-800/70 italic">Sin notas internas registradas.</p>
+                  <p className="text-slate-400 italic">Sin notas internas registradas.</p>
                 )}
               </div>
 
               {/* Historial financiero reciente */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="py-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Historial de Saldo y Pagos
                   </h4>
-                  <span className="text-xs text-slate-400">{storeHistory.length} mov.</span>
+                  <span className="text-xs font-mono tabular-nums text-slate-400">{storeHistory.length} mov.</span>
                 </div>
 
                 {historyLoading ? (
@@ -1060,19 +1373,19 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                             )}
                             <div className="min-w-0">
                               <div className="font-semibold text-slate-800 truncate">{tx.title}</div>
-                              <div className="text-xs text-slate-400">
+                              <div className="text-xs text-slate-400 font-mono tabular-nums">
                                 {tx.createdAt
                                   ? new Date(tx.createdAt).toLocaleDateString('es-PE', {
                                       timeZone: 'America/Lima',
                                     })
                                   : ''}{' '}
-                                • {tx.status}
+                                · {tx.status}
                               </div>
                             </div>
                           </div>
                           <div className="text-right shrink-0">
                             <div
-                              className={`font-mono font-bold ${
+                              className={`font-mono tabular-nums font-bold ${
                                 tx.status === 'rechazado'
                                   ? 'text-slate-400 line-through'
                                   : isPositive
@@ -1083,7 +1396,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                               {isPositive ? `+S/ ${amt.toFixed(2)}` : `-S/ ${Math.abs(amt).toFixed(2)}`}
                             </div>
                             {bonus > 0 && (
-                              <div className="text-xs font-mono text-emerald-600">
+                              <div className="text-xs font-mono tabular-nums text-emerald-600">
                                 +S/ {bonus.toFixed(2)} bono
                               </div>
                             )}
@@ -1120,6 +1433,16 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   <span className="hidden sm:inline">Gestionar Plan</span>
                 </Button>
               </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onNotifyStores([selectedStore])}
+                className="w-full h-auto py-2 px-3 text-xs font-bold text-[#164e43] bg-white hover:bg-emerald-50 border-slate-200 rounded-lg"
+              >
+                <IoMegaphoneOutline className="w-4 h-4 shrink-0" />
+                <span>Enviar aviso directo a la empresa</span>
+              </Button>
 
               <div className="grid grid-cols-2 gap-2">
                 <Button

@@ -41,7 +41,11 @@ export function registerAdminSecurityMaintenanceRoutes(
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
 
-      const logs = await listAdminAuditLogs(prisma, Number(req.query.limit) || 100);
+      const logs = await listAdminAuditLogs(prisma, {
+        limit: Number(req.query.limit) || 120,
+        q: typeof req.query.q === 'string' ? req.query.q : undefined,
+        action: typeof req.query.action === 'string' ? req.query.action : undefined,
+      });
       return sendWithConditionalEtag(
         req,
         res,

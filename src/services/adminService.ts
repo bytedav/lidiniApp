@@ -39,6 +39,9 @@ export interface AdminStoreItem {
   disabledReason?: string;
   suspensionReason?: string | null;
   adminNotes?: string;
+  showMiWebModule?: boolean;
+  moduleMayoristas?: boolean;
+  moduleAsesores?: boolean;
   planName: string;
   billingCycle?: string;
   planExpiryDate?: string;
@@ -195,6 +198,8 @@ export interface AdminNewsItem {
 export interface AdminAuditLogItem {
   id: string;
   adminUserId?: string;
+  adminEmail?: string | null;
+  adminName?: string | null;
   action: string;
   targetEntity: string;
   targetId?: string;
@@ -212,6 +217,29 @@ export interface AdminFeedbackItem {
   message: string;
   createdAt: string;
   storeName?: string;
+  storeUsername?: string;
+  storeEmail?: string;
+  storeWhatsapp?: string;
+}
+
+export interface AdminStoreInsight {
+  modules: {
+    showMiWebModule: boolean;
+    moduleMayoristas: boolean;
+    moduleAsesores: boolean;
+  };
+  chatbot: {
+    connectionStatus: string;
+    connectedPhone: string | null;
+    evolutionInstanceName: string | null;
+    isEnabled: boolean;
+    sellerActive: boolean;
+  } | null;
+  orderStats: {
+    totalOrders: number;
+    totalSales: number;
+    lastOrderAt: string | null;
+  };
 }
 
 export interface ExpiringSubAlert {
@@ -252,6 +280,15 @@ export interface SaaSMetrics {
   storesWithoutProducts: number;
   expiringSoonSubs: ExpiringSubAlert[];
   expiredSubs: ExpiringSubAlert[];
+  monthlySeries?: Array<{
+    monthKey: string;
+    label: string;
+    revenue: number;
+    planSales: number;
+    newStores: number;
+  }>;
+  waConnected?: number;
+  waWaitingQr?: number;
   onboardingMetrics?: {
     totalProfiles: number;
     completedProfiles: number;
@@ -276,6 +313,7 @@ export interface AdminBusinessCategory {
 export interface AdminUserItem {
   id: string;
   email: string;
+  fullName?: string | null;
   role: 'user' | 'admin' | 'superadmin';
   isActive: boolean;
   createdAt: string;
@@ -308,6 +346,9 @@ export const EMPTY_SAAS_METRICS: SaaSMetrics = {
   storesWithoutProducts: 0,
   expiringSoonSubs: [],
   expiredSubs: [],
+  monthlySeries: [],
+  waConnected: 0,
+  waWaitingQr: 0,
   onboardingMetrics: {
     totalProfiles: 0,
     completedProfiles: 0,
@@ -401,12 +442,16 @@ export async function fetchSaaSMetrics(): Promise<SaaSMetrics> {
 
 export async function fetchAllStoresForAdmin(
   searchQuery: string = '',
-  statusFilter: string = 'todas'
+  statusFilter: string = 'todas',
+  planFilter: string = 'todos'
 ): Promise<AdminStoreItem[]> {
   try {
     try {
       const headers = await getAdminAuthHeaders();
-      const params = new URLSearchParams({ filter: statusFilter || 'todas' });
+      const params = new URLSearchParams({
+        filter: statusFilter || 'todas',
+        plan: planFilter || 'todos',
+      });
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
       const res = await fetch(`/api/admin/stores?${params.toString()}`, {
         credentials: 'include',
@@ -815,6 +860,7 @@ export async function addManualBalanceToStore(
 export async function fetchStoreFinancialHistory(storeId: string): Promise<{
   transactions: any[];
   subscription: any | null;
+  insight?: AdminStoreInsight | null;
 }> {
   try {
     const headers = await getAdminAuthHeaders();
@@ -828,13 +874,14 @@ export async function fetchStoreFinancialHistory(storeId: string): Promise<{
         return {
           transactions: json.transactions || [],
           subscription: json.subscription || null,
+          insight: json.insight || null,
         };
       }
     }
   } catch (err) {
     console.warn('Error fetching store history:', err);
   }
-  return { transactions: [], subscription: null };
+  return { transactions: [], subscription: null, insight: null };
 }
 
 export async function updateStoreAdminNotes(
@@ -1428,6 +1475,99 @@ export async function fetchAdminFeedbacks(): Promise<AdminFeedbackItem[]> {
   }
 }
 
+export async function deleteAdminFeedback(
+  feedbackId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/feedbacks/${encodeURIComponent(feedbackId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers,
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar feedback' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar feedback' };
+  }
+}
+
+export async function bulkToggleStoresStatus(
+  storeIds: string[],
+  isDisabled: boolean,
+  reason?: string
+): Promise<{ success: boolean; count?: number; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/stores/bulk-toggle', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ storeIds, isDisabled, reason: reason || '' }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, count: Number(json.count) || storeIds.length };
+    }
+    return { success: false, error: json?.error || 'Error en acción masiva' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error en acción masiva' };
+  }
+}
+
+export async function sendAdminStoreNotice(payload: {
+  storeIds: string[];
+  badge?: string;
+  title: string;
+  description: string;
+}): Promise<{ success: boolean; count?: number; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/stores/notify', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, count: Number(json.count) || payload.storeIds.length };
+    }
+    return { success: false, error: json?.error || 'Error al enviar aviso' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al enviar aviso' };
+  }
+}
+
+export async function updateStoreModulesByAdmin(
+  storeId: string,
+  modules: {
+    showMiWebModule?: boolean;
+    moduleMayoristas?: boolean;
+    moduleAsesores?: boolean;
+  }
+): Promise<{ success: boolean; store?: any; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/stores/modules', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ storeId, ...modules }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, store: json.store };
+    }
+    return { success: false, error: json?.error || 'Error al actualizar módulos' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al actualizar módulos' };
+  }
+}
+
 // ----------------------------------------------------------------------------
 // VERIFICACIÓN DE ROL ADMINISTRATIVO EN TIEMPO REAL
 // ----------------------------------------------------------------------------
@@ -1520,11 +1660,19 @@ export async function checkIsAdmin(): Promise<{
 // VISOR DE AUDITORÍA (admin_audit_logs)
 // ----------------------------------------------------------------------------
 
-export async function fetchAdminAuditLogs(limit: number = 100): Promise<AdminAuditLogItem[]> {
+export async function fetchAdminAuditLogs(
+  options: number | { limit?: number; q?: string; action?: string } = 120
+): Promise<AdminAuditLogItem[]> {
+  const limit = typeof options === 'number' ? options : options?.limit || 120;
+  const q = typeof options === 'object' ? options?.q || '' : '';
+  const action = typeof options === 'object' ? options?.action || '' : '';
   try {
     try {
       const headers = await getAdminAuthHeaders();
-      const res = await fetch(`/api/admin/audit-logs?limit=${encodeURIComponent(String(limit))}`, {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (q.trim()) params.set('q', q.trim());
+      if (action && action !== 'todos') params.set('action', action);
+      const res = await fetch(`/api/admin/audit-logs?${params.toString()}`, {
         credentials: 'include',
         headers,
       });
@@ -1703,7 +1851,10 @@ export function downloadCsv(
   rows: (string | number | boolean | null | undefined)[][]
 ) {
   const escapeCell = (val: string | number | boolean | null | undefined) => {
-    const str = val === null || val === undefined ? '' : String(val);
+    let str = val === null || val === undefined ? '' : String(val);
+    if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && !/^-\d+(\.\d+)?$/.test(str))) {
+      str = `'${str}`;
+    }
     if (/[",\n\r;]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }

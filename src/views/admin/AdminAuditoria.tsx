@@ -12,11 +12,13 @@ import {
   IoWarningOutline,
   IoCheckmarkCircleOutline,
   IoLockClosedOutline,
+  IoDownloadOutline,
 } from '../../components/Icons';
 import {
   AdminAuditLogItem,
   DbOrphansAuditReport,
   R2AndMediaAuditReport,
+  downloadCsv,
   runAdminDbOrphansAudit,
   runAdminR2Audit,
 } from '../../services/adminService';
@@ -34,12 +36,20 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '../../components/ui/empty';
+import { Input } from '../../components/ui/input';
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
 } from '../../components/ui/input-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 import {
   Sheet,
   SheetContent,
@@ -102,6 +112,43 @@ const DB_FK_FIX_LABELS: Array<{
   { key: 'brokenFkAuditLogsAdmin', label: 'admin_audit_logs.adminUserId inexistente' },
 ];
 
+type AuditCategoryFilter =
+  | 'todas'
+  | 'saldo'
+  | 'suscripciones'
+  | 'empresas'
+  | 'planes'
+  | 'novedades'
+  | 'sistema';
+
+function matchesCategoryFilter(action: string, category: AuditCategoryFilter): boolean {
+  if (category === 'todas') return true;
+  if (category === 'saldo') {
+    return (
+      action.includes('SALDO') ||
+      action.includes('RECARGA') ||
+      action.includes('APROBAR') ||
+      action.includes('RECHAZAR')
+    );
+  }
+  if (category === 'suscripciones') return action.includes('SUSCRIPCION');
+  if (category === 'empresas') {
+    return action.includes('EMPRESA') || action.includes('TIENDA') || action.includes('ACTIVAR');
+  }
+  if (category === 'planes') return action.includes('PLAN');
+  if (category === 'novedades') return action.includes('NOVEDAD');
+  if (category === 'sistema') {
+    return (
+      action.includes('ROL') ||
+      action.includes('CONFIG') ||
+      action.includes('RUBRO') ||
+      action.includes('LIMPIEZA') ||
+      action.includes('AUDITORIA')
+    );
+  }
+  return true;
+}
+
 export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
   logs,
   isLoading,
@@ -111,6 +158,8 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'bitacora' | 'limpieza'>('bitacora');
   const [selectedLog, setSelectedLog] = useState<AdminAuditLogItem | null>(null);
+  const [logSearch, setLogSearch] = useState('');
+  const [logCategory, setLogCategory] = useState<AuditCategoryFilter>('todas');
 
   // Estado Auditoría R2 y Fotos
   const [graceMinutes, setGraceMinutes] = useState<number>(15);
@@ -128,6 +177,42 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
   const [dbExecuting, setDbExecuting] = useState<boolean>(false);
   const [dbConfirmPending, setDbConfirmPending] = useState<boolean>(false);
   const [dbReport, setDbReport] = useState<DbOrphansAuditReport | null>(null);
+
+  const filteredLogs = useMemo(() => {
+    const q = logSearch.trim().toLowerCase();
+    return logs.filter((log) => {
+      if (!matchesCategoryFilter(log.action, logCategory)) return false;
+      if (!q) return true;
+      return (
+        log.action.toLowerCase().includes(q) ||
+        log.targetEntity.toLowerCase().includes(q) ||
+        (log.targetName || '').toLowerCase().includes(q) ||
+        (log.targetId || '').toLowerCase().includes(q) ||
+        (log.adminEmail || '').toLowerCase().includes(q) ||
+        (log.adminName || '').toLowerCase().includes(q) ||
+        (log.ip || '').toLowerCase().includes(q)
+      );
+    });
+  }, [logs, logSearch, logCategory]);
+
+  const handleExportLogsCsv = () => {
+    downloadCsv(
+      `lidini-auditoria-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Fecha (PE)', 'Actor Email', 'Actor Nombre', 'Acción', 'Entidad', 'Objetivo', 'ID Objetivo', 'IP Origen'],
+      filteredLogs.map((log) => [
+        log.createdAt
+          ? new Date(log.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
+          : '',
+        log.adminEmail || '',
+        log.adminName || '',
+        log.action,
+        log.targetEntity,
+        log.targetName || '',
+        log.targetId || '',
+        log.ip || '',
+      ])
+    );
+  };
 
   const getActionBadgeClass = (action: string) => {
     if (action.includes('AGREGAR_SALDO') || action.includes('APROBAR')) {
@@ -250,7 +335,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         header: 'Fecha (PE)',
         meta: {
           headerClassName: 'whitespace-nowrap',
-          cellClassName: 'whitespace-nowrap font-medium text-slate-900',
+          cellClassName: 'whitespace-nowrap font-mono tabular-nums font-medium text-slate-900',
         },
         cell: ({ row }) => {
           const log = row.original;
@@ -264,6 +349,25 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 minute: '2-digit',
               })
             : '-';
+        },
+      },
+      {
+        id: 'actor',
+        accessorFn: (row) => row.adminEmail || row.adminName || 'Sistema',
+        header: 'Actor',
+        meta: { cellClassName: 'max-w-[200px]' },
+        cell: ({ row }) => {
+          const log = row.original;
+          return (
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-800 truncate">
+                {log.adminEmail || log.adminName || 'Sistema'}
+              </div>
+              {log.ip && (
+                <div className="text-[11px] font-mono text-slate-400 truncate">{log.ip}</div>
+              )}
+            </div>
+          );
         },
       },
       {
@@ -331,50 +435,92 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         onChange={setSubTab}
         rightAction={
           subTab === 'bitacora' ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-sm"
-              onClick={onRefresh}
-              title="Refrescar auditoría"
-            >
-              <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportLogsCsv}
+                disabled={filteredLogs.length === 0}
+                className="text-[#1b4d3e] hover:bg-emerald-50"
+              >
+                <IoDownloadOutline className="w-4 h-4" />
+                <span>CSV ({filteredLogs.length})</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                onClick={onRefresh}
+                title="Refrescar auditoría"
+              >
+                <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              </Button>
+            </div>
           ) : undefined
         }
       />
 
       {subTab === 'bitacora' && (
-        <DataTable
-          columns={auditColumns}
-          data={logs}
-          isLoading={isLoading}
-          loadingRows={6}
-          pageSize={25}
-          getRowId={(row) => row.id}
-          onRowClick={(log) => setSelectedLog(log)}
-          emptyState={
-            <Empty className="py-8">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IoShieldCheckmarkOutline className="size-5 text-slate-400" />
-                </EmptyMedia>
-                <EmptyTitle className="text-sm font-semibold text-slate-700">
-                  Sin registros de auditoría
-                </EmptyTitle>
-                <EmptyDescription className="text-xs text-slate-500">
-                  Aún no hay eventos administrativos almacenados en la bitácora.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          }
-        />
+        <div className="space-y-4">
+          <Card className="p-3.5 rounded-xl border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+              <Input
+                type="text"
+                value={logSearch}
+                onChange={(e) => setLogSearch(e.target.value)}
+                placeholder="Buscar por actor, acción, empresa, entidad o IP..."
+                className="h-8 pl-9 text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
+              />
+            </div>
+            <Select value={logCategory} onValueChange={(v) => setLogCategory(v as AuditCategoryFilter)}>
+              <SelectTrigger className="w-full sm:w-52 h-8 text-xs bg-white font-semibold">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas las categorías</SelectItem>
+                <SelectItem value="saldo">Saldo y Recargas</SelectItem>
+                <SelectItem value="suscripciones">Suscripciones</SelectItem>
+                <SelectItem value="empresas">Empresas</SelectItem>
+                <SelectItem value="planes">Planes y Tarifas</SelectItem>
+                <SelectItem value="novedades">Novedades</SelectItem>
+                <SelectItem value="sistema">Sistema, Roles y R2</SelectItem>
+              </SelectContent>
+            </Select>
+          </Card>
+
+          <DataTable
+            columns={auditColumns}
+            data={filteredLogs}
+            isLoading={isLoading}
+            loadingRows={6}
+            pageSize={25}
+            getRowId={(row) => row.id}
+            onRowClick={(log) => setSelectedLog(log)}
+            emptyState={
+              <Empty className="py-8">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <IoShieldCheckmarkOutline className="size-5 text-slate-400" />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-sm font-semibold text-slate-700">
+                    Sin registros de auditoría
+                  </EmptyTitle>
+                  <EmptyDescription className="text-xs text-slate-500">
+                    No hay eventos administrativos que coincidan con el criterio actual.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            }
+          />
+        </div>
       )}
 
       {subTab === 'limpieza' && (
         <div className="space-y-6">
           {/* Bloque 1: Auditoría de R2 y Referencias de Fotos */}
-          <Card className="rounded-xl p-5 space-y-5">
+          <Card className="rounded-xl border-slate-200/80 shadow-2xs p-5 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
@@ -397,7 +543,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   onClick={handleAnalyzeR2}
                   disabled={r2Loading || r2Executing}
                 >
-                  <IoSearchOutline className={`w-4 h-4 ${r2Loading ? 'animate-pulse' : ''}`} />
+                  <IoSearchOutline className={`w-4 h-4 ${r2Loading ? 'animate-spin' : ''}`} />
                   <span>{r2Loading ? 'Analizando...' : 'Analizar R2 y Fotos'}</span>
                 </Button>
               </div>
@@ -444,39 +590,39 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Objetos R2</span>
-                    <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2ObjectsScanned} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
+                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
                     <span className="text-[11px] font-semibold text-amber-700 block">Huérfanos R2</span>
-                    <span className="text-lg font-bold text-amber-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2OrphanObjectsFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-100">
+                  <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70">
                     <span className="text-[11px] font-semibold text-rose-700 block">Rotos en R2</span>
-                    <span className="text-lg font-bold text-rose-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-rose-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2BrokenObjectsFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-100">
+                  <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70">
                     <span className="text-[11px] font-semibold text-rose-700 block">Refs rotas BD</span>
-                    <span className="text-lg font-bold text-rose-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-rose-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.dbBrokenRefsFound + r2Report.summary.dbDuplicateImagesFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Locales huérf./rotos</span>
-                    <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.localOrphanFilesFound + r2Report.summary.localBrokenFilesFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
                     <span className="text-[11px] font-semibold text-emerald-700 block">En gracia (omitidos)</span>
-                    <span className="text-lg font-bold text-emerald-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-emerald-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2SkippedRecentGrace} />
                     </span>
                   </div>
@@ -554,7 +700,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   r2Report.samples.dbBrokenRefs.length > 0) && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
                     {(r2Report.samples.r2OrphanKeys.length > 0 || r2Report.samples.r2BrokenKeys.length > 0) && (
-                      <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <div className="border border-slate-200/80 rounded-xl overflow-hidden">
                         <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
                           Muestra de objetos R2 detectados
                         </div>
@@ -580,7 +726,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                     )}
 
                     {r2Report.samples.dbBrokenRefs.length > 0 && (
-                      <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <div className="border border-slate-200/80 rounded-xl overflow-hidden">
                         <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
                           Muestra de referencias rotas en BD
                         </div>
@@ -610,7 +756,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
           </Card>
 
           {/* Bloque 2: Auditoría de Datos Huérfanos en Base de Datos */}
-          <Card className="rounded-xl p-5 space-y-5">
+          <Card className="rounded-xl border-slate-200/80 shadow-2xs p-5 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
@@ -633,7 +779,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 disabled={dbLoading || dbExecuting}
                 className="shrink-0"
               >
-                <IoSearchOutline className={`w-4 h-4 ${dbLoading ? 'animate-pulse' : ''}`} />
+                <IoSearchOutline className={`w-4 h-4 ${dbLoading ? 'animate-spin' : ''}`} />
                 <span>{dbLoading ? 'Escaneando BD...' : 'Analizar Huérfanos BD'}</span>
               </Button>
             </div>
@@ -688,27 +834,27 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
+                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
                     <span className="text-[11px] font-semibold text-amber-700 block">Filas huérfanas</span>
-                    <span className="text-lg font-bold text-amber-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.totalOrphanRows} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-100">
+                  <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200/70">
                     <span className="text-[11px] font-semibold text-sky-700 block">FKs rotas reparables</span>
-                    <span className="text-lg font-bold text-sky-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-sky-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.totalBrokenFkFixes} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Tiendas en papelera</span>
-                    <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.softDeletedStores} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Usuarios sin empresa</span>
-                    <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.orphanPublicUsers + dbReport.counts.orphanAuthUsers} />
                     </span>
                   </div>
@@ -786,7 +932,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
                 {dbTotalCleanable > 0 && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="border border-slate-200/80 rounded-xl overflow-hidden">
                       <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
                         Desglose por tabla operacional
                       </div>
@@ -795,7 +941,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           ({ key, label }) => (
                             <div key={key} className="px-3.5 py-2 flex items-center justify-between gap-2">
                               <span className="text-slate-700">{label}</span>
-                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold font-mono tabular-nums">
                                 {dbReport.counts[key]}
                               </span>
                             </div>
@@ -805,7 +951,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           ({ key, label }) => (
                             <div key={key} className="px-3.5 py-2 flex items-center justify-between gap-2">
                               <span className="text-slate-700 font-mono text-[11px]">{label}</span>
-                              <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold">
+                              <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold font-mono tabular-nums">
                                 {dbReport.counts[key]}
                               </span>
                             </div>
@@ -815,7 +961,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                     </div>
 
                     {(dbReport.samples.softDeletedStores.length > 0 || dbReport.samples.orphanUsers.length > 0) && (
-                      <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <div className="border border-slate-200/80 rounded-xl overflow-hidden">
                         <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
                           Empresas/usuarios pendientes de depuración
                         </div>
@@ -850,7 +996,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         </div>
       )}
 
-      {/* Ventana lateral (Drawer) de Detalle de Auditoría */}
+      {/* Drawer de Detalle de Auditoría */}
       <Sheet open={Boolean(selectedLog)} onOpenChange={(open) => !open && setSelectedLog(null)}>
         <SheetContent
           side="right"
@@ -870,8 +1016,8 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
-                <div>
+              <div className="px-5 sm:px-6 divide-y divide-slate-100 flex-1 text-xs">
+                <div className="py-5 space-y-3">
                   <Badge
                     variant="outline"
                     className={`px-2.5 py-1 text-xs font-bold tracking-wider border-0 ${getActionBadgeClass(
@@ -880,48 +1026,54 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   >
                     {selectedLog.action}
                   </Badge>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
-                  <div>
-                    <span className="text-xs text-slate-400 block">Entidad</span>
-                    <span className="font-bold text-slate-800">{selectedLog.targetEntity}</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-slate-400 block">Objetivo</span>
-                    <span className="font-bold text-slate-800 break-all">
-                      {selectedLog.targetName || selectedLog.targetId || '-'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-slate-400 block">ID Objetivo</span>
-                    <span className="font-mono text-slate-700 break-all">{selectedLog.targetId || '-'}</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-slate-400 block">IP Origen</span>
-                    <span className="font-mono text-slate-800">{selectedLog.ip || 'No registrada'}</span>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-xs text-slate-400 block">Fecha y Hora (PE)</span>
-                    <span className="text-slate-800 font-medium">
-                      {selectedLog.createdAt
-                        ? new Date(selectedLog.createdAt).toLocaleString('es-PE', {
-                            timeZone: 'America/Lima',
-                          })
-                        : '-'}
-                    </span>
-                  </div>
-                  {selectedLog.userAgent && (
-                    <div className="sm:col-span-2">
-                      <span className="text-xs text-slate-400 block">Dispositivo / User-Agent</span>
-                      <span className="font-mono text-xs text-slate-600 break-all">
-                        {selectedLog.userAgent}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <span className="text-xs text-slate-400 block">Actor</span>
+                      <span className="font-bold text-slate-800 break-all">
+                        {selectedLog.adminEmail || selectedLog.adminName || 'Sistema'}
                       </span>
                     </div>
-                  )}
+                    <div>
+                      <span className="text-xs text-slate-400 block">IP Origen</span>
+                      <span className="font-mono text-slate-800">{selectedLog.ip || 'No registrada'}</span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-slate-400 block">Entidad</span>
+                      <span className="font-bold text-slate-800">{selectedLog.targetEntity}</span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-slate-400 block">Objetivo</span>
+                      <span className="font-bold text-slate-800 break-all">
+                        {selectedLog.targetName || selectedLog.targetId || '-'}
+                      </span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-xs text-slate-400 block">ID Objetivo</span>
+                      <span className="font-mono text-slate-700 break-all">{selectedLog.targetId || '-'}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-xs text-slate-400 block">Fecha y Hora (PE)</span>
+                      <span className="text-slate-800 font-mono tabular-nums font-medium">
+                        {selectedLog.createdAt
+                          ? new Date(selectedLog.createdAt).toLocaleString('es-PE', {
+                              timeZone: 'America/Lima',
+                            })
+                          : '-'}
+                      </span>
+                    </div>
+                    {selectedLog.userAgent && (
+                      <div className="sm:col-span-2">
+                        <span className="text-xs text-slate-400 block">Dispositivo / User-Agent</span>
+                        <span className="font-mono text-xs text-slate-600 break-all">
+                          {selectedLog.userAgent}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div>
+                <div className="py-5">
                   <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
                     Payload JSON
                   </span>
@@ -930,7 +1082,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                       {JSON.stringify(selectedLog.details, null, 2)}
                     </pre>
                   ) : (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-slate-400 italic">
+                    <div className="p-4 bg-slate-50 rounded-xl text-slate-400 italic">
                       Sin payload adicional registrado.
                     </div>
                   )}

@@ -86,6 +86,9 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
         txAggRows,
         newsCount,
         onboardingProfiles,
+        monthlyTxRows,
+        monthlyStoreRows,
+        chatbotAggRows,
       ] = await Promise.all([
         prisma.$queryRawUnsafe<any[]>(`
           SELECT
@@ -208,6 +211,34 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
             orderBy: { createdAt: 'desc' },
           })
           .catch(() => []),
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT
+            to_char(COALESCE(bt."approvedAt", bt."createdAt") AT TIME ZONE 'America/Lima', 'YYYY-MM') AS "monthKey",
+            COALESCE(SUM(CASE WHEN bt.status = 'completado' AND bt.type IN ('recarga_yape', 'recarga_transferencia') THEN bt.amount ELSE 0 END), 0)::double precision AS "revenue",
+            COALESCE(SUM(CASE WHEN bt.status = 'completado' AND bt.type = 'pago_plan' THEN ABS(bt.amount) ELSE 0 END), 0)::double precision AS "planSales"
+          FROM balance_transactions bt
+          JOIN stores s ON s.id = bt."storeId"
+          WHERE s."deletedAt" IS NULL
+            AND COALESCE(bt."approvedAt", bt."createdAt") >= NOW() - INTERVAL '7 months'
+          GROUP BY 1
+        `).catch(() => []),
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT
+            to_char(s."createdAt" AT TIME ZONE 'America/Lima', 'YYYY-MM') AS "monthKey",
+            COUNT(*)::int AS "newStores"
+          FROM stores s
+          WHERE s."deletedAt" IS NULL
+            AND s."createdAt" >= NOW() - INTERVAL '7 months'
+          GROUP BY 1
+        `).catch(() => []),
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT
+            COUNT(*) FILTER (WHERE cc."connectionStatus" = 'connected')::int AS "waConnected",
+            COUNT(*) FILTER (WHERE cc."connectionStatus" = 'qr')::int AS "waWaitingQr"
+          FROM chatbot_configs cc
+          JOIN stores s ON s.id = cc."storeId"
+          WHERE s."deletedAt" IS NULL
+        `).catch(() => []),
       ]);
 
       return {
@@ -217,18 +248,23 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
           expiringRows: expiringRows || [],
           txAgg: txAggRows?.[0] || {},
           newsCount,
+          monthlyTxRows: monthlyTxRows || [],
+          monthlyStoreRows: monthlyStoreRows || [],
+          chatbotAgg: chatbotAggRows?.[0] || { waConnected: 0, waWaitingQr: 0 },
         },
         stores: [],
         txs: [],
         newsCount,
         onboardingProfiles,
+        waConnected: Number(chatbotAggRows?.[0]?.waConnected) || 0,
+        waWaitingQr: Number(chatbotAggRows?.[0]?.waWaitingQr) || 0,
       };
     } catch (err) {
       console.warn('[findAdminMetricsSnapshot] SQL aggregate fallback to Prisma:', err);
     }
   }
 
-  const [stores, txs, newsCount, onboardingProfiles] = await Promise.all([
+  const [stores, txs, newsCount, onboardingProfiles, waConnected, waWaitingQr] = await Promise.all([
     prisma.store.findMany({
       where: { deletedAt: null },
       select: {
@@ -293,9 +329,23 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
         orderBy: { createdAt: 'desc' },
       })
       .catch(() => []),
+    prisma.chatbotConfig
+      .count({ where: { connectionStatus: 'connected', store: { deletedAt: null } } })
+      .catch(() => 0),
+    prisma.chatbotConfig
+      .count({ where: { connectionStatus: 'qr', store: { deletedAt: null } } })
+      .catch(() => 0),
   ]);
 
-  return { aggregated: null, stores, txs, newsCount, onboardingProfiles };
+  return {
+    aggregated: null,
+    stores,
+    txs,
+    newsCount,
+    onboardingProfiles,
+    waConnected,
+    waWaitingQr,
+  };
 }
 
 export async function findAdminStoresWithPlanCounts(
@@ -326,6 +376,9 @@ export async function findAdminStoresWithPlanCounts(
         disabledReason: true,
         suspensionReason: true,
         adminNotes: true,
+        showMiWebModule: true,
+        moduleMayoristas: true,
+        moduleAsesores: true,
         createdAt: true,
         subscription: {
           select: {
@@ -383,6 +436,30 @@ export async function findStoreHistorySnapshot(prisma: PrismaClient, storeId: st
     prisma.subscription.findUnique({
       where: { storeId },
       include: { planConfig: { select: { name: true, productLimit: true, planKey: true } } },
+    }),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: {
+        id: true,
+        showMiWebModule: true,
+        moduleMayoristas: true,
+        moduleAsesores: true,
+        chatbotConfig: {
+          select: {
+            connectionStatus: true,
+            connectedPhone: true,
+            evolutionInstanceName: true,
+            isEnabled: true,
+            sellerActive: true,
+          },
+        },
+      },
+    }),
+    prisma.order.aggregate({
+      where: { storeId, isTestOrder: false },
+      _count: { _all: true },
+      _sum: { amount: true },
+      _max: { createdAt: true },
     }),
   ]);
 }
@@ -977,15 +1054,56 @@ export async function findAdminFeedbacks(prisma: PrismaClient) {
     orderBy: { createdAt: 'desc' },
     take: 150,
     include: {
-      store: { select: { businessName: true, username: true } },
+      store: {
+        select: {
+          id: true,
+          businessName: true,
+          username: true,
+          email: true,
+          whatsappNumber: true,
+        },
+      },
     },
   });
 }
 
-export async function findAdminAuditLogs(prisma: PrismaClient, safeLimit: number) {
+export async function findFeedbackById(prisma: PrismaClient, id: string) {
+  return prisma.feedback.findUnique({
+    where: { id },
+    include: {
+      store: { select: { id: true, username: true, businessName: true } },
+    },
+  });
+}
+
+export async function deleteFeedbackRecord(prisma: PrismaClient, id: string) {
+  return prisma.feedback.delete({ where: { id } });
+}
+
+export async function findAdminAuditLogs(
+  prisma: PrismaClient,
+  params: { limit: number; q?: string; action?: string }
+) {
+  const where: any = {};
+  if (params.action && params.action !== 'todos') {
+    where.action = params.action;
+  }
+  const cleanQ = String(params.q || '').trim();
+  if (cleanQ) {
+    where.OR = [
+      { targetName: { contains: cleanQ, mode: 'insensitive' } },
+      { targetId: { contains: cleanQ, mode: 'insensitive' } },
+      { ip: { contains: cleanQ, mode: 'insensitive' } },
+      { adminUser: { email: { contains: cleanQ, mode: 'insensitive' } } },
+    ];
+  }
   return prisma.adminAuditLog.findMany({
+    where,
     orderBy: { createdAt: 'desc' },
-    take: safeLimit,
+    take: params.limit,
+    include: {
+      adminUser: { select: { email: true, fullName: true } },
+    },
   });
 }
 
@@ -1002,6 +1120,7 @@ export async function findAdminUsers(
   if (params.q) {
     where.OR = [
       { email: { contains: params.q, mode: 'insensitive' } },
+      { fullName: { contains: params.q, mode: 'insensitive' } },
       {
         stores: {
           some: {
@@ -1022,6 +1141,7 @@ export async function findAdminUsers(
     select: {
       id: true,
       email: true,
+      fullName: true,
       role: true,
       isActive: true,
       createdAt: true,
@@ -1168,5 +1288,91 @@ export async function deleteStoreMemberByAdmin(
     where: { id: memberId },
   });
   return { found: true as const, isOwner: false as const, existing };
+}
+
+export async function bulkUpdateStoresDisabledStatus(
+  prisma: PrismaClient,
+  params: { storeIds: string[]; isDisabled: boolean; disabledReason: string | null }
+) {
+  const stores = await prisma.store.findMany({
+    where: { id: { in: params.storeIds }, deletedAt: null },
+    select: { id: true, username: true },
+  });
+  if (stores.length === 0) return [];
+  const validIds = stores.map((s) => s.id);
+  await prisma.store.updateMany({
+    where: { id: { in: validIds } },
+    data: {
+      isDisabled: params.isDisabled,
+      disabledReason: params.disabledReason,
+      suspensionReason: params.isDisabled ? 'admin_suspension' : null,
+    },
+  });
+  return stores;
+}
+
+export async function updateStoreModulesRecord(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    showMiWebModule?: boolean;
+    moduleMayoristas?: boolean;
+    moduleAsesores?: boolean;
+  }
+) {
+  const data: any = {};
+  if (params.showMiWebModule !== undefined) data.showMiWebModule = Boolean(params.showMiWebModule);
+  if (params.moduleMayoristas !== undefined) data.moduleMayoristas = Boolean(params.moduleMayoristas);
+  if (params.moduleAsesores !== undefined) data.moduleAsesores = Boolean(params.moduleAsesores);
+
+  return prisma.store.update({
+    where: { id: params.storeId },
+    data,
+    select: {
+      id: true,
+      username: true,
+      showMiWebModule: true,
+      moduleMayoristas: true,
+      moduleAsesores: true,
+    },
+  });
+}
+
+export async function createTargetedNewsBatch(
+  prisma: PrismaClient,
+  params: {
+    storeIds: string[];
+    badge: string;
+    title: string;
+    description: string;
+    authorId?: string | null;
+  }
+) {
+  const stores = await prisma.store.findMany({
+    where: { id: { in: params.storeIds }, deletedAt: null },
+    select: { id: true, username: true, businessName: true },
+  });
+  if (stores.length === 0) return [];
+
+  const created = await prisma.$transaction(
+    stores.map((s) =>
+      prisma.newsItem.create({
+        data: {
+          badge: params.badge as any,
+          title: params.title,
+          description: params.description,
+          targetAudience: 'todos',
+          isPublished: true,
+          authorId: params.authorId || null,
+          storeId: s.id,
+        },
+      })
+    )
+  );
+
+  return created.map((item, idx) => ({
+    newsItem: item,
+    store: stores[idx],
+  }));
 }
 

@@ -5,8 +5,21 @@ import {
   IoStorefrontOutline,
   IoCalendarOutline,
   IoChevronForwardOutline,
+  IoSearchOutline,
+  IoDownloadOutline,
+  IoMegaphoneOutline,
+  IoTrashOutline,
 } from '../../components/Icons';
-import { AdminFeedbackItem } from '../../services/adminService';
+import { AdminFeedbackItem, downloadCsv } from '../../services/adminService';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
@@ -17,6 +30,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '../../components/ui/empty';
+import { Input } from '../../components/ui/input';
 import {
   Sheet,
   SheetContent,
@@ -25,19 +39,68 @@ import {
   SheetHeader,
   SheetTitle,
 } from '../../components/ui/sheet';
+import { Spinner } from '../../components/ui/spinner';
 
 interface AdminFeedbacksProps {
   feedbacks: AdminFeedbackItem[];
   isLoading: boolean;
   onRefresh: () => void;
+  onInspectStore?: (storeId: string) => void;
+  onNotifyStore?: (store: { id: string; businessName: string; username?: string }) => void;
+  onDeleteFeedback?: (feedbackId: string) => Promise<boolean>;
 }
 
 export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
   feedbacks,
   isLoading,
   onRefresh,
+  onInspectStore,
+  onNotifyStore,
+  onDeleteFeedback,
 }) => {
   const [selectedFeedback, setSelectedFeedback] = useState<AdminFeedbackItem | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [feedbackToDelete, setFeedbackToDelete] = useState<AdminFeedbackItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const filteredFeedbacks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return feedbacks;
+    return feedbacks.filter(
+      (f) =>
+        (f.storeName || '').toLowerCase().includes(q) ||
+        (f.storeUsername || '').toLowerCase().includes(q) ||
+        (f.message || '').toLowerCase().includes(q)
+    );
+  }, [feedbacks, searchQuery]);
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `lidini-feedbacks-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Comercio', 'Slug', 'Correo', 'WhatsApp', 'Mensaje', 'Fecha'],
+      filteredFeedbacks.map((f) => [
+        f.storeName || '',
+        f.storeUsername ? `/${f.storeUsername}` : '',
+        f.storeEmail || '',
+        f.storeWhatsapp || '',
+        f.message || '',
+        f.createdAt || '',
+      ])
+    );
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!feedbackToDelete || !onDeleteFeedback) return;
+    setIsDeleting(true);
+    const ok = await onDeleteFeedback(feedbackToDelete.id);
+    setIsDeleting(false);
+    if (ok) {
+      if (selectedFeedback?.id === feedbackToDelete.id) {
+        setSelectedFeedback(null);
+      }
+      setFeedbackToDelete(null);
+    }
+  };
 
   const columns = useMemo<LidiniColumnDef<AdminFeedbackItem>[]>(
     () => [
@@ -52,7 +115,12 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
               <div className="w-7 h-7 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
                 <IoStorefrontOutline className="w-4 h-4" />
               </div>
-              <span className="font-bold text-slate-900">{f.storeName}</span>
+              <div>
+                <div className="font-bold text-slate-900">{f.storeName}</div>
+                {f.storeUsername && (
+                  <div className="text-[11px] font-mono text-slate-500">/{f.storeUsername}</div>
+                )}
+              </div>
             </div>
           );
         },
@@ -60,7 +128,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
       {
         accessorKey: 'message',
         header: 'Mensaje',
-        meta: { cellClassName: 'max-w-[360px]' },
+        meta: { cellClassName: 'max-w-[380px]' },
         cell: ({ row }) => (
           <div className="text-slate-600 truncate">{row.original.message}</div>
         ),
@@ -70,14 +138,14 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
         header: 'Fecha',
         meta: {
           headerClassName: 'whitespace-nowrap',
-          cellClassName: 'whitespace-nowrap text-xs text-slate-500',
+          cellClassName: 'whitespace-nowrap text-xs font-mono tabular-nums text-slate-500',
         },
         cell: ({ row }) => row.original.createdAt,
       },
       {
         id: 'acciones',
         enableSorting: false,
-        header: () => <span className="block text-right">Detalle</span>,
+        header: () => <span className="block text-right">Acciones</span>,
         meta: {
           headerClassName: 'text-right whitespace-nowrap',
           cellClassName: 'text-right whitespace-nowrap',
@@ -85,50 +153,98 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
         cell: ({ row }) => {
           const f = row.original;
           return (
-            <Button
-              type="button"
-              variant="soft"
-              size="xs"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSelectedFeedback(f);
-              }}
-            >
-              <span>Ver</span>
-              <IoChevronForwardOutline className="w-3.5 h-3.5" />
-            </Button>
+            <div className="inline-flex items-center justify-end gap-1">
+              {onDeleteFeedback && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFeedbackToDelete(f);
+                  }}
+                  title="Eliminar feedback"
+                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                >
+                  <IoTrashOutline className="w-3.5 h-3.5" />
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="soft"
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedFeedback(f);
+                }}
+              >
+                <span>Ver</span>
+                <IoChevronForwardOutline className="w-3.5 h-3.5" />
+              </Button>
+            </div>
           );
         },
       },
     ],
-    []
+    [onDeleteFeedback]
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Cabecera */}
-      <Card className="p-4 flex flex-row items-center justify-between gap-3 rounded-xl border-slate-200/80">
-        <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
-          <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
-          <span className="truncate">Buzón de Sugerencias y Feedbacks</span>
-        </h3>
+      <Card className="p-4 rounded-xl border-slate-200/80 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
+            <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
+            <span className="truncate">Buzón de Sugerencias y Feedbacks</span>
+            <Badge variant="secondary" size="xs" className="font-mono tabular-nums">
+              {feedbacks.length}
+            </Badge>
+          </h3>
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon-sm"
-          onClick={onRefresh}
-          title="Refrescar feedbacks"
-          className="shrink-0"
-        >
-          <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-        </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportCsv}
+              disabled={filteredFeedbacks.length === 0}
+              className="text-[#1b4d3e] hover:bg-emerald-50"
+            >
+              <IoDownloadOutline className="w-4 h-4" />
+              <span>CSV ({filteredFeedbacks.length})</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              onClick={onRefresh}
+              title="Refrescar feedbacks"
+              className="shrink-0"
+            >
+              <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-slate-100">
+          <div className="relative w-full sm:w-80">
+            <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar por comercio, slug o mensaje..."
+              className="h-8 pl-9 text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
+            />
+          </div>
+        </div>
       </Card>
 
-      {/* Tabla paginada y ordenable */}
+      {/* Tabla */}
       <DataTable
         columns={columns}
-        data={feedbacks}
+        data={filteredFeedbacks}
         isLoading={isLoading}
         loadingRows={5}
         pageSize={20}
@@ -151,12 +267,12 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
         }
       />
 
-      {/* Ventana lateral (Drawer) de Detalle de Feedback */}
+      {/* Drawer de Detalle */}
       <Sheet open={Boolean(selectedFeedback)} onOpenChange={(open) => !open && setSelectedFeedback(null)}>
-        <SheetContent side="right" className="p-0 overflow-y-auto">
+        <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
           {selectedFeedback && (
             <>
-              <SheetHeader className="p-5 sm:p-6 pr-12 sticky top-0 bg-white z-20">
+              <SheetHeader className="p-5 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20">
                 <div className="flex items-center gap-2 min-w-0">
                   <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
                   <SheetTitle className="text-lg md:text-xl truncate">Detalle de Feedback</SheetTitle>
@@ -166,46 +282,145 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
-                <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
-                      <IoStorefrontOutline className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
-                      <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                        <IoCalendarOutline className="w-3.5 h-3.5" />
-                        <span>{selectedFeedback.createdAt}</span>
-                      </div>
+              <div className="p-5 sm:p-6 divide-y divide-slate-100 flex-1 text-xs">
+                <div className="pb-4 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
+                    <IoStorefrontOutline className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-slate-900 truncate">{selectedFeedback.storeName}</div>
+                    {selectedFeedback.storeUsername && (
+                      <div className="text-xs font-mono text-[#164e43]">/{selectedFeedback.storeUsername}</div>
+                    )}
+                    <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 font-mono tabular-nums">
+                      <IoCalendarOutline className="w-3.5 h-3.5" />
+                      <span>{selectedFeedback.createdAt}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                <div className="pt-4 space-y-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Sugerencia o comentario completo
                   </span>
                   <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                    "{selectedFeedback.message}"
+                    &ldquo;{selectedFeedback.message}&rdquo;
                   </p>
                 </div>
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 sticky bottom-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelectedFeedback(null)}
-                  className="w-full"
-                >
-                  Cerrar
-                </Button>
+              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col gap-2">
+                {(onInspectStore || onNotifyStore) && selectedFeedback.storeId && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                    {onInspectStore && (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          const sid = selectedFeedback.storeId!;
+                          setSelectedFeedback(null);
+                          onInspectStore(sid);
+                        }}
+                        className="w-full"
+                      >
+                        <IoStorefrontOutline className="w-4 h-4 shrink-0" />
+                        <span>Ver empresa</span>
+                      </Button>
+                    )}
+                    {onNotifyStore && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          const target = {
+                            id: selectedFeedback.storeId!,
+                            businessName: selectedFeedback.storeName || 'Empresa',
+                            username: selectedFeedback.storeUsername,
+                          };
+                          setSelectedFeedback(null);
+                          onNotifyStore(target);
+                        }}
+                        className="w-full text-[#164e43] border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100"
+                      >
+                        <IoMegaphoneOutline className="w-4 h-4 shrink-0" />
+                        <span>Enviar aviso</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2 w-full">
+                  {onDeleteFeedback && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setFeedbackToDelete(selectedFeedback)}
+                      className="w-full text-rose-700 border-rose-200 hover:bg-rose-50"
+                    >
+                      <IoTrashOutline className="w-4 h-4 shrink-0" />
+                      <span>Eliminar</span>
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedFeedback(null)}
+                    className={onDeleteFeedback ? 'w-full' : 'w-full col-span-2'}
+                  >
+                    Cerrar
+                  </Button>
+                </div>
               </SheetFooter>
             </>
           )}
         </SheetContent>
       </Sheet>
+
+      <AlertDialog
+        open={Boolean(feedbackToDelete)}
+        onOpenChange={(open) => !open && !isDeleting && setFeedbackToDelete(null)}
+      >
+        <AlertDialogContent className="max-w-md p-6">
+          {feedbackToDelete && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-base">
+                  ¿Eliminar este feedback?
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-xs sm:text-sm text-slate-500">
+                  Se eliminará permanentemente la sugerencia enviada por{' '}
+                  <span className="font-semibold text-slate-800">{feedbackToDelete.storeName}</span>.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isDeleting}
+                  onClick={() => setFeedbackToDelete(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDelete}
+                >
+                  {isDeleting ? (
+                    <>
+                      <Spinner className="size-3.5" />
+                      <span>Eliminando...</span>
+                    </>
+                  ) : (
+                    <span>Sí, eliminar</span>
+                  )}
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

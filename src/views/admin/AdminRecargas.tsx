@@ -12,6 +12,7 @@ import {
   IoCardOutline,
   IoOpenOutline,
   IoDownloadOutline,
+  IoSearchOutline,
 } from '../../components/Icons';
 import { downloadCsv } from '../../services/adminService';
 import {
@@ -64,27 +65,56 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   onReview,
 }) => {
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
-  const filteredRecharges = useMemo(
-    () =>
-      recharges.filter((tx) => {
-        if (!dateFrom && !dateTo) return true;
-        const rawDate = tx.createdAt ? new Date(tx.createdAt) : null;
-        if (!rawDate || isNaN(rawDate.getTime())) return false;
-        if (dateFrom) {
-          const fromMs = new Date(`${dateFrom}T00:00:00`).getTime();
-          if (rawDate.getTime() < fromMs) return false;
-        }
-        if (dateTo) {
-          const toMs = new Date(`${dateTo}T23:59:59.999`).getTime();
-          if (rawDate.getTime() > toMs) return false;
-        }
-        return true;
-      }),
-    [recharges, dateFrom, dateTo]
-  );
+  const filteredRecharges = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return recharges.filter((tx) => {
+      if (q) {
+        const matchesQuery =
+          String(tx.storeName || '').toLowerCase().includes(q) ||
+          String(tx.storeUsername || '').toLowerCase().includes(q) ||
+          String(tx.storeEmail || '').toLowerCase().includes(q) ||
+          String(tx.operationCode || '').toLowerCase().includes(q);
+        if (!matchesQuery) return false;
+      }
+      if (!dateFrom && !dateTo) return true;
+      const rawDate = tx.createdAt ? new Date(tx.createdAt) : null;
+      if (!rawDate || isNaN(rawDate.getTime())) return false;
+      if (dateFrom) {
+        const fromMs = new Date(`${dateFrom}T00:00:00`).getTime();
+        if (rawDate.getTime() < fromMs) return false;
+      }
+      if (dateTo) {
+        const toMs = new Date(`${dateTo}T23:59:59.999`).getTime();
+        if (rawDate.getTime() > toMs) return false;
+      }
+      return true;
+    });
+  }, [recharges, searchQuery, dateFrom, dateTo]);
+
+  const kpiSummary = useMemo(() => {
+    let pendingCount = 0;
+    let pendingAmount = 0;
+    let approvedAmount = 0;
+    for (const tx of filteredRecharges) {
+      const credit = getTotalCredit(tx);
+      if (tx.status === 'pendiente_verificacion') {
+        pendingCount += 1;
+        pendingAmount += Number(tx.amount || 0);
+      } else if (tx.status === 'completado' && credit > 0) {
+        approvedAmount += credit;
+      }
+    }
+    return {
+      totalCount: filteredRecharges.length,
+      pendingCount,
+      pendingAmount,
+      approvedAmount,
+    };
+  }, [filteredRecharges]);
 
   const columns = useMemo<LidiniColumnDef<any>[]>(
     () => [
@@ -92,7 +122,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         id: 'storeName',
         accessorFn: (row) => row.storeName || '',
         header: 'Comercio',
-        meta: { cellClassName: 'max-w-[240px]' },
+        meta: { cellClassName: 'max-w-[260px]' },
         cell: ({ row }) => {
           const tx = row.original;
           return (
@@ -100,6 +130,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               <div className="font-bold text-slate-900 truncate">{tx.storeName}</div>
               <div className="text-xs font-mono text-slate-500 truncate mt-0.5">
                 /{tx.storeUsername}
+                {tx.operationCode ? ` · Op: ${tx.operationCode}` : ''}
               </div>
             </>
           );
@@ -157,25 +188,60 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       {
         id: 'actions',
         enableSorting: false,
-        header: 'Detalle',
+        header: 'Acciones',
         meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
-        cell: ({ row }) => (
-          <Button
-            type="button"
-            variant="soft"
-            size="xs"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedTxId(row.original.id);
-            }}
-          >
-            <span>Ver</span>
-            <IoChevronForwardOutline className="w-3.5 h-3.5" />
-          </Button>
-        ),
+        cell: ({ row }) => {
+          const tx = row.original;
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              {tx.status === 'pendiente_verificacion' && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-xs"
+                    title="Aprobar y acreditar"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReview(tx, true);
+                    }}
+                    className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                  >
+                    <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-xs"
+                    title="Rechazar comprobante"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReview(tx, false);
+                    }}
+                    className="text-rose-700 border-rose-200 hover:bg-rose-50"
+                  >
+                    <IoCloseCircleOutline className="w-3.5 h-3.5" />
+                  </Button>
+                </>
+              )}
+              <Button
+                type="button"
+                variant="soft"
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedTxId(tx.id);
+                }}
+              >
+                <span>Ver</span>
+                <IoChevronForwardOutline className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          );
+        },
       },
     ],
-    []
+    [onReview]
   );
 
   const selectedTx = selectedTxId
@@ -227,100 +293,149 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Barra superior estilo ReportsView */}
-      <div className="bg-white border border-slate-200/85 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={statusFilter}
-            onValueChange={(v) => {
-              if (v) setStatusFilter(v);
-            }}
-            className="rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white"
-          >
-            {[
-              { value: 'pendientes', label: 'Pendientes' },
-              { value: 'completados', label: 'Completados' },
-              { value: 'rechazados', label: 'Rechazados' },
-              { value: 'todas', label: 'Todas' },
-            ].map((opt) => (
-              <ToggleGroupItem
-                key={opt.value}
-                value={opt.value}
-                className="px-3 py-1.5 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
-              >
-                {opt.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 w-full sm:w-auto">
-            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
-              <span className="text-slate-500 shrink-0">Desde</span>
-              <Input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full h-auto bg-white border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 min-w-0"
-              />
-            </div>
-            <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
-              <span className="text-slate-500 shrink-0">Hasta</span>
-              <Input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="w-full h-auto bg-white border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 min-w-0"
-              />
-            </div>
-            {(dateFrom || dateTo) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => {
-                  setDateFrom('');
-                  setDateTo('');
-                }}
-                title="Limpiar fechas"
-                className="p-1 text-slate-400 hover:text-slate-700 shrink-0"
-              >
-                <IoCloseOutline className="w-4 h-4" />
-              </Button>
-            )}
+    <div className="space-y-4">
+      {/* KPI Summary Strip */}
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Registros en vista
+          </div>
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+            {kpiSummary.totalCount}
           </div>
         </div>
-
-        <div className="flex items-center justify-end gap-2 w-full md:w-auto shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportCsv}
-            disabled={filteredRecharges.length === 0}
-            title="Exportar lista filtrada a CSV (Excel)"
-            className="text-[#1b4d3e] hover:bg-emerald-50"
-          >
-            <IoDownloadOutline className="w-4 h-4" />
-            <span>CSV ({filteredRecharges.length})</span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            onClick={onRefresh}
-            title="Refrescar comprobantes"
-          >
-            <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Por auditar
+          </div>
+          <div className="text-xl font-bold font-mono tabular-nums text-amber-700 mt-0.5">
+            {kpiSummary.pendingCount}
+          </div>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Monto pendiente
+          </div>
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+            S/ {kpiSummary.pendingAmount.toFixed(2)}
+          </div>
+        </div>
+        <div className="p-3.5 sm:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Acreditado en vista
+          </div>
+          <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
+            S/ {kpiSummary.approvedAmount.toFixed(2)}
+          </div>
         </div>
       </div>
 
-      {/* Tabla TanStack Table + ReUI */}
+      {/* Barra superior */}
+      <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs p-3 sm:p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative w-full lg:w-80">
+            <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar comercio, slug, correo o código Op..."
+              className="w-full h-9 pl-9 pr-3 md:text-xs bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-between lg:justify-end gap-2 w-full lg:w-auto flex-wrap">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={statusFilter}
+              onValueChange={(v) => {
+                if (v) setStatusFilter(v);
+              }}
+              className="rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white"
+            >
+              {[
+                { value: 'pendientes', label: 'Pendientes' },
+                { value: 'completados', label: 'Completados' },
+                { value: 'rechazados', label: 'Rechazados' },
+                { value: 'todas', label: 'Todas' },
+              ].map((opt) => (
+                <ToggleGroupItem
+                  key={opt.value}
+                  value={opt.value}
+                  className="px-3 py-1.5 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
+                >
+                  {opt.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={filteredRecharges.length === 0}
+                title="Exportar lista filtrada a CSV (Excel)"
+                className="text-[#1b4d3e] hover:bg-emerald-50"
+              >
+                <IoDownloadOutline className="w-4 h-4" />
+                <span>CSV ({filteredRecharges.length})</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                onClick={onRefresh}
+                title="Refrescar comprobantes"
+              >
+                <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[140px]">
+            <span className="text-slate-500 shrink-0">Desde</span>
+            <Input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="w-full h-8 bg-white border-slate-200 rounded px-2 md:text-xs text-slate-800 min-w-0 font-mono"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[140px]">
+            <span className="text-slate-500 shrink-0">Hasta</span>
+            <Input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="w-full h-8 bg-white border-slate-200 rounded px-2 md:text-xs text-slate-800 min-w-0 font-mono"
+            />
+          </div>
+          {(dateFrom || dateTo) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => {
+                setDateFrom('');
+                setDateTo('');
+              }}
+              title="Limpiar fechas"
+              className="p-1 text-slate-400 hover:text-slate-700 shrink-0"
+            >
+              <IoCloseOutline className="w-4 h-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Tabla */}
       <DataTable
         columns={columns}
         data={filteredRecharges}
@@ -343,7 +458,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         }
       />
 
-      {/* Ventana lateral (Radix Sheet) de Detalle de Recarga */}
+      {/* Drawer de Detalle de Recarga (divisores limpios, sin card-in-card) */}
       <Sheet
         open={Boolean(selectedTx)}
         onOpenChange={(open) => {
@@ -402,9 +517,9 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             </div>
 
             {/* Body */}
-            <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
+            <div className="px-5 sm:px-6 divide-y divide-slate-100 flex-1 text-xs">
               {/* Desglose de montos */}
-              <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
+              <div className="py-5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Monto principal:</span>
                   <span className="font-bold font-mono tabular-nums text-slate-900">
@@ -419,7 +534,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                     </span>
                   </div>
                 )}
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                   <span className="font-bold text-slate-700">Total a acreditar:</span>
                   <span className="text-lg font-bold font-mono tabular-nums text-[#164e43]">
                     S/ {getTotalCredit(selectedTx).toFixed(2)}
@@ -428,7 +543,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               </div>
 
               {/* Datos de la operación */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+              <div className="py-5 space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Información de Operación
                 </h4>
@@ -450,7 +565,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                     <IoCalendarOutline className="w-4 h-4 text-slate-400" />
                     Fecha solicitud:
                   </span>
-                  <span className="text-slate-800">
+                  <span className="text-slate-800 font-mono tabular-nums">
                     {selectedTx.createdAt
                       ? new Date(selectedTx.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
                       : '-'}
@@ -459,7 +574,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 {selectedTx.approvedAt && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">Revisado el:</span>
-                    <span className="text-slate-800">
+                    <span className="text-slate-800 font-mono tabular-nums">
                       {!isNaN(new Date(selectedTx.approvedAt).getTime())
                         ? new Date(selectedTx.approvedAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
                         : selectedTx.approvedAt}
@@ -476,16 +591,18 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
 
               {/* Notas del administrador */}
               {selectedTx.adminNotes && (
-                <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-1">
+                <div className="py-5 space-y-1.5">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Notas del Administrador
                   </span>
-                  <p className="text-slate-700 leading-relaxed">{selectedTx.adminNotes}</p>
+                  <p className="text-slate-700 bg-slate-50 rounded-lg p-3 leading-relaxed">
+                    {selectedTx.adminNotes}
+                  </p>
                 </div>
               )}
 
               {/* Comprobante adjunto */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="py-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Comprobante de Pago

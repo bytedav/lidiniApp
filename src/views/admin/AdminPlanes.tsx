@@ -6,7 +6,7 @@ import {
   IoLayersOutline,
   IoChevronForwardOutline,
 } from '../../components/Icons';
-import { AdminPlanItem } from '../../services/adminService';
+import { AdminPlanItem, SaaSMetrics } from '../../services/adminService';
 import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
@@ -23,6 +23,7 @@ import {
 
 interface AdminPlanesProps {
   plans: AdminPlanItem[];
+  metrics?: SaaSMetrics;
   isLoading: boolean;
   onRefresh: () => void;
   onEditPlan: (plan: AdminPlanItem) => void;
@@ -30,8 +31,19 @@ interface AdminPlanesProps {
 
 const getPlanBadgeStyle = (planKey: string) => getCanonicalPlanMeta(planKey).badgeClass;
 
+const getActiveStoresForPlan = (planKey: string, metrics?: SaaSMetrics): number | null => {
+  if (!metrics) return null;
+  const key = String(planKey || '').toLowerCase();
+  if (key === 'gratuito') return Number(metrics.freeSubs || 0);
+  if (key === 'inicial') return Number(metrics.inicialSubs || 0);
+  if (key === 'comercial') return Number(metrics.commercialSubs || 0);
+  if (key === 'premium') return Number(metrics.premiumSubs || 0);
+  return null;
+};
+
 export const AdminPlanes: React.FC<AdminPlanesProps> = ({
   plans,
+  metrics,
   isLoading,
   onRefresh,
   onEditPlan,
@@ -42,11 +54,16 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <Card className="p-4 rounded-xl border-slate-200/80 flex items-center justify-between gap-3">
-        <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
-          <IoLayersOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-          <span className="truncate">Tarifas y Planes</span>
-        </h3>
+      <Card className="p-4 rounded-xl border-slate-200/80 shadow-2xs flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <IoLayersOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+            <span className="truncate">Tarifas y Planes</span>
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Configura precios, límites de catálogo y beneficios incluidos visibles para los comercios.
+          </p>
+        </div>
         <Button
           type="button"
           variant="secondary"
@@ -59,11 +76,11 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
         </Button>
       </Card>
 
-      {/* Tarjetas resumidas: solo datos importantes, detalle completo y beneficios en ventana lateral */}
+      {/* Tarjetas resumidas */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {isLoading ? (
           [0, 1, 2, 3].map((i) => (
-            <Card key={i} className="rounded-xl border-slate-200/80 p-5 space-y-4">
+            <Card key={i} className="rounded-xl border-slate-200/80 shadow-2xs p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <Skeleton className="w-24 h-6 rounded-md" />
                 <Skeleton className="w-16 h-5 rounded-full" />
@@ -79,22 +96,32 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
         ) : (
           plans.map((plan) => {
             const isFreePlan = plan.planKey === 'gratuito' || Number(plan.monthlyRatePEN || 0) === 0;
+            const activeCount = getActiveStoresForPlan(plan.planKey, metrics);
             return (
               <Card
                 key={plan.id}
                 onClick={() => setSelectedPlanId(plan.id)}
-                className="rounded-xl border-slate-200/80 p-5 flex flex-col justify-between hover:shadow-md hover:border-emerald-200/80 transition cursor-pointer"
+                className={`rounded-xl border-slate-200/80 shadow-2xs p-5 flex flex-col justify-between hover:border-emerald-300/80 transition cursor-pointer ${
+                  plan.isActive === false ? 'opacity-75 bg-slate-50/60' : 'bg-white'
+                }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-4">
-                    <Badge
-                      appearance="solid"
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeStyle(
-                        plan.planKey
-                      )}`}
-                    >
-                      {getCanonicalPlanMeta(plan.planKey).name}
-                    </Badge>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Badge
+                        appearance="solid"
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeStyle(
+                          plan.planKey
+                        )}`}
+                      >
+                        {getCanonicalPlanMeta(plan.planKey).name}
+                      </Badge>
+                      {plan.isActive === false && (
+                        <Badge variant="secondary" size="xs">
+                          Oculto
+                        </Badge>
+                      )}
+                    </div>
 
                     <Button
                       type="button"
@@ -117,14 +144,14 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         {isFreePlan ? 'Plan Permanente' : 'Tarifa Mensual'}
                       </span>
                       {isFreePlan ? (
-                        <div className="text-2xl font-bold text-emerald-700 font-mono whitespace-nowrap mt-0.5">
+                        <div className="text-2xl font-bold text-emerald-700 font-mono tabular-nums whitespace-nowrap mt-0.5">
                           Gratis
                           <span className="text-xs font-medium text-slate-500 font-sans ml-1.5">
                             para siempre
                           </span>
                         </div>
                       ) : (
-                        <div className="text-2xl font-bold text-slate-900 font-mono whitespace-nowrap mt-0.5">
+                        <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap mt-0.5">
                           S/ {Number(plan.monthlyRatePEN || 0).toFixed(2)}
                           <span className="text-xs font-normal text-slate-500 font-sans ml-1">/ mes</span>
                         </div>
@@ -142,6 +169,14 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                           {plan.storeLimit ? `Hasta ${plan.storeLimit}` : 'Sin límite'}
                         </span>
                       </div>
+                      {activeCount !== null && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-slate-500 font-medium">Suscripciones:</span>
+                          <span className="font-bold font-mono tabular-nums text-[#164e43]">
+                            {activeCount} tienda(s)
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -157,7 +192,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                     }}
                     className="px-0 h-auto text-xs font-bold text-[#164e43]"
                   >
-                    <span>Ver detalles</span>
+                    <span>Ver detalles ({plan.features.length})</span>
                     <IoChevronForwardOutline className="w-3.5 h-3.5" />
                   </Button>
 
@@ -179,13 +214,13 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
         )}
       </div>
 
-      {/* Ventana lateral (Drawer) de Detalle de Plan */}
+      {/* Drawer de Detalle de Plan */}
       <Sheet open={Boolean(selectedPlan)} onOpenChange={(open) => !open && setSelectedPlanId(null)}>
-        <SheetContent side="right" className="p-0 overflow-y-auto">
+        <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
           {selectedPlan && (
             <>
-              <SheetHeader className="p-5 sm:p-6 pr-12 sticky top-0 bg-white z-20">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <SheetHeader className="p-5 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20">
+                <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                   <Badge
                     appearance="solid"
                     className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeStyle(
@@ -194,6 +229,9 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                   >
                     {getCanonicalPlanMeta(selectedPlan.planKey).name}
                   </Badge>
+                  <Badge variant={selectedPlan.isActive !== false ? 'success' : 'secondary'} appearance="light" size="xs">
+                    {selectedPlan.isActive !== false ? 'Público' : 'Oculto'}
+                  </Badge>
                   <SheetTitle className="sr-only">Detalle del plan {getCanonicalPlanMeta(selectedPlan.planKey).name}</SheetTitle>
                 </div>
                 <SheetDescription className="sr-only">
@@ -201,13 +239,18 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
+              <div className="p-5 sm:p-6 divide-y divide-slate-100 flex-1 text-xs">
                 {(() => {
                   const isFreePlan =
                     selectedPlan.planKey === 'gratuito' || Number(selectedPlan.monthlyRatePEN || 0) === 0;
+                  const activeCount = getActiveStoresForPlan(selectedPlan.planKey, metrics);
                   return (
                     <>
-                      <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-3">
+                      <div className="pb-4 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500 font-medium">Nombre comercial:</span>
+                          <span className="font-bold text-slate-900">{selectedPlan.name}</span>
+                        </div>
                         <div className="flex items-center justify-between">
                           <span className="text-slate-500 font-medium">Capacidad de catálogo:</span>
                           <span className="font-bold text-slate-900">{selectedPlan.maxProducts}</span>
@@ -220,21 +263,29 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                               : 'Sin límite'}
                           </span>
                         </div>
+                        {activeCount !== null && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500 font-medium">Empresas en este plan:</span>
+                            <span className="font-bold font-mono tabular-nums text-[#164e43]">
+                              {activeCount}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-between">
                           <span className="text-slate-500 font-medium">Tarifa mensual:</span>
-                          <span className="font-bold font-mono text-slate-900">
+                          <span className="font-bold font-mono tabular-nums text-slate-900">
                             {isFreePlan ? 'Gratis (Permanente)' : `S/ ${Number(selectedPlan.monthlyRatePEN || 0).toFixed(2)} / mes`}
                           </span>
                         </div>
                         {!isFreePlan && (
                           <>
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                               <span className="text-slate-600">Ciclo Trimestral:</span>
                               <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-                                <span className="font-bold font-mono text-slate-900">
+                                <span className="font-bold font-mono tabular-nums text-slate-900">
                                   S/ {Number(selectedPlan.trimestralTotalPricePEN || 0).toFixed(2)}
                                 </span>
-                                <span className="text-xs text-slate-500 font-mono">
+                                <span className="text-xs text-slate-500 font-mono tabular-nums">
                                   (S/ {Number(selectedPlan.trimestralMonthlyRatePEN || 0).toFixed(2)}/mes)
                                 </span>
                                 {selectedPlan.trimestralDiscountPercent > 0 && (
@@ -244,13 +295,13 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                                 )}
                               </div>
                             </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                               <span className="text-slate-600">Ciclo Anual:</span>
                               <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-                                <span className="font-bold font-mono text-slate-900">
+                                <span className="font-bold font-mono tabular-nums text-slate-900">
                                   S/ {Number(selectedPlan.anualTotalPricePEN || 0).toFixed(2)}
                                 </span>
-                                <span className="text-xs text-slate-500 font-mono">
+                                <span className="text-xs text-slate-500 font-mono tabular-nums">
                                   (S/ {Number(selectedPlan.anualMonthlyRatePEN || 0).toFixed(2)}/mes)
                                 </span>
                                 {selectedPlan.anualDiscountPercent > 0 && (
@@ -264,9 +315,9 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         )}
                       </div>
 
-                      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+                      <div className="pt-4 space-y-2.5">
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
-                          Beneficios incluidos
+                          Beneficios incluidos ({selectedPlan.features.length})
                         </span>
                         {selectedPlan.features.map((feat, idx) => (
                           <div key={idx} className="flex items-start gap-2 text-xs text-slate-700">
@@ -280,7 +331,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 })()}
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 <Button
                   type="button"
                   onClick={() => {
@@ -291,7 +342,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                   className="w-full sm:flex-1"
                 >
                   <IoCreateOutline className="w-4 h-4 shrink-0" />
-                  <span>Modificar Tarifas</span>
+                  <span>Modificar Tarifas y Beneficios</span>
                 </Button>
                 <Button
                   type="button"
@@ -309,4 +360,3 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
     </div>
   );
 };
-

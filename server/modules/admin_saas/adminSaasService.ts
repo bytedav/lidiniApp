@@ -20,9 +20,12 @@ import {
 import {
   adjustStoreBalanceInTransaction,
   approveRechargeTransaction,
+  bulkUpdateStoresDisabledStatus,
   createFeedbackRecord,
   createNewsItemRecord,
+  createTargetedNewsBatch,
   deleteBusinessCategoryById,
+  deleteFeedbackRecord,
   deleteNewsItemById,
   deleteStoreMemberByAdmin,
   findAdminAuditLogs,
@@ -37,6 +40,7 @@ import {
   findBusinessCategoryById,
   findChatbotMessagesMediaByStore,
   findDuplicateBusinessCategory,
+  findFeedbackById,
   findNewsItemById,
   findPlanConfigByKey,
   findPublicNewsItems,
@@ -57,6 +61,7 @@ import {
   updatePlanConfigById,
   updateStoreAdminNotesRecord,
   updateStoreDisabledStatus,
+  updateStoreModulesRecord,
   updateUserRoleRecord,
   upsertBusinessCategory,
   upsertSaasSettingDefault,
@@ -495,9 +500,23 @@ export async function getAdminSaasMetrics(
     };
 
     const onboardingMetrics = buildOnboardingMetrics((snapshot as any).onboardingProfiles);
+    const MONTH_SHORT_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const buildMonthSlots = () => {
+      const slots: Array<{ monthKey: string; label: string; revenue: number; planSales: number; newStores: number }> = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        const d = new Date(Date.UTC(currentYear, currentMonth - 1 - offset, 1));
+        const y = d.getUTCFullYear();
+        const m = d.getUTCMonth() + 1;
+        const monthKey = `${y}-${String(m).padStart(2, '0')}`;
+        const label = `${MONTH_SHORT_ES[m - 1] || m} ${String(y).slice(-2)}`;
+        slots.push({ monthKey, label, revenue: 0, planSales: 0, newStores: 0 });
+      }
+      return slots;
+    };
 
     if (snapshot.aggregated) {
-      const { storeAgg, disabledStoreRows, expiringRows, txAgg, newsCount } = snapshot.aggregated;
+      const { storeAgg, disabledStoreRows, expiringRows, txAgg, newsCount, monthlyTxRows = [], monthlyStoreRows = [] } =
+        snapshot.aggregated as any;
       const totalStores = Number(storeAgg.totalStores) || 0;
       const activeStores = Number(storeAgg.activeStores) || 0;
       let disabledStores = 0;
@@ -540,6 +559,22 @@ export async function getAdminSaasMetrics(
       const paidSubs = inicialSubs + commercialSubs + premiumSubs;
       const conversionRate = totalStores > 0 ? Number(((paidSubs / totalStores) * 100).toFixed(1)) : 0;
 
+      const slots = buildMonthSlots();
+      const slotMap = new Map(slots.map((s) => [s.monthKey, s]));
+      for (const row of monthlyTxRows) {
+        const slot = slotMap.get(String(row.monthKey || ''));
+        if (slot) {
+          slot.revenue = Number((Number(row.revenue) || 0).toFixed(2));
+          slot.planSales = Number((Number(row.planSales) || 0).toFixed(2));
+        }
+      }
+      for (const row of monthlyStoreRows) {
+        const slot = slotMap.get(String(row.monthKey || ''));
+        if (slot) {
+          slot.newStores = Number(row.newStores) || 0;
+        }
+      }
+
       const result = {
         totalStores,
         activeStores,
@@ -567,6 +602,9 @@ export async function getAdminSaasMetrics(
         expiringSoonSubs,
         expiredSubs,
         onboardingMetrics,
+        monthlySeries: slots,
+        waConnected: Number((snapshot as any).waConnected) || 0,
+        waWaitingQr: Number((snapshot as any).waWaitingQr) || 0,
       };
       adminMetricsCache.set('default', result);
       return result;
@@ -588,6 +626,16 @@ export async function getAdminSaasMetrics(
       return ym.y === currentYear && ym.m === currentMonth;
     }).length;
     const storesWithoutProducts = stores.filter((s) => (s._count?.products ?? 0) === 0).length;
+
+    const fallbackSlots = buildMonthSlots();
+    const fallbackSlotMap = new Map(fallbackSlots.map((s) => [s.monthKey, s]));
+    for (const s of stores) {
+      if (!s.createdAt) continue;
+      const ym = getLimaYearMonth(new Date(s.createdAt));
+      const key = `${ym.y}-${String(ym.m).padStart(2, '0')}`;
+      const slot = fallbackSlotMap.get(key);
+      if (slot) slot.newStores++;
+    }
 
   let activeSubs = 0;
   let freeSubs = 0;
@@ -671,6 +719,8 @@ export async function getAdminSaasMetrics(
     const refDate = refDateRaw ? new Date(refDateRaw) : new Date(t.createdAt);
     const validDate = !isNaN(refDate.getTime()) ? refDate : new Date(t.createdAt);
     const ym = getLimaYearMonth(validDate);
+    const monthKey = `${ym.y}-${String(ym.m).padStart(2, '0')}`;
+    const slot = fallbackSlotMap.get(monthKey);
 
     if (t.type === 'recarga_yape' || t.type === 'recarga_transferencia') {
       revenueTotal += amt;
@@ -678,6 +728,7 @@ export async function getAdminSaasMetrics(
       if (ym.y === currentYear && ym.m === currentMonth) revenueThisMonth += amt;
       if (ym.y === lastMonthYear && ym.m === lastMonthNum) revenueLastMonth += amt;
       if (validDate.getTime() >= thirtyDaysAgoMs) revenueLast30Days += amt;
+      if (slot) slot.revenue = Number((slot.revenue + amt).toFixed(2));
     } else if (t.type === 'recarga_manual_admin') {
       const isWelcomeOrPromo =
         /bienvenida/i.test(t.title || '') || /^tx[-_]bono/i.test(t.id || '');
@@ -689,6 +740,7 @@ export async function getAdminSaasMetrics(
     } else if (t.type === 'pago_plan') {
       const spent = Math.abs(amt);
       if (ym.y === currentYear && ym.m === currentMonth) planSalesThisMonth += spent;
+      if (slot) slot.planSales = Number((slot.planSales + spent).toFixed(2));
     }
   }
 
@@ -719,6 +771,9 @@ export async function getAdminSaasMetrics(
       expiringSoonSubs,
       expiredSubs,
       onboardingMetrics,
+      monthlySeries: fallbackSlots,
+      waConnected: Number((snapshot as any).waConnected) || 0,
+      waWaitingQr: Number((snapshot as any).waWaitingQr) || 0,
     };
     adminMetricsCache.set('default', fallbackResult);
     return fallbackResult;
@@ -735,6 +790,7 @@ export async function listAdminStores(
   params: {
     q?: string;
     filter?: string;
+    plan?: string;
     isStoreAdminSuspended: (store: {
       isDisabled?: boolean | null;
       disabledReason?: string | null;
@@ -788,6 +844,9 @@ export async function listAdminStores(
       disabledReason: st.disabledReason || '',
       suspensionReason: st.suspensionReason || null,
       adminNotes: st.adminNotes || '',
+      showMiWebModule: Boolean((st as any).showMiWebModule ?? true),
+      moduleMayoristas: Boolean((st as any).moduleMayoristas),
+      moduleAsesores: Boolean((st as any).moduleAsesores),
       planName: rawPlanName,
       planKey,
       planConfigId: sub?.planConfigId || `plan_${planKey}`,
@@ -831,6 +890,11 @@ export async function listAdminStores(
     items = items.filter((st) => st.isDisabled && !params.isStoreAdminSuspended(st));
   }
 
+  const planFilter = String(params.plan || '').trim().toLowerCase();
+  if (planFilter && planFilter !== 'todos') {
+    items = items.filter((st) => st.planKey === planFilter);
+  }
+
   if (search) {
     items = items.filter(
       (st) =>
@@ -845,7 +909,10 @@ export async function listAdminStores(
 }
 
 export async function getAdminStoreHistory(prisma: PrismaClient, storeId: string) {
-  const [transactions, subscription] = await findStoreHistorySnapshot(prisma, storeId);
+  const [transactions, subscription, storeDetail, orderStats] = await findStoreHistorySnapshot(
+    prisma,
+    storeId
+  );
 
   return {
     transactions: transactions.map((t) => ({
@@ -854,6 +921,29 @@ export async function getAdminStoreHistory(prisma: PrismaClient, storeId: string
       bonusAmount: t.bonusAmount != null ? Number(t.bonusAmount) : 0,
     })),
     subscription,
+    insight: {
+      modules: {
+        showMiWebModule: Boolean(storeDetail?.showMiWebModule ?? true),
+        moduleMayoristas: Boolean(storeDetail?.moduleMayoristas),
+        moduleAsesores: Boolean(storeDetail?.moduleAsesores),
+      },
+      chatbot: storeDetail?.chatbotConfig
+        ? {
+            connectionStatus: storeDetail.chatbotConfig.connectionStatus,
+            connectedPhone: storeDetail.chatbotConfig.connectedPhone || null,
+            evolutionInstanceName: storeDetail.chatbotConfig.evolutionInstanceName || null,
+            isEnabled: Boolean(storeDetail.chatbotConfig.isEnabled),
+            sellerActive: Boolean(storeDetail.chatbotConfig.sellerActive),
+          }
+        : null,
+      orderStats: {
+        totalOrders: orderStats?._count?._all ?? 0,
+        totalSales: Number(orderStats?._sum?.amount) || 0,
+        lastOrderAt: orderStats?._max?.createdAt
+          ? new Date(orderStats._max.createdAt).toISOString()
+          : null,
+      },
+    },
   };
 }
 
@@ -1559,12 +1649,53 @@ export async function listAdminFeedbacks(prisma: PrismaClient) {
         })
       : '',
     storeName: f.store?.businessName || f.store?.username || 'Tienda',
+    storeUsername: f.store?.username || '',
+    storeEmail: f.store?.email || '',
+    storeWhatsapp: f.store?.whatsappNumber || '',
   }));
 }
 
-export async function listAdminAuditLogs(prisma: PrismaClient, limit = 100) {
-  const safeLimit = Math.min(200, Math.max(10, Number(limit) || 100));
-  return findAdminAuditLogs(prisma, safeLimit);
+export async function deleteAdminFeedback(
+  prisma: PrismaClient,
+  params: { id: string; audit?: AdminAuditContext }
+) {
+  const existing = await findFeedbackById(prisma, params.id);
+  if (!existing) return null;
+
+  await deleteFeedbackRecord(prisma, params.id);
+
+  recordAdminAuditLog(prisma, {
+    audit: params.audit,
+    action: 'ELIMINAR_NOVEDAD',
+    targetEntity: existing.storeId ? 'Store' : 'User',
+    targetId: existing.storeId || existing.userId || params.id,
+    targetName: existing.store?.username || 'Feedback',
+    details: {
+      operation: 'delete_feedback',
+      deletedFeedbackId: params.id,
+      messagePreview: existing.message.slice(0, 120),
+    },
+  });
+
+  return existing;
+}
+
+export async function listAdminAuditLogs(
+  prisma: PrismaClient,
+  params: number | { limit?: number; q?: string; action?: string } = 100
+) {
+  const rawLimit = typeof params === 'number' ? params : params?.limit;
+  const safeLimit = Math.min(250, Math.max(10, Number(rawLimit) || 100));
+  const q = typeof params === 'object' ? params?.q : undefined;
+  const action = typeof params === 'object' ? params?.action : undefined;
+
+  const logs = await findAdminAuditLogs(prisma, { limit: safeLimit, q, action });
+  return logs.map((l: any) => ({
+    ...l,
+    adminEmail: l.adminUser?.email || null,
+    adminName: l.adminUser?.fullName || null,
+    adminUser: undefined,
+  }));
 }
 
 export async function listAdminUsers(
@@ -1835,5 +1966,137 @@ export async function revokeAdminStoreMember(
     ok: true,
     members: refreshed?.members || [],
   };
+}
+
+export async function bulkToggleAdminStores(
+  prisma: PrismaClient,
+  params: {
+    storeIds: string[];
+    isDisabled: boolean;
+    reason?: string;
+    invalidateStoreLookupCache: (keyOrId: string) => void;
+    audit?: AdminAuditContext;
+  }
+) {
+  const nextDisabled = Boolean(params.isDisabled);
+  const cleanReason = typeof params.reason === 'string' ? params.reason.trim() : '';
+  const disabledReason = nextDisabled
+    ? cleanReason || 'Desactivado masivamente por el administrador'
+    : null;
+
+  const updatedStores = await bulkUpdateStoresDisabledStatus(prisma, {
+    storeIds: params.storeIds,
+    isDisabled: nextDisabled,
+    disabledReason,
+  });
+
+  for (const s of updatedStores) {
+    params.invalidateStoreLookupCache(s.id);
+    params.invalidateStoreLookupCache(s.username);
+    publishStoreInvalidate(s.id, ['core', 'settings']);
+  }
+  invalidateAdminMetricsCache();
+
+  if (updatedStores.length > 0) {
+    recordAdminAuditLog(prisma, {
+      audit: params.audit,
+      action: nextDisabled ? 'DESACTIVAR_EMPRESA' : 'ACTIVAR_EMPRESA',
+      targetEntity: 'Store',
+      targetId: updatedStores[0].id,
+      targetName: `${updatedStores.length} empresas`,
+      details: {
+        bulk: true,
+        count: updatedStores.length,
+        storeUsernames: updatedStores.map((s) => s.username).slice(0, 25),
+        isDisabled: nextDisabled,
+        reason: disabledReason,
+      },
+    });
+  }
+
+  return { count: updatedStores.length, storeIds: updatedStores.map((s) => s.id), isDisabled: nextDisabled };
+}
+
+export async function notifyAdminStores(
+  prisma: PrismaClient,
+  params: {
+    storeIds: string[];
+    badge: string;
+    title: string;
+    description: string;
+    audit?: AdminAuditContext;
+  }
+) {
+  const created = await createTargetedNewsBatch(prisma, {
+    storeIds: params.storeIds,
+    badge: params.badge,
+    title: params.title,
+    description: params.description,
+    authorId: params.audit?.adminUserId || null,
+  });
+
+  newsGlobalCache = null;
+  invalidateAdminMetricsCache();
+  for (const item of created) {
+    broadcastGlobalRealtimeEvent('news', item.store.id);
+  }
+
+  if (created.length > 0) {
+    recordAdminAuditLog(prisma, {
+      audit: params.audit,
+      action: 'CREAR_NOVEDAD',
+      targetEntity: 'News',
+      targetId: created[0].newsItem.id,
+      targetName: `${params.title} (${created.length} empresa${created.length === 1 ? '' : 's'})`,
+      details: {
+        targetedNotice: true,
+        badge: params.badge,
+        count: created.length,
+        storeUsernames: created.map((c) => c.store.username).slice(0, 25),
+      },
+    });
+  }
+
+  return { count: created.length };
+}
+
+export async function updateAdminStoreModules(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    showMiWebModule?: boolean;
+    moduleMayoristas?: boolean;
+    moduleAsesores?: boolean;
+    invalidateStoreLookupCache: (keyOrId: string) => void;
+    audit?: AdminAuditContext;
+  }
+) {
+  const updated = await updateStoreModulesRecord(prisma, {
+    storeId: params.storeId,
+    showMiWebModule: params.showMiWebModule,
+    moduleMayoristas: params.moduleMayoristas,
+    moduleAsesores: params.moduleAsesores,
+  });
+
+  invalidateStoreFeatureFlagsCache(updated.id);
+  params.invalidateStoreLookupCache(updated.id);
+  params.invalidateStoreLookupCache(updated.username);
+  publishStoreInvalidate(updated.id, ['core', 'settings']);
+
+  recordAdminAuditLog(prisma, {
+    audit: params.audit,
+    action: 'EDITAR_CONFIG_SAAS',
+    targetEntity: 'Store',
+    targetId: updated.id,
+    targetName: updated.username,
+    details: {
+      operation: 'toggle_store_modules',
+      showMiWebModule: updated.showMiWebModule,
+      moduleMayoristas: updated.moduleMayoristas,
+      moduleAsesores: updated.moduleAsesores,
+    },
+  });
+
+  return updated;
 }
 

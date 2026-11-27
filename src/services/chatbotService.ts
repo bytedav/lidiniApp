@@ -893,6 +893,22 @@ export async function fetchAdminChatbotOverview(): Promise<{
   return res.json();
 }
 
+export async function disconnectAdminChatbotInstance(params: {
+  storeId?: string;
+  instanceName?: string;
+}): Promise<{ success: boolean; disconnected?: boolean; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry('/api/admin/chatbot/disconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al desconectar instancia' };
+  }
+}
+
 export interface AgentDbSummaryDTO {
   productsCount: number;
   unavailableProductsCount?: number;
