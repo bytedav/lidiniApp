@@ -515,9 +515,67 @@ export async function resolveHostToStore(
   };
 }
 
+export async function ensureAllStoreSubdomainsActive(prisma: PrismaClient): Promise<{
+  totalStores: number;
+  createdOrUpdated: number;
+}> {
+  const stores = await prisma.store.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      username: true,
+      domains: {
+        where: { tipo: 'subdominio' },
+        select: { id: true, hostname: true, estado: true, sslEstado: true },
+      },
+    },
+  });
+
+  let createdOrUpdated = 0;
+  for (const store of stores) {
+    const check = validarNombre(store.username);
+    if (!check.valid) continue;
+    const expectedHostname = `${check.normalized}.${LIDINI_ROOT_DOMAIN}`;
+    const existingSub = store.domains[0];
+
+    if (
+      existingSub &&
+      existingSub.hostname === expectedHostname &&
+      existingSub.estado === 'activo' &&
+      existingSub.sslEstado === 'activo'
+    ) {
+      continue;
+    }
+
+    const hostnameOwner = await findStoreDomainByHostnameInRepo(prisma, expectedHostname);
+    if (hostnameOwner && hostnameOwner.storeId !== store.id) {
+      continue;
+    }
+
+    await upsertStoreSubdomainInRepo(prisma, {
+      storeId: store.id,
+      hostname: expectedHostname,
+      enabled: true,
+    });
+    if (existingSub?.hostname) invalidateDomainHostCache(existingSub.hostname);
+    invalidateDomainHostCache(expectedHostname);
+    invalidateStoreContextCache(store.id);
+    createdOrUpdated += 1;
+  }
+
+  return {
+    totalStores: stores.length,
+    createdOrUpdated,
+  };
+}
+
 export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () => void {
   let running = false;
   const intervalMs = 120_000;
+
+  void ensureAllStoreSubdomainsActive(prisma).catch((err) => {
+    console.warn('[Domains] ensureAllStoreSubdomainsActive failed:', err?.message || err);
+  });
 
   const tick = async () => {
     if (running || !isCloudflareConfigured()) return;

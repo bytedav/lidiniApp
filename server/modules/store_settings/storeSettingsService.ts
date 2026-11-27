@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { LIDINI_ROOT_DOMAIN, validarNombre } from '../../../lib/reserved';
 import { invalidateDomainHostCache } from '../domains/domainsService';
+import { upsertStoreSubdomainInRepo } from '../domains/domainsRepo';
 import {
   StepTimer,
   bumpStoreEtagVersion,
@@ -1516,12 +1517,11 @@ export async function updateStoreSettings(
     if (storeUpdateData.username !== undefined && process.env.DATABASE_URL) {
       const oldSubHost = `${store.username}.${LIDINI_ROOT_DOMAIN}`;
       const newSubHost = `${targetUsername}.${LIDINI_ROOT_DOMAIN}`;
-      await prisma.storeDomain
-        .updateMany({
-          where: { storeId: store.id, tipo: 'subdominio' },
-          data: { hostname: newSubHost },
-        })
-        .catch(() => {});
+      await upsertStoreSubdomainInRepo(prisma, {
+        storeId: store.id,
+        hostname: newSubHost,
+        enabled: true,
+      }).catch(() => {});
       invalidateDomainHostCache(oldSubHost);
       invalidateDomainHostCache(newSubHost);
     }
