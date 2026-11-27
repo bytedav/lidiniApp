@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { sanitizeSlugCandidate, validarNombre } from '../../../lib/reserved';
+import { LIDINI_ROOT_DOMAIN, sanitizeSlugCandidate, validarNombre } from '../../../lib/reserved';
 import { measureDb } from '../../core';
 import { ALL_DB_DAYS } from '../shipping_payments';
 
@@ -743,6 +743,16 @@ export async function createStoreAtomicOnRegister(
           mode: 'abierto_24h',
         })),
         skipDuplicates: true,
+      }),
+      txPrisma.storeDomain.create({
+        data: {
+          storeId: store.id,
+          tipo: 'subdominio',
+          hostname: `${cleanUsername}.${LIDINI_ROOT_DOMAIN}`,
+          estado: 'activo',
+          sslEstado: 'activo',
+          verificadoEn: new Date(),
+        },
       }),
     ];
 

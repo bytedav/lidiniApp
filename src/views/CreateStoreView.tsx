@@ -280,7 +280,15 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
               />
             </InputGroup>
             <FieldDescription className="text-xs text-slate-500">
-              Será la dirección pública de tu catálogo.
+              Tu tienda abrirá en{' '}
+              <span className="font-mono text-slate-700">
+                {(username.trim().toLowerCase() || 'mi-tienda')}.lidini.com
+              </span>{' '}
+              y{' '}
+              <span className="font-mono text-slate-700">
+                lidini.com/{username.trim().toLowerCase() || 'mi-tienda'}
+              </span>
+              .
             </FieldDescription>
           </Field>
 

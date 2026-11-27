@@ -134,7 +134,7 @@ function resolveStoreEntitlements(storeWithPlan: Awaited<ReturnType<typeof getSt
     rawPlanKey.includes('comercial') || rawPlanKey.includes('crecimiento') || rawPlanKey.includes('pro');
 
   const customDomainLimit = isActive && (dbCustomLimit > 0 || isPremium) ? 1 : 0;
-  const subdomainIncluded = isActive && (isComercial || isPremium || customDomainLimit > 0);
+  const subdomainIncluded = true;
 
   return {
     planKey: rawPlanKey,
@@ -159,7 +159,7 @@ export async function getStoreDomainsOverview(
     : storeUsername;
 
   return {
-    subdomainEnabled: Boolean(subRow && subRow.estado === 'activo'),
+    subdomainEnabled: subRow ? subRow.estado === 'activo' : true,
     subdomain: String(subSlug || storeUsername || '').toLowerCase(),
     canonicalRedirect: customRows.some((r) => r.canonicalRedirect),
     cnameTarget: cfConfig.cnameTarget,
@@ -195,15 +195,6 @@ export async function setStoreSubdomain(
   const store = await getStoreWithPlanForDomains(prisma, params.storeId);
   if (!store || store.deletedAt) {
     return { ok: false, status: 404, error: 'Tienda no encontrada.' };
-  }
-
-  const entitlements = resolveStoreEntitlements(store);
-  if (params.enabled && !entitlements.subdomainIncluded) {
-    return {
-      ok: false,
-      status: 403,
-      error: 'Tu plan actual no incluye subdominio. Disponible desde Plan Comercial.',
-    };
   }
 
   const candidateRaw = params.requestedName?.trim() ? params.requestedName : store.username;

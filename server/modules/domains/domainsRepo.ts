@@ -1,4 +1,5 @@
 import type { PrismaClient, StoreDomainSslStatus, StoreDomainStatus } from '@prisma/client';
+import { classifyHost, LIDINI_ROOT_DOMAIN } from '../../../lib/reserved';
 
 export async function getStoreWithPlanForDomains(prisma: PrismaClient, storeId: string) {
   return prisma.store.findUnique({
@@ -214,12 +215,44 @@ export async function findActiveStoreByHostInRepo(prisma: PrismaClient, normaliz
     },
   });
 
-  if (!domainRow?.store) return null;
-  return {
-    storeId: domainRow.store.id,
-    storeSlug: domainRow.store.username,
-    isAccountDisabled: Boolean(domainRow.store.isDisabled),
-    tipo: domainRow.tipo,
-    canonicalRedirect: Boolean(domainRow.canonicalRedirect),
-  };
+  if (domainRow?.store) {
+    return {
+      storeId: domainRow.store.id,
+      storeSlug: domainRow.store.username,
+      isAccountDisabled: Boolean(domainRow.store.isDisabled),
+      tipo: domainRow.tipo,
+      canonicalRedirect: Boolean(domainRow.canonicalRedirect),
+    };
+  }
+
+  const classified = classifyHost(normalizedHost, LIDINI_ROOT_DOMAIN);
+  if (classified.kind === 'store_subdomain' && classified.subdomain) {
+    const store = await prisma.store.findFirst({
+      where: {
+        username: classified.subdomain,
+        deletedAt: null,
+        domains: {
+          none: {
+            tipo: 'subdominio',
+          },
+        },
+      },
+      select: {
+        id: true,
+        username: true,
+        isDisabled: true,
+      },
+    });
+    if (store) {
+      return {
+        storeId: store.id,
+        storeSlug: store.username,
+        isAccountDisabled: Boolean(store.isDisabled),
+        tipo: 'subdominio' as const,
+        canonicalRedirect: false,
+      };
+    }
+  }
+
+  return null;
 }

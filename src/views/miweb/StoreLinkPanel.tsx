@@ -132,7 +132,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       const current = loadWorkspaceConfig(savedStoreSlug).business.domains;
       const hydrated: StoreDomainsWorkspaceConfig = {
         ...current,
-        subdomainEnabled: Boolean(res.subdomainEnabled),
+        subdomainEnabled: res.subdomainEnabled !== false,
         subdomain: res.subdomain || current.subdomain || savedStoreSlug,
         canonicalRedirect: Boolean(res.canonicalRedirect),
         customDomains: Array.isArray(res.customDomains) ? res.customDomains : current.customDomains,
@@ -218,22 +218,15 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
   };
 
-  // 2. Subdominio (store.lidini.com) — Plan Comercial+
+  // Subdominio (store.lidini.com) — activo por defecto y disponible para todos
   const planAllowance = getCustomDomainPlanAllowance(planKey);
-  const hasSubdomainPlan = planAllowance.subdomainIncluded;
   const hasCustomDomainPlan = planAllowance.limit > 0;
   const activeSubdomainName = currentDraftSlug || savedStoreSlug;
-  const [subdomainPlanBlocked, setSubdomainPlanBlocked] = useState<boolean>(false);
 
   const handleToggleSubdomain = async (enabled: boolean) => {
     if (!canEditStoreIdentity || togglingSubdomain) return;
-    if (enabled && !hasSubdomainPlan) {
-      setSubdomainPlanBlocked(true);
-      return;
-    }
-    setSubdomainPlanBlocked(false);
     if (enabled && !validarNombre(activeSubdomainName).valid) {
-      notifyAction('Ingresa un nombre válido arriba primero.', 'error');
+      notifyAction('Ingresa un nombre válido primero.', 'error');
       return;
     }
 
@@ -289,7 +282,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
 
   const activePrimaryLink = resolvePrimaryStoreLink({
     slug: activeSubdomainName || savedStoreSlug,
-    subdomainEnabled: hasSubdomainPlan && domainsConfig.subdomainEnabled,
+    subdomainEnabled: domainsConfig.subdomainEnabled,
     subdomain: domainsConfig.subdomain || activeSubdomainName,
     customDomains: hasCustomDomainPlan ? customDomains : [],
   });
@@ -413,11 +406,11 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
 
   return (
     <div className="divide-y divide-slate-100">
-      {/* 1. Enlace con nombre */}
-      <form onSubmit={handleApplySlug} className="px-5 py-4 space-y-2.5">
+      {/* 1. Enlace con nombre y subdominio (fusionado) */}
+      <form onSubmit={handleApplySlug} className="px-5 py-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[14px] font-semibold text-slate-900">Enlace con nombre</span>
+            <span className="text-[14px] font-semibold text-slate-900">Enlace y subdominio</span>
             {activePrimaryLink.kind === 'slug' && (
               <Badge variant="success" appearance="light" size="sm">
                 Principal
@@ -480,21 +473,15 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             )}
           </div>
         )}
-      </form>
 
-      {/* 2. Subdominio */}
-      <div className="px-5 py-4 space-y-2">
-        <div className="flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-[14px] font-semibold text-slate-900">Subdominio</span>
+              <span className="text-[12.5px] font-semibold text-slate-800">Subdominio</span>
               {activePrimaryLink.kind === 'store_subdomain' && (
                 <Badge variant="success" appearance="light" size="sm">
                   Principal
                 </Badge>
-              )}
-              {!hasSubdomainPlan && (
-                <span className="text-[11px] font-medium text-slate-500">Plan Comercial</span>
               )}
             </div>
             <span className="text-[12px] text-slate-500 font-mono truncate block mt-0.5">
@@ -502,28 +489,13 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             </span>
           </div>
           <Switch
-            checked={hasSubdomainPlan && domainsConfig.subdomainEnabled}
+            checked={domainsConfig.subdomainEnabled}
             disabled={!canEditStoreIdentity || togglingSubdomain}
             aria-label="Activar subdominio"
             onCheckedChange={(checked) => void handleToggleSubdomain(checked)}
           />
         </div>
-
-        {subdomainPlanBlocked && !hasSubdomainPlan && (
-          <p className="text-[12px] text-slate-500 leading-snug">
-            Tu plan no incluye subdominio.{' '}
-            {onNavigateToPlans && (
-              <button
-                type="button"
-                onClick={onNavigateToPlans}
-                className="text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
-              >
-                Ver planes
-              </button>
-            )}
-          </p>
-        )}
-      </div>
+      </form>
 
       {/* 3. Dominio propio */}
       <div className="px-5 py-4 space-y-3">

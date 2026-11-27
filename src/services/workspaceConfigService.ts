@@ -1134,7 +1134,7 @@ export function buildDefaultWorkspaceConfig(
       billingCards: [],
       apiKeys: [],
       domains: {
-        subdomainEnabled: false,
+        subdomainEnabled: true,
         subdomain: slug
           ? validarNombre(slug).valid
             ? validarNombre(slug).normalized
@@ -1322,6 +1322,9 @@ export function loadWorkspaceConfig(
         domains: {
           ...defaults.business.domains,
           ...(parsed.business?.domains || {}),
+          subdomainEnabled: parsed.business?.domains?.subdomainUpdatedAt
+            ? Boolean(parsed.business.domains.subdomainEnabled)
+            : true,
           subdomain:
             parsed.business?.domains?.subdomain !== undefined
               ? String(parsed.business.domains.subdomain || '').toLowerCase()

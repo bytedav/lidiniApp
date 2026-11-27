@@ -422,17 +422,23 @@ export function resolvePrimaryStoreLinkFromDomainRows(
   const activeCustom = list.find(
     (r) => r && r.tipo === 'personalizado' && r.estado === 'activo' && Boolean(normalizeHost(r.hostname))
   );
-  const activeSub = list.find(
-    (r) => r && r.tipo === 'subdominio' && r.estado === 'activo' && Boolean(normalizeHost(r.hostname))
-  );
+  const subRow = list.find((r) => r && r.tipo === 'subdominio');
   const root = normalizeHost(rootDomain) || LIDINI_ROOT_DOMAIN;
-  const subName = activeSub
-    ? normalizeHost(activeSub.hostname).replace(new RegExp(`\\.${root}$`, 'i'), '')
-    : undefined;
+
+  let subdomainEnabled = true;
+  let subName: string | undefined = slug ? String(slug).trim().toLowerCase() : undefined;
+
+  if (subRow) {
+    const normalizedSubHost = normalizeHost(subRow.hostname);
+    subdomainEnabled = subRow.estado === 'activo' && Boolean(normalizedSubHost);
+    if (normalizedSubHost) {
+      subName = normalizedSubHost.replace(new RegExp(`\\.${root}$`, 'i'), '');
+    }
+  }
 
   return resolvePrimaryStoreLink({
     slug,
-    subdomainEnabled: Boolean(activeSub),
+    subdomainEnabled,
     subdomain: subName,
     customDomains: activeCustom ? [activeCustom] : [],
     rootDomain: root,

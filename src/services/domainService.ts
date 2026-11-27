@@ -69,7 +69,7 @@ export function getCustomDomainPlanAllowance(planKey?: string | null): CustomDom
   return {
     planKey: 'gratuito',
     planLabel: 'Plan Gratuito',
-    subdomainIncluded: false,
+    subdomainIncluded: true,
     limit: 0,
   };
 }
@@ -322,7 +322,7 @@ export function getPrimaryStorePublicLinkInfo(
       : slugOrSettings?.username || '';
   return resolvePrimaryStoreLink({
     slug,
-    subdomainEnabled: domains?.subdomainEnabled,
+    subdomainEnabled: domains?.subdomainEnabled !== false,
     subdomain: domains?.subdomain,
     customDomains: domains?.customDomains,
   });
@@ -343,7 +343,7 @@ export async function syncStoreDomainsToWorkspace(storeSlug: string): Promise<vo
   const current = loadWorkspaceConfig(cleanSlug).business.domains;
   const hydrated: StoreDomainsWorkspaceConfig = {
     ...current,
-    subdomainEnabled: Boolean(res.subdomainEnabled),
+    subdomainEnabled: res.subdomainEnabled !== false,
     subdomain: res.subdomain || current.subdomain || cleanSlug,
     canonicalRedirect: Boolean(res.canonicalRedirect),
     customDomains: Array.isArray(res.customDomains) ? res.customDomains : current.customDomains,

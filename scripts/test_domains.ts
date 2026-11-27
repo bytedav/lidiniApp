@@ -4,6 +4,7 @@ import {
   isReservedName,
   normalizeHost,
   RESERVED,
+  resolvePrimaryStoreLinkFromDomainRows,
   sanitizeSlugCandidate,
   validarDominioPersonalizado,
   validarNombre,
@@ -208,6 +209,30 @@ function runTests() {
   );
   assert.equal(activeHostPendingSslSnap.estado, 'activo');
   assert.equal(activeHostPendingSslSnap.sslEstado, 'pendiente');
+
+  // 8. Primary store URL priority & default active subdomain
+  const defaultSubLink = resolvePrimaryStoreLinkFromDomainRows('mi-tienda', [], 'lidini.com');
+  assert.equal(defaultSubLink.kind, 'store_subdomain');
+  assert.equal(defaultSubLink.url, 'https://mi-tienda.lidini.com');
+
+  const disabledSubLink = resolvePrimaryStoreLinkFromDomainRows(
+    'mi-tienda',
+    [{ tipo: 'subdominio', hostname: 'mi-tienda.lidini.com', estado: 'pendiente' }],
+    'lidini.com'
+  );
+  assert.equal(disabledSubLink.kind, 'slug');
+  assert.equal(disabledSubLink.url, 'https://lidini.com/mi-tienda');
+
+  const customOverSubLink = resolvePrimaryStoreLinkFromDomainRows(
+    'mi-tienda',
+    [
+      { tipo: 'subdominio', hostname: 'mi-tienda.lidini.com', estado: 'activo' },
+      { tipo: 'personalizado', hostname: 'test.bytedav.com', estado: 'activo' },
+    ],
+    'lidini.com'
+  );
+  assert.equal(customOverSubLink.kind, 'custom_domain');
+  assert.equal(customOverSubLink.url, 'https://test.bytedav.com');
 
   console.log('PASS: All domain, reserved name, Cloudflare snapshot, and host resolution unit tests succeeded.');
 }
