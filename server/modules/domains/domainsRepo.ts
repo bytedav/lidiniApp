@@ -231,11 +231,6 @@ export async function findActiveStoreByHostInRepo(prisma: PrismaClient, normaliz
       where: {
         username: classified.subdomain,
         deletedAt: null,
-        domains: {
-          none: {
-            tipo: 'subdominio',
-          },
-        },
       },
       select: {
         id: true,

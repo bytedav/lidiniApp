@@ -210,18 +210,18 @@ function runTests() {
   assert.equal(activeHostPendingSslSnap.estado, 'activo');
   assert.equal(activeHostPendingSslSnap.sslEstado, 'pendiente');
 
-  // 8. Primary store URL priority & default active subdomain
+  // 8. Primary store URL priority & always-active subdomain
   const defaultSubLink = resolvePrimaryStoreLinkFromDomainRows('mi-tienda', [], 'lidini.com');
   assert.equal(defaultSubLink.kind, 'store_subdomain');
   assert.equal(defaultSubLink.url, 'https://mi-tienda.lidini.com');
 
-  const disabledSubLink = resolvePrimaryStoreLinkFromDomainRows(
+  const legacyPendingSubLink = resolvePrimaryStoreLinkFromDomainRows(
     'mi-tienda',
     [{ tipo: 'subdominio', hostname: 'mi-tienda.lidini.com', estado: 'pendiente' }],
     'lidini.com'
   );
-  assert.equal(disabledSubLink.kind, 'slug');
-  assert.equal(disabledSubLink.url, 'https://lidini.com/mi-tienda');
+  assert.equal(legacyPendingSubLink.kind, 'store_subdomain');
+  assert.equal(legacyPendingSubLink.url, 'https://mi-tienda.lidini.com');
 
   const customOverSubLink = resolvePrimaryStoreLinkFromDomainRows(
     'mi-tienda',

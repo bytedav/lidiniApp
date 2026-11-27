@@ -159,7 +159,7 @@ export async function getStoreDomainsOverview(
     : storeUsername;
 
   return {
-    subdomainEnabled: subRow ? subRow.estado === 'activo' : true,
+    subdomainEnabled: true,
     subdomain: String(subSlug || storeUsername || '').toLowerCase(),
     canonicalRedirect: customRows.some((r) => r.canonicalRedirect),
     cnameTarget: cfConfig.cnameTarget,

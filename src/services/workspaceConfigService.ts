@@ -1322,9 +1322,7 @@ export function loadWorkspaceConfig(
         domains: {
           ...defaults.business.domains,
           ...(parsed.business?.domains || {}),
-          subdomainEnabled: parsed.business?.domains?.subdomainUpdatedAt
-            ? Boolean(parsed.business.domains.subdomainEnabled)
-            : true,
+          subdomainEnabled: true,
           subdomain:
             parsed.business?.domains?.subdomain !== undefined
               ? String(parsed.business.domains.subdomain || '').toLowerCase()

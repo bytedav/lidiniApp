@@ -36,14 +36,12 @@ import {
   InputGroupText,
 } from '../../components/ui/input-group';
 import { Spinner } from '../../components/ui/spinner';
-import { Switch } from '../../components/ui/switch';
 import {
   checkSubdomainAvailability,
   connectCustomDomainInApi,
   deleteCustomDomainInApi,
   fetchStoreDomainsFromApi,
   getCustomDomainPlanAllowance,
-  toggleStoreSubdomainInApi,
   verifyCustomDomainInApi,
   type SubdomainAvailabilityResult,
 } from '../../services/domainService';
@@ -94,7 +92,6 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
   const [domainsConfig, setDomainsConfig] = useState<StoreDomainsWorkspaceConfig>(
     () => loadWorkspaceConfig(settings.username).business.domains
   );
-  const [togglingSubdomain, setTogglingSubdomain] = useState<boolean>(false);
   const [connectingCustomDomain, setConnectingCustomDomain] = useState<boolean>(false);
   const [deletingDomainId, setDeletingDomainId] = useState<string | null>(null);
 
@@ -132,7 +129,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       const current = loadWorkspaceConfig(savedStoreSlug).business.domains;
       const hydrated: StoreDomainsWorkspaceConfig = {
         ...current,
-        subdomainEnabled: res.subdomainEnabled !== false,
+        subdomainEnabled: true,
         subdomain: res.subdomain || current.subdomain || savedStoreSlug,
         canonicalRedirect: Boolean(res.canonicalRedirect),
         customDomains: Array.isArray(res.customDomains) ? res.customDomains : current.customDomains,
@@ -218,41 +215,10 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
   };
 
-  // Subdominio (store.lidini.com) — activo por defecto y disponible para todos
+  // Subdominio (store.lidini.com) — siempre activo y disponible para todos
   const planAllowance = getCustomDomainPlanAllowance(planKey);
   const hasCustomDomainPlan = planAllowance.limit > 0;
   const activeSubdomainName = currentDraftSlug || savedStoreSlug;
-
-  const handleToggleSubdomain = async (enabled: boolean) => {
-    if (!canEditStoreIdentity || togglingSubdomain) return;
-    if (enabled && !validarNombre(activeSubdomainName).valid) {
-      notifyAction('Ingresa un nombre válido primero.', 'error');
-      return;
-    }
-
-    const prevConfig = domainsConfig;
-    setTogglingSubdomain(true);
-    persistDomains({
-      ...domainsConfig,
-      subdomainEnabled: enabled,
-      subdomain: activeSubdomainName,
-      subdomainUpdatedAt: new Date().toISOString(),
-    });
-
-    const res = await toggleStoreSubdomainInApi(savedStoreSlug, enabled, activeSubdomainName);
-    setTogglingSubdomain(false);
-    if (!res.success) {
-      persistDomains(prevConfig);
-      notifyAction(res.error || 'No se pudo actualizar el subdominio.', 'error');
-      return;
-    }
-
-    notifyAction(
-      res.subdomainEnabled
-        ? `${res.subdomain || activeSubdomainName}.${LIDINI_ROOT_DOMAIN} activado`
-        : 'Subdominio desactivado'
-    );
-  };
 
   // 3. Dominio propio — Plan Premium
   const customDomains = Array.isArray(domainsConfig.customDomains)
@@ -282,7 +248,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
 
   const activePrimaryLink = resolvePrimaryStoreLink({
     slug: activeSubdomainName || savedStoreSlug,
-    subdomainEnabled: domainsConfig.subdomainEnabled,
+    subdomainEnabled: true,
     subdomain: domainsConfig.subdomain || activeSubdomainName,
     customDomains: hasCustomDomainPlan ? customDomains : [],
   });
@@ -474,26 +440,18 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
           </div>
         )}
 
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[12.5px] font-semibold text-slate-800">Subdominio</span>
-              {activePrimaryLink.kind === 'store_subdomain' && (
-                <Badge variant="success" appearance="light" size="sm">
-                  Principal
-                </Badge>
-              )}
-            </div>
-            <span className="text-[12px] text-slate-500 font-mono truncate block mt-0.5">
+        <div className="flex items-center justify-between gap-2 pt-0.5 text-[12px]">
+          <span className="text-slate-500 truncate">
+            Subdominio:{' '}
+            <span className="font-mono font-medium text-slate-700">
               {activeSubdomainName || 'store'}.{LIDINI_ROOT_DOMAIN}
             </span>
-          </div>
-          <Switch
-            checked={domainsConfig.subdomainEnabled}
-            disabled={!canEditStoreIdentity || togglingSubdomain}
-            aria-label="Activar subdominio"
-            onCheckedChange={(checked) => void handleToggleSubdomain(checked)}
-          />
+          </span>
+          {activePrimaryLink.kind === 'store_subdomain' && (
+            <Badge variant="success" appearance="light" size="sm" className="shrink-0">
+              Principal
+            </Badge>
+          )}
         </div>
       </form>
 

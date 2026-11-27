@@ -425,12 +425,10 @@ export function resolvePrimaryStoreLinkFromDomainRows(
   const subRow = list.find((r) => r && r.tipo === 'subdominio');
   const root = normalizeHost(rootDomain) || LIDINI_ROOT_DOMAIN;
 
-  let subdomainEnabled = true;
   let subName: string | undefined = slug ? String(slug).trim().toLowerCase() : undefined;
 
   if (subRow) {
     const normalizedSubHost = normalizeHost(subRow.hostname);
-    subdomainEnabled = subRow.estado === 'activo' && Boolean(normalizedSubHost);
     if (normalizedSubHost) {
       subName = normalizedSubHost.replace(new RegExp(`\\.${root}$`, 'i'), '');
     }
@@ -438,7 +436,7 @@ export function resolvePrimaryStoreLinkFromDomainRows(
 
   return resolvePrimaryStoreLink({
     slug,
-    subdomainEnabled,
+    subdomainEnabled: true,
     subdomain: subName,
     customDomains: activeCustom ? [activeCustom] : [],
     rootDomain: root,
