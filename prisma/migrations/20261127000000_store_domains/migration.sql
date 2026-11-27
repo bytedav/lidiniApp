@@ -1,18 +1,32 @@
--- CreateEnum
-CREATE TYPE "StoreDomainType" AS ENUM ('subdominio', 'personalizado');
+-- CreateEnum (idempotent)
+DO $$ BEGIN
+  CREATE TYPE "StoreDomainType" AS ENUM ('subdominio', 'personalizado');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
--- CreateEnum
-CREATE TYPE "StoreDomainStatus" AS ENUM ('pendiente', 'activo', 'error');
+DO $$ BEGIN
+  CREATE TYPE "StoreDomainStatus" AS ENUM ('pendiente', 'activo', 'error');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
--- CreateEnum
-CREATE TYPE "StoreDomainSslStatus" AS ENUM ('pendiente', 'validando', 'activo', 'error');
+DO $$ BEGIN
+  CREATE TYPE "StoreDomainSslStatus" AS ENUM ('pendiente', 'validando', 'activo', 'error');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
 -- AlterTable: add customDomainLimit per plan
 ALTER TABLE "plans"
   ADD COLUMN IF NOT EXISTS "customDomainLimit" INTEGER NOT NULL DEFAULT 0;
 
+UPDATE "plans"
+  SET "customDomainLimit" = 5
+  WHERE LOWER("planKey") = 'premium' AND "customDomainLimit" = 0;
+
 -- CreateTable
-CREATE TABLE "store_domains" (
+CREATE TABLE IF NOT EXISTS "store_domains" (
   "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
   "storeId" TEXT NOT NULL,
   "tipo" "StoreDomainType" NOT NULL,
@@ -31,19 +45,21 @@ CREATE TABLE "store_domains" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "store_domains_hostname_key" ON "store_domains"("hostname");
+CREATE UNIQUE INDEX IF NOT EXISTS "store_domains_hostname_key" ON "store_domains"("hostname");
 
--- CreateIndex
-CREATE INDEX "store_domains_storeId_idx" ON "store_domains"("storeId");
+CREATE INDEX IF NOT EXISTS "store_domains_storeId_idx" ON "store_domains"("storeId");
 
--- CreateIndex
-CREATE INDEX "store_domains_storeId_tipo_idx" ON "store_domains"("storeId", "tipo");
+CREATE INDEX IF NOT EXISTS "store_domains_storeId_tipo_idx" ON "store_domains"("storeId", "tipo");
 
--- AddForeignKey
-ALTER TABLE "store_domains"
-  ADD CONSTRAINT "store_domains_storeId_fkey"
-  FOREIGN KEY ("storeId") REFERENCES "stores"("id")
-  ON DELETE CASCADE ON UPDATE CASCADE;
+-- AddForeignKey (idempotent)
+DO $$ BEGIN
+  ALTER TABLE "store_domains"
+    ADD CONSTRAINT "store_domains_storeId_fkey"
+    FOREIGN KEY ("storeId") REFERENCES "stores"("id")
+    ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
 -- Row-Level Security (Supabase multi-tenant isolation)
 ALTER TABLE "store_domains" ENABLE ROW LEVEL SECURITY;

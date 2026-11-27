@@ -34,12 +34,19 @@ export const adjustAdminStoreBalanceRequestSchema = z.object({
   amount: z
     .any()
     .transform((v) => Number(v))
-    .refine((n) => Number.isFinite(n) && n > 0, { message: 'El monto debe ser mayor a 0' }),
+    .refine((n) => Number.isFinite(n) && n > 0, { message: 'El monto debe ser mayor a 0' })
+    .refine((n) => n <= 99_999_999.99, {
+      message: 'El monto máximo permitido es S/ 99,999,999.99',
+    })
+    .transform((n) => Number(n.toFixed(2))),
   bonusAmount: z
     .any()
     .optional()
     .transform((v) => (v === undefined || v === null || v === '' ? 0 : Number(v)))
-    .refine((n) => Number.isFinite(n), { message: 'Bono inválido' }),
+    .refine((n) => Number.isFinite(n) && n >= 0 && n <= 99_999_999.99, {
+      message: 'Bono inválido (máximo S/ 99,999,999.99)',
+    })
+    .transform((n) => Number(n.toFixed(2))),
   reason: z.string().trim().min(1, 'Debes indicar el motivo del movimiento'),
 });
 

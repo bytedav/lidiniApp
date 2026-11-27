@@ -497,10 +497,16 @@ export async function adjustStoreBalanceInTransaction(
       throw new Error('Tienda no encontrada');
     }
 
+    const safeAmount = Number(Number(params.amount || 0).toFixed(2));
+    const safeBonus = Number(Math.max(0, Number(params.numericBonus || 0)).toFixed(2));
+    const safeDelta = Number(Number(params.delta || 0).toFixed(2));
     const currentBalance = Number(store.balance) || 0;
-    const nextBalance = Number((currentBalance + params.delta).toFixed(2));
+    const nextBalance = Number((currentBalance + safeDelta).toFixed(2));
     if (nextBalance < 0) {
       throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
+    }
+    if (!Number.isFinite(nextBalance) || Math.abs(nextBalance) > 99_999_999.99) {
+      throw new Error('El saldo resultante supera el límite máximo permitido (S/ 99,999,999.99)');
     }
 
     await txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`);
@@ -518,8 +524,8 @@ export async function adjustStoreBalanceInTransaction(
         title: params.isDebit
           ? `Ajuste administrativo: ${params.reason}`
           : `Acreditación manual: ${params.reason}`,
-        amount: params.isDebit ? -params.amount : params.amount,
-        bonusAmount: !params.isDebit && params.numericBonus > 0 ? params.numericBonus : null,
+        amount: params.isDebit ? -safeAmount : safeAmount,
+        bonusAmount: !params.isDebit && safeBonus > 0 ? safeBonus : null,
         status: 'completado',
         approvedAt: new Date(),
         adminNotes: params.reason,
