@@ -2987,7 +2987,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         title="Buscar en el menú"
         description="Navegación y acciones rápidas"
         showCloseButton={false}
-        className="hidden md:flex flex-col max-w-[540px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl top-[20%] translate-y-0 z-[80]"
+        className="hidden md:flex flex-col max-w-[540px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl top-[20%] translate-y-0 z-[110]"
       >
         <CommandInput
           value={menuSearchQuery}

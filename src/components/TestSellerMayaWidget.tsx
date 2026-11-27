@@ -14,7 +14,6 @@ import {
   IoSend,
   IoSparklesOutline,
   IoStarOutline,
-  IoTimeOutline,
   MenuVendedorIcon,
 } from './Icons';
 import { notifyAction } from './ActionToast';
@@ -117,7 +116,6 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     origY: number;
   }>({ dragging: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
   const launcherRef = useRef<HTMLDivElement>(null);
-  const mayaHistoryBtnRef = useRef<HTMLButtonElement>(null);
   const testScrollRef = useRef<HTMLDivElement>(null);
   const mayaScrollRef = useRef<HTMLDivElement>(null);
 
@@ -686,11 +684,6 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                   <PopoverContent
                     align="end"
                     sideOffset={8}
-                    onPointerDownOutside={(e) => {
-                      if (mayaHistoryBtnRef.current?.contains(e.target as Node)) {
-                        e.preventDefault();
-                      }
-                    }}
                     className="z-[110] w-64 rounded-2xl border-slate-200 shadow-2xl p-2 text-[13px]"
                   >
                     <Button
@@ -1129,35 +1122,6 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
              ============================================================== */}
           {effectiveTab === 'maya' && canUseMaya && (
             <>
-              {/* Action Subbar */}
-              <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] font-medium text-slate-600 shrink-0">
-                <button
-                  type="button"
-                  onClick={startNewMayaSession}
-                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
-                >
-                  <IoAddOutline className="w-3.5 h-3.5" />
-                  <span>Nueva conversación</span>
-                </button>
-                <button
-                  ref={mayaHistoryBtnRef}
-                  type="button"
-                  onClick={() => setShowMayaMenu((v) => !v)}
-                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
-                >
-                  <IoTimeOutline className="w-3.5 h-3.5" />
-                  <span>Historial</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openGlobalFeedbackModal()}
-                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
-                >
-                  <IoStarOutline className="w-3.5 h-3.5" />
-                  <span>Dar mi opinión</span>
-                </button>
-              </div>
-
               {/* Draft Unpublished Banner */}
               {hasDraftPending && (
                 <div className="px-3.5 py-2 bg-amber-50/90 border-b border-amber-200/70 flex items-center justify-between gap-2 shrink-0">
