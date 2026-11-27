@@ -489,6 +489,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const morePopoverRef = useRef<HTMLDivElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
 
+  const [isBusinessMenuOpen, setIsBusinessMenuOpen] = useState(false);
+
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
@@ -534,7 +536,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
-  const primaryStoreLink = usePrimaryStoreLink(storeSlug);
 
   const [isTeamPopoverOpen, setIsTeamPopoverOpen] = useState(false);
   const teamTriggerRef = useRef<HTMLButtonElement>(null);
@@ -585,6 +586,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedFlyout(null);
     setCollapsedTooltip(null);
     setMorePopover(null);
+    setIsBusinessMenuOpen(false);
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(false);
     setIsTeamPopoverOpen(false);
@@ -675,6 +677,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         setMorePopover(null);
         setIsTeamPopoverOpen(false);
         setIsNotificationsOpen(false);
+        setIsBusinessMenuOpen(false);
         setIsAccountMenuOpen(false);
         setIsSearchOpen(true);
         return;
@@ -684,6 +687,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         setCollapsedTooltip(null);
         setMorePopover(null);
         setIsTeamPopoverOpen(false);
+        setIsBusinessMenuOpen(false);
         setIsAccountMenuOpen(false);
         setIsNotificationsOpen(false);
         setIsSearchOpen(false);
@@ -730,6 +734,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedTooltip(null);
     setMorePopover(null);
     setIsTeamPopoverOpen(false);
+    setIsBusinessMenuOpen(false);
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(false);
     setIsSearchOpen(false);
@@ -1738,7 +1743,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const mainTriggerClass = `flex items-center cursor-pointer min-w-0 ${
       sidebarCollapsed
         ? 'justify-center w-9 h-8'
-        : 'flex-1 gap-2.5 px-2.5 py-1.5 text-[13.5px] text-left'
+        : 'flex-1 gap-2 px-2.5 py-1 text-[13px] text-left'
     }`;
 
     const mainTriggerInner = (
@@ -1759,7 +1764,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     );
 
     return (
-      <div key={entry.id} className={sidebarCollapsed ? '' : 'space-y-0.5'}>
+      <div key={entry.id} className={sidebarCollapsed ? '' : 'space-y-0'}>
         <div
           className={`w-full flex items-center transition-colors rounded-xl ${
             sidebarCollapsed
@@ -1813,7 +1818,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }
               }}
               aria-label={entry.label}
-              className="pr-2.5 py-1.5 flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="pr-2.5 py-1 flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               {typeof entry.badge === 'number' && entry.badge > 0 && (
                 <span className="px-1.5 py-0.5 text-[11px] font-bold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 rounded-full leading-none tabular-nums">
@@ -1848,11 +1853,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Expanded submenu tree */}
         {isSubmenuOpen && entry.subItems && (
-          <div className="ml-5 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
+          <div className="ml-5 pl-2.5 py-0 border-l border-slate-200/90 space-y-0">
             {entry.subItems.map((sub) => {
               const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
               const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
-              const subClass = `w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+              const subClass = `w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
                 sub.isActive
                   ? hasNested
                     ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
@@ -1899,7 +1904,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </>
               );
               return (
-                <div key={sub.id} className="space-y-0.5">
+                <div key={sub.id} className="space-y-0">
                   {!hasNested && sub.href && !sub.comingSoon ? (
                     <a
                       href={sub.href}
@@ -1936,9 +1941,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   )}
 
                   {isNestedOpen && sub.subItems && (
-                    <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
+                    <div className="ml-4 pl-2.5 py-0 border-l border-slate-200/90 space-y-0">
                       {sub.subItems.map((nested) => {
-                        const nestedClass = `w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
+                        const nestedClass = `w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl text-[12px] transition-colors cursor-pointer text-left ${
                           nested.isActive
                             ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
                             : nested.comingSoon
@@ -2026,8 +2031,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div
           className={`flex shrink-0 ${
             sidebarCollapsed
-              ? 'flex-col items-center gap-0.5 pt-2.5 pb-1 px-2'
-              : 'items-center justify-between pt-3 pb-1.5 px-3.5'
+              ? 'flex-col items-center gap-0.5 pt-2 pb-1 px-2'
+              : 'items-center justify-between pt-2 pb-1 px-3.5'
           }`}
         >
           <LidiniLogo size={24} showText={!sidebarCollapsed} />
@@ -2042,6 +2047,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 hideCollapsedTooltip();
                 setCollapsedFlyout(null);
                 setMorePopover(null);
+                setIsBusinessMenuOpen(false);
                 setIsAccountMenuOpen(false);
                 if (sidebarCollapsed) setIsSearchOpen(false);
                 setNotifAnchor('sidebar');
@@ -2076,6 +2082,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 hideCollapsedTooltip();
                 setCollapsedFlyout(null);
                 setMorePopover(null);
+                setIsBusinessMenuOpen(false);
                 setIsAccountMenuOpen(false);
                 setIsNotificationsOpen(false);
                 setIsSearchOpen((v) => !v);
@@ -2097,7 +2104,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Store / Admin selector pill (hidden when collapsed in store mode) */}
         {(!sidebarCollapsed || isAdminMode) && (
-          <div className={`pb-2 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
+          <div className={`pb-1.5 shrink-0 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
             {isAdminMode ? (
               sidebarCollapsed ? (
                 onNavigateToCatalog ? (
@@ -2150,30 +2157,73 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
               )
             ) : (
-              <a
-                href={primaryStoreLink.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`Abrir tienda en ${primaryStoreLink.displayHost}`}
-                className="flex items-center justify-between gap-2 w-full px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
-              >
-                <span className="text-[13px] font-semibold text-slate-800 truncate">
-                  {primaryStoreLink.kind === 'slug'
-                    ? storeSlug || 'Mi tienda'
-                    : primaryStoreLink.displayHost}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
-                  <span>VER TIENDA</span>
-                  <IoOpenOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                </span>
-              </a>
+              (() => {
+                const displayBusinessName =
+                  storeName?.trim() || storeSlug?.trim() || 'Mi negocio';
+                return (
+                  <Popover open={isBusinessMenuOpen} onOpenChange={setIsBusinessMenuOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCollapsedFlyout(null);
+                          setMorePopover(null);
+                          setIsNotificationsOpen(false);
+                          setIsAccountMenuOpen(false);
+                          setIsTeamPopoverOpen(false);
+                        }}
+                        aria-label="Cambiar negocio"
+                        className="flex items-center justify-between gap-2 w-full px-3 py-1 rounded-full border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-800 transition-colors cursor-pointer shadow-2xs"
+                      >
+                        <span className="text-[13.5px] font-medium text-slate-800 truncate">
+                          {displayBusinessName}
+                        </span>
+                        <IoChevronDownOutline
+                          className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${
+                            isBusinessMenuOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      side="bottom"
+                      align="start"
+                      sideOffset={6}
+                      className="hidden md:block z-[70] w-[var(--radix-popover-trigger-width)] min-w-[216px] bg-white rounded-2xl border border-slate-200/90 shadow-xl p-0 overflow-hidden"
+                    >
+                      <div className="px-3.5 py-2.5 border-b border-slate-100">
+                        <div className="text-[13.5px] font-bold text-slate-900 truncate">
+                          {displayBusinessName}
+                        </div>
+                      </div>
+                      <div className="p-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBusinessMenuOpen(false);
+                            if (onSwitchBusiness) {
+                              onSwitchBusiness();
+                            } else {
+                              triggerComingSoon('Cambiar negocio');
+                            }
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer text-left transition-colors"
+                        >
+                          <IoSwapHorizontalOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                          <span className="truncate">Cambiar negocio</span>
+                        </button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                );
+              })()
             )}
           </div>
         )}
 
         {/* Inline Menu Search Input (when expanded & search active) */}
         {!sidebarCollapsed && isSearchOpen && (
-          <div className="px-3 pb-2.5 shrink-0">
+          <div className="px-3 pb-1.5 shrink-0">
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#10b981] shadow-2xs">
               <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
               <Input
@@ -2195,15 +2245,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <nav
           ref={navRef}
           aria-label="Menú principal"
-          className={`flex-1 min-h-0 py-0.5 ${
-            sidebarCollapsed ? 'overflow-hidden px-2 space-y-0' : 'overflow-y-auto px-2.5 space-y-0.5'
+          className={`flex-1 min-h-0 py-0 ${
+            sidebarCollapsed ? 'overflow-hidden px-2 space-y-0' : 'overflow-y-auto px-2.5 space-y-0'
           }`}
         >
           {!sidebarCollapsed && isSearchOpen && normalizedQuery ? (
             filteredSearchResults.length > 0 ? (
-              <div className="space-y-0.5">
+              <div className="space-y-0">
                 {filteredSearchResults.map((item) => {
-                  const rowCls = `w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                  const rowCls = `w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
                     item.comingSoon
                       ? 'text-slate-400 hover:text-slate-600 hover:bg-white/70 font-medium'
                       : 'text-slate-700 hover:text-slate-950 hover:bg-white/90 font-medium'
@@ -2256,15 +2306,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             )
           ) : isDefaultStoreNav ? (
             <>
-              <div className={sidebarCollapsed ? 'space-y-0' : 'space-y-0.5'}>{storeMenuGroups.top.map(renderSidebarEntry)}</div>
+              <div className="space-y-0">{storeMenuGroups.top.map(renderSidebarEntry)}</div>
 
               {/* MI EQUIPO */}
               {(storeMenuGroups.equipo.length > 0 || perms.canEditStoreSettings) && (
                 <>
-                  {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
-                  <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-2.5 mt-1 space-y-0.5'}`}>
+                  {sidebarCollapsed && <div className="my-1 mx-2.5 border-t border-slate-200/80" />}
+                  <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-1.5 mt-0.5 space-y-0'}`}>
                     {!sidebarCollapsed && (
-                      <div className="px-2.5 pb-1 flex items-center justify-between">
+                      <div className="px-2.5 pb-0.5 flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           MI EQUIPO
                         </span>
@@ -2387,10 +2437,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               )}
 
               {/* MI NEGOCIO */}
-              {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
-              <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-2.5 mt-1 space-y-0.5'}`}>
+              {sidebarCollapsed && <div className="my-1 mx-2.5 border-t border-slate-200/80" />}
+              <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-1.5 mt-0.5 space-y-0'}`}>
                 {!sidebarCollapsed && (
-                  <div className="px-2.5 pb-1">
+                  <div className="px-2.5 pb-0.5">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       MI NEGOCIO
                     </span>
@@ -2409,14 +2459,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   className={`w-full flex items-center transition-colors rounded-xl cursor-pointer ${
                     sidebarCollapsed
                       ? 'justify-center w-9 h-8 mx-auto'
-                      : 'justify-between gap-1 px-2.5 py-1.5 text-[13.5px] text-left'
+                      : 'justify-between gap-1 px-2.5 py-1 text-[13px] text-left'
                   } ${
                     morePopover || (activeTab === 'configuracion' && activeSubTab === 'cuenta')
                       ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
                       : 'text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
                     <IoEllipsisHorizontal className="w-[21px] h-[21px] text-slate-500 shrink-0" />
                     {!sidebarCollapsed && <span className="truncate">Más</span>}
                   </span>
@@ -2432,7 +2482,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </nav>
 
         {/* Bottom Footer */}
-        <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-2'}`}>
+        <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-0.5 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-1.5'}`}>
           {!isAdminMode && perms.canManageBilling && (
             <a
               href={pathFromState({ tab: 'planes' })}
@@ -2449,8 +2499,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }
               }}
               aria-label="Planes y precios"
-              className={`flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-9 h-8 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
+              className={`flex items-center rounded-xl text-[13px] transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'w-9 h-8 mx-auto justify-center' : 'w-full gap-2 px-2.5 py-1'
               } ${
                 activeTab === 'planes'
                   ? 'bg-white text-slate-950 font-semibold shadow-2xs ring-1 ring-slate-200/70'
@@ -2469,7 +2519,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {/* Account + Saldo split footer (or compact avatar circle when collapsed) */}
           <Popover open={isAccountMenuOpen} onOpenChange={setIsAccountMenuOpen}>
             <PopoverAnchor asChild>
-              <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-0.5' : 'pt-1 border-t border-slate-200/70'}`}>
+              <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-0.5' : 'pt-0.5 border-t border-slate-200/70'}`}>
                 {sidebarCollapsed ? (
                   <div className="flex flex-col items-center">
                     <button
@@ -2501,7 +2551,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => setIsAccountMenuOpen((v) => !v)}
@@ -2642,7 +2692,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         </button>
                       </div>
 
-                      {/* Organization & Cookies (Pronto) */}
+                      {/* Business & Cookies */}
                       <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
                         <button
                           type="button"
@@ -2651,14 +2701,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                               setIsAccountMenuOpen(false);
                               onSwitchBusiness();
                             } else {
-                              triggerComingSoon('Cambiar organización');
+                              triggerComingSoon('Cambiar negocio');
                             }
                           }}
                           className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
                             <IoSwapHorizontalOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                            <span className="truncate">Cambiar organización</span>
+                            <span className="truncate">Cambiar negocio</span>
                           </span>
                           {!onSwitchBusiness ? (
                             renderProntoBadge()
@@ -3610,6 +3660,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           returnFocusRef={mobileMenuTriggerRef}
           logo={<LidiniLogo size={24} />}
           storeSlug={storeSlug}
+          storeName={storeName}
           balance={balance}
           storeMenuGroups={storeMenuGroups}
           searchableItems={searchableItems}
@@ -3623,6 +3674,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           onOpenFeedback={onOpenFeedback}
           onOpenBalance={onOpenBalance}
           onNavigateToAdmin={onNavigateToAdmin}
+          onSwitchBusiness={onSwitchBusiness}
           onLogout={onLogout}
           onComingSoon={triggerComingSoon}
           isInstalled={isInstalled}

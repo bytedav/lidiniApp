@@ -1179,7 +1179,7 @@ export default function App() {
           return;
         }
         setScreen('create-organization');
-        setCanonicalUrl('/create-organization');
+        setCanonicalUrl('/crear-negocio');
         document.title = 'Sobre tu negocio · Lidini';
         return;
       }
@@ -1198,7 +1198,7 @@ export default function App() {
         setOauthPendingEmail(verified.email || null);
         setIsCreatingAdditionalBusiness(false);
         setScreen('create-organization');
-        setCanonicalUrl('/create-organization');
+        setCanonicalUrl('/crear-negocio');
         document.title = 'Sobre tu negocio · Lidini';
         return;
       }
@@ -2268,7 +2268,7 @@ export default function App() {
       }
     }
 
-    window.history.pushState(null, '', '/create-organization');
+    window.history.pushState(null, '', '/crear-negocio');
     setScreen('create-organization');
     document.title = 'Sobre tu negocio · Lidini';
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2365,7 +2365,7 @@ export default function App() {
       } else {
         setScreen('create-organization');
         if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/create-organization');
+          window.history.pushState(null, '', '/crear-negocio');
           document.title = 'Sobre tu negocio · Lidini';
         }
       }
@@ -4192,7 +4192,7 @@ export default function App() {
             onSuccess={() => {
               const sess = getActiveSession();
               if (sess?.hasCompletedOnboarding) {
-                window.history.pushState(null, '', '/create-organization');
+                window.history.pushState(null, '', '/crear-negocio');
                 setScreen('create-organization');
                 document.title = 'Sobre tu negocio · Lidini';
               } else {
@@ -4211,7 +4211,7 @@ export default function App() {
             initialStep={getWelcomeFormStepFromLocation()}
             onCompleted={() => {
               setIsCreatingAdditionalBusiness(false);
-              window.history.pushState(null, '', '/create-organization');
+              window.history.pushState(null, '', '/crear-negocio');
               setScreen('create-organization');
               document.title = 'Sobre tu negocio · Lidini';
               window.scrollTo({ top: 0, behavior: 'smooth' });
