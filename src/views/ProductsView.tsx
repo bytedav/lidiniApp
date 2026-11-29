@@ -341,9 +341,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
-  const [newCategoryInput, setNewCategoryInput] = useState('');
-  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [showEditCategoriesModal, setShowEditCategoriesModal] = useState(false);
+  const [editCategoriesSearch, setEditCategoriesSearch] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
   const [isSavingMassPrices, setIsSavingMassPrices] = useState(false);
@@ -944,6 +943,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   // Filtered products for mass stock update modal
   const filteredStockProducts = displayedProducts.filter((p) =>
     matchesProductSearch(p, stockSearchTerm)
+  );
+
+  // Filtered categories for edit categories modal
+  const normalizedCatQuery = normalizeSearchText(editCategoriesSearch);
+  const filteredEditCategories = categories.filter(
+    (cat) => !normalizedCatQuery || normalizeSearchText(cat).includes(normalizedCatQuery)
   );
 
   const toggleCategory = (cat: string) => {
@@ -1711,15 +1716,53 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const handleConfirmCategoryRename = async () => {
     if (!canManageCatalog || !renameCategoryTarget || !newCategoryName.trim() || !onUpdateProducts) return;
     const cleanNewName = newCategoryName.trim();
+    const targetLower = renameCategoryTarget.trim().toLowerCase();
+    if (cleanNewName === renameCategoryTarget.trim()) {
+      setRenameCategoryTarget(null);
+      setNewCategoryName('');
+      return;
+    }
+    let matchedAny = false;
     const updated = products.map((p) => {
-      if (p.category === renameCategoryTarget) {
+      const productCat = (p.category || 'General').trim();
+      if (productCat.toLowerCase() === targetLower) {
+        matchedAny = true;
         return { ...p, category: cleanNewName };
       }
       return p;
     });
+    if (hasOrderChanges && draftProducts) {
+      setDraftProducts((prev) =>
+        prev
+          ? prev.map((p) =>
+              (p.category || 'General').trim().toLowerCase() === targetLower
+                ? { ...p, category: cleanNewName }
+                : p
+            )
+          : prev
+      );
+      setDraftCategories((prev) =>
+        prev
+          ? Array.from(
+              new Set(prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c)))
+            )
+          : prev
+      );
+    }
+    setSelectedFilterCategories((prev) =>
+      prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c))
+    );
+    if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
+      setSelectedCategoryFilter(cleanNewName);
+    }
     setRenameCategoryTarget(null);
     setNewCategoryName('');
-    await Promise.resolve(onUpdateProducts(updated));
+    if (matchedAny) {
+      await Promise.resolve(onUpdateProducts(updated));
+    } else if (_onRenameCategory) {
+      _onRenameCategory(renameCategoryTarget, cleanNewName);
+    }
+    notifyAction('Categoría actualizada', 'success');
   };
 
   // Escapa una celda para CSV compatible con Excel (UTF-8 BOM)
@@ -3153,18 +3196,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <DropdownMenuLabel className="px-3 py-1 text-xs md:text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
                           Catálogo
                         </DropdownMenuLabel>
-                        {onAddCategory && (
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setNewCategoryInput('');
-                              setShowAddCategoryModal(true);
-                            }}
-                            className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                          >
-                            <IoAddOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                            <span>Nueva categoría</span>
-                          </DropdownMenuItem>
-                        )}
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setEditCategoriesSearch('');
+                            setShowEditCategoriesModal(true);
+                          }}
+                          className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                        >
+                          <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Editar categorías</span>
+                        </DropdownMenuItem>
                         <DropdownMenuItem onSelect={handleSortAlphabetically} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                           <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
                           <span>Ordenar alfabéticamente</span>
@@ -5642,6 +5683,114 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       </Dialog>
 
       {/* ========================================================
+          MODAL: EDITAR CATEGORÍAS
+          ======================================================== */}
+      <Dialog open={showEditCategoriesModal} onOpenChange={setShowEditCategoriesModal}>
+        <DialogContent className="md:max-w-md max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-5 gap-2.5 sm:gap-3">
+          <DialogHeader className="text-left pr-8 shrink-0">
+            <DialogTitle className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-snug">
+              Editar categorías
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Elige una categoría para cambiar su nombre o copiar su enlace público.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="relative shrink-0">
+            <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Buscar categoría..."
+              value={editCategoriesSearch}
+              onChange={(e) => setEditCategoriesSearch(e.target.value)}
+              className="pl-9 pr-3 h-11 md:h-9 text-base md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
+            />
+          </div>
+
+          <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0 tabular-nums">
+            {filteredEditCategories.length}{' '}
+            {filteredEditCategories.length === 1 ? 'categoría' : 'categorías'}
+          </div>
+
+          <div className="space-y-2 overflow-y-auto pr-1 flex-1 min-h-0">
+            {filteredEditCategories.length === 0 ? (
+              <div className="text-center py-6 text-sm text-slate-400">
+                {categories.length === 0
+                  ? 'No hay categorías creadas aún'
+                  : 'No se encontraron categorías coincidentes.'}
+              </div>
+            ) : (
+              filteredEditCategories.map((cat) => {
+                const catCount = displayedProducts.filter(
+                  (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
+                ).length;
+                return (
+                  <Card
+                    key={cat}
+                    className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameCategoryTarget(cat);
+                        setNewCategoryName(cat);
+                      }}
+                      className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                      title="Cambiar nombre de categoría"
+                    >
+                      <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
+                      <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
+                        {catCount}
+                      </Badge>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCategoryLink(cat)}
+                        className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+                        title="Copiar link de categoría"
+                        aria-label={`Copiar link de ${cat}`}
+                      >
+                        {copiedId === `cat-${cat}` ? (
+                          <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <IoLinkOutline className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenameCategoryTarget(cat);
+                          setNewCategoryName(cat);
+                        }}
+                        className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                        title="Cambiar nombre de categoría"
+                        aria-label={`Cambiar nombre de ${cat}`}
+                      >
+                        <SquarePenIcon className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </Card>
+                );
+              })
+            )}
+          </div>
+
+          <DialogFooter className="pt-3 border-t border-slate-100 shrink-0 flex-row justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowEditCategoriesModal(false)}
+              className="rounded-xl text-sm md:text-xs font-semibold"
+            >
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================
           MODAL 5: CAMBIAR NOMBRE DE CATEGORÍA
           ======================================================== */}
       <Dialog
@@ -5650,7 +5799,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           if (!open) setRenameCategoryTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
+        <DialogContent className="md:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-8">
             <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Cambiar nombre de categoría
@@ -5670,7 +5819,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="text"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
-              className="h-9 rounded-lg border-slate-300 md:text-xs"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newCategoryName.trim()) {
+                  e.preventDefault();
+                  void handleConfirmCategoryRename();
+                }
+              }}
+              className="h-11 md:h-9 rounded-lg border-slate-300 text-base md:text-xs"
               autoFocus
             />
           </div>
@@ -5686,6 +5841,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </Button>
             <Button
               type="button"
+              disabled={!newCategoryName.trim()}
               onClick={handleConfirmCategoryRename}
               className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
@@ -6049,24 +6205,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </Button>
                 )}
 
-                {onAddCategory && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setShowMobileActionsSheet(false);
-                      setNewCategoryInput('');
-                      setShowAddCategoryModal(true);
-                    }}
-                    className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-                  >
-                    <span className="flex items-center gap-3">
-                      <IoAddOutline className="w-4 h-4 text-slate-500" />
-                      <span>Nueva categoría</span>
-                    </span>
-                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setEditCategoriesSearch('');
+                    setShowEditCategoriesModal(true);
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <SquarePenIcon className="w-4 h-4 text-slate-500" />
+                    <span>Editar categorías</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
 
                 <Button
                   type="button"
@@ -6165,73 +6319,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               className="px-5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
             >
               Entendido
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal: Nueva Categoría */}
-      <Dialog
-        open={showAddCategoryModal}
-        onOpenChange={(open) => {
-          if (!open && !isAddingCategory) setShowAddCategoryModal(false);
-        }}
-      >
-        <DialogContent className="sm:max-w-sm p-4 sm:p-5 gap-3">
-          <DialogHeader className="text-left pr-8">
-            <DialogTitle className="text-base font-bold text-slate-900">
-              Nueva categoría
-            </DialogTitle>
-          </DialogHeader>
-
-          <Input
-            type="text"
-            placeholder="Ej: Poleras, Accesorios, Bebidas..."
-            value={newCategoryInput}
-            onChange={(e) => setNewCategoryInput(e.target.value)}
-            onKeyDown={async (e) => {
-              if (e.key === 'Enter' && newCategoryInput.trim() && onAddCategory && !isAddingCategory) {
-                setIsAddingCategory(true);
-                try {
-                  await Promise.resolve(onAddCategory(newCategoryInput.trim()));
-                  notifyAction('Categoría creada', 'success');
-                  setShowAddCategoryModal(false);
-                  setNewCategoryInput('');
-                } finally {
-                  setIsAddingCategory(false);
-                }
-              }
-            }}
-            className="h-9 rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] text-sm text-slate-900"
-          />
-
-          <DialogFooter className="flex-row justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowAddCategoryModal(false)}
-              className="rounded-xl text-sm font-medium"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              disabled={!newCategoryInput.trim() || isAddingCategory}
-              onClick={async () => {
-                if (!newCategoryInput.trim() || !onAddCategory) return;
-                setIsAddingCategory(true);
-                try {
-                  await Promise.resolve(onAddCategory(newCategoryInput.trim()));
-                  notifyAction('Categoría creada', 'success');
-                  setShowAddCategoryModal(false);
-                  setNewCategoryInput('');
-                } finally {
-                  setIsAddingCategory(false);
-                }
-              }}
-              className="rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
-            >
-              Crear
             </Button>
           </DialogFooter>
         </DialogContent>
