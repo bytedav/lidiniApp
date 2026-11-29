@@ -118,7 +118,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
               <div>
                 <div className="font-bold text-slate-900">{f.storeName}</div>
                 {f.storeUsername && (
-                  <div className="text-[11px] font-mono text-slate-500">/{f.storeUsername}</div>
+                  <div className="text-xs font-mono text-slate-500">/{f.storeUsername}</div>
                 )}
               </div>
             </div>
@@ -128,7 +128,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
       {
         accessorKey: 'message',
         header: 'Mensaje',
-        meta: { cellClassName: 'max-w-[380px]' },
+        meta: { cellClassName: 'max-w-[23.75rem]' },
         cell: ({ row }) => (
           <div className="text-slate-600 truncate">{row.original.message}</div>
         ),
@@ -164,7 +164,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                     setFeedbackToDelete(f);
                   }}
                   title="Eliminar feedback"
-                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                  className="size-11 md:size-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                 >
                   <IoTrashOutline className="w-3.5 h-3.5" />
                 </Button>
@@ -177,6 +177,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                   e.stopPropagation();
                   setSelectedFeedback(f);
                 }}
+                className="h-11 md:h-7 px-3 md:px-2.5"
               >
                 <span>Ver</span>
                 <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -209,7 +210,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
               size="sm"
               onClick={handleExportCsv}
               disabled={filteredFeedbacks.length === 0}
-              className="text-[#1b4d3e] hover:bg-emerald-50"
+              className="h-11 md:h-8 text-[#1b4d3e] hover:bg-emerald-50"
             >
               <IoDownloadOutline className="w-4 h-4" />
               <span>CSV ({filteredFeedbacks.length})</span>
@@ -220,7 +221,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
               size="icon-sm"
               onClick={onRefresh}
               title="Refrescar feedbacks"
-              className="shrink-0"
+              className="size-11 md:size-8 shrink-0"
             >
               <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
@@ -235,7 +236,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar por comercio, slug o mensaje..."
-              className="h-8 pl-9 text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
+              className="h-11 md:h-8 pl-9 text-base md:text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
             />
           </div>
         </div>
@@ -269,7 +270,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
 
       {/* Drawer de Detalle */}
       <Sheet open={Boolean(selectedFeedback)} onOpenChange={(open) => !open && setSelectedFeedback(null)}>
-        <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
+        <SheetContent side="right" className="w-full sm:max-w-lg p-0 overflow-y-auto flex flex-col justify-between">
           {selectedFeedback && (
             <>
               <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 sticky top-0 bg-white z-20">
@@ -309,7 +310,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                 </div>
               </div>
 
-              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col gap-2">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col gap-2">
                 {(onInspectStore || onNotifyStore) && selectedFeedback.storeId && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
                     {onInspectStore && (
@@ -320,7 +321,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                           setSelectedFeedback(null);
                           onInspectStore(sid);
                         }}
-                        className="w-full"
+                        className="w-full min-h-11 md:min-h-9"
                       >
                         <IoStorefrontOutline className="w-4 h-4 shrink-0" />
                         <span>Ver empresa</span>
@@ -339,7 +340,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                           setSelectedFeedback(null);
                           onNotifyStore(target);
                         }}
-                        className="w-full text-[#164e43] border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100"
+                        className="w-full min-h-11 md:min-h-9 text-[#164e43] border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100"
                       >
                         <IoMegaphoneOutline className="w-4 h-4 shrink-0" />
                         <span>Enviar aviso</span>
@@ -353,7 +354,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                       type="button"
                       variant="outline"
                       onClick={() => setFeedbackToDelete(selectedFeedback)}
-                      className="w-full text-rose-700 border-rose-200 hover:bg-rose-50"
+                      className="w-full min-h-11 md:min-h-9 text-rose-700 border-rose-200 hover:bg-rose-50"
                     >
                       <IoTrashOutline className="w-4 h-4 shrink-0" />
                       <span>Eliminar</span>
@@ -363,7 +364,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                     type="button"
                     variant="outline"
                     onClick={() => setSelectedFeedback(null)}
-                    className={onDeleteFeedback ? 'w-full' : 'w-full col-span-2'}
+                    className={onDeleteFeedback ? 'w-full min-h-11 md:min-h-9' : 'w-full col-span-2 min-h-11 md:min-h-9'}
                   >
                     Cerrar
                   </Button>
@@ -397,6 +398,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                   size="sm"
                   disabled={isDeleting}
                   onClick={() => setFeedbackToDelete(null)}
+                  className="h-11 md:h-8"
                 >
                   Cancelar
                 </Button>
@@ -406,6 +408,7 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
                   size="sm"
                   disabled={isDeleting}
                   onClick={handleConfirmDelete}
+                  className="h-11 md:h-8"
                 >
                   {isDeleting ? (
                     <>

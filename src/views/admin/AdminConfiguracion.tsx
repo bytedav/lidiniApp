@@ -390,7 +390,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               type="submit"
               size="sm"
               disabled={savingConfig || loadingConfig}
-              className="shrink-0 self-start sm:self-auto"
+              className="h-11 md:h-8 shrink-0 self-start sm:self-auto"
             >
               {savingConfig ? 'Guardando...' : 'Guardar'}
             </Button>
@@ -436,7 +436,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         <Button
                           type="button"
                           variant="ghost"
-                          className="h-auto p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
+                          className="h-auto min-h-11 md:min-h-0 p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
                         >
                           <h3 className="font-bold text-base text-slate-900">Yape / Plin</h3>
                           {openSection === 'yape' ? (
@@ -495,7 +495,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         <Button
                           type="button"
                           variant="ghost"
-                          className="h-auto p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
+                          className="h-auto min-h-11 md:min-h-0 p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
                         >
                           <h3 className="font-bold text-base text-slate-900">Transferencia Bancaria</h3>
                           {openSection === 'transfer' ? (
@@ -562,7 +562,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           onChange={(e) =>
                             setConfig({ ...config, bankAccountNumber: e.target.value })
                           }
-                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
                         />
                       </div>
                       <div>
@@ -571,7 +571,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           type="text"
                           value={config.bankCci}
                           onChange={(e) => setConfig({ ...config, bankCci: e.target.value })}
-                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
                         />
                       </div>
                     </CollapsibleContent>
@@ -606,7 +606,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         <Label className="block text-xs font-bold mb-1.5 text-slate-700">
                           Bono al registrar tienda:
                         </Label>
-                        <InputGroup className="bg-[#edf2f7] border-transparent focus-within:bg-white">
+                        <InputGroup className="h-11 md:h-9 bg-[#edf2f7] border-transparent focus-within:bg-white">
                           <InputGroupAddon align="inline-start">
                             <InputGroupText className="font-mono text-xs">S/</InputGroupText>
                           </InputGroupAddon>
@@ -618,7 +618,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               setConfig({ ...config, welcomeBonusPEN: Number(e.target.value) || 0 })
                             }
-                            className="font-mono"
+                            className="font-mono text-base md:text-sm"
                           />
                         </InputGroup>
                       </div>
@@ -654,7 +654,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       variant="soft"
                       size="xs"
                       onClick={handleAddTier}
-                      className="shrink-0"
+                      className="h-11 md:h-7 px-3 md:px-2.5 shrink-0"
                     >
                       <IoAddOutline className="w-4 h-4 shrink-0" />
                       <span>Agregar</span>
@@ -677,7 +677,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               handleTierChange(idx, { amount: Number(e.target.value) || 0 })
                             }
-                            className="h-8 px-2 font-mono font-bold text-xs"
+                            className="h-11 md:h-8 px-2 font-mono font-bold text-base md:text-xs"
                           />
                         </div>
                         <div className="col-span-6 sm:col-span-3">
@@ -692,7 +692,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               handleTierChange(idx, { bonus: Number(e.target.value) || 0 })
                             }
-                            className="h-8 px-2 font-mono font-bold text-emerald-700 text-xs"
+                            className="h-11 md:h-8 px-2 font-mono font-bold text-emerald-700 text-base md:text-xs"
                           />
                         </div>
                         <div className="col-span-8 sm:col-span-4">
@@ -703,7 +703,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             type="text"
                             value={tier.label}
                             onChange={(e) => handleTierChange(idx, { label: e.target.value })}
-                            className="h-8 px-2 text-xs"
+                            className="h-11 md:h-8 px-2 text-base md:text-xs"
                           />
                         </div>
                         <div className="col-span-4 sm:col-span-2 flex items-center justify-end gap-1 pb-0.5 sm:pb-0 sm:pt-3">
@@ -713,7 +713,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             size="icon-sm"
                             onClick={() => handleTierChange(idx, { isPopular: !tier.isPopular })}
                             title="Destacar como Popular"
-                            className={`size-8 ${
+                            className={`size-11 md:size-8 ${
                               tier.isPopular
                                 ? 'bg-amber-100 text-amber-700 border-amber-300 hover:bg-amber-100'
                                 : 'text-slate-400 hover:text-amber-600'
@@ -732,7 +732,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onClick={() => handleRemoveTier(idx)}
                             disabled={config.rechargeTiers.length <= 1}
                             title="Eliminar paquete"
-                            className="size-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                            className="size-11 md:size-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
                           >
                             <IoTrashOutline className="w-3.5 h-3.5" />
                           </Button>
@@ -754,7 +754,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         onChange={(e) =>
                           setConfig({ ...config, customTier50Bonus: Number(e.target.value) || 0 })
                         }
-                        className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
+                        className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
                       />
                     </div>
                     <div>
@@ -770,7 +770,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         onChange={(e) =>
                           setConfig({ ...config, customTier100Pct: Number(e.target.value) || 0 })
                         }
-                        className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
+                        className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
                       />
                     </div>
                   </div>
@@ -804,7 +804,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 setRubroSortOrder(rubros.length + 1);
                 setShowRubroForm((v) => !v);
               }}
-              className="shrink-0 self-start sm:self-auto"
+              className="h-11 md:h-8 shrink-0 self-start sm:self-auto"
             >
               <IoAddOutline className="w-4 h-4 shrink-0" />
               <span>Agregar rubro</span>
@@ -848,6 +848,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       setShowRubroForm(false);
                       setEditingRubro(null);
                     }}
+                    className="h-11 md:h-8"
                   >
                     Cancelar
                   </Button>
@@ -855,6 +856,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     type="submit"
                     size="sm"
                     disabled={savingRubro || !rubroName.trim()}
+                    className="h-11 md:h-8"
                   >
                     {savingRubro ? 'Guardando...' : editingRubro ? 'Actualizar' : 'Guardar'}
                   </Button>
@@ -934,7 +936,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         setShowRubroForm(true);
                       }}
                       title="Editar rubro"
-                      className="text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50"
+                      className="size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50"
                     >
                       <IoCreateOutline className="w-4 h-4" />
                     </Button>
@@ -946,7 +948,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       disabled={deletingRubroId === r.id}
                       onClick={() => handleDeleteRubro(r)}
                       title="Eliminar rubro"
-                      className="text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                      className="size-11 md:size-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
                     >
                       <IoTrashOutline className="w-4 h-4" />
                     </Button>
@@ -984,7 +986,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           {/* KPI Strip de Roles en vista */}
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-3 divide-x divide-slate-100">
             <div className="p-2.5 sm:px-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 SuperAdmins
               </div>
               <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
@@ -992,7 +994,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               </div>
             </div>
             <div className="p-2.5 sm:px-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Operadores Admin
               </div>
               <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
@@ -1000,7 +1002,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               </div>
             </div>
             <div className="p-2.5 sm:px-3">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Usuarios Comercio
               </div>
               <div className="text-xl font-bold font-mono tabular-nums text-slate-700 mt-0.5">
@@ -1024,21 +1026,21 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 <ToggleGroupItem
                   value="admins"
                   size="sm"
-                  className="h-7 px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
+                  className="h-11 md:h-7 px-3 md:px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
                 >
                   Administradores
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   value="users"
                   size="sm"
-                  className="h-7 px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
+                  className="h-11 md:h-7 px-3 md:px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
                 >
                   Comercios
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   value="all"
                   size="sm"
-                  className="h-7 px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
+                  className="h-11 md:h-7 px-3 md:px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
                 >
                   Todos
                 </ToggleGroupItem>
@@ -1052,7 +1054,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               }}
               className="flex items-center gap-2 w-full md:w-auto"
             >
-              <InputGroup className="flex-1 min-w-0 md:w-64 bg-[#edf2f7] border-transparent focus-within:bg-white">
+              <InputGroup className="h-11 md:h-9 flex-1 min-w-0 md:w-64 bg-[#edf2f7] border-transparent focus-within:bg-white">
                 <InputGroupAddon align="inline-start">
                   <IoSearchOutline className="w-4 h-4 text-slate-400" />
                 </InputGroupAddon>
@@ -1061,7 +1063,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   placeholder="Buscar por correo o tienda..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="text-xs"
+                  className="text-base md:text-xs"
                 />
                 {userSearch && (
                   <InputGroupAddon align="inline-end">
@@ -1069,13 +1071,14 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       size="icon-xs"
                       aria-label="Limpiar búsqueda"
                       onClick={() => setUserSearch('')}
+                      className="size-9 md:size-6"
                     >
                       <IoCloseOutline className="w-3.5 h-3.5" />
                     </InputGroupButton>
                   </InputGroupAddon>
                 )}
               </InputGroup>
-              <Button type="submit" size="sm" className="shrink-0">
+              <Button type="submit" size="sm" className="h-11 md:h-8 shrink-0">
                 Buscar
               </Button>
             </form>
@@ -1134,7 +1137,7 @@ const AdminUsersDataTable: React.FC<AdminUsersDataTableProps> = ({
                 )}
               </div>
               {u.fullName && (
-                <div className="text-[11px] text-slate-500 truncate mt-0.5">{u.fullName}</div>
+                <div className="text-xs text-slate-500 truncate mt-0.5">{u.fullName}</div>
               )}
             </div>
           );
@@ -1175,7 +1178,7 @@ const AdminUsersDataTable: React.FC<AdminUsersDataTableProps> = ({
                 })
               }
             >
-              <SelectTrigger className="w-44 h-8 bg-[#edf2f7] border-transparent font-bold">
+              <SelectTrigger className="w-44 h-11 md:h-8 bg-[#edf2f7] border-transparent font-bold text-base md:text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1202,7 +1205,7 @@ const AdminUsersDataTable: React.FC<AdminUsersDataTableProps> = ({
               variant="ghost"
               disabled={disabledControls}
               onClick={() => onRoleChange(u, { isActive: !u.isActive })}
-              className={`rounded-full font-bold ${
+              className={`h-11 md:h-7 px-3 md:px-2.5 rounded-full font-bold ${
                 u.isActive
                   ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 hover:text-emerald-900'
                   : 'bg-rose-100 text-rose-800 hover:bg-rose-200 hover:text-rose-900'

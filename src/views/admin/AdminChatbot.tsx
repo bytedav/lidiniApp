@@ -205,7 +205,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
           return (
             <div>
               <div className="font-bold text-slate-900">{item.storeName || 'Sin nombre'}</div>
-              <div className="text-slate-500 font-mono text-[11px] tabular-nums">
+              <div className="text-slate-500 font-mono text-xs tabular-nums">
                 /{item.storeUsername}
                 {item.connectedPhone ? ` · +${item.connectedPhone}` : ''}
               </div>
@@ -259,6 +259,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
                     e.stopPropagation();
                     onInspectStore(item.storeId);
                   }}
+                  className="h-11 md:h-7 px-3 md:px-2.5"
                 >
                   <IoStorefrontOutline className="w-3.5 h-3.5" />
                   <span>Ver tienda</span>
@@ -272,7 +273,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
                   e.stopPropagation();
                   setInstanceToDisconnect(item);
                 }}
-                className="text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+                className="h-11 md:h-7 px-3 md:px-2.5 text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
               >
                 <IoCloseCircleOutline className="w-3.5 h-3.5" />
                 <span>Desconectar</span>
@@ -313,7 +314,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
             size="sm"
             onClick={handleExportCsv}
             disabled={filteredConfigs.length === 0}
-            className="text-[#1b4d3e] hover:bg-emerald-50"
+            className="h-11 md:h-8 text-[#1b4d3e] hover:bg-emerald-50"
           >
             <IoDownloadOutline className="w-4 h-4" />
             <span>CSV ({filteredConfigs.length})</span>
@@ -324,6 +325,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
             size="sm"
             onClick={() => void loadOverview(false)}
             disabled={isLoading}
+            className="h-11 md:h-8"
           >
             <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Actualizar</span>
@@ -364,7 +366,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <InputGroup className="w-full sm:w-64 h-8 bg-white">
+            <InputGroup className="w-full sm:w-64 h-11 md:h-8 bg-white">
               <InputGroupAddon align="inline-start">
                 <IoSearchOutline className="w-4 h-4 text-slate-400" />
               </InputGroupAddon>
@@ -373,7 +375,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
                 value={storeSearch}
                 onChange={(e) => setStoreSearch(e.target.value)}
                 placeholder="Buscar tienda, instancia o número..."
-                className="h-8 text-xs"
+                className="h-11 md:h-8 text-base md:text-xs"
               />
               {storeSearch && (
                 <InputGroupAddon align="inline-end">
@@ -381,6 +383,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
                     size="icon-xs"
                     aria-label="Limpiar búsqueda"
                     onClick={() => setStoreSearch('')}
+                    className="size-9 md:size-6"
                   >
                     <IoCloseOutline className="w-3.5 h-3.5" />
                   </InputGroupButton>
@@ -389,7 +392,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
             </InputGroup>
 
             <Select value={connFilter} onValueChange={(v) => setConnFilter(v as 'todas' | 'connected' | 'qr')}>
-              <SelectTrigger className="w-full sm:w-44 h-8 bg-white">
+              <SelectTrigger className="w-full sm:w-44 h-11 md:h-8 text-base md:text-xs bg-white">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -450,6 +453,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
                   size="sm"
                   disabled={isDisconnecting}
                   onClick={() => setInstanceToDisconnect(null)}
+                  className="h-11 md:h-8"
                 >
                   Cancelar
                 </Button>
@@ -459,6 +463,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
                   size="sm"
                   disabled={isDisconnecting}
                   onClick={handleConfirmDisconnect}
+                  className="h-11 md:h-8"
                 >
                   {isDisconnecting ? (
                     <>

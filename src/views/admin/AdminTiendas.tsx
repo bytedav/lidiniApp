@@ -310,7 +310,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         id: 'businessName',
         accessorFn: (row) => row.businessName || '',
         header: 'Comercio',
-        meta: { cellClassName: 'max-w-[260px]' },
+        meta: { cellClassName: 'max-w-[16.25rem]' },
         cell: ({ row }) => {
           const store = row.original;
           return (
@@ -334,7 +334,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             <div className="flex items-center gap-1.5">
               <Badge
                 appearance="solid"
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border-transparent ${getPlanBadgeClass(store.planName)}`}
+                className={`px-2 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeClass(store.planName)}`}
               >
                 {getPlanLabel(store.planName)}
               </Badge>
@@ -403,6 +403,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               e.stopPropagation();
               setSelectedStoreId(row.original.id);
             }}
+            className="h-11 md:h-7"
           >
             <span>Ver</span>
             <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -570,25 +571,25 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
       {/* KPI Summary Strip */}
       <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">En vista</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">En vista</div>
           <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
             {summaryKpis.total}
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Activas</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Activas</div>
           <div className="text-xl font-bold font-mono tabular-nums text-emerald-700 mt-0.5">
             {summaryKpis.active}
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Suspendidas</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Suspendidas</div>
           <div className="text-xl font-bold font-mono tabular-nums text-rose-600 mt-0.5">
             {summaryKpis.suspended}
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Planes de pago</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Planes de pago</div>
           <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
             {summaryKpis.paid}
           </div>
@@ -605,12 +606,12 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               placeholder="Buscar por nombre, slug, email o teléfono..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-9 pl-9 pr-3 md:text-xs bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
+              className="w-full h-11 md:h-9 pl-9 pr-3 text-base md:text-xs bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
             />
           </div>
 
           <Select value={planFilter} onValueChange={setPlanFilter}>
-            <SelectTrigger className="w-full sm:w-44 h-9 bg-white text-xs font-semibold">
+            <SelectTrigger className="w-full sm:w-44 h-11 md:h-9 bg-white text-base md:text-xs font-semibold">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -645,7 +646,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 <ToggleGroupItem
                   key={opt.value}
                   value={opt.value}
-                  className="px-3 py-1.5 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
+                  className="px-3 py-1.5 h-auto min-h-11 md:min-h-8 text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
                 >
                   {opt.label}
                 </ToggleGroupItem>
@@ -660,7 +661,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               size="sm"
               onClick={handleExportCsv}
               disabled={displayedStores.length === 0}
-              className="text-[#1b4d3e] hover:bg-emerald-50"
+              className="h-11 md:h-8 text-[#1b4d3e] hover:bg-emerald-50"
               title="Exportar directorio a CSV"
             >
               <IoDownloadOutline className="w-4 h-4" />
@@ -672,6 +673,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               variant="outline"
               size="icon-sm"
               onClick={onRefresh}
+              className="size-11 md:size-8"
               title="Refrescar lista"
             >
               <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -692,7 +694,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               size="xs"
               variant="outline"
               onClick={() => onNotifyStores(selectedStores)}
-              className="bg-white border-emerald-200 text-[#164e43] hover:bg-emerald-50"
+              className="h-11 md:h-7 bg-white border-emerald-200 text-[#164e43] hover:bg-emerald-50"
             >
               <IoMegaphoneOutline className="w-3.5 h-3.5" />
               <span>Enviar aviso</span>
@@ -702,7 +704,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               size="xs"
               variant="outline"
               onClick={() => onBulkToggleStatus(selectedStores, true)}
-              className="bg-white border-rose-200 text-rose-700 hover:bg-rose-50"
+              className="h-11 md:h-7 bg-white border-rose-200 text-rose-700 hover:bg-rose-50"
             >
               <IoCloseCircleOutline className="w-3.5 h-3.5" />
               <span>Suspender</span>
@@ -712,7 +714,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               size="xs"
               variant="outline"
               onClick={() => onBulkToggleStatus(selectedStores, false)}
-              className="bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              className="h-11 md:h-7 bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50"
             >
               <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
               <span>Reactivar</span>
@@ -722,7 +724,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               size="xs"
               variant="ghost"
               onClick={() => setSelectedRowIds([])}
-              className="text-slate-600"
+              className="h-11 md:h-7 text-slate-600"
             >
               Deseleccionar
             </Button>
@@ -771,7 +773,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
           <SheetContent
             side="right"
             showCloseButton={false}
-            className="w-full max-w-lg p-0 flex flex-col justify-between overflow-y-auto overflow-x-hidden"
+            className="w-full sm:max-w-lg p-0 flex flex-col justify-between overflow-y-auto overflow-x-hidden"
           >
             {/* Header sticky */}
             <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 flex items-start justify-between gap-2.5 sticky top-0 bg-white z-20">
@@ -807,7 +809,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     href={`/${selectedStore.username}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[#164e43] hover:underline"
+                    className="inline-flex items-center gap-1 min-h-11 md:min-h-0 py-2 -my-2 md:py-0 md:my-0 font-semibold text-[#164e43] hover:underline"
                   >
                     <span>Ver tienda</span>
                     <IoOpenOutline className="w-3.5 h-3.5" />
@@ -821,7 +823,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         notifyAction('Slug copiado al portapapeles', 'success');
                       }
                     }}
-                    className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 font-medium"
+                    className="inline-flex items-center gap-1 min-h-11 md:min-h-0 py-2 -my-2 md:py-0 md:my-0 text-slate-500 hover:text-slate-800 font-medium"
                   >
                     <IoCopyOutline className="w-3.5 h-3.5" />
                     <span>Copiar</span>
@@ -834,7 +836,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setSelectedStoreId(null)}
-                className="text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
+                className="size-11 md:size-8 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
                 title="Cerrar ventana"
               >
                 <IoCloseOutline className="w-6 h-6" />
@@ -935,7 +937,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   </div>
                 </div>
                 {storeInsight?.orderStats.lastOrderAt && (
-                  <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                  <p className="text-xs text-slate-500 font-mono tabular-nums">
                     Último pedido:{' '}
                     {new Date(storeInsight.orderStats.lastOrderAt).toLocaleString('es-PE', {
                       timeZone: 'America/Lima',
@@ -973,7 +975,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     <div key={mod.key} className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-800">{mod.label}</div>
-                        <div className="text-[11px] text-slate-500">{mod.desc}</div>
+                        <div className="text-xs text-slate-500">{mod.desc}</div>
                       </div>
                       <Switch
                         checked={mod.checked}
@@ -1009,7 +1011,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         )}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs transition shrink-0"
+                        className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs transition shrink-0"
                       >
                         <IoLogoWhatsapp className="w-3.5 h-3.5" />
                         <span>Abrir WhatsApp</span>
@@ -1130,7 +1132,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       Equipo y Accesos de Usuario
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-400">
+                  <span className="text-xs font-mono tabular-nums font-semibold text-slate-400">
                     {storeMembers.length} / 15
                   </span>
                 </div>
@@ -1141,7 +1143,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       <div className="font-semibold text-slate-900 truncate">
                         {storeOwnerInfo.fullName || selectedStore.businessName}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">
+                      <div className="text-xs text-slate-500 truncate">
                         {storeOwnerInfo.email}
                       </div>
                     </div>
@@ -1177,7 +1179,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                                   {member.status === 'pending' ? 'Pendiente' : 'Activo'}
                                 </Badge>
                               </div>
-                              <div className="text-[11px] text-slate-500 truncate">{member.email}</div>
+                              <div className="text-xs text-slate-500 truncate">{member.email}</div>
                             </div>
 
                             <div className="flex items-center gap-1 shrink-0">
@@ -1188,7 +1190,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                                   void handleChangeMemberRole(member, v as 'Admin' | 'Usuario')
                                 }
                               >
-                                <SelectTrigger className="w-[92px] h-7 rounded-md border-slate-200 text-[11px] font-medium">
+                                <SelectTrigger className="w-[5.75rem] h-11 md:h-7 rounded-md border-slate-200 text-base md:text-xs font-medium">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1203,7 +1205,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                                 disabled={isBusy}
                                 onClick={() => void handleRevokeMemberAccess(member)}
                                 title="Revocar acceso"
-                                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                className="size-11 md:size-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                               >
                                 <IoTrashOutline className="w-3.5 h-3.5" />
                               </Button>
@@ -1214,7 +1216,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     {storeMembers.filter(
                       (m) => !m.isOwner && m.email.toLowerCase() !== (storeOwnerInfo?.email || '').toLowerCase()
                     ).length === 0 && (
-                      <p className="text-[11.5px] text-slate-400 italic py-1">
+                      <p className="text-xs text-slate-400 italic py-1">
                         Sin usuarios adicionales con acceso a esta tienda.
                       </p>
                     )}
@@ -1228,14 +1230,14 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     disabled={isGrantingMember || storeMembers.length >= 15}
                     onChange={(e) => setNewMemberEmail(e.target.value)}
                     placeholder="usuario@email.com"
-                    className="flex-1 h-8 rounded-lg bg-slate-50 border-slate-200 text-xs"
+                    className="flex-1 h-11 md:h-8 rounded-lg bg-slate-50 border-slate-200 text-base md:text-xs"
                   />
                   <Select
                     value={newMemberRole}
                     disabled={isGrantingMember || storeMembers.length >= 15}
                     onValueChange={(v) => setNewMemberRole(v as 'Admin' | 'Usuario')}
                   >
-                    <SelectTrigger className="w-full sm:w-[96px] h-8 rounded-lg border-slate-200 text-xs">
+                    <SelectTrigger className="w-full sm:w-[6rem] h-11 md:h-8 rounded-lg border-slate-200 text-base md:text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1247,7 +1249,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     type="submit"
                     size="xs"
                     disabled={isGrantingMember || storeMembers.length >= 15 || !newMemberEmail.trim()}
-                    className="h-8 px-3 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold gap-1 shrink-0"
+                    className="h-11 md:h-8 px-3 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold gap-1 shrink-0"
                   >
                     <IoAddOutline className="w-3.5 h-3.5" />
                     <span>{isGrantingMember ? 'Asignando...' : 'Dar acceso'}</span>
@@ -1271,7 +1273,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         setNotesDraft(selectedStore.adminNotes || '');
                         setIsEditingNotes(true);
                       }}
-                      className="h-auto p-0 gap-1 text-xs font-bold text-amber-900"
+                      className="h-auto min-h-11 md:min-h-0 -my-2 py-2 md:my-0 md:py-0 p-0 gap-1 text-xs font-bold text-amber-900"
                     >
                       <IoCreateOutline className="w-3.5 h-3.5" />
                       <span>{selectedStore.adminNotes ? 'Editar' : 'Agregar nota'}</span>
@@ -1297,7 +1299,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       value={notesDraft}
                       onChange={(e) => setNotesDraft(e.target.value)}
                       placeholder="Anota acuerdos comerciales, seguimiento de soporte o detalles de pago..."
-                      className="md:text-xs border-amber-300 rounded-lg focus-visible:ring-[#164e43]/30 text-slate-800"
+                      className="text-base md:text-xs border-amber-300 rounded-lg focus-visible:ring-[#164e43]/30 text-slate-800"
                     />
                     <div className="flex items-center justify-end gap-2">
                       <Button
@@ -1305,7 +1307,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         variant="outline"
                         size="sm"
                         onClick={() => setIsEditingNotes(false)}
-                        className="text-xs font-bold text-slate-600 rounded-lg"
+                        className="h-11 md:h-8 text-xs font-bold text-slate-600 rounded-lg"
                       >
                         Cancelar
                       </Button>
@@ -1314,7 +1316,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                         size="sm"
                         disabled={isSavingNotes}
                         onClick={handleSaveNotes}
-                        className="text-xs font-bold bg-[#164e43] hover:bg-[#123e35] text-white rounded-lg"
+                        className="h-11 md:h-8 text-xs font-bold bg-[#164e43] hover:bg-[#123e35] text-white rounded-lg"
                       >
                         {isSavingNotes ? 'Guardando...' : 'Guardar nota'}
                       </Button>
@@ -1410,12 +1412,12 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             </div>
 
             {/* Footer sticky de acciones */}
-            <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 space-y-2">
+            <div className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 sticky bottom-0 space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   onClick={() => onAddBalance(selectedStore)}
-                  className="h-auto py-2.5 px-2.5 sm:px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg shadow-2xs min-w-0"
+                  className="h-auto min-h-11 md:min-h-9 py-2.5 px-2.5 sm:px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg shadow-2xs min-w-0"
                 >
                   <IoWalletOutline className="w-4 h-4 shrink-0" />
                   <span className="sm:hidden">Saldo</span>
@@ -1426,7 +1428,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   type="button"
                   variant="outline"
                   onClick={() => onManageSubscription(selectedStore)}
-                  className="h-auto py-2.5 px-2.5 sm:px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border-emerald-200 rounded-lg min-w-0"
+                  className="h-auto min-h-11 md:min-h-9 py-2.5 px-2.5 sm:px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border-emerald-200 rounded-lg min-w-0"
                 >
                   <IoLayersOutline className="w-4 h-4 shrink-0" />
                   <span className="sm:hidden">Plan</span>
@@ -1438,7 +1440,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 type="button"
                 variant="outline"
                 onClick={() => onNotifyStores([selectedStore])}
-                className="w-full h-auto py-2 px-3 text-xs font-bold text-[#164e43] bg-white hover:bg-emerald-50 border-slate-200 rounded-lg"
+                className="w-full h-auto min-h-11 md:min-h-9 py-2 px-3 text-xs font-bold text-[#164e43] bg-white hover:bg-emerald-50 border-slate-200 rounded-lg"
               >
                 <IoMegaphoneOutline className="w-4 h-4 shrink-0" />
                 <span>Enviar aviso directo a la empresa</span>
@@ -1449,7 +1451,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   type="button"
                   variant="outline"
                   onClick={() => onToggleStatus(selectedStore)}
-                  className={`h-auto py-2 px-3 text-xs font-bold rounded-lg ${
+                  className={`h-auto min-h-11 md:min-h-9 py-2 px-3 text-xs font-bold rounded-lg ${
                     isAdminSuspendedStore(selectedStore)
                       ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
                       : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200'
@@ -1476,7 +1478,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     setSelectedStoreId(null);
                     onDeleteStore(target);
                   }}
-                  className="h-auto py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"
+                  className="h-auto min-h-11 md:min-h-9 py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"
                 >
                   <IoTrashOutline className="w-4 h-4" />
                   <span>Eliminar</span>

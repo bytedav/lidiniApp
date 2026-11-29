@@ -120,11 +120,11 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
       {
         accessorKey: 'title',
         header: 'Título',
-        meta: { cellClassName: 'max-w-[280px]' },
+        meta: { cellClassName: 'max-w-[17.5rem]' },
         cell: ({ row }) => (
           <div>
             <div className="font-bold text-slate-900 truncate">{row.original.title}</div>
-            <div className="text-[11px] text-slate-500 truncate mt-0.5">{row.original.description}</div>
+            <div className="text-xs text-slate-500 truncate mt-0.5">{row.original.description}</div>
           </div>
         ),
       },
@@ -155,7 +155,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
           return (
             <Badge
               appearance="solid"
-              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+              className={`px-2 py-0.5 rounded-md text-xs md:text-[0.625rem] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
             >
               {planMeta.name}
             </Badge>
@@ -213,7 +213,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   onTogglePublish(item);
                 }}
                 title={isPub ? 'Pausar / pasar a borrador' : 'Publicar comunicado'}
-                className="text-slate-500 hover:text-[#164e43]"
+                className="size-11 md:size-7 text-slate-500 hover:text-[#164e43]"
               >
                 {isPub ? <IoEyeOutline className="w-4 h-4" /> : <IoEyeOffOutline className="w-4 h-4" />}
               </Button>
@@ -226,7 +226,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   onEditNews(item);
                 }}
                 title="Editar comunicado"
-                className="text-slate-500 hover:text-[#164e43]"
+                className="size-11 md:size-7 text-slate-500 hover:text-[#164e43]"
               >
                 <IoCreateOutline className="w-4 h-4" />
               </Button>
@@ -238,6 +238,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   e.stopPropagation();
                   setSelectedNewsId(item.id);
                 }}
+                className="h-11 md:h-7 px-3 md:px-2.5"
               >
                 <span>Ver</span>
                 <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -270,11 +271,12 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
               size="icon-sm"
               onClick={onRefresh}
               title="Refrescar novedades"
+              className="size-11 md:size-8"
             >
               <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
 
-            <Button type="button" size="sm" onClick={onOpenCreate} className="whitespace-nowrap">
+            <Button type="button" size="sm" onClick={onOpenCreate} className="h-11 md:h-8 whitespace-nowrap">
               <IoAddCircleOutline className="w-4 h-4 shrink-0" />
               <span className="sm:hidden">Nueva</span>
               <span className="hidden sm:inline">Nueva Novedad</span>
@@ -290,13 +292,13 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar comunicado, mensaje o empresa destino..."
-              className="h-8 pl-9 text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
+              className="h-11 md:h-8 pl-9 text-base md:text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
             />
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <Select value={publishFilter} onValueChange={(v) => setPublishFilter(v as any)}>
-              <SelectTrigger className="w-36 h-8 text-xs bg-white">
+              <SelectTrigger className="flex-1 sm:flex-initial sm:w-36 h-11 md:h-8 text-base md:text-xs bg-white">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -307,7 +309,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             </Select>
 
             <Select value={badgeFilter} onValueChange={setBadgeFilter}>
-              <SelectTrigger className="w-36 h-8 text-xs bg-white">
+              <SelectTrigger className="flex-1 sm:flex-initial sm:w-36 h-11 md:h-8 text-base md:text-xs bg-white">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -351,7 +353,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
 
       {/* Drawer de Detalle de Novedad */}
       <Sheet open={Boolean(selectedNews)} onOpenChange={(open) => !open && setSelectedNewsId(null)}>
-        <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
+        <SheetContent side="right" className="w-full sm:max-w-lg p-0 overflow-y-auto flex flex-col justify-between">
           {selectedNews && (
             <>
               <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 sticky top-0 bg-white z-20">
@@ -405,7 +407,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                         return (
                           <Badge
                             appearance="solid"
-                            className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+                            className={`px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
                           >
                             {planMeta.name}
                           </Badge>
@@ -439,7 +441,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                 </div>
               </div>
 
-              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col gap-2">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col gap-2">
                 <div className="grid grid-cols-2 gap-2 w-full">
                   <Button
                     type="button"
@@ -448,7 +450,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                       setSelectedNewsId(null);
                       onEditNews(target);
                     }}
-                    className="w-full"
+                    className="w-full min-h-11 md:min-h-9"
                   >
                     <IoCreateOutline className="w-4 h-4 shrink-0" />
                     <span>Editar</span>
@@ -457,7 +459,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                     type="button"
                     variant="outline"
                     onClick={() => onTogglePublish(selectedNews)}
-                    className="w-full"
+                    className="w-full min-h-11 md:min-h-9"
                   >
                     {selectedNews.isPublished !== false ? (
                       <>
@@ -481,7 +483,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                       setSelectedNewsId(null);
                       onDeleteNews(target);
                     }}
-                    className="w-full text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+                    className="w-full min-h-11 md:min-h-9 text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
                   >
                     <IoTrashOutline className="w-4 h-4 shrink-0" />
                     <span>Eliminar</span>
@@ -490,7 +492,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                     type="button"
                     variant="outline"
                     onClick={() => setSelectedNewsId(null)}
-                    className="w-full"
+                    className="w-full min-h-11 md:min-h-9"
                   >
                     Cerrar
                   </Button>

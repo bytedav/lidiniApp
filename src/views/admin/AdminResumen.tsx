@@ -213,7 +213,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   variant="link"
                   size="xs"
                   onClick={() => onNavigateTab('recargas')}
-                  className="h-auto p-0 text-[#1b4d3e] font-bold whitespace-nowrap"
+                  className="h-auto min-h-11 md:min-h-0 -my-2 py-2 md:my-0 md:py-0 p-0 text-[#1b4d3e] font-bold whitespace-nowrap"
                 >
                   Auditar recargas →
                 </Button>
@@ -267,7 +267,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     variant="outline"
                     size="xs"
                     onClick={() => onNavigateTab('recargas')}
-                    className="shrink-0 text-[#1b4d3e]"
+                    className="h-11 md:h-7 px-3 md:px-2.5 shrink-0 text-[#1b4d3e]"
                   >
                     Revisar →
                   </Button>
@@ -292,7 +292,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     variant="outline"
                     size="xs"
                     onClick={() => setSubTab('vencimientos')}
-                    className="shrink-0 text-[#1b4d3e]"
+                    className="h-11 md:h-7 px-3 md:px-2.5 shrink-0 text-[#1b4d3e]"
                   >
                     Ver lista →
                   </Button>
@@ -315,7 +315,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     variant="outline"
                     size="xs"
                     onClick={() => onNavigateTab('chatbot')}
-                    className="shrink-0 text-[#1b4d3e]"
+                    className="h-11 md:h-7 px-3 md:px-2.5 shrink-0 text-[#1b4d3e]"
                   >
                     Monitorear →
                   </Button>
@@ -338,7 +338,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     variant="outline"
                     size="xs"
                     onClick={() => onNavigateTab('tiendas')}
-                    className="shrink-0 text-[#1b4d3e]"
+                    className="h-11 md:h-7 px-3 md:px-2.5 shrink-0 text-[#1b4d3e]"
                   >
                     Explorar →
                   </Button>
@@ -358,7 +358,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   variant="link"
                   size="xs"
                   onClick={() => onNavigateTab('feedbacks')}
-                  className="h-auto p-0 text-xs text-[#1b4d3e] font-bold whitespace-nowrap"
+                  className="h-auto min-h-11 md:min-h-0 -my-2 py-2 md:my-0 md:py-0 p-0 text-xs text-[#1b4d3e] font-bold whitespace-nowrap"
                 >
                   Ver todos ({feedbacks.length}) →
                 </Button>
@@ -546,7 +546,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   revenue: { label: 'Recargas aprobadas', color: '#164e43' },
                   planSales: { label: 'Venta de planes', color: '#34d399' },
                 }}
-                className="h-[220px] w-full"
+                className="h-[13.75rem] w-full"
               >
                 <ComposedChart data={monthlySeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -600,25 +600,25 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
               <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
                   {CANONICAL_PLAN_META.gratuito.name}
                 </span>
                 <div className="text-xl font-bold font-mono tabular-nums text-emerald-950 mt-1.5">{metrics.freeSubs}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#86efac]/20 border border-[#86efac]">
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
                   {CANONICAL_PLAN_META.inicial.name}
                 </span>
                 <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">{metrics.inicialSubs}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#ff7b72]/10 border border-[#ff7b72]/40">
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
                   {CANONICAL_PLAN_META.comercial.name}
                 </span>
                 <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">{metrics.commercialSubs}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#a855f7]/10 border border-[#a855f7]/35">
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
                   {CANONICAL_PLAN_META.premium.name}
                 </span>
                 <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">{metrics.premiumSubs}</div>
@@ -655,7 +655,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               return (
                 <ChartContainer
                   config={{ count: { label: 'Tiendas', color: '#1b4d3e' } }}
-                  className="h-[190px] pt-1"
+                  className="h-[11.875rem] pt-1"
                 >
                   <BarChart data={tierData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                     <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -837,7 +837,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               variant="outline"
               size="sm"
               onClick={() => onNavigateTab('tiendas')}
-              className="px-3.5 py-2 text-xs font-bold text-[#1b4d3e] bg-white border-slate-300 hover:bg-slate-50 rounded-md self-start sm:self-auto"
+              className="h-11 md:h-8 px-3.5 py-2 text-xs font-bold text-[#1b4d3e] bg-white border-slate-300 hover:bg-slate-50 rounded-md self-start sm:self-auto"
             >
               Ir a Empresas →
             </Button>
@@ -886,7 +886,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                           </Badge>
                         </div>
                         <div className="text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${planMeta.badgeClass}`}>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase ${planMeta.badgeClass}`}>
                             {planMeta.name}
                           </span>
                           <span className="font-mono tabular-nums">
@@ -901,7 +901,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                             asChild
                             variant="outline"
                             size="xs"
-                            className="px-3 py-1.5 h-auto rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#1b4d3e] font-bold border-emerald-300 whitespace-nowrap"
+                            className="px-3 py-1.5 min-h-11 md:min-h-7 h-auto rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#1b4d3e] font-bold border-emerald-300 whitespace-nowrap"
                           >
                             <a
                               href={`https://wa.me/${waDigits}?text=${waText}`}
@@ -918,7 +918,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                             type="button"
                             size="xs"
                             onClick={() => onInspectStore(item.storeId)}
-                            className="px-3 py-1.5 h-auto rounded-md bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold whitespace-nowrap"
+                            className="px-3 py-1.5 min-h-11 md:min-h-7 h-auto rounded-md bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold whitespace-nowrap"
                           >
                             <span>Gestionar</span>
                             <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -975,7 +975,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 </div>
               </div>
 
-              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex-col sm:flex-row gap-2">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 flex-col sm:flex-row gap-2">
                 {onInspectStore && selectedFeedback.storeId && (
                   <Button
                     type="button"
@@ -984,7 +984,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                       setSelectedFeedback(null);
                       onInspectStore(storeId);
                     }}
-                    className="w-full sm:flex-1 bg-[#164e43] hover:bg-[#123e35] text-white"
+                    className="w-full sm:flex-1 min-h-11 md:min-h-9 bg-[#164e43] hover:bg-[#123e35] text-white"
                   >
                     <span>Gestionar empresa</span>
                     <IoChevronForwardOutline className="w-4 h-4" />
@@ -994,7 +994,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   type="button"
                   variant="outline"
                   onClick={() => setSelectedFeedback(null)}
-                  className="w-full sm:flex-1 text-xs font-bold text-slate-700"
+                  className="w-full sm:flex-1 min-h-11 md:min-h-9 text-xs font-bold text-slate-700"
                 >
                   Cerrar
                 </Button>

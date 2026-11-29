@@ -70,7 +70,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
           size="icon-sm"
           onClick={onRefresh}
           title="Refrescar planes"
-          className="shrink-0"
+          className="size-11 md:size-8 shrink-0"
         >
           <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </Button>
@@ -131,7 +131,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         e.stopPropagation();
                         onEditPlan(plan);
                       }}
-                      className="text-slate-500 hover:text-[#164e43] hover:bg-emerald-50 shrink-0"
+                      className="size-11 md:size-8 text-slate-500 hover:text-[#164e43] hover:bg-emerald-50 shrink-0"
                       title="Editar tarifas y beneficios"
                     >
                       <IoCreateOutline className="w-4 h-4" />
@@ -190,7 +190,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                       e.stopPropagation();
                       setSelectedPlanId(plan.id);
                     }}
-                    className="px-0 h-auto text-xs font-bold text-[#164e43]"
+                    className="px-0 h-auto min-h-11 md:min-h-0 -my-2 py-2 md:my-0 md:py-0 text-xs font-bold text-[#164e43]"
                   >
                     <span>Ver detalles ({plan.features.length})</span>
                     <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -204,6 +204,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                       e.stopPropagation();
                       onEditPlan(plan);
                     }}
+                    className="h-11 md:h-7"
                   >
                     Modificar
                   </Button>
@@ -216,7 +217,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
 
       {/* Drawer de Detalle de Plan */}
       <Sheet open={Boolean(selectedPlan)} onOpenChange={(open) => !open && setSelectedPlanId(null)}>
-        <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
+        <SheetContent side="right" className="w-full sm:max-w-lg p-0 overflow-y-auto flex flex-col justify-between">
           {selectedPlan && (
             <>
               <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 sticky top-0 bg-white z-20">
@@ -331,7 +332,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 })()}
               </div>
 
-              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <Button
                   type="button"
                   onClick={() => {
@@ -339,7 +340,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                     setSelectedPlanId(null);
                     onEditPlan(target);
                   }}
-                  className="w-full sm:flex-1"
+                  className="w-full min-h-11 md:min-h-9 sm:flex-1"
                 >
                   <IoCreateOutline className="w-4 h-4 shrink-0" />
                   <span>Modificar Tarifas y Beneficios</span>
@@ -348,7 +349,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                   type="button"
                   variant="outline"
                   onClick={() => setSelectedPlanId(null)}
-                  className="w-full sm:w-auto"
+                  className="w-full min-h-11 md:min-h-9 sm:w-auto"
                 >
                   Cerrar
                 </Button>

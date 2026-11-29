@@ -122,7 +122,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         id: 'storeName',
         accessorFn: (row) => row.storeName || '',
         header: 'Comercio',
-        meta: { cellClassName: 'max-w-[260px]' },
+        meta: { cellClassName: 'max-w-[16.25rem]' },
         cell: ({ row }) => {
           const tx = row.original;
           return (
@@ -205,7 +205,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                       e.stopPropagation();
                       onReview(tx, true);
                     }}
-                    className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                    className="size-11 md:size-7 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
                   >
                     <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
                   </Button>
@@ -218,7 +218,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                       e.stopPropagation();
                       onReview(tx, false);
                     }}
-                    className="text-rose-700 border-rose-200 hover:bg-rose-50"
+                    className="size-11 md:size-7 text-rose-700 border-rose-200 hover:bg-rose-50"
                   >
                     <IoCloseCircleOutline className="w-3.5 h-3.5" />
                   </Button>
@@ -232,6 +232,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   e.stopPropagation();
                   setSelectedTxId(tx.id);
                 }}
+                className="h-11 md:h-7 px-3 md:px-2.5"
               >
                 <span>Ver</span>
                 <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -297,7 +298,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       {/* KPI Summary Strip */}
       <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Registros en vista
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
@@ -305,7 +306,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Por auditar
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-amber-700 mt-0.5">
@@ -313,7 +314,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Monto pendiente
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
@@ -321,7 +322,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Acreditado en vista
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
@@ -340,7 +341,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar comercio, slug, correo o código Op..."
-              className="w-full h-9 pl-9 pr-3 md:text-xs bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
+              className="w-full h-11 md:h-9 pl-9 pr-3 text-base md:text-xs bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
             />
           </div>
 
@@ -364,7 +365,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 <ToggleGroupItem
                   key={opt.value}
                   value={opt.value}
-                  className="px-3 py-1.5 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
+                  className="px-3 py-1.5 min-h-11 md:min-h-8 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
                 >
                   {opt.label}
                 </ToggleGroupItem>
@@ -379,7 +380,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 onClick={handleExportCsv}
                 disabled={filteredRecharges.length === 0}
                 title="Exportar lista filtrada a CSV (Excel)"
-                className="text-[#1b4d3e] hover:bg-emerald-50"
+                className="h-11 md:h-8 text-[#1b4d3e] hover:bg-emerald-50"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>CSV ({filteredRecharges.length})</span>
@@ -391,6 +392,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 size="icon-sm"
                 onClick={onRefresh}
                 title="Refrescar comprobantes"
+                className="size-11 md:size-8"
               >
                 <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
               </Button>
@@ -399,22 +401,22 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         </div>
 
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[140px]">
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[8.75rem]">
             <span className="text-slate-500 shrink-0">Desde</span>
             <Input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full h-8 bg-white border-slate-200 rounded px-2 md:text-xs text-slate-800 min-w-0 font-mono"
+              className="w-full h-11 md:h-8 bg-white border-slate-200 rounded px-2 text-base md:text-xs text-slate-800 min-w-0 font-mono"
             />
           </div>
-          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[140px]">
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[8.75rem]">
             <span className="text-slate-500 shrink-0">Hasta</span>
             <Input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full h-8 bg-white border-slate-200 rounded px-2 md:text-xs text-slate-800 min-w-0 font-mono"
+              className="w-full h-11 md:h-8 bg-white border-slate-200 rounded px-2 text-base md:text-xs text-slate-800 min-w-0 font-mono"
             />
           </div>
           {(dateFrom || dateTo) && (
@@ -427,7 +429,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 setDateTo('');
               }}
               title="Limpiar fechas"
-              className="p-1 text-slate-400 hover:text-slate-700 shrink-0"
+              className="size-11 md:size-7 p-1 text-slate-400 hover:text-slate-700 shrink-0"
             >
               <IoCloseOutline className="w-4 h-4" />
             </Button>
@@ -509,7 +511,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setSelectedTxId(null)}
-                className="text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
+                className="size-11 md:size-8 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
                 title="Cerrar ventana"
               >
                 <IoCloseOutline className="w-6 h-6" />
@@ -614,7 +616,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                         variant="link"
                         size="xs"
                         onClick={() => onViewReceipt(selectedTx.receiptUrl, selectedTx.storeName)}
-                        className="h-auto p-0 gap-1 text-xs font-bold text-[#164e43]"
+                        className="h-auto min-h-11 md:min-h-0 -my-2 py-2 md:my-0 md:py-0 p-0 gap-1 text-xs font-bold text-[#164e43]"
                       >
                         <IoEyeOutline className="w-4 h-4" />
                         Ampliar
@@ -629,7 +631,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                             void triggerPrivateMediaAction(selectedTx.receiptUrl);
                           }
                         }}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800"
+                        className="inline-flex items-center gap-1 py-2 -my-2 md:py-0 md:my-0 text-xs font-bold text-slate-500 hover:text-slate-800"
                       >
                         Abrir <IoOpenOutline className="w-3.5 h-3.5" />
                       </a>
@@ -665,21 +667,21 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             </div>
 
             {/* Footer sticky */}
-            <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
+            <div className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 sticky bottom-0">
               {selectedTx.status === 'pendiente_verificacion' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => onReview(selectedTx, false)}
-                    className="h-auto py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"
+                    className="h-auto min-h-11 md:min-h-9 py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"
                   >
                     Rechazar
                   </Button>
                   <Button
                     type="button"
                     onClick={() => onReview(selectedTx, true)}
-                    className="h-auto py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg shadow-2xs"
+                    className="h-auto min-h-11 md:min-h-9 py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg shadow-2xs"
                   >
                     Aprobar y Acreditar
                   </Button>
@@ -689,7 +691,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   type="button"
                   variant="outline"
                   onClick={() => setSelectedTxId(null)}
-                  className="w-full h-auto py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border-slate-200 rounded-lg"
+                  className="w-full h-auto min-h-11 md:min-h-9 py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border-slate-200 rounded-lg"
                 >
                   Cerrar
                 </Button>

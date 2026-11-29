@@ -420,7 +420,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                         type="button"
                         onClick={() => void onRemoveTag(contact.id, t.id)}
                         aria-label={`Quitar ${t.name}`}
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        className="relative text-slate-400 hover:text-rose-600 cursor-pointer after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                       >
                         <IoCloseOutline className="w-3.5 h-3.5" />
                       </button>
@@ -436,7 +436,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   value={newTagInput}
                   onChange={(e) => setNewTagInput(e.target.value)}
                   placeholder="Nueva etiqueta"
-                  className="flex-1 h-8.5 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[0.8125rem]"
+                  className="flex-1 h-11 md:h-8.5 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-base md:text-[0.8125rem]"
                 />
                 <datalist id="crm-available-tags">
                   {availableTags.map((t) => (
@@ -447,7 +447,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   type="submit"
                   variant="outline"
                   disabled={!newTagInput.trim() || addingTag}
-                  className={`h-8.5 px-3 rounded-xl text-[0.8125rem] font-semibold whitespace-nowrap ${
+                  className={`h-11 md:h-8.5 px-3 rounded-xl text-sm md:text-[0.8125rem] font-semibold whitespace-nowrap ${
                     newTagInput.trim() && !addingTag
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100'
                       : 'border-slate-200 bg-slate-50 text-slate-400'
@@ -473,7 +473,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onBlur={() => handleFieldBlur('name', name)}
-                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[0.84375rem]"
+                  className="h-11 md:h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-base md:text-[0.84375rem]"
                 />
               </div>
 
@@ -565,7 +565,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                             {firstItemName} · {formatShortDateEs(ord.createdAt)}
                           </p>
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[0.6875rem] font-semibold ${badge.className}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs md:text-[0.6875rem] font-semibold ${badge.className}`}
                           >
                             {badge.label}
                           </span>

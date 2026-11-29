@@ -355,7 +355,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         id: 'actor',
         accessorFn: (row) => row.adminEmail || row.adminName || 'Sistema',
         header: 'Actor',
-        meta: { cellClassName: 'max-w-[200px]' },
+        meta: { cellClassName: 'max-w-50' },
         cell: ({ row }) => {
           const log = row.original;
           return (
@@ -364,7 +364,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 {log.adminEmail || log.adminName || 'Sistema'}
               </div>
               {log.ip && (
-                <div className="text-[11px] font-mono text-slate-400 truncate">{log.ip}</div>
+                <div className="text-xs font-mono text-slate-400 truncate">{log.ip}</div>
               )}
             </div>
           );
@@ -384,7 +384,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         id: 'target',
         accessorFn: (row) => `${row.targetName || row.targetId || ''} ${row.targetEntity || ''}`,
         header: 'Objetivo',
-        meta: { cellClassName: 'max-w-[260px]' },
+        meta: { cellClassName: 'max-w-[16.25rem]' },
         cell: ({ row }) => {
           const log = row.original;
           return (
@@ -414,6 +414,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
               e.stopPropagation();
               setSelectedLog(row.original);
             }}
+            className="h-11 md:h-7 px-3 md:px-2.5"
           >
             <span>Ver</span>
             <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -442,7 +443,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 size="sm"
                 onClick={handleExportLogsCsv}
                 disabled={filteredLogs.length === 0}
-                className="text-[#1b4d3e] hover:bg-emerald-50"
+                className="h-11 md:h-8 text-[#1b4d3e] hover:bg-emerald-50"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>CSV ({filteredLogs.length})</span>
@@ -453,6 +454,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 size="icon-sm"
                 onClick={onRefresh}
                 title="Refrescar auditoría"
+                className="size-11 md:size-8"
               >
                 <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
               </Button>
@@ -471,11 +473,11 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 value={logSearch}
                 onChange={(e) => setLogSearch(e.target.value)}
                 placeholder="Buscar por actor, acción, empresa, entidad o IP..."
-                className="h-8 pl-9 text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
+                className="h-11 md:h-8 pl-9 text-base md:text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
               />
             </div>
             <Select value={logCategory} onValueChange={(v) => setLogCategory(v as AuditCategoryFilter)}>
-              <SelectTrigger className="w-full sm:w-52 h-8 text-xs bg-white font-semibold">
+              <SelectTrigger className="w-full sm:w-52 h-11 md:h-8 text-base md:text-xs bg-white font-semibold">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -542,6 +544,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   size="sm"
                   onClick={handleAnalyzeR2}
                   disabled={r2Loading || r2Executing}
+                  className="h-11 md:h-8"
                 >
                   <IoSearchOutline className={`w-4 h-4 ${r2Loading ? 'animate-spin' : ''}`} />
                   <span>{r2Loading ? 'Analizando...' : 'Analizar R2 y Fotos'}</span>
@@ -552,17 +555,17 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs">
               <label className="flex items-center gap-2 text-slate-700">
                 <span className="font-semibold">Margen de gracia:</span>
-                <InputGroup className="w-28 h-8">
+                <InputGroup className="w-28 h-11 md:h-8">
                   <InputGroupInput
                     type="number"
                     min={0}
                     max={10080}
                     value={graceMinutes}
                     onChange={(e) => setGraceMinutes(Math.max(0, Number(e.target.value) || 0))}
-                    className="h-8 px-2.5 text-xs font-mono"
+                    className="h-11 md:h-8 px-2.5 text-base md:text-xs font-mono"
                   />
                   <InputGroupAddon align="inline-end">
-                    <InputGroupText className="text-[11px]">min</InputGroupText>
+                    <InputGroupText className="text-xs">min</InputGroupText>
                   </InputGroupAddon>
                 </InputGroup>
               </label>
@@ -591,37 +594,37 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                    <span className="text-[11px] font-semibold text-slate-500 block">Objetos R2</span>
+                    <span className="text-xs font-semibold text-slate-500 block">Objetos R2</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2ObjectsScanned} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
-                    <span className="text-[11px] font-semibold text-amber-700 block">Huérfanos R2</span>
+                    <span className="text-xs font-semibold text-amber-700 block">Huérfanos R2</span>
                     <span className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2OrphanObjectsFound} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
-                    <span className="text-[11px] font-semibold text-rose-700 block">Rotos en R2</span>
+                    <span className="text-xs font-semibold text-rose-700 block">Rotos en R2</span>
                     <span className="text-lg font-bold font-mono text-rose-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2BrokenObjectsFound} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
-                    <span className="text-[11px] font-semibold text-rose-700 block">Refs rotas BD</span>
+                    <span className="text-xs font-semibold text-rose-700 block">Refs rotas BD</span>
                     <span className="text-lg font-bold font-mono text-rose-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.dbBrokenRefsFound + r2Report.summary.dbDuplicateImagesFound} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                    <span className="text-[11px] font-semibold text-slate-500 block">Locales huérf./rotos</span>
+                    <span className="text-xs font-semibold text-slate-500 block">Locales huérf./rotos</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.localOrphanFilesFound + r2Report.summary.localBrokenFilesFound} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
-                    <span className="text-[11px] font-semibold text-emerald-700 block">En gracia (omitidos)</span>
+                    <span className="text-xs font-semibold text-emerald-700 block">En gracia (omitidos)</span>
                     <span className="text-lg font-bold font-mono text-emerald-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2SkippedRecentGrace} />
                     </span>
@@ -657,7 +660,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                         variant="destructive"
                         size="sm"
                         onClick={() => setR2ConfirmPending(true)}
-                        className="shrink-0"
+                        className="h-11 md:h-8 shrink-0"
                       >
                         <IoTrashOutline className="w-4 h-4" />
                         <span>Limpiar R2 y Fotos</span>
@@ -670,6 +673,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           size="sm"
                           onClick={() => setR2ConfirmPending(false)}
                           disabled={r2Executing}
+                          className="h-11 md:h-8"
                         >
                           Cancelar
                         </Button>
@@ -679,6 +683,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           size="sm"
                           onClick={handleExecuteR2Cleanup}
                           disabled={r2Executing}
+                          className="h-11 md:h-8"
                         >
                           <IoTrashOutline className="w-4 h-4" />
                           <span>{r2Executing ? 'Limpiando...' : 'Confirmar Eliminación'}</span>
@@ -708,7 +713,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           {r2Report.samples.r2BrokenKeys.map((item, idx) => (
                             <div key={`brk-${idx}`} className="px-3.5 py-2 flex items-center justify-between gap-2 bg-rose-50/40">
                               <span className="font-mono text-slate-800 truncate">{item.key}</span>
-                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-bold shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-xs font-bold shrink-0">
                                 {item.reason}
                               </span>
                             </div>
@@ -716,7 +721,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           {r2Report.samples.r2OrphanKeys.map((item, idx) => (
                             <div key={`orp-${idx}`} className="px-3.5 py-2 flex items-center justify-between gap-2">
                               <span className="font-mono text-slate-700 truncate">{item.key}</span>
-                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold shrink-0">
                                 huérfano ({Math.max(1, Math.round(item.size / 1024))} KB)
                               </span>
                             </div>
@@ -737,11 +742,11 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                                 <span className="font-semibold text-slate-800">
                                   {ref.table}.{ref.field}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-bold">
+                                <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-xs font-bold">
                                   {ref.reason}
                                 </span>
                               </div>
-                              <div className="font-mono text-[11px] text-slate-500 truncate">
+                              <div className="font-mono text-xs text-slate-500 truncate">
                                 ID: {ref.recordId} · {ref.sample}
                               </div>
                             </div>
@@ -777,7 +782,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 size="sm"
                 onClick={handleAnalyzeDbOrphans}
                 disabled={dbLoading || dbExecuting}
-                className="shrink-0"
+                className="h-11 md:h-8 shrink-0"
               >
                 <IoSearchOutline className={`w-4 h-4 ${dbLoading ? 'animate-spin' : ''}`} />
                 <span>{dbLoading ? 'Escaneando BD...' : 'Analizar Huérfanos BD'}</span>
@@ -788,7 +793,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
               <IoLockClosedOutline className="w-4 h-4 text-[#164e43] shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold text-slate-900">Tablas de configuración protegidas (nunca se eliminan): </span>
-                <span className="font-mono text-[11px] text-slate-600">
+                <span className="font-mono text-xs text-slate-600">
                   plans, business_categories, saas_settings, admin_audit_logs, news (globales), users (admin/superadmin)
                 </span>
               </div>
@@ -835,25 +840,25 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
-                    <span className="text-[11px] font-semibold text-amber-700 block">Filas huérfanas</span>
+                    <span className="text-xs font-semibold text-amber-700 block">Filas huérfanas</span>
                     <span className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.totalOrphanRows} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/70">
-                    <span className="text-[11px] font-semibold text-sky-700 block">FKs rotas reparables</span>
+                    <span className="text-xs font-semibold text-sky-700 block">FKs rotas reparables</span>
                     <span className="text-lg font-bold font-mono text-sky-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.totalBrokenFkFixes} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                    <span className="text-[11px] font-semibold text-slate-500 block">Tiendas en papelera</span>
+                    <span className="text-xs font-semibold text-slate-500 block">Tiendas en papelera</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.softDeletedStores} />
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                    <span className="text-[11px] font-semibold text-slate-500 block">Usuarios sin empresa</span>
+                    <span className="text-xs font-semibold text-slate-500 block">Usuarios sin empresa</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.orphanPublicUsers + dbReport.counts.orphanAuthUsers} />
                     </span>
@@ -892,7 +897,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                         variant="destructive"
                         size="sm"
                         onClick={() => setDbConfirmPending(true)}
-                        className="shrink-0"
+                        className="h-11 md:h-8 shrink-0"
                       >
                         <IoTrashOutline className="w-4 h-4" />
                         <span>Depurar BD Huérfanos</span>
@@ -905,6 +910,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           size="sm"
                           onClick={() => setDbConfirmPending(false)}
                           disabled={dbExecuting}
+                          className="h-11 md:h-8"
                         >
                           Cancelar
                         </Button>
@@ -914,6 +920,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           size="sm"
                           onClick={handleExecuteDbOrphansCleanup}
                           disabled={dbExecuting}
+                          className="h-11 md:h-8"
                         >
                           <IoTrashOutline className="w-4 h-4" />
                           <span>{dbExecuting ? 'Depurando...' : 'Confirmar Depuración'}</span>
@@ -950,7 +957,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                         {DB_FK_FIX_LABELS.filter(({ key }) => Number(dbReport.counts[key]) > 0).map(
                           ({ key, label }) => (
                             <div key={key} className="px-3.5 py-2 flex items-center justify-between gap-2">
-                              <span className="text-slate-700 font-mono text-[11px]">{label}</span>
+                              <span className="text-slate-700 font-mono text-xs">{label}</span>
                               <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-bold font-mono tabular-nums">
                                 {dbReport.counts[key]}
                               </span>
@@ -970,9 +977,9 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                             <div key={st.id} className="px-3.5 py-2 flex items-center justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="font-semibold text-slate-900 truncate">{st.businessName}</div>
-                                <div className="font-mono text-[11px] text-slate-500 truncate">/{st.username}</div>
+                                <div className="font-mono text-xs text-slate-500 truncate">/{st.username}</div>
                               </div>
-                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[11px] font-bold shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-xs font-bold shrink-0">
                                 Papelera
                               </span>
                             </div>
@@ -980,7 +987,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                           {dbReport.samples.orphanUsers.map((u) => (
                             <div key={u.id} className="px-3.5 py-2 flex items-center justify-between gap-2">
                               <span className="font-mono text-slate-700 truncate">{u.email}</span>
-                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold shrink-0">
                                 Usuario huérfano
                               </span>
                             </div>
@@ -1089,12 +1096,12 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 </div>
               </div>
 
-              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-row justify-end">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setSelectedLog(null)}
-                  className="w-full"
+                  className="w-full min-h-11 md:min-h-9"
                 >
                   Cerrar
                 </Button>
