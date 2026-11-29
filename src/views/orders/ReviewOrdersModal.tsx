@@ -94,8 +94,8 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[92dvh] flex flex-col">
-        <DialogHeader className="px-4 pt-3 pb-2.5 pr-10 border-b border-slate-100 space-y-2 text-center sm:text-center shrink-0">
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-lg p-0 gap-0 overflow-hidden sm:max-h-[92dvh] sm:rounded-3xl flex flex-col">
+        <DialogHeader className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-3 pb-2.5 pr-12 border-b border-slate-100 space-y-2 text-center sm:text-center shrink-0">
           <div>
             <DialogTitle className="text-sm font-bold text-slate-900">Revisar pedidos</DialogTitle>
             {!isFinished ? (
@@ -128,7 +128,7 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
             <Button
               type="button"
               onClick={onClose}
-              className="w-full h-9 rounded-xl font-bold"
+              className="w-full h-11 sm:h-9 rounded-xl font-bold select-none"
             >
               Volver a pedidos
             </Button>
@@ -228,13 +228,13 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
             </div>
 
             {/* Footer Actions */}
-            <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-white flex-row items-center gap-2.5 shrink-0">
+            <DialogFooter className="px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-2.5 border-t border-slate-100 bg-white flex-row items-center gap-2.5 shrink-0">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleRejectCurrent}
                 disabled={isBusy}
-                className="flex-1 h-9 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-bold"
+                className="flex-1 h-11 sm:h-9 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-bold select-none active:scale-[0.98]"
               >
                 <IoCloseOutline className="w-4 h-4" />
                 <span>Rechazar</span>
@@ -243,7 +243,7 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
                 type="button"
                 onClick={handleAcceptCurrent}
                 disabled={isBusy}
-                className="flex-1 h-9 rounded-xl font-bold"
+                className="flex-1 h-11 sm:h-9 rounded-xl font-bold select-none active:scale-[0.98]"
               >
                 <IoCheckmarkOutline className="w-4 h-4" />
                 <span>{isBusy ? 'Aceptando...' : 'Aceptar pedido'}</span>

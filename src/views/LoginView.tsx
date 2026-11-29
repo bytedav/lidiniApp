@@ -241,15 +241,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
   if (isPasswordRecoveryMode) {
     return (
       <AuthFramedStage>
-        <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
+        <Card className="w-full max-w-[25rem] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-5 sm:p-6 gap-0">
           <div className="mb-4">
-            <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mb-2.5">
-              <IoKeyOutline className="w-4.5 h-4.5" />
+            <div className="w-10 h-10 md:w-9 md:h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mb-2.5">
+              <IoKeyOutline className="w-5 h-5 md:w-4.5 md:h-4.5" />
             </div>
-            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
+            <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
               Nueva contraseña
             </h1>
-            <p className="text-[13px] text-slate-500 mt-1">
+            <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
               Ingresa tu nueva clave de acceso de al menos 8 caracteres.
             </p>
           </div>
@@ -265,22 +265,22 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <form onSubmit={handleUpdatePassword} className="space-y-3">
               {recoveryError && (
                 <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl">
-                  <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+                  <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
                     {recoveryError}
                   </AlertDescription>
                 </Alert>
               )}
 
               <Field className="gap-1.5">
-                <FieldLabel className="text-[13px] font-semibold text-slate-800">
+                <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
                   Nueva contraseña
                 </FieldLabel>
-                <InputGroup className="h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                <InputGroup className="h-11 md:h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
                   <InputGroupInput
                     type={showNewPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="h-full px-3.5 text-sm text-slate-900"
+                    className="h-full px-3.5 text-base md:text-sm text-slate-900"
                     placeholder="Mínimo 8 caracteres"
                     required
                   />
@@ -302,14 +302,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </Field>
 
               <Field className="gap-1.5">
-                <FieldLabel className="text-[13px] font-semibold text-slate-800">
+                <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
                   Confirmar contraseña
                 </FieldLabel>
                 <Input
                   type={showNewPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 shadow-none"
+                  className="h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm text-slate-900 shadow-none"
                   placeholder="Repite tu contraseña"
                   required
                 />
@@ -318,7 +318,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <Button
                 type="submit"
                 disabled={isUpdatingPassword}
-                className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
+                className="w-full h-11 md:h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
               >
                 {isUpdatingPassword ? (
                   <>
@@ -354,12 +354,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
           }
         }}
       >
-        <DialogContent className="max-w-sm rounded-2xl p-4 sm:p-5 text-slate-800 space-y-3 border-slate-200/90">
+        <DialogContent className="md:max-w-sm rounded-2xl p-4 sm:p-5 text-slate-800 space-y-3 border-slate-200/90">
           <DialogHeader className="text-left">
             <DialogTitle className="text-lg font-bold text-slate-900">
               Recuperar contraseña
             </DialogTitle>
-            <DialogDescription className="text-[13.5px] text-slate-500 leading-relaxed">
+            <DialogDescription className="text-sm md:text-[0.84375rem] text-slate-500 leading-relaxed">
               Ingresa el correo electrónico asociado a tu cuenta para enviarte un enlace de recuperación.
             </DialogDescription>
           </DialogHeader>
@@ -367,24 +367,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
+            className="h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm"
             placeholder="ejemplo@correo.com"
           />
           {forgotEmailSent && (
             <Alert className="bg-emerald-50 border-emerald-200 text-emerald-800 rounded-xl p-3">
-              <AlertDescription className="col-span-full text-[13px] font-medium text-emerald-800">
+              <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-emerald-800">
                 ✓ Se ha enviado el correo de recuperación. Revisa tu bandeja de entrada.
               </AlertDescription>
             </Alert>
           )}
           {forgotEmailError && (
             <Alert variant="destructive" className="bg-rose-50 border-rose-200 text-rose-700 rounded-xl p-3">
-              <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+              <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
                 {forgotEmailError}
               </AlertDescription>
             </Alert>
           )}
-          <DialogFooter className="flex-row justify-end gap-2 pt-1">
+          <DialogFooter className="gap-2 pt-1">
             <Button
               type="button"
               variant="outline"
@@ -393,7 +393,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 setForgotEmailSent(false);
                 setForgotEmailError(null);
               }}
-              className="rounded-xl text-[13px] font-semibold"
+              className="rounded-xl text-sm md:text-[0.8125rem] font-semibold"
             >
               Cerrar
             </Button>
@@ -411,7 +411,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   setForgotEmailError(res.error || 'Error enviando enlace.');
                 }
               }}
-              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold"
             >
               {isSendingReset ? 'Enviando...' : 'Enviar enlace'}
             </Button>
@@ -420,33 +420,33 @@ export const LoginView: React.FC<LoginViewProps> = ({
       </Dialog>
 
       {/* Centered White Login Card */}
-      <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
+      <Card className="w-full max-w-[25rem] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-5 sm:p-6 gap-0">
         {invitePreview && (
-          <div className="mb-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[12px] text-emerald-950 leading-normal">
+          <div className="mb-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950 leading-normal">
             Inicia sesión con <strong>{invitePreview.invitedEmail}</strong> para unirte a{' '}
             <strong>{invitePreview.storeName}</strong> ({invitePreview.role}).
           </div>
         )}
-        <div className="mb-3.5">
-          <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
+        <div className="mb-4">
+          <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
             ¡Bienvenido de nuevo!
           </h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
+          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
             Ingresa tus credenciales para acceder a tu tienda.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           {errorMessage && (
             <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl">
-              <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+              <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
                 {errorMessage}
               </AlertDescription>
             </Alert>
           )}
 
           {infoMessage && (
-            <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-[13px] rounded-xl font-medium space-y-2.5">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-sm md:text-[0.8125rem] rounded-xl font-medium space-y-2.5">
               <p>{infoMessage}</p>
               {onNavigateToSignup && (
                 <Button
@@ -463,7 +463,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           {/* E-mail field */}
           <Field className="gap-1.5">
-            <FieldLabel htmlFor="login-email" className="text-[13px] font-semibold text-slate-800">
+            <FieldLabel htmlFor="login-email" className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
               Email
             </FieldLabel>
             <Input
@@ -476,7 +476,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 if (errorMessage) setErrorMessage(null);
                 if (infoMessage) setInfoMessage(null);
               }}
-              className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
+              className="h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
               placeholder="ejemplo@correo.com"
               required
             />
@@ -485,19 +485,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* Password field */}
           <Field className="gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <FieldLabel htmlFor="login-password" className="text-[13px] font-semibold text-slate-800">
+              <FieldLabel htmlFor="login-password" className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
                 Contraseña
               </FieldLabel>
               <Button
                 type="button"
                 variant="link"
                 onClick={() => setShowForgotModal(true)}
-                className="h-auto p-0 text-[12.5px] text-[#164e43] hover:text-[#123e35] font-medium"
+                className="h-auto p-0 py-1 md:py-0 text-[0.8125rem] md:text-[0.78125rem] text-[#164e43] hover:text-[#123e35] font-medium"
               >
                 ¿Olvidaste tu contraseña?
               </Button>
             </div>
-            <InputGroup className="h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+            <InputGroup className="h-11 md:h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
               <InputGroupInput
                 id="login-password"
                 type={showPassword ? 'text' : 'password'}
@@ -509,7 +509,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   if (infoMessage) setInfoMessage(null);
                 }}
                 placeholder="Tu contraseña"
-                className="h-full px-3.5 text-sm text-slate-900 placeholder:text-slate-400"
+                className="h-full px-3.5 text-base md:text-sm text-slate-900 placeholder:text-slate-400"
                 required
               />
               <InputGroupAddon align="inline-end" className="pr-1.5">
@@ -533,7 +533,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <Button
             type="submit"
             disabled={isLoading || isGoogleLoading || !canSubmit}
-            className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-slate-300 disabled:text-white disabled:opacity-100 shadow-none transition-colors mt-1"
+            className="w-full h-11 md:h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-slate-300 disabled:text-white disabled:opacity-100 shadow-none transition-colors mt-1"
           >
             {isLoading ? (
               <>
@@ -557,7 +557,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           variant="outline"
           disabled={isLoading || isGoogleLoading}
           onClick={handleGoogleSignIn}
-          className="w-full h-10 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm shadow-none gap-2.5"
+          className="w-full h-11 md:h-10 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm shadow-none gap-2.5"
         >
           {isGoogleLoading ? (
             <>
@@ -573,13 +573,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </Button>
 
         {onNavigateToSignup && (
-          <p className="mt-3.5 text-center text-[13px] text-slate-500">
+          <p className="mt-4 text-center text-sm md:text-[0.8125rem] text-slate-500">
             ¿Aún no tienes una cuenta?{' '}
             <Button
               type="button"
               variant="link"
               onClick={onNavigateToSignup}
-              className="h-auto p-0 text-[#164e43] hover:text-[#123e35] font-semibold text-[13px]"
+              className="h-auto p-0 py-1 md:py-0 text-[#164e43] hover:text-[#123e35] font-semibold text-sm md:text-[0.8125rem]"
             >
               Crear cuenta gratis
             </Button>

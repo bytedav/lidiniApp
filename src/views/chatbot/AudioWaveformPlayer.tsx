@@ -102,15 +102,15 @@ export const AudioWaveformPlayer: React.FC<AudioWaveformPlayerProps> = ({
   };
 
   return (
-    <div className="flex items-center gap-2.5 py-0.5 min-w-[200px] sm:min-w-[235px]">
+    <div className="flex items-center gap-2.5 py-0.5 min-w-[12.5rem] sm:min-w-[14.6875rem]">
       <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         onClick={togglePlay}
         aria-label={isPlaying ? 'Pausar nota de voz' : 'Reproducir nota de voz'}
-        className={`rounded-full shrink-0 ${
+        className={`rounded-full shrink-0 md:size-8 ${
           isDarkBubble
             ? 'bg-white/15 hover:bg-white/25 text-white hover:text-white'
             : 'bg-[#f0fdf4] hover:bg-[#d1fae5] text-[#164e43] hover:text-[#164e43]'
@@ -128,7 +128,7 @@ export const AudioWaveformPlayer: React.FC<AudioWaveformPlayerProps> = ({
         )}
       </Button>
 
-      <div className="flex-1 min-w-0 flex items-center gap-[3px] h-7" aria-label="Onda de audio">
+      <div className="flex-1 min-w-0 flex items-center gap-[0.1875rem] h-7" aria-label="Onda de audio">
         {bars.map((heightPx, idx) => {
           const isPlayed = idx < activeCount;
           return (
@@ -136,9 +136,9 @@ export const AudioWaveformPlayer: React.FC<AudioWaveformPlayerProps> = ({
               key={idx}
               type="button"
               onClick={() => handleSeekBar(idx)}
-              style={{ height: `${heightPx}px` }}
+              style={{ height: `${heightPx / 16}rem` }}
               aria-label={`Ir al segundo ${idx + 1}`}
-              className={`w-[3px] rounded-full transition-colors cursor-pointer shrink-0 ${
+              className={`w-[0.1875rem] rounded-full transition-colors cursor-pointer shrink-0 ${
                 isDarkBubble
                   ? isPlayed
                     ? 'bg-white'
@@ -154,7 +154,7 @@ export const AudioWaveformPlayer: React.FC<AudioWaveformPlayerProps> = ({
 
       {duration > 0 && (
         <span
-          className={`text-[11px] tabular-nums shrink-0 ${
+          className={`text-xs md:text-[0.6875rem] tabular-nums shrink-0 ${
             isDarkBubble ? 'text-emerald-100/85' : 'text-slate-500'
           }`}
         >

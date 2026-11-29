@@ -159,7 +159,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`w-[295px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#18191c] text-white border border-slate-700/80 shadow-2xl overflow-hidden ${
+      className={`w-[18.4375rem] sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#18191c] text-white border border-slate-700/80 shadow-2xl overflow-hidden ${
         align === 'right' ? 'right-0' : 'left-0'
       }`}
     >
@@ -178,7 +178,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
                 setSearch('');
                 setActiveCatId(cat.id);
               }}
-              className={`flex-1 h-8 rounded-none pb-2 text-base border-b-2 hover:bg-transparent ${
+              className={`flex-1 h-11 md:h-8 rounded-none pb-2 text-base border-b-2 hover:bg-transparent ${
                 isActive
                   ? 'border-[#10b981] text-white hover:text-white'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -199,16 +199,16 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar emoji..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg bg-white text-slate-900 text-xs placeholder-slate-400 border-transparent focus-visible:border-[#10b981]"
+            className="w-full h-11 md:h-9 pl-9 pr-3 rounded-lg bg-white text-slate-900 text-base md:text-xs placeholder-slate-400 border-transparent focus-visible:border-[#10b981]"
           />
         </div>
       </div>
 
       {/* Grid */}
-      <div className="px-3 py-2 max-h-[225px] overflow-y-auto space-y-2.5">
+      <div className="px-3 py-2 max-h-[14.0625rem] overflow-y-auto space-y-2.5">
         {filteredCategories.map((cat) => (
           <div key={cat.id}>
-            <p className="text-[11.5px] font-semibold text-slate-300 mb-1.5">{cat.label}</p>
+            <p className="text-xs font-semibold text-slate-300 mb-1.5">{cat.label}</p>
             {cat.items.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center">Sin emojis coincidentes</p>
             ) : (
@@ -219,7 +219,7 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
                     type="button"
                     variant="ghost"
                     onClick={() => onSelectEmoji(item.char)}
-                    className="h-9 p-0 rounded-lg hover:bg-white/10 text-xl"
+                    className="h-11 md:h-9 p-0 rounded-lg hover:bg-white/10 text-xl"
                   >
                     {item.char}
                   </Button>

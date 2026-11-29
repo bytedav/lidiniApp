@@ -3310,10 +3310,10 @@ export default function App() {
     <div
       className={`${
         isChatbotTab || isOrdersTab || isMiWebTab || isSellerFlowsTab
-          ? 'h-[100dvh] overflow-hidden'
+          ? 'h-dvh overflow-hidden'
           : isProductsTab || isContactsTab
-            ? 'min-h-screen md:h-[100dvh] md:overflow-hidden'
-            : 'min-h-screen'
+            ? 'min-h-dvh md:h-dvh md:overflow-hidden'
+            : 'min-h-dvh'
       } flex flex-col bg-background text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
     >
       {isLoggingOut && (
@@ -3323,12 +3323,12 @@ export default function App() {
         </div>
       )}
       {screen === 'dashboard' && isSystemSuspended && (
-        <div className="min-h-screen flex flex-col bg-background">
-          <header className="bg-white border-b border-slate-200 px-3.5 sm:px-4 h-12 sm:h-13 flex items-center justify-between">
+        <div className="min-h-dvh flex flex-col bg-background">
+          <header className="bg-white border-b border-slate-200 px-3.5 sm:px-4 h-13 md:h-12 flex items-center justify-between pt-[env(safe-area-inset-top)] md:pt-0">
             <div className="flex items-center gap-2">
               <span className="text-lg font-black tracking-tight text-[#1b4d3e]">LIDINI</span>
               {settings.businessName && (
-                <span className="text-xs font-semibold text-slate-500 truncate max-w-[180px] sm:max-w-xs">
+                <span className="text-xs font-semibold text-slate-500 truncate max-w-[11.25rem] sm:max-w-xs">
                   • {settings.businessName}
                 </span>
               )}
@@ -3611,14 +3611,14 @@ export default function App() {
               <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#e55663]/10 text-[#e55663] text-[11px] font-bold uppercase tracking-wide shrink-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#e55663]/10 text-[#e55663] text-xs md:text-[0.6875rem] font-bold uppercase tracking-wide shrink-0">
                       Plan inactivo
                     </span>
                     <p className="text-sm leading-snug text-slate-700">
                       Tu cuenta ha sido desactivada debido a tu plan actual.{' '}
                       <strong className="font-semibold text-slate-900">
                         ¡Ya está disponible el nuevo{' '}
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase bg-[#86efac] text-slate-800 align-middle">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase bg-[#86efac] text-slate-800 align-middle">
                           PLAN INICIAL
                         </span>
                         !
@@ -3630,7 +3630,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleOpenUpgradePlanFromBanner}
-                      className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-11 md:min-h-9 px-4 py-2 bg-[#e55663] hover:bg-[#d64552] active:scale-[0.98] text-white font-semibold text-sm md:text-[0.8125rem] rounded-xl shadow-2xs transition-all cursor-pointer select-none whitespace-nowrap shrink-0"
                     >
                       Mejorar Plan
                     </button>
@@ -3638,10 +3638,10 @@ export default function App() {
                 </div>
               </div>
             ) : hasExceededProductLimit ? (
-              <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
+              <div role="alert" className="mx-3 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#e55663]/10 text-[#e55663] text-[11px] font-bold uppercase tracking-wide shrink-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#e55663]/10 text-[#e55663] text-xs md:text-[0.6875rem] font-bold uppercase tracking-wide shrink-0">
                       Límite excedido
                     </span>
                     <p className="text-sm leading-snug text-slate-700">
@@ -3653,7 +3653,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleOpenUpgradePlanFromBanner}
-                      className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-11 md:min-h-9 px-4 py-2 bg-[#e55663] hover:bg-[#d64552] active:scale-[0.98] text-white font-semibold text-sm md:text-[0.8125rem] rounded-xl shadow-2xs transition-all cursor-pointer select-none whitespace-nowrap shrink-0"
                     >
                       Mejorar mi plan
                     </button>
@@ -4434,7 +4434,7 @@ export default function App() {
             ) : (
               <IoCheckmarkCircle className="w-5 h-5 text-[#22c55e] shrink-0" />
             )}
-            <span className="flex-1 text-[13px] font-medium leading-snug text-white">
+            <span className="flex-1 text-sm md:text-[0.8125rem] font-medium leading-snug text-white">
               {authNotice.text}
             </span>
             <Button
@@ -4491,15 +4491,15 @@ export default function App() {
 
       {/* Help Modal */}
       <Dialog open={isHelpModalOpen} onOpenChange={setIsHelpModalOpen}>
-        <DialogContent className="max-w-sm rounded-2xl p-4 text-xs gap-2.5">
+        <DialogContent className="md:max-w-sm rounded-2xl p-4 text-xs gap-2.5">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-xl font-bold">
             💬
           </div>
           <DialogHeader>
-            <DialogTitle className="text-[15px] font-bold text-slate-900">
+            <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">
               Centro de Ayuda LIDINI
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-600">
+            <DialogDescription className="text-sm md:text-xs text-slate-600">
               ¿Necesitas soporte técnico o tienes dudas con tu tienda? Estamos listos para ayudarte vía WhatsApp oficial.
             </DialogDescription>
           </DialogHeader>
@@ -4508,13 +4508,13 @@ export default function App() {
               href={`https://wa.me/${supportWhatsapp.replace(/\D/g, '')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2.5 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between transition-colors"
+              className="min-h-11 md:min-h-9 p-2.5 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 text-sm md:text-xs font-medium flex items-center justify-between transition-colors"
             >
               <span>WhatsApp de Soporte</span>
               <span className="font-bold">{supportWhatsapp}</span>
             </a>
           ) : supportConfigLoaded ? (
-            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-sm md:text-xs">
               Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.
             </div>
           ) : (
@@ -4528,7 +4528,7 @@ export default function App() {
               type="button"
               size="sm"
               onClick={() => setIsHelpModalOpen(false)}
-              className="px-4 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs"
+              className="px-4 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-sm md:text-xs"
             >
               Cerrar
             </Button>
@@ -4538,12 +4538,12 @@ export default function App() {
 
       {/* Global Feedback Modal ("Comparte tu sugerencia") */}
       <Dialog open={isFeedbackModalOpen} onOpenChange={setIsFeedbackModalOpen}>
-        <DialogContent className="max-w-[480px] rounded-2xl p-4 sm:p-5 gap-2.5">
+        <DialogContent className="md:max-w-[30rem] rounded-2xl p-4 sm:p-5 gap-2.5">
           <DialogHeader className="pr-6">
-            <DialogTitle className="text-base sm:text-[18px] font-bold text-slate-900">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Comparte tu sugerencia
             </DialogTitle>
-            <DialogDescription className="text-[13px] text-slate-500 leading-snug">
+            <DialogDescription className="text-sm md:text-[0.8125rem] text-slate-500 leading-snug">
               ¡Ayúdanos a mejorar LIDINI! Leemos cada mensaje para seguir mejorando.
             </DialogDescription>
           </DialogHeader>
@@ -4562,7 +4562,7 @@ export default function App() {
               }, 300);
             }}
           >
-            <Label htmlFor="global-feedback-textarea" className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
+            <Label htmlFor="global-feedback-textarea" className="block text-sm md:text-[0.78125rem] font-semibold text-slate-800 mb-1.5">
               Tu sugerencia
             </Label>
             <Textarea
@@ -4571,7 +4571,7 @@ export default function App() {
               onChange={(e) => setGlobalFeedbackText(e.target.value)}
               placeholder="Cuéntanos qué te gustaría mejorar o qué te gustaría ver..."
               rows={4}
-              className="p-3 text-[13px] bg-white rounded-xl border-2 border-[#164e43]/35 focus-visible:border-[#164e43] focus-visible:ring-[#10b981]/20 resize-y text-slate-900 placeholder:text-slate-400"
+              className="p-3 text-base md:text-sm bg-white rounded-xl border-2 border-[#164e43]/35 focus-visible:border-[#164e43] focus-visible:ring-[#10b981]/20 resize-y text-slate-900 placeholder:text-slate-400"
               required
             />
             <DialogFooter className="gap-2 mt-3.5">
@@ -4579,14 +4579,14 @@ export default function App() {
                 type="button"
                 variant="outline"
                 onClick={() => setIsFeedbackModalOpen(false)}
-                className="px-3.5 py-1.5 text-[13px] font-semibold text-slate-700 border-slate-200 rounded-xl"
+                className="px-3.5 py-1.5 text-sm md:text-[0.8125rem] font-semibold text-slate-700 border-slate-200 rounded-xl"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={globalFeedbackSent || !globalFeedbackText.trim()}
-                className="px-4 py-1.5 text-[13px] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] rounded-xl"
+                className="px-4 py-1.5 text-sm md:text-[0.8125rem] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] rounded-xl"
               >
                 {globalFeedbackSent ? '¡Enviado!' : 'Enviar'}
               </Button>

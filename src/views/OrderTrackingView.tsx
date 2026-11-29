@@ -182,8 +182,8 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
   );
 
   return (
-    <div className="min-h-screen bg-background text-slate-900 flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 h-12 flex items-center justify-between">
+    <div className="min-h-dvh bg-background text-slate-900 flex flex-col">
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 min-h-14 md:min-h-12 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           {order?.store?.logoUrl ? (
             <img
@@ -203,7 +203,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
             <p className="text-sm font-bold text-slate-900 truncate">
               {order?.store?.businessName || 'Seguimiento de Pedido'}
             </p>
-            <p className="text-[11px] text-slate-500">Estado en tiempo real</p>
+            <p className="text-xs text-slate-500">Estado en tiempo real</p>
           </div>
         </div>
 
@@ -212,14 +212,14 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
           variant="outline"
           size="xs"
           onClick={() => void loadOrder(false)}
-          className="whitespace-nowrap"
+          className="whitespace-nowrap h-11 md:h-7 px-3.5 md:px-2.5 rounded-xl md:rounded-lg select-none active:scale-[0.98]"
         >
           <IoRefreshOutline className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>Actualizar</span>
         </Button>
       </header>
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-3 py-3 sm:py-4 space-y-3">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 py-3 sm:py-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3">
         {loading && !order ? (
           <div className="space-y-3">
             <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
@@ -261,6 +261,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
               type="button"
               size="sm"
               onClick={onGoToApp}
+              className="h-11 md:h-8 px-4 rounded-xl md:rounded-lg select-none active:scale-[0.98]"
             >
               Ir al inicio
             </Button>
@@ -298,7 +299,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                     {order.stageLabel || order.status}
                   </Badge>
                   {order.paymentCondition && (
-                    <Badge variant="outline" className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border-slate-200">
+                    <Badge variant="outline" className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border-slate-200">
                       {PAYMENT_CONDITION_LABELS[order.paymentCondition] || order.paymentCondition}
                     </Badge>
                   )}
@@ -337,7 +338,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                               />
                             )}
                             <span
-                              className={`text-[11px] sm:text-xs leading-tight truncate ${
+                              className={`text-xs leading-tight truncate ${
                                 current
                                   ? 'font-bold text-slate-900'
                                   : done
@@ -386,7 +387,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
               <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
                       Pago pendiente
                     </p>
                     <h2 className="text-base font-bold text-slate-900 mt-0.5">Mercado Pago</h2>
@@ -417,7 +418,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                     <p className="text-xs text-slate-600">
                       Completa tu pago de forma segura con tarjeta, Yape o PagoEfectivo a través de Mercado Pago.
                     </p>
-                    <Button asChild className="w-full sm:w-auto px-5 py-2.5 h-auto bg-[#009ee3] hover:bg-[#008ed0] text-white text-xs font-bold rounded-xl">
+                    <Button asChild className="w-full sm:w-auto px-5 py-2.5 min-h-11 md:min-h-9 h-auto bg-[#009ee3] hover:bg-[#008ed0] text-white text-xs font-bold rounded-xl select-none active:scale-[0.98]">
                       <a
                         href={activeMpCheckoutUrl}
                         target="_blank"
@@ -473,7 +474,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
               {cleanWa && (
                 <div className="pt-3 border-t border-slate-100">
-                  <Button asChild className="w-full sm:w-auto px-4 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg">
+                  <Button asChild className="w-full sm:w-auto px-4 py-2.5 min-h-11 md:min-h-9 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-xl md:rounded-lg select-none active:scale-[0.98]">
                     <a
                       href={`https://wa.me/${cleanWa}?text=${encodeURIComponent(
                         `Hola ${order.store?.businessName || ''}, consulto por mi pedido #${order.id}.`

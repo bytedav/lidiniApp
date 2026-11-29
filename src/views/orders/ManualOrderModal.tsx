@@ -358,9 +358,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
         if (!next && !isSubmitting) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[94dvh] flex flex-col">
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-4xl p-0 gap-0 overflow-hidden sm:max-h-[94dvh] sm:rounded-3xl flex flex-col">
         {/* Header */}
-        <DialogHeader className="px-4 sm:px-5 py-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 sm:py-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
           <div className="flex items-center gap-2.5">
             <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               {initialPreset === 'caja' ? 'Nuevo pedido en Caja' : 'Nuevo pedido'}
@@ -388,7 +388,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   variant="outline"
                   size="xs"
                   onClick={() => setIsTestOrder((v) => !v)}
-                  className={`rounded-lg gap-1.5 font-semibold ${
+                  className={`h-11 sm:h-7 px-3 sm:px-2.5 rounded-lg gap-1.5 font-semibold select-none active:scale-[0.98] ${
                     isTestOrder
                       ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900'
                       : 'border-slate-200 bg-white text-slate-600'
@@ -405,7 +405,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 </Label>
                 <Select value={salesChannel || undefined} onValueChange={setSalesChannel}>
                   <SelectTrigger
-                    className={`w-full h-11 rounded-xl text-sm bg-white ${
+                    className={`w-full h-11 sm:h-10 rounded-xl text-base sm:text-sm bg-white ${
                       salesChannel ? 'border-slate-200 text-slate-900' : 'border-[#164e43]/60 text-slate-500'
                     }`}
                   >
@@ -432,7 +432,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="Ej: +51 987 654 321"
-                    className="h-11 rounded-xl border-slate-200 tabular-nums"
+                    className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 tabular-nums"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -445,7 +445,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Cliente"
-                    className="h-11 rounded-xl border-slate-200"
+                    className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200"
                   />
                 </div>
               </div>
@@ -456,7 +456,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShippingOpen((v) => !v)}
-                className="w-full px-3.5 py-2.5 bg-slate-50/60 hover:bg-slate-50 flex items-center justify-between text-left cursor-pointer transition-colors"
+                className="w-full min-h-11 px-3.5 py-2.5 bg-slate-50/60 hover:bg-slate-50 flex items-center justify-between text-left cursor-pointer transition-colors"
               >
                 <div className="text-sm font-bold text-slate-900">
                   Envío y dirección{' '}
@@ -492,7 +492,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           }
                         }}
                       >
-                        <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-sm">
+                        <SelectTrigger className="w-full h-11 sm:h-10 rounded-xl border-slate-200 bg-white text-base sm:text-sm">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -507,7 +507,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         </SelectContent>
                       </Select>
                       {shippingOptions.length === 0 && (
-                        <p className="text-[11px] text-amber-700">
+                        <p className="text-xs sm:text-[0.6875rem] text-amber-700">
                           Configura tus zonas y modalidades en Ajustes → Envíos y plazos.
                         </p>
                       )}
@@ -524,7 +524,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         value={shippingCostStr}
                         onChange={(e) => setShippingCostStr(e.target.value)}
                         placeholder="0.00"
-                        className="h-10 rounded-xl border-slate-200 tabular-nums"
+                        className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 tabular-nums"
                       />
                     </div>
                   </div>
@@ -535,7 +535,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         Documento
                       </Label>
                       <Select value={docType} onValueChange={(v) => setDocType(v as 'DNI' | 'CE' | 'RUC')}>
-                        <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-sm">
+                        <SelectTrigger className="w-full h-11 sm:h-10 rounded-xl border-slate-200 bg-white text-base sm:text-sm">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -555,7 +555,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         value={docNumber}
                         onChange={(e) => setDocNumber(e.target.value)}
                         placeholder="Ej: 74561234"
-                        className="h-10 rounded-xl border-slate-200 tabular-nums"
+                        className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 tabular-nums"
                       />
                     </div>
                   </div>
@@ -571,7 +571,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         value={shippingAddress}
                         onChange={(e) => setShippingAddress(e.target.value)}
                         placeholder="Av. / Jr. / Agencia..."
-                        className="h-10 rounded-xl border-slate-200"
+                        className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -584,7 +584,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         value={shippingDistrict}
                         onChange={(e) => setShippingDistrict(e.target.value)}
                         placeholder="Ej: Miraflores, Lima"
-                        className="h-10 rounded-xl border-slate-200"
+                        className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200"
                       />
                     </div>
                   </div>
@@ -599,7 +599,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Instrucciones especiales de empaque o entrega..."
-                      className="h-10 rounded-xl border-slate-200"
+                      className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200"
                     />
                   </div>
                 </div>
@@ -615,7 +615,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   variant="link"
                   size="xs"
                   onClick={() => setShowCustomItem((v) => !v)}
-                  className="h-auto p-0 text-xs font-semibold text-[#164e43]"
+                  className="min-h-11 sm:min-h-0 h-auto p-0 text-xs font-semibold text-[#164e43]"
                 >
                   + Agregar producto personalizado
                 </Button>
@@ -624,7 +624,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               {showCustomItem && (
                 <div className="p-3.5 rounded-xl border border-emerald-200 bg-[#ecfdf5]/40 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                   <div className="sm:col-span-6 space-y-1">
-                    <Label htmlFor="custom-item-name" className="text-[11px] font-semibold text-slate-700">
+                    <Label htmlFor="custom-item-name" className="text-xs sm:text-[0.6875rem] font-semibold text-slate-700">
                       Nombre del producto
                     </Label>
                     <Input
@@ -633,11 +633,11 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={customItemName}
                       onChange={(e) => setCustomItemName(e.target.value)}
                       placeholder="Ej: Servicio express / Ítem especial"
-                      className="h-9 rounded-lg border-slate-200 bg-white text-xs"
+                      className="h-11 sm:h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs"
                     />
                   </div>
                   <div className="sm:col-span-3 space-y-1">
-                    <Label htmlFor="custom-item-price" className="text-[11px] font-semibold text-slate-700">
+                    <Label htmlFor="custom-item-price" className="text-xs sm:text-[0.6875rem] font-semibold text-slate-700">
                       Precio (S/)
                     </Label>
                     <Input
@@ -648,7 +648,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={customItemPrice}
                       onChange={(e) => setCustomItemPrice(e.target.value)}
                       placeholder="0.00"
-                      className="h-9 rounded-lg border-slate-200 bg-white text-xs tabular-nums"
+                      className="h-11 sm:h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs tabular-nums"
                     />
                   </div>
                   <div className="sm:col-span-3">
@@ -656,7 +656,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       type="button"
                       size="sm"
                       onClick={handleAddCustomItem}
-                      className="w-full h-9 rounded-lg text-xs font-bold"
+                      className="w-full h-11 sm:h-9 rounded-lg text-xs font-bold"
                     >
                       Añadir
                     </Button>
@@ -672,7 +672,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
                   placeholder="Buscar producto..."
-                  className="h-11 pl-10 rounded-xl border-slate-200"
+                  className="h-11 sm:h-10 text-base sm:text-sm pl-10 rounded-xl border-slate-200"
                 />
               </div>
 
@@ -713,7 +713,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           type="button"
                           size="sm"
                           onClick={() => handleProductAddClick(product)}
-                          className="rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 gap-1"
+                          className="h-11 sm:h-8 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 gap-1 select-none active:scale-[0.98]"
                         >
                           <IoAddOutline className="w-4 h-4" />
                           <span>Agregar</span>
@@ -736,7 +736,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       variant="ghost"
                       size="xs"
                       onClick={() => setVariantPickerProduct(null)}
-                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                      className="h-11 sm:h-7 px-3 sm:px-2 text-xs font-semibold text-slate-500 hover:text-slate-800"
                     >
                       Cerrar
                     </Button>
@@ -757,7 +757,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           );
                           setVariantPickerProduct(null);
                         }}
-                        className="rounded-xl bg-white border-slate-200 hover:border-[#164e43] text-xs font-semibold text-slate-800 tabular-nums"
+                        className="h-11 sm:h-7 rounded-xl bg-white border-slate-200 hover:border-[#164e43] text-xs font-semibold text-slate-800 tabular-nums"
                       >
                         {opt.name} · {formatMoney(Number(variantPickerProduct.price || 0) + Number(opt.price || 0))}
                       </Button>
@@ -774,7 +774,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   </div>
                   <div className="border border-slate-200 rounded-2xl divide-y divide-slate-100 bg-slate-50/40">
                     {cartItems.map((it) => (
-                      <div key={it.key} className="p-3 flex items-center justify-between gap-3">
+                      <div key={it.key} className="p-3 flex items-center justify-between gap-2.5 flex-wrap">
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-semibold text-slate-900 truncate">{it.name}</div>
                           <div className="text-xs text-slate-500 tabular-nums">
@@ -786,7 +786,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             <button
                               type="button"
                               onClick={() => updateCartQty(it.key, -1)}
-                              className="w-8 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer font-bold"
+                              className="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer font-bold select-none active:scale-[0.98]"
                             >
                               −
                             </button>
@@ -796,7 +796,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             <button
                               type="button"
                               onClick={() => updateCartQty(it.key, 1)}
-                              className="w-8 h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer font-bold"
+                              className="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer font-bold select-none active:scale-[0.98]"
                             >
                               +
                             </button>
@@ -810,7 +810,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             size="icon-sm"
                             onClick={() => removeCartItem(it.key)}
                             aria-label="Eliminar producto"
-                            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            className="h-11 w-11 sm:h-8 sm:w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                           >
                             <IoTrashOutline className="w-4 h-4" />
                           </Button>
@@ -832,7 +832,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   value={paymentMethod || '__none__'}
                   onValueChange={(val) => setPaymentMethod(val === '__none__' ? '' : val)}
                 >
-                  <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white text-sm">
+                  <SelectTrigger className="w-full h-11 sm:h-10 rounded-xl border-slate-200 bg-white text-base sm:text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -847,7 +847,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   </SelectContent>
                 </Select>
                 {paymentOptions.length === 0 && (
-                  <p className="text-[11px] text-amber-700">
+                  <p className="text-xs sm:text-[0.6875rem] text-amber-700">
                     Activa tus métodos de pago en Ajustes → Métodos de pago.
                   </p>
                 )}
@@ -861,7 +861,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   value={paymentCondition}
                   onValueChange={(v) => setPaymentCondition(v as OrderPaymentCondition)}
                 >
-                  <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white text-sm">
+                  <SelectTrigger className="w-full h-11 sm:h-10 rounded-xl border-slate-200 bg-white text-base sm:text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -877,7 +877,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 <div className="md:col-span-2 p-3.5 rounded-xl border border-sky-200 bg-sky-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold text-slate-900">Monto pagado / adelantado</div>
-                    <div className="text-[11px] text-slate-600 tabular-nums">
+                    <div className="text-xs sm:text-[0.6875rem] text-slate-600 tabular-nums">
                       Saldo por cobrar: {formatMoney(Math.max(0, finalTotal - (Number(paidAmountStr) || 0)))}
                     </div>
                   </div>
@@ -889,7 +889,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     value={paidAmountStr}
                     onChange={(e) => setPaidAmountStr(e.target.value)}
                     placeholder="0.00"
-                    className="w-full sm:w-40 h-9 rounded-lg border-slate-200 bg-white font-semibold tabular-nums"
+                    className="w-full sm:w-40 h-11 sm:h-9 text-base sm:text-sm rounded-lg border-slate-200 bg-white font-semibold tabular-nums"
                   />
                 </div>
               )}
@@ -907,7 +907,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   variant="outline"
                   size="xs"
                   onClick={() => setShowPromoSection((v) => !v)}
-                  className="rounded-xl text-xs font-semibold"
+                  className="h-11 sm:h-7 px-3 sm:px-2.5 rounded-xl text-xs font-semibold"
                 >
                   {showPromoSection ? 'Ocultar' : 'Aplicar promoción'}
                 </Button>
@@ -927,7 +927,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         if (next) setManualDiscountStr('');
                       }}
                     >
-                      <SelectTrigger className="w-full h-9 rounded-xl border-slate-200 bg-white text-xs">
+                      <SelectTrigger className="w-full h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -953,7 +953,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={manualDiscountStr}
                       onChange={(e) => setManualDiscountStr(e.target.value)}
                       placeholder="0.00"
-                      className="h-9 rounded-xl border-slate-200 bg-white disabled:bg-slate-50 text-xs tabular-nums"
+                      className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white disabled:bg-slate-50 text-base sm:text-xs tabular-nums"
                     />
                   </div>
                 </div>
@@ -969,7 +969,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   variant="outline"
                   size="xs"
                   onClick={() => setShowBilling((v) => !v)}
-                  className="rounded-xl text-xs font-semibold"
+                  className="h-11 sm:h-7 px-3 sm:px-2.5 rounded-xl text-xs font-semibold"
                 >
                   {showBilling ? 'Quitar facturación' : 'Agregar datos de facturación'}
                 </Button>
@@ -988,7 +988,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           setBillingType(bt);
                           if (bt === 'Factura') setBillingDocType('RUC');
                         }}
-                        className={`rounded-xl text-xs font-bold ${
+                        className={`h-11 sm:h-8 rounded-xl text-xs font-bold ${
                           billingType === bt
                             ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                             : 'border-slate-200 bg-white text-slate-700'
@@ -1009,7 +1009,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         type="text"
                         value={billingCountry}
                         onChange={(e) => setBillingCountry(e.target.value)}
-                        className="h-10 rounded-xl border-slate-200 text-xs"
+                        className="h-11 sm:h-10 rounded-xl border-slate-200 text-base sm:text-xs"
                       />
                     </div>
                     <div className="space-y-1">
@@ -1020,7 +1020,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         value={billingDocType}
                         onValueChange={(v) => setBillingDocType(v as 'DNI' | 'RUC' | 'CE')}
                       >
-                        <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-xs">
+                        <SelectTrigger className="w-full h-11 sm:h-10 rounded-xl border-slate-200 bg-white text-base sm:text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1040,7 +1040,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         value={billingDocNumber}
                         onChange={(e) => setBillingDocNumber(e.target.value)}
                         placeholder={billingDocType === 'RUC' ? '20...' : 'Número'}
-                        className="h-10 rounded-xl border-slate-200 text-xs tabular-nums"
+                        className="h-11 sm:h-10 rounded-xl border-slate-200 text-base sm:text-xs tabular-nums"
                       />
                     </div>
                   </div>
@@ -1055,7 +1055,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={billingName}
                       onChange={(e) => setBillingName(e.target.value)}
                       placeholder="Nombre o razón social para el comprobante"
-                      className="h-10 rounded-xl border-slate-200 text-xs"
+                      className="h-11 sm:h-10 rounded-xl border-slate-200 text-base sm:text-xs"
                     />
                   </div>
                 </div>
@@ -1064,9 +1064,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
           </div>
 
           {/* Sticky Footer */}
-          <DialogFooter className="px-4 sm:px-5 py-2.5 border-t border-slate-200 bg-white flex-row items-center justify-between sm:justify-between gap-3 shrink-0">
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <DialogFooter className="px-4 sm:px-5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-2.5 border-t border-slate-200 bg-white flex-col sm:flex-row items-stretch sm:items-center justify-between sm:justify-between gap-2.5 sm:gap-3 shrink-0">
+            <div className="flex items-baseline justify-between sm:block">
+              <div className="text-xs sm:text-[0.6875rem] font-bold uppercase tracking-wider text-slate-500">
                 TOTAL
               </div>
               <div className="flex items-baseline gap-2">
@@ -1074,7 +1074,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   {formatMoney(finalTotal)}
                 </span>
                 {(promoDiscount > 0 || shippingCost > 0) && (
-                  <span className="text-[11px] text-slate-500 tabular-nums hidden sm:inline">
+                  <span className="text-[0.6875rem] text-slate-500 tabular-nums hidden sm:inline">
                     (Prod: {formatMoney(itemsSubtotal)}
                     {shippingCost > 0 ? ` + Envío: ${formatMoney(shippingCost)}` : ''}
                     {promoDiscount > 0 ? ` - Desc: ${formatMoney(promoDiscount)}` : ''})
@@ -1089,14 +1089,14 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 variant="outline"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="rounded-xl text-xs sm:text-sm font-semibold"
+                className="flex-1 sm:flex-none h-11 sm:h-9 rounded-xl text-sm font-semibold select-none active:scale-[0.98]"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={isSubmitting || cartItems.length === 0 || !salesChannel}
-                className="rounded-xl text-xs sm:text-sm font-bold"
+                className="flex-1 sm:flex-none h-11 sm:h-9 rounded-xl text-sm font-bold select-none active:scale-[0.98]"
               >
                 {isSubmitting ? 'Creando...' : 'Crear pedido'}
               </Button>

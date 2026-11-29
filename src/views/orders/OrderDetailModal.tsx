@@ -517,7 +517,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full sm:max-w-[560px] lg:max-w-[620px] h-[100dvh] p-0 gap-0 flex flex-col overflow-hidden"
+        className="w-full sm:max-w-[35rem] lg:max-w-[38.75rem] h-dvh p-0 gap-0 flex flex-col overflow-hidden"
       >
         <SheetTitle className="sr-only">Pedido #{displayNumber}</SheetTitle>
         <SheetDescription className="sr-only">
@@ -525,14 +525,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         </SheetDescription>
 
         {/* Top Bar */}
-        <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="px-3.5 sm:px-4 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onClose}
-              className="gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 px-2"
+              className="gap-1.5 h-11 sm:h-8 text-sm sm:text-sm font-semibold text-slate-700 hover:text-slate-900 px-2 select-none active:scale-[0.98]"
             >
               <IoArrowBackOutline className="w-4 h-4" />
               <span>Cerrar</span>
@@ -566,7 +566,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     ? 'Quitar marca de prueba'
                     : 'Marcar como prueba'
               }
-              className={`gap-1 text-[11px] font-semibold ${
+              className={`h-11 min-w-11 sm:h-7 sm:min-w-0 gap-1 text-xs sm:text-[0.6875rem] font-semibold select-none active:scale-[0.98] ${
                 order.isTestOrder
                   ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900'
                   : 'border-slate-200 bg-white text-slate-600'
@@ -587,14 +587,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   title={isGeneratingPdf ? 'Imprimiendo...' : 'Imprimir o descargar PDF'}
                   className={
                     isGeneratingPdf
-                      ? 'border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait gap-1.5'
-                      : 'border-slate-200 bg-white text-slate-700'
+                      ? 'h-11 sm:h-7 border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait gap-1.5 select-none'
+                      : 'h-11 w-11 sm:h-8 sm:w-8 border-slate-200 bg-white text-slate-700 select-none active:scale-[0.98]'
                   }
                 >
                   {isGeneratingPdf ? (
                     <>
                       <Spinner className="size-3.5 text-[#164e43] shrink-0" />
-                      <span className="hidden sm:inline text-[11px] font-semibold">Imprimiendo...</span>
+                      <span className="hidden sm:inline text-[0.6875rem] font-semibold">Imprimiendo...</span>
                     </>
                   ) : (
                     <IoPrintOutline className="w-4 h-4" />
@@ -674,8 +674,8 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 title={isReadOnly ? readOnlyLabel : 'Eliminar pedido'}
                 className={
                   isReadOnly
-                    ? 'text-slate-300 opacity-50'
-                    : 'hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600'
+                    ? 'h-11 w-11 sm:h-8 sm:w-8 text-slate-300 opacity-50'
+                    : 'h-11 w-11 sm:h-8 sm:w-8 hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 select-none active:scale-[0.98]'
                 }
               >
                 <IoTrashOutline className="w-4 h-4" />
@@ -714,7 +714,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <PopoverTrigger asChild>
                       <button
                         type="button"
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer ${stageMeta.badgeClass}`}
+                        className={`inline-flex items-center gap-1.5 min-h-11 sm:min-h-0 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer select-none active:scale-[0.98] ${stageMeta.badgeClass}`}
                       >
                         <StageIcon stage={stage} className="w-3.5 h-3.5" />
                         <span>{stageMeta.label}</span>
@@ -750,10 +750,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       if (!isReadOnly) void handleStageSelect(stKey);
                     }}
                     title={isReadOnly ? undefined : `Cambiar a ${STAGE_META[stKey].label}`}
-                    className={`text-left group ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                    className={`text-left group min-h-11 sm:min-h-0 py-2 sm:py-0 flex flex-col justify-center ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                   >
                     <div
-                      className={`h-1.5 rounded-full transition-colors ${
+                      className={`h-1.5 w-full rounded-full transition-colors ${
                         reached
                           ? 'bg-[#164e43]'
                           : isReadOnly
@@ -762,7 +762,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       }`}
                     />
                     <div
-                      className={`text-[10px] mt-1 font-semibold truncate ${
+                      className={`text-xs sm:text-[0.625rem] mt-1 font-semibold truncate w-full ${
                         reached ? 'text-[#164e43]' : 'text-slate-400'
                       }`}
                     >
@@ -787,7 +787,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setProductsExpanded((v) => !v)}
-                className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 cursor-pointer"
+                className="inline-flex items-center gap-2 min-h-11 sm:min-h-0 text-sm font-bold text-slate-900 cursor-pointer"
               >
                 <span>Productos</span>
                 <span className="text-xs font-semibold text-slate-500 tabular-nums">
@@ -818,7 +818,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     setEditMode(true);
                     setProductsExpanded(true);
                   }}
-                  className="gap-1.5 rounded-xl text-xs font-semibold"
+                  className="h-11 sm:h-7 px-3 sm:px-2.5 gap-1.5 rounded-xl text-xs font-semibold select-none active:scale-[0.98]"
                 >
                   <IoPencilOutline className="w-3.5 h-3.5" />
                   <span>Editar</span>
@@ -915,7 +915,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         size="sm"
                         onClick={() => setReviewChangesStep(false)}
                         disabled={isSavingItems}
-                        className="rounded-xl text-xs font-semibold"
+                        className="h-11 sm:h-8 rounded-xl text-xs font-semibold"
                       >
                         Volver a editar
                       </Button>
@@ -924,7 +924,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         size="sm"
                         onClick={handleSaveItemsAndTotals}
                         disabled={isSavingItems}
-                        className="rounded-xl text-xs font-bold"
+                        className="h-11 sm:h-8 rounded-xl text-xs font-bold"
                       >
                         {isSavingItems ? 'Guardando...' : 'Guardar cambios'}
                       </Button>
@@ -939,7 +939,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         variant="outline"
                         size="xs"
                         onClick={() => setEditingCustomer((v) => !v)}
-                        className="rounded-xl gap-1.5 text-xs font-semibold"
+                        className="h-11 sm:h-7 px-3 sm:px-2.5 rounded-xl gap-1.5 text-xs font-semibold"
                       >
                         <IoCreateOutline className="w-3.5 h-3.5" />
                         <span>Editar cliente y entrega</span>
@@ -949,7 +949,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         variant="outline"
                         size="xs"
                         onClick={() => setEditPromoOpen((v) => !v)}
-                        className="rounded-xl gap-1.5 text-xs font-semibold"
+                        className="h-11 sm:h-7 px-3 sm:px-2.5 rounded-xl gap-1.5 text-xs font-semibold"
                       >
                         <IoPricetagOutline className="w-3.5 h-3.5 text-[#164e43]" />
                         <span>Agregar o cambiar promoción</span>
@@ -967,7 +967,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             if (next) setEditManualDiscountStr('');
                           }}
                         >
-                          <SelectTrigger className="w-full h-9 rounded-lg border-slate-200 bg-white text-xs">
+                          <SelectTrigger className="w-full h-11 sm:h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -981,7 +981,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         </Select>
                         {!editPromoId && (
                           <div className="space-y-1">
-                            <Label className="text-[11px] font-semibold text-slate-600">
+                            <Label className="text-xs sm:text-[0.6875rem] font-semibold text-slate-600">
                               O ingresa descuento manual (S/)
                             </Label>
                             <Input
@@ -990,7 +990,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                               step="0.10"
                               value={editManualDiscountStr}
                               onChange={(e) => setEditManualDiscountStr(e.target.value)}
-                              className="h-9 rounded-lg border-slate-200 text-xs tabular-nums"
+                              className="h-11 sm:h-9 rounded-lg border-slate-200 text-base sm:text-xs tabular-nums"
                             />
                           </div>
                         )}
@@ -1045,7 +1045,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                       )
                                     )
                                   }
-                                  className="w-7 h-7 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer font-bold"
+                                  className="w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer font-bold select-none active:scale-[0.98]"
                                 >
                                   −
                                 </button>
@@ -1061,7 +1061,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                       )
                                     )
                                   }
-                                  className="w-7 h-7 flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer font-bold"
+                                  className="w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer font-bold select-none active:scale-[0.98]"
                                 >
                                   +
                                 </button>
@@ -1073,7 +1073,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                   variant="ghost"
                                   size="xs"
                                   onClick={() => setPickerMode({ kind: 'swap', itemId: it.id })}
-                                  className="text-xs font-semibold text-slate-700 hover:text-[#164e43]"
+                                  className="h-11 sm:h-7 text-xs font-semibold text-slate-700 hover:text-[#164e43]"
                                 >
                                   Cambiar producto
                                 </Button>
@@ -1090,7 +1090,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                       ? 'Un pedido necesita al menos un producto'
                                       : 'Quitar producto'
                                   }
-                                  className="text-slate-400 hover:text-rose-600"
+                                  className="w-11 h-11 sm:w-7 sm:h-7 text-slate-400 hover:text-rose-600"
                                 >
                                   <IoTrashOutline className="w-4 h-4" />
                                 </Button>
@@ -1098,7 +1098,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             </div>
 
                             {editItems.length <= 1 && (
-                              <p className="text-[11px] text-slate-500 leading-snug pt-1 border-t border-slate-100">
+                              <p className="text-xs sm:text-[0.6875rem] text-slate-500 leading-snug pt-1 border-t border-slate-100">
                                 Un pedido necesita al menos un producto. Si el cliente ya no quiere nada, rechaza el pedido.
                               </p>
                             )}
@@ -1110,7 +1110,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <Button
                       type="button"
                       onClick={() => setPickerMode({ kind: 'add' })}
-                      className="w-full h-10 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold gap-1.5"
+                      className="w-full h-11 sm:h-10 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold gap-1.5 select-none active:scale-[0.98]"
                     >
                       <IoAddOutline className="w-4 h-4" />
                       <span>Agregar producto</span>
@@ -1126,9 +1126,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         step="0.10"
                         value={editShippingCostStr}
                         onChange={(e) => setEditShippingCostStr(e.target.value)}
-                        className="h-10 rounded-xl border-slate-200 bg-white tabular-nums"
+                        className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 bg-white tabular-nums"
                       />
-                      <p className="text-[11px] text-slate-500 leading-snug">
+                      <p className="text-xs sm:text-[0.6875rem] text-slate-500 leading-snug">
                         Importe cobrado en este pedido. Cambiarlo no vuelve a cotizar ni modifica una etiqueta de envío.
                       </p>
                     </div>
@@ -1136,7 +1136,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-3">
                       <div>
                         <div className="text-xs font-bold text-slate-900">Total estimado</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs sm:text-[0.6875rem] text-slate-500">
                           Vista previa. El total definitivo lo calcula el servidor al guardar.
                         </div>
                       </div>
@@ -1154,7 +1154,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           setEditMode(false);
                           setReviewChangesStep(false);
                         }}
-                        className="rounded-xl text-xs font-semibold"
+                        className="h-11 sm:h-8 rounded-xl text-xs font-semibold"
                       >
                         Cancelar
                       </Button>
@@ -1162,7 +1162,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         type="button"
                         size="sm"
                         onClick={() => setReviewChangesStep(true)}
-                        className="rounded-xl text-xs font-bold"
+                        className="h-11 sm:h-8 rounded-xl text-xs font-bold"
                       >
                         Revisar cambios
                       </Button>
@@ -1181,7 +1181,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               defaultValue={trackingDraft || !getEffectiveCarrier(order) ? 'shipping' : undefined}
             >
               <AccordionItem value="shipping" className="border-0">
-                <AccordionTrigger className="py-2.5 hover:no-underline cursor-pointer">
+                <AccordionTrigger className="min-h-11 sm:min-h-0 py-2.5 hover:no-underline cursor-pointer">
                   <div className="flex items-center justify-between gap-2 flex-1 pr-2">
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                       <IoCubeOutline className="w-4 h-4 text-slate-500" />
@@ -1196,7 +1196,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   {/* Manual Courier & Tracking */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <Label className="text-[11px] font-semibold text-slate-600">
+                      <Label className="text-xs sm:text-[0.6875rem] font-semibold text-slate-600">
                         Courier / Método de envío
                       </Label>
                       <Select
@@ -1209,7 +1209,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           void handleSaveCarrierAndTracking(next);
                         }}
                       >
-                        <SelectTrigger className="w-full h-9 rounded-xl border-slate-200 bg-white text-xs">
+                        <SelectTrigger className="w-full h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1226,7 +1226,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="text-[11px] font-semibold text-slate-600">
+                      <Label className="text-xs sm:text-[0.6875rem] font-semibold text-slate-600">
                         Código de rastreo / Guía
                       </Label>
                       <div className="flex gap-1.5">
@@ -1236,7 +1236,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           disabled={isReadOnly}
                           onChange={(e) => setTrackingDraft(e.target.value)}
                           placeholder={isReadOnly ? 'Sin código registrado' : 'Ej: SHL-004821'}
-                          className="flex-1 h-9 rounded-xl border-slate-200 text-xs tabular-nums"
+                          className="flex-1 h-11 sm:h-9 rounded-xl border-slate-200 text-base sm:text-xs tabular-nums"
                         />
                         <Button
                           type="button"
@@ -1244,7 +1244,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           size="sm"
                           disabled={isReadOnly}
                           onClick={() => void handleSaveCarrierAndTracking()}
-                          className="h-9 rounded-xl text-xs font-bold"
+                          className="h-11 sm:h-9 px-4 sm:px-3 rounded-xl text-xs font-bold"
                         >
                           OK
                         </Button>
@@ -1304,7 +1304,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <Label
                       key={opt.key}
                       htmlFor={radioId}
-                      className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border text-xs sm:text-sm transition-colors font-normal ${
+                      className={`flex items-center justify-between gap-2.5 min-h-11 px-3 py-2.5 sm:py-2 rounded-xl border text-xs sm:text-sm transition-colors font-normal ${
                         isReadOnly
                           ? 'cursor-not-allowed opacity-70'
                           : 'cursor-pointer'
@@ -1342,7 +1342,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     value={paymentDraftPendingStr}
                     onChange={(e) => setPaymentDraftPendingStr(e.target.value)}
                     placeholder="0.00"
-                    className="h-9 rounded-lg border-slate-200 bg-white text-xs tabular-nums"
+                    className="h-11 sm:h-9 rounded-lg border-slate-200 bg-white text-base sm:text-xs tabular-nums"
                   />
                 </div>
               )}
@@ -1353,7 +1353,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   disabled={isReadOnly}
                   onValueChange={(v) => setPaymentDraftMethod(v === '__none__' ? '' : v)}
                 >
-                  <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs w-full sm:w-56">
+                  <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs w-full sm:w-56">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1372,7 +1372,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   size="sm"
                   onClick={() => void handleSavePaymentCondition()}
                   disabled={isReadOnly || savingPayment}
-                  className="h-9 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold"
+                  className="h-11 sm:h-9 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold select-none active:scale-[0.98]"
                 >
                   {savingPayment ? 'Guardando...' : 'Guardar cambios'}
                 </Button>
@@ -1395,7 +1395,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 onClick={() => {
                   if (!isReadOnly) setEditingCustomer((v) => !v);
                 }}
-                className="h-auto p-0 text-xs font-semibold text-[#164e43]"
+                className="min-h-11 sm:min-h-0 h-auto px-2 sm:p-0 text-xs font-semibold text-[#164e43]"
               >
                 {editingCustomer && !isReadOnly ? 'Cancelar' : 'Editar'}
               </Button>
@@ -1409,14 +1409,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     value={custNameDraft}
                     onChange={(e) => setCustNameDraft(e.target.value)}
                     placeholder="Nombre del cliente"
-                    className="h-9 rounded-xl border-slate-200 bg-white text-xs"
+                    className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs"
                   />
                   <Input
                     type="tel"
                     value={custPhoneDraft}
                     onChange={(e) => setCustPhoneDraft(e.target.value)}
                     placeholder="Teléfono"
-                    className="h-9 rounded-xl border-slate-200 bg-white text-xs tabular-nums"
+                    className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs tabular-nums"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -1424,7 +1424,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     value={custDocTypeDraft}
                     onValueChange={(v) => setCustDocTypeDraft(v as any)}
                   >
-                    <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs">
+                    <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1438,7 +1438,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     value={custDocNumDraft}
                     onChange={(e) => setCustDocNumDraft(e.target.value)}
                     placeholder="Documento"
-                    className="col-span-2 h-9 rounded-xl border-slate-200 bg-white text-xs tabular-nums"
+                    className="col-span-2 h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs tabular-nums"
                   />
                 </div>
                 <Input
@@ -1446,7 +1446,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   value={addrDraft}
                   onChange={(e) => setAddrDraft(e.target.value)}
                   placeholder="Dirección completa o agencia"
-                  className="h-9 rounded-xl border-slate-200 bg-white text-xs"
+                  className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs"
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Input
@@ -1454,14 +1454,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     value={districtDraft}
                     onChange={(e) => setDistrictDraft(e.target.value)}
                     placeholder="Distrito / Ciudad"
-                    className="h-9 rounded-xl border-slate-200 bg-white text-xs"
+                    className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs"
                   />
                   <Input
                     type="text"
                     value={instructionsDraft}
                     onChange={(e) => setInstructionsDraft(e.target.value)}
                     placeholder="Referencia de entrega"
-                    className="h-9 rounded-xl border-slate-200 bg-white text-xs"
+                    className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs"
                   />
                 </div>
                 <Textarea
@@ -1469,14 +1469,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder="Notas del pedido"
-                  className="rounded-xl border-slate-200 bg-white text-xs resize-none"
+                  className="rounded-xl border-slate-200 bg-white text-base sm:text-xs resize-none"
                 />
                 <div className="flex justify-end">
                   <Button
                     type="button"
                     size="sm"
                     onClick={handleSaveCustomerInfo}
-                    className="rounded-xl text-xs font-bold"
+                    className="h-11 sm:h-8 rounded-xl text-xs font-bold"
                   >
                     Guardar datos
                   </Button>
@@ -1529,7 +1529,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     Boolean(v && String(v).trim())
                   ) && (
                     <div className="pt-1.5 border-t border-slate-100 space-y-1">
-                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                      <div className="text-xs sm:text-[0.6875rem] font-bold text-slate-500 uppercase tracking-wide">
                         Campos adicionales
                       </div>
                       {Object.entries(order.additionalFieldValues).map(([label, val]) => {
@@ -1556,13 +1556,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100"
             >
               <AccordionItem value="billing" className="border-0 px-3">
-                <AccordionTrigger className="py-2.5 hover:no-underline cursor-pointer">
+                <AccordionTrigger className="min-h-11 sm:min-h-0 py-2.5 hover:no-underline cursor-pointer">
                   <div className="flex items-center justify-between gap-2 flex-1 pr-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
                       <IoReceiptOutline className="w-4 h-4 text-slate-500" />
                       <span>Datos de facturación</span>
                     </div>
-                    <span className="text-[11px] font-medium text-slate-500">
+                    <span className="text-xs sm:text-[0.6875rem] font-medium text-slate-500">
                       {order.billingType || 'Sin registrar'}
                     </span>
                   </div>
@@ -1577,7 +1577,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       onClick={() => {
                         if (!isReadOnly) setEditingBilling((v) => !v);
                       }}
-                      className="h-auto p-0 text-xs font-semibold text-[#164e43]"
+                      className="min-h-11 sm:min-h-0 h-auto px-2 sm:p-0 text-xs font-semibold text-[#164e43]"
                     >
                       {editingBilling && !isReadOnly ? 'Cancelar' : order.billingType ? 'Editar' : 'Agregar'}
                     </Button>
@@ -1593,7 +1593,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             variant="outline"
                             size="xs"
                             onClick={() => setBillingTypeDraft(bt)}
-                            className={`rounded-lg text-xs font-bold ${
+                            className={`h-11 sm:h-7 rounded-lg text-xs font-bold ${
                               billingTypeDraft === bt
                                 ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                                 : 'border-slate-200 text-slate-700'
@@ -1608,7 +1608,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           value={billingDocTypeDraft}
                           onValueChange={(v) => setBillingDocTypeDraft(v as any)}
                         >
-                          <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs">
+                          <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -1622,7 +1622,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           value={billingDocNumberDraft}
                           onChange={(e) => setBillingDocNumberDraft(e.target.value)}
                           placeholder="N° documento"
-                          className="col-span-2 h-9 rounded-xl border-slate-200 text-xs tabular-nums"
+                          className="col-span-2 h-11 sm:h-9 rounded-xl border-slate-200 text-base sm:text-xs tabular-nums"
                         />
                       </div>
                       <Input
@@ -1630,14 +1630,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         value={billingNameDraft}
                         onChange={(e) => setBillingNameDraft(e.target.value)}
                         placeholder="Nombre o razón social"
-                        className="h-9 rounded-xl border-slate-200 text-xs"
+                        className="h-11 sm:h-9 rounded-xl border-slate-200 text-base sm:text-xs"
                       />
                       <div className="flex justify-end">
                         <Button
                           type="button"
                           size="xs"
                           onClick={handleSaveBillingInfo}
-                          className="rounded-xl text-xs font-bold"
+                          className="h-11 sm:h-8 px-4 sm:px-3 rounded-xl text-xs font-bold"
                         >
                           Guardar facturación
                         </Button>
@@ -1660,13 +1660,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </AccordionItem>
 
               <AccordionItem value="history" className="border-0 px-3">
-                <AccordionTrigger className="py-2.5 hover:no-underline cursor-pointer">
+                <AccordionTrigger className="min-h-11 sm:min-h-0 py-2.5 hover:no-underline cursor-pointer">
                   <div className="flex items-center justify-between gap-2 flex-1 pr-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
                       <IoTimeOutline className="w-4 h-4 text-slate-500" />
                       <span>Historial del pedido</span>
                     </div>
-                    <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                    <span className="text-xs sm:text-[0.6875rem] font-medium text-slate-500 tabular-nums">
                       {order.history?.length || 0} eventos
                     </span>
                   </div>
@@ -1682,7 +1682,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             {entry.details && (
                               <div className="text-slate-600 mt-0.5">{entry.details}</div>
                             )}
-                            <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
+                            <div className="text-xs sm:text-[0.6875rem] text-slate-400 tabular-nums mt-0.5">
                               {entry.actor || 'Sistema'} · {new Date(entry.createdAt).toLocaleString('es-PE')}
                             </div>
                           </div>
@@ -1702,13 +1702,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-3.5 sm:px-4 py-2.5 border-t border-slate-200 bg-white flex items-center gap-2.5 shrink-0">
+        <div className="px-3.5 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-2.5 border-t border-slate-200 bg-white flex items-center gap-2.5 shrink-0">
           {!isTerminal && (
             <Button
               type="button"
               variant="outline"
               onClick={() => onRequestReject(order)}
-              className="flex-1 sm:flex-none h-9 px-4 rounded-xl border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 hover:text-rose-700 text-sm font-bold"
+              className="flex-1 sm:flex-none h-11 sm:h-9 px-4 rounded-xl border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 hover:text-rose-700 text-sm font-bold select-none active:scale-[0.98]"
             >
               Rechazar
             </Button>
@@ -1717,7 +1717,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             <Button
               type="button"
               onClick={() => handleStageSelect(nextAction.nextStage)}
-              className="flex-1 h-9 rounded-xl text-sm font-bold gap-1.5"
+              className="flex-1 h-11 sm:h-9 rounded-xl text-sm font-bold gap-1.5 select-none active:scale-[0.98]"
             >
               <IoCheckmarkOutline className="w-4 h-4" />
               <span>{nextAction.buttonLabel}</span>
@@ -1727,7 +1727,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               type="button"
               variant="secondary"
               onClick={onClose}
-              className="flex-1 h-9 rounded-xl text-sm font-bold"
+              className="flex-1 h-11 sm:h-9 rounded-xl text-sm font-bold select-none active:scale-[0.98]"
             >
               Cerrar
             </Button>
@@ -1742,8 +1742,8 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           if (!next) setPickerMode('none');
         }}
       >
-        <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[85dvh] flex flex-col">
-          <DialogHeader className="px-4 py-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
+        <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-lg sm:max-h-[85dvh] sm:rounded-3xl p-0 gap-0 overflow-hidden flex flex-col">
+          <DialogHeader className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 sm:py-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
             <DialogTitle className="text-base font-bold text-slate-900">
               {pickerMode !== 'none' && pickerMode.kind === 'swap'
                 ? 'Cambiar producto'
@@ -1761,11 +1761,11 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 value={pickerSearch}
                 onChange={(e) => setPickerSearch(e.target.value)}
                 placeholder="Buscar producto..."
-                className="h-9 pl-9 rounded-xl border-slate-200"
+                className="h-11 sm:h-9 pl-9 rounded-xl border-slate-200 text-base sm:text-sm"
               />
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0">
             {pickerProducts.map((product) => {
               const thumb = product.imageUrl || product.images?.[0];
               const firstOptions = product.variants?.[0]?.options || [];
@@ -1796,7 +1796,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         type="button"
                         size="xs"
                         onClick={() => handlePickProduct(product)}
-                        className="rounded-xl text-xs font-bold shrink-0"
+                        className="h-11 sm:h-7 px-3 sm:px-2.5 rounded-xl text-xs font-bold shrink-0"
                       >
                         Elegir
                       </Button>
@@ -1813,7 +1813,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           onClick={() =>
                             handlePickProduct(product, opt.id, opt.name, Number(opt.price || 0))
                           }
-                          className="rounded-lg bg-slate-50 hover:border-[#164e43] hover:bg-[#ecfdf5] text-xs font-semibold text-slate-800 tabular-nums"
+                          className="h-11 sm:h-7 rounded-lg bg-slate-50 hover:border-[#164e43] hover:bg-[#ecfdf5] text-xs font-semibold text-slate-800 tabular-nums"
                         >
                           {opt.name} ({formatMoney(Number(product.price || 0) + Number(opt.price || 0))})
                         </Button>

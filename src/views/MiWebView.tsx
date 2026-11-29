@@ -658,13 +658,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         variant="ghost"
         size="xs"
         onClick={() => setDrill(null)}
-        className="text-[12.5px] font-medium text-slate-600 hover:text-[#164e43] px-1 -ml-1 mb-1 h-7"
+        className="text-sm md:text-[0.78125rem] font-medium text-slate-600 hover:text-[#164e43] px-2 md:px-1 -ml-1 mb-1 h-11 md:h-7"
       >
         <IoChevronBackOutline className="w-4 h-4" />
         <span>Volver</span>
       </Button>
-      <h2 className="text-[16px] font-bold text-slate-900 tracking-tight">{title}</h2>
-      {subtitle && <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
+      <h2 className="text-base font-bold text-slate-900 tracking-tight">{title}</h2>
+      {subtitle && <p className="text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
     </div>
   );
 
@@ -680,10 +680,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         <div>
           {renderBackHeader('Color principal')}
           <div className="p-3.5 sm:p-4">
-            <label className="block font-bold text-[12.5px] text-slate-900 mb-2">
+            <label className="block font-bold text-xs md:text-[0.78125rem] text-slate-900 mb-2">
               Color principal <span className="text-emerald-600 font-bold">*</span>
             </label>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2.5 md:gap-2 flex-wrap">
               {colorPalette.map((col) => {
                 const isSelected =
                   (draft.design.primaryColor || '').toLowerCase() === col.hex.toLowerCase();
@@ -693,7 +693,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     type="button"
                     onClick={() => applyBrandColorHex(col.hex)}
                     style={{ backgroundColor: col.hex }}
-                    className={`w-8 h-8 rounded-full transition-all cursor-pointer relative ${
+                    className={`w-11 h-11 md:w-8 md:h-8 rounded-full transition-all cursor-pointer relative ${
                       isSelected
                         ? 'ring-4 ring-[#06b6d4]/40 scale-105 border-2 border-white shadow-sm'
                         : 'hover:scale-105 border border-black/10'
@@ -715,7 +715,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="p-3.5 sm:p-4 space-y-3.5">
             {/* Agrupación */}
             <div>
-              <p className="text-[13px] font-bold text-slate-900 mb-2">
+              <p className="text-sm md:text-[0.8125rem] font-bold text-slate-900 mb-2">
                 Agrupación <span className="text-[#164e43]">*</span>
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -737,7 +737,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     </div>
                   </div>
                   <span
-                    className={`mt-2.5 text-[13px] font-semibold ${
+                    className={`mt-2.5 text-sm md:text-[0.8125rem] font-semibold ${
                       currentGroupingMode === 'fluida' ? 'text-[#164e43]' : 'text-slate-900'
                     }`}
                   >
@@ -773,12 +773,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                         className="h-3.5 w-full rounded bg-slate-400/75 px-1.5 flex items-center justify-between"
                       >
                         <span className="h-1 w-1/2 rounded-full bg-white/90" />
-                        <span className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-slate-800/75" />
+                        <span className="w-0 h-0 border-l-[0.1875rem] border-l-transparent border-r-[0.1875rem] border-r-transparent border-t-[0.25rem] border-t-slate-800/75" />
                       </div>
                     ))}
                   </div>
                   <span
-                    className={`mt-2.5 text-[13px] font-semibold ${
+                    className={`mt-2.5 text-sm md:text-[0.8125rem] font-semibold ${
                       currentGroupingMode === 'colapsada' ? 'text-[#164e43]' : 'text-slate-900'
                     }`}
                   >
@@ -797,14 +797,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </span>
                 </button>
               </div>
-              <p className="text-[12px] text-slate-500 leading-relaxed mt-2.5">
+              <p className="text-xs text-slate-500 leading-relaxed mt-2.5">
                 La agrupación fluída muestra todas las categorías con sus productos, una debajo de otra. La colapsada sólo enseña la lista de categorías y es ideal si tienes más de 50 productos.
               </p>
             </div>
 
             {/* Bloque */}
             <div className="pt-4 border-t border-slate-100">
-              <p className="text-[13.5px] font-bold text-slate-900 mb-2.5">
+              <p className="text-sm md:text-[0.84375rem] font-bold text-slate-900 mb-2.5">
                 Bloque <span className="text-[#164e43]">*</span>
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -830,7 +830,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     ))}
                   </div>
                   <span
-                    className={`mt-2.5 text-[13px] font-semibold ${
+                    className={`mt-2.5 text-sm md:text-[0.8125rem] font-semibold ${
                       currentLayoutBlock === 'vertical' ? 'text-[#164e43]' : 'text-slate-900'
                     }`}
                   >
@@ -871,7 +871,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     ))}
                   </div>
                   <span
-                    className={`mt-2.5 text-[13px] font-semibold ${
+                    className={`mt-2.5 text-sm md:text-[0.8125rem] font-semibold ${
                       currentLayoutBlock === 'horizontal' ? 'text-[#164e43]' : 'text-slate-900'
                     }`}
                   >
@@ -890,7 +890,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </span>
                 </button>
               </div>
-              <p className="text-[12px] text-slate-500 leading-relaxed mt-2.5">
+              <p className="text-xs text-slate-500 leading-relaxed mt-2.5">
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
             </div>
@@ -933,7 +933,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                         },
                       }));
                     }}
-                    className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
+                    className="absolute top-2 right-2 min-h-11 md:min-h-0 px-3 md:px-2.5 py-1.5 md:py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
                   >
                     Quitar portada
                   </button>
@@ -949,7 +949,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     <>
                       <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
                       <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                      <span className="text-[11px] text-slate-500 mt-0.5 font-normal">1120 x 224</span>
+                      <span className="text-xs md:text-[0.6875rem] text-slate-500 mt-0.5 font-normal">1120 x 224</span>
                     </>
                   )}
                 </div>
@@ -958,7 +958,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               {/* Overlapping circular logo uploader */}
               <div className="absolute -bottom-6 left-4">
                 {headerLogoUrl ? (
-                  <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
+                  <div className="w-20 h-20 md:w-14 md:h-14 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
                     <img src={headerLogoUrl} alt="Logo" className="w-full h-full object-cover" />
                     <Button
                       type="button"
@@ -969,7 +969,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                           design: { ...prev.design, logoUrl: '' },
                         }));
                       }}
-                      className="absolute inset-0 h-auto w-full rounded-none bg-black/55 hover:bg-black/65 text-white hover:text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+                      className="absolute inset-0 h-auto w-full rounded-none bg-black/55 hover:bg-black/65 text-white hover:text-white text-xs md:text-[0.6875rem] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
                     >
                       Quitar
                     </Button>
@@ -977,14 +977,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 ) : (
                   <div
                     onClick={() => uploadingKey !== 'logo' && logoFileInputRef.current?.click()}
-                    className="w-14 h-14 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
+                    className="w-20 h-20 md:w-14 md:h-14 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
                   >
                     {uploadingKey === 'logo' ? (
                       <Spinner className="size-4 text-[#164e43]" />
                     ) : (
                       <>
                         <span className="text-sm font-light text-slate-800">+</span>
-                        <span className="text-[9.5px] text-slate-800 text-center leading-tight">
+                        <span className="text-xs md:text-[0.625rem] text-slate-800 text-center leading-tight">
                           Subir logo
                           <br />
                           600 x 600
@@ -1010,10 +1010,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-[13.5px] font-semibold text-slate-900">
+                <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                   Mostrar comunicado
                 </p>
-                <p className="text-[12px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Muestra una barra de aviso fija encima de tu portada.
                 </p>
               </div>
@@ -1034,7 +1034,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
             {draft.sections.announcement.visible && (
               <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-                <Label className="block text-[12.5px] font-bold text-slate-900">
+                <Label className="block text-xs md:text-[0.78125rem] font-bold text-slate-900">
                   Texto del comunicado
                 </Label>
                 <Input
@@ -1050,7 +1050,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     }))
                   }
                   placeholder="Ej: Envíos gratis desde S/ 120"
-                  className="rounded-xl h-9 text-[13px]"
+                  className="rounded-xl h-11 md:h-9 text-base md:text-[0.8125rem]"
                 />
               </div>
             )}
@@ -1090,10 +1090,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">
+                  <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                     Pedido mínimo general
                   </p>
-                  <p className="text-[12px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Monto mínimo obligatorio para cualquier pedido de la tienda.
                   </p>
                 </div>
@@ -1115,7 +1115,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     )
                   }
                   placeholder="Monto mínimo general (ej. 15)"
-                  className="rounded-xl h-9 text-[13px]"
+                  className="rounded-xl h-11 md:h-9 text-base md:text-[0.8125rem]"
                 />
               )}
             </div>
@@ -1123,10 +1123,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="pt-2.5 border-t border-slate-100 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">
+                  <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                     Pedido mínimo para envío
                   </p>
-                  <p className="text-[12px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Exige un monto mínimo cuando eligen envío a domicilio.
                   </p>
                 </div>
@@ -1158,7 +1158,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     }))
                   }
                   placeholder="Monto mínimo envío (ej. 25)"
-                  className="rounded-xl h-9 text-[13px]"
+                  className="rounded-xl h-11 md:h-9 text-base md:text-[0.8125rem]"
                 />
               )}
             </div>
@@ -1166,10 +1166,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="pt-2.5 border-t border-slate-100 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">
+                  <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                     Pedido mínimo para retiro en tienda
                   </p>
-                  <p className="text-[12px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Exige un monto mínimo cuando eligen recoger en tienda.
                   </p>
                 </div>
@@ -1193,13 +1193,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     )
                   }
                   placeholder="Monto mínimo retiro (ej. 10)"
-                  className="rounded-xl h-9 text-[13px]"
+                  className="rounded-xl h-11 md:h-9 text-base md:text-[0.8125rem]"
                 />
               )}
             </div>
 
             <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-              <p className="text-[12.5px] font-bold text-slate-900">
+              <p className="text-xs md:text-[0.78125rem] font-bold text-slate-900">
                 Zonas activas ({activeZones.length})
               </p>
               {activeZones.length > 0 ? (
@@ -1207,17 +1207,17 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   {activeZones.map((z) => (
                     <Card
                       key={z.id}
-                      className="px-3 py-1.5 rounded-xl bg-slate-50 flex-row items-center justify-between text-[12.5px] shadow-none"
+                      className="px-3 py-1.5 rounded-xl bg-slate-50 flex-row items-center justify-between text-xs md:text-[0.78125rem] shadow-none"
                     >
                       <span className="font-semibold text-slate-800">{z.name}</span>
-                      <span className="text-[11.5px] text-slate-500">
+                      <span className="text-xs md:text-[0.71875rem] text-slate-500">
                         {z.deliveryTypes?.length || 0} modalidad(es)
                       </span>
                     </Card>
                   ))}
                 </div>
               ) : (
-                <p className="text-[12px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Aún no tienes zonas de envío configuradas.
                 </p>
               )}
@@ -1227,7 +1227,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               type="button"
               variant="outline"
               onClick={() => onNavigateToSettings('envios-plazos')}
-              className="w-full py-2 h-auto rounded-full hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13px] text-slate-800 hover:text-[#164e43]"
+              className="w-full h-11 md:h-auto md:py-2 rounded-full hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-sm md:text-[0.8125rem] text-slate-800 hover:text-[#164e43]"
             >
               Configurar envíos y plazos
             </Button>
@@ -1299,8 +1299,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="divide-y divide-slate-100">
             <div className="px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[13.5px] font-semibold text-slate-900">Pago en línea</p>
-                <p className="text-[12px] text-slate-500 mt-0.5 truncate">
+                <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">Pago en línea</p>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
                   {isMpConnected
                     ? `Mercado Pago · ${pc?.mercadoPagoAccountLabel || 'Conectado'}`
                     : 'Conecta Mercado Pago para cobrar al instante'}
@@ -1322,10 +1322,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   className="px-4 py-2.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-[13.5px] font-semibold text-slate-900 truncate">
+                    <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900 truncate">
                       {method.name}
                     </p>
-                    <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
+                    <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 truncate">
                       {method.instructions?.trim() || method.category || 'Pago manual'}
                     </p>
                   </div>
@@ -1338,7 +1338,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 </div>
               ))
             ) : (
-              <div className="px-4 py-3 text-[12px] text-slate-500">
+              <div className="px-4 py-3 text-xs text-slate-500">
                 Aún no tienes métodos manuales configurados en Métodos de pago.
               </div>
             )}
@@ -1349,7 +1349,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               type="button"
               variant="outline"
               onClick={() => onNavigateToSettings('metodos-pago')}
-              className="w-full py-2 h-auto rounded-full hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13px] text-slate-900 hover:text-[#164e43]"
+              className="w-full h-11 md:h-auto md:py-2 rounded-full hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-sm md:text-[0.8125rem] text-slate-900 hover:text-[#164e43]"
             >
               Gestionar en Métodos de pago
             </Button>
@@ -1466,13 +1466,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 <div className="flex items-center gap-2.5 min-w-0">
                   {ch.icon}
                   <div className="min-w-0">
-                    <p className="text-[13.5px] font-semibold text-slate-900 flex items-center gap-1.5">
+                    <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900 flex items-center gap-1.5">
                       <span>{ch.label}</span>
                       {ch.isPrincipal && (
-                        <span className="text-[11.5px] font-normal text-slate-400">principal</span>
+                        <span className="text-xs md:text-[0.71875rem] font-normal text-slate-400">principal</span>
                       )}
                     </p>
-                    <p className="text-[12px] text-slate-500 truncate mt-0.5">{ch.value}</p>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">{ch.value}</p>
                   </div>
                 </div>
                 <Button
@@ -1480,7 +1480,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   variant="ghost"
                   size="icon-xs"
                   onClick={ch.onRemove}
-                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                  className="h-11 w-11 md:h-7 md:w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                   aria-label={`Quitar ${ch.label}`}
                 >
                   <IoCloseOutline className="w-4 h-4" />
@@ -1490,13 +1490,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </div>
 
           <div className="p-3.5 sm:p-4 border-t border-slate-100 space-y-2.5">
-            <p className="text-[13px] font-bold text-slate-900">Agregar un canal</p>
+            <p className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Agregar un canal</p>
             <div className="flex items-center gap-2">
               <Select
                 value={newChannelType}
                 onValueChange={(val) => setNewChannelType(val as typeof newChannelType)}
               >
-                <SelectTrigger className="w-[125px] shrink-0 rounded-xl h-9 text-[12.5px] font-medium">
+                <SelectTrigger className="w-[7.8125rem] shrink-0 rounded-xl h-11 md:h-9 text-base md:text-[0.78125rem] font-medium">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[160]">
@@ -1512,7 +1512,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 value={newChannelHandle}
                 onChange={(e) => setNewChannelHandle(e.target.value)}
                 placeholder={placeholderByChannel[newChannelType]}
-                className="flex-1 min-w-0 rounded-xl h-9 text-[12.5px]"
+                className="flex-1 min-w-0 rounded-xl h-11 md:h-9 text-base md:text-[0.78125rem]"
               />
             </div>
             <Button
@@ -1558,7 +1558,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 setNewChannelHandle('');
                 notifyAction('Canal agregado. Pulsa Publicar para guardarlo.');
               }}
-              className="w-full py-2 h-auto rounded-full text-[13px]"
+              className="w-full h-11 md:h-auto md:py-2 rounded-full text-sm md:text-[0.8125rem]"
             >
               Agregar
             </Button>
@@ -1606,7 +1606,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <Card className="p-3 rounded-xl flex-row items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 min-w-0">
                 <IoTimeOutline className="w-4.5 h-4.5 text-[#164e43] shrink-0" />
-                <p className="text-[13.5px] font-bold text-slate-900">
+                <p className="text-sm md:text-[0.84375rem] font-bold text-slate-900">
                   Mi tienda tiene horario de atención
                 </p>
               </div>
@@ -1618,20 +1618,20 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </Card>
 
             {!draftHasBusinessHours ? (
-              <p className="text-[12.5px] text-slate-500 leading-snug px-1">
+              <p className="text-xs md:text-[0.78125rem] text-slate-500 leading-snug px-1">
                 Tu tienda se muestra abierta las 24 horas todos los días. Activa el interruptor para configurar horarios específicos por día.
               </p>
             ) : (
               <div className="space-y-3">
                 <div>
-                  <Label className="block text-[12px] font-bold text-slate-800 mb-1">
+                  <Label className="block text-xs font-bold text-slate-800 mb-1">
                     Zona horaria
                   </Label>
                   <Select
                     value={draftBusinessHoursTimezone}
                     onValueChange={setDraftBusinessHoursTimezone}
                   >
-                    <SelectTrigger className="w-full rounded-xl h-9 text-[12.5px]">
+                    <SelectTrigger className="w-full rounded-xl h-11 md:h-9 text-base md:text-[0.78125rem]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="z-[160]">
@@ -1645,13 +1645,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[12.5px] font-bold text-slate-900">Horarios por día</p>
+                  <p className="text-xs md:text-[0.78125rem] font-bold text-slate-900">Horarios por día</p>
                   <Button
                     type="button"
                     variant="link"
                     size="xs"
                     onClick={copyMondayToWeekdays}
-                    className="h-auto p-0 text-[12px]"
+                    className="min-h-11 md:min-h-0 h-auto p-0 text-xs"
                   >
                     Copiar lunes a Lun-Vie
                   </Button>
@@ -1664,7 +1664,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                       className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13.5px] font-bold text-slate-900">
+                        <span className="text-sm md:text-[0.84375rem] font-bold text-slate-900">
                           {dayRow.day}
                         </span>
                         <Select
@@ -1687,7 +1687,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                             }));
                           }}
                         >
-                          <SelectTrigger className="w-[140px] h-8 rounded-xl text-[12px] font-semibold text-slate-700">
+                          <SelectTrigger className="w-[8.75rem] h-11 md:h-8 rounded-xl text-base md:text-xs font-semibold text-slate-700">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="z-[160]">
@@ -1713,9 +1713,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                     ),
                                   }))
                                 }
-                                className="flex-1 min-w-0 h-8 rounded-xl text-[12.5px]"
+                                className="flex-1 min-w-0 h-11 md:h-8 rounded-xl text-base md:text-[0.78125rem]"
                               />
-                              <span className="text-[12px] text-slate-400">a</span>
+                              <span className="text-xs text-slate-400">a</span>
                               <Input
                                 type="time"
                                 value={range.close}
@@ -1727,7 +1727,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                     ),
                                   }))
                                 }
-                                className="flex-1 min-w-0 h-8 rounded-xl text-[12.5px]"
+                                className="flex-1 min-w-0 h-11 md:h-8 rounded-xl text-base md:text-[0.78125rem]"
                               />
                               {dayRow.ranges.length > 1 && (
                                 <Button
@@ -1740,7 +1740,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                       ranges: curr.ranges.filter((r) => r.id !== range.id),
                                     }))
                                   }
-                                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                                  className="h-11 w-11 md:h-7 md:w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                                   aria-label="Quitar franja horaria"
                                 >
                                   <IoTrashOutline className="w-4 h-4" />
@@ -1766,7 +1766,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                 ],
                               }))
                             }
-                            className="h-auto p-0 text-[12px]"
+                            className="min-h-11 md:min-h-0 h-auto p-0 text-xs"
                           >
                             <IoAddOutline className="w-3.5 h-3.5" />
                             <span>Agregar franja</span>
@@ -1797,18 +1797,18 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       return (
         <div>
           <div className="px-4 pt-3 pb-2 border-b border-slate-100">
-            <h2 className="text-[16px] font-bold text-slate-900 tracking-tight">Diseño</h2>
+            <h2 className="text-base font-bold text-slate-900 tracking-tight">Diseño</h2>
           </div>
 
           <div className="divide-y divide-slate-100">
             <button
               type="button"
               onClick={() => setDrill('diseno-estilo')}
-              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
             >
               <div>
-                <p className="text-[14px] font-semibold text-slate-900">Estilo</p>
-                <p className="text-[12px] text-slate-500 mt-0.5">
+                <p className="text-sm font-semibold text-slate-900">Estilo</p>
+                <p className="text-xs text-slate-500 mt-0.5">
                   {currentGroupingMode === 'colapsada' ? 'Colapsada' : 'Fluida'} ·{' '}
                   {currentLayoutBlock === 'vertical' ? 'Vertical' : 'Horizontal'}
                 </p>
@@ -1819,11 +1819,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <button
               type="button"
               onClick={() => setDrill('diseno-color')}
-              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
             >
               <div>
-                <p className="text-[14px] font-semibold text-slate-900">Color principal</p>
-                <p className="text-[12px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-slate-900">Color principal</p>
+                <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
                   <span
                     className="inline-block w-2.5 h-2.5 rounded-full border border-black/10 shrink-0"
                     style={{ backgroundColor: draft.design.primaryColor || '#164e43' }}
@@ -1836,8 +1836,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
             <div className="px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-slate-900">Modo oscuro</p>
-                <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">
+                <p className="text-sm font-semibold text-slate-900">Modo oscuro</p>
+                <p className="text-xs text-slate-500 mt-0.5 leading-snug">
                   aplica fondo oscuro en tu tienda
                 </p>
               </div>
@@ -1878,20 +1878,20 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       return (
         <div>
           <div className="px-4 pt-3 pb-2 border-b border-slate-100">
-            <h2 className="text-[16px] font-bold text-slate-900 tracking-tight">Portada</h2>
+            <h2 className="text-base font-bold text-slate-900 tracking-tight">Portada</h2>
           </div>
 
           <div className="divide-y divide-slate-100">
             <button
               type="button"
               onClick={() => setDrill('portada-cabecera')}
-              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
             >
               <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-slate-900">
+                <p className="text-sm font-semibold text-slate-900">
                   Logo e imagen de cabecera
                 </p>
-                <p className="text-[12px] text-slate-500 truncate mt-0.5">
+                <p className="text-xs text-slate-500 truncate mt-0.5">
                   {cabeceraSummary}
                 </p>
               </div>
@@ -1901,11 +1901,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <button
               type="button"
               onClick={() => setDrill('portada-comunicado')}
-              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+              className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
             >
               <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-slate-900">Comunicado</p>
-                <p className="text-[12px] text-slate-500 truncate mt-0.5">
+                <p className="text-sm font-semibold text-slate-900">Comunicado</p>
+                <p className="text-xs text-slate-500 truncate mt-0.5">
                   {comunicadoSummary}
                 </p>
               </div>
@@ -1922,18 +1922,18 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     return (
       <div>
         <div className="px-4 pt-3 pb-2 border-b border-slate-100">
-          <h2 className="text-[16px] font-bold text-slate-900 tracking-tight">Ajustes</h2>
+          <h2 className="text-base font-bold text-slate-900 tracking-tight">Ajustes</h2>
         </div>
 
         <div className="divide-y divide-slate-100">
           <button
             type="button"
             onClick={() => setDrill('aj-enlace')}
-            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Enlace de tu tienda</p>
-              <p className="text-[12px] text-slate-500 truncate mt-0.5">{displayDomainUrl}</p>
+              <p className="text-sm font-semibold text-slate-900">Enlace de tu tienda</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">{displayDomainUrl}</p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
@@ -1941,11 +1941,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <button
             type="button"
             onClick={() => setDrill('aj-entregas')}
-            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Entregas</p>
-              <p className="text-[12px] text-slate-500 truncate mt-0.5">
+              <p className="text-sm font-semibold text-slate-900">Entregas</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">
                 opciones, dirección y pedido mínimo
               </p>
             </div>
@@ -1955,11 +1955,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <button
             type="button"
             onClick={() => setDrill('aj-pago')}
-            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Pago</p>
-              <p className="text-[12px] text-slate-500 truncate mt-0.5">{paymentSummary}</p>
+              <p className="text-sm font-semibold text-slate-900">Pago</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">{paymentSummary}</p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
@@ -1967,19 +1967,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <button
             type="button"
             onClick={() => setDrill('aj-canales')}
-            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Canales</p>
-              <p className="text-[12px] text-slate-500 truncate mt-0.5">{activeChannelsSummary}</p>
+              <p className="text-sm font-semibold text-slate-900">Canales</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">{activeChannelsSummary}</p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
 
           <div className="px-4 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Ocultar decimales</p>
-              <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">
+              <p className="text-sm font-semibold text-slate-900">Ocultar decimales</p>
+              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
                 Muestra S/ 45 en lugar de S/ 45.00
               </p>
             </div>
@@ -1999,8 +1999,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
           <div className="px-4 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Pausar tienda web</p>
-              <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">
+              <p className="text-sm font-semibold text-slate-900">Pausar tienda web</p>
+              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
                 {canEditStoreIdentity
                   ? 'Oculta temporalmente el catálogo público.'
                   : 'Solo el propietario puede pausar o reactivar la tienda.'}
@@ -2020,11 +2020,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <button
             type="button"
             onClick={() => setDrill('aj-horarios')}
-            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            className="w-full min-h-11 px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-slate-900">Horario de atención</p>
-              <p className="text-[12px] text-slate-500 truncate mt-0.5">
+              <p className="text-sm font-semibold text-slate-900">Horario de atención</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">
                 {draftHasBusinessHours ? 'Horarios configurados' : 'Abierto las 24 horas'}
               </p>
             </div>
@@ -2044,7 +2044,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const activeRailLabel = railItems.find((r) => r.id === activeRail)?.label || 'Diseño';
 
   return (
-    <div className="flex flex-col h-[100dvh] w-full bg-background text-slate-900 overflow-hidden">
+    <div className="flex flex-col h-dvh w-full bg-background text-slate-900 overflow-hidden">
       <input
         ref={coverFileInputRef}
         type="file"
@@ -2099,7 +2099,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           >
             <IoChevronBackOutline className="w-4 h-4" />
           </Button>
-          <h1 className="text-[16px] font-bold text-slate-900 tracking-tight whitespace-nowrap">
+          <h1 className="text-base font-bold text-slate-900 tracking-tight whitespace-nowrap">
             Tu tienda
           </h1>
         </div>
@@ -2111,7 +2111,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             variant={viewport === 'mobile' ? 'soft' : 'ghost'}
             size="sm"
             onClick={() => setViewport('mobile')}
-            className={`rounded-full px-4 text-[13px] ${
+            className={`rounded-full px-4 text-[0.8125rem] ${
               viewport === 'mobile' ? 'shadow-2xs' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -2123,7 +2123,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             variant={viewport === 'desktop' ? 'soft' : 'ghost'}
             size="sm"
             onClick={() => setViewport('desktop')}
-            className={`rounded-full px-4 text-[13px] ${
+            className={`rounded-full px-4 text-[0.8125rem] ${
               viewport === 'desktop' ? 'shadow-2xs' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -2139,7 +2139,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             variant="outline"
             size="sm"
             onClick={handleShareWhatsapp}
-            className="rounded-full px-3.5 text-[13px] hover:bg-[#ecfdf5] hover:border-[#164e43]/30 hover:text-[#164e43]"
+            className="rounded-full px-3.5 text-[0.8125rem] hover:bg-[#ecfdf5] hover:border-[#164e43]/30 hover:text-[#164e43]"
           >
             <IoLogoWhatsapp className="w-4 h-4 text-[#164e43]" />
             <span>Enviar por WhatsApp</span>
@@ -2150,7 +2150,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             variant="outline"
             size="sm"
             onClick={handleCopyUrl}
-            className="rounded-full px-3.5 text-[13px]"
+            className="rounded-full px-3.5 text-[0.8125rem]"
           >
             <IoCopyOutline className="w-4 h-4 text-slate-600" />
             <span>Copiar enlace</span>
@@ -2160,7 +2160,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             asChild
             variant="outline"
             size="sm"
-            className="rounded-full px-3.5 text-[13px]"
+            className="rounded-full px-3.5 text-[0.8125rem]"
           >
             <a
               href={fullPublicUrl}
@@ -2178,12 +2178,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               size="sm"
               onClick={handlePublish}
               disabled={isPublishing}
-              className="rounded-full px-4 text-[13px]"
+              className="rounded-full px-4 text-[0.8125rem]"
             >
               {isPublishing ? 'Publicando...' : 'Publicar'}
             </Button>
           ) : (
-            <span className="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-[12px] font-medium shrink-0">
+            <span className="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium shrink-0">
               Solo lectura
             </span>
           )}
@@ -2192,7 +2192,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
       <div className="hidden md:flex flex-1 min-h-0 overflow-hidden">
         {/* Left Vertical Icon Rail */}
-        <aside className="w-[76px] bg-white border-r border-slate-100 py-3 px-2 flex flex-col items-center gap-1.5 shrink-0">
+        <aside className="w-[4.75rem] bg-white border-r border-slate-100 py-3 px-2 flex flex-col items-center gap-1.5 shrink-0">
           {railItems.map(({ id, label, Icon }) => {
             const isAct = activeRail === id;
             return (
@@ -2210,8 +2210,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50 font-medium'
                 }`}
               >
-                <Icon className="w-[18px] h-[18px]" />
-                <span className="text-[11px] leading-none">{label}</span>
+                <Icon className="w-[1.125rem] h-[1.125rem]" />
+                <span className="text-[0.6875rem] leading-none">{label}</span>
               </a>
             );
           })}
@@ -2220,7 +2220,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         {/* Center Preview Stage */}
         <main className="flex-1 bg-background flex flex-col items-center overflow-y-auto px-4 py-3.5 min-w-0 gap-2.5">
           {draftIsDisabled && (
-            <div className="w-full max-w-[960px] rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 flex items-center justify-between gap-3">
+            <div className="w-full max-w-[60rem] rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 flex items-center justify-between gap-3">
               <div>
                 <span className="font-bold">Tienda web pausada:</span>{' '}
                 <span>
@@ -2231,8 +2231,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           )}
           {/* Live Company URL Embedded Web Preview */}
           {viewport === 'mobile' ? (
-            <div className="w-[376px] max-w-full rounded-[28px] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0 flex flex-col">
-              <div className="relative h-[calc(100dvh-210px)] min-h-[520px] w-full bg-white overflow-hidden">
+            <div className="w-[23.5rem] max-w-full rounded-[1.75rem] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0 flex flex-col">
+              <div className="relative h-[calc(100dvh-13.125rem)] min-h-[32.5rem] w-full bg-white overflow-hidden">
                 <iframe
                   key={`mobile-${previewRefreshKey}-${publishedSlug}`}
                   src={livePreviewUrl}
@@ -2243,8 +2243,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-[960px] rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.08)] overflow-hidden shrink-0 flex flex-col">
-              <div className="relative h-[calc(100dvh-210px)] min-h-[540px] w-full bg-white overflow-hidden">
+            <div className="w-full max-w-[60rem] rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.08)] overflow-hidden shrink-0 flex flex-col">
+              <div className="relative h-[calc(100dvh-13.125rem)] min-h-[33.75rem] w-full bg-white overflow-hidden">
                 <iframe
                   key={`desktop-${previewRefreshKey}-${publishedSlug}`}
                   src={livePreviewUrl}
@@ -2258,9 +2258,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         </main>
 
         {/* Right Inspector Panel */}
-        <aside className="w-[340px] lg:w-[360px] bg-white border-l border-slate-200/80 overflow-y-auto shrink-0">
+        <aside className="w-[21.25rem] lg:w-[22.5rem] bg-white border-l border-slate-200/80 overflow-y-auto shrink-0">
           {!canEditMiWeb && (
-            <div className="mx-3.5 mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+            <div className="mx-3.5 mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[0.71875rem] text-slate-600">
               <span className="font-semibold text-slate-800">Solo lectura · Rol Usuario.</span>{' '}
               Puedes revisar la configuración de Mi Web, pero solo administradores pueden editar o publicar.
             </div>
@@ -2288,27 +2288,27 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       {/* ===================================================================
           MOBILE STUDIO (< md)
           =================================================================== */}
-      <div className="flex md:hidden flex-col h-[100dvh] bg-white relative">
-        <header className="px-3 py-2 border-b border-slate-200/80 bg-white flex items-center justify-between gap-2 shrink-0">
+      <div className="flex md:hidden flex-col h-dvh bg-white relative">
+        <header className="px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 border-b border-slate-200/80 bg-white flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={onBackToHome}
             aria-label="Volver al panel"
-            className="w-9 h-9 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-700 cursor-pointer shrink-0 select-none active:scale-[0.98]"
           >
             <IoChevronBackOutline className="w-4 h-4" />
           </button>
 
           <div className="text-center min-w-0">
-            <p className="text-[14.5px] font-bold text-slate-900 leading-tight">Tu tienda</p>
-            <p className="text-[11.5px] text-slate-500 leading-tight">{activeRailLabel}</p>
+            <p className="text-sm font-bold text-slate-900 leading-tight">Tu tienda</p>
+            <p className="text-xs text-slate-500 leading-tight">{activeRailLabel}</p>
           </div>
 
           <a
             href={fullPublicUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-9 h-9 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-700 shrink-0"
+            className="w-11 h-11 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-700 shrink-0 select-none active:scale-[0.98]"
             title="Ver tienda"
           >
             <IoOpenOutline className="w-4 h-4" />
@@ -2327,22 +2327,22 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
         {/* Mobile Bottom Sheet */}
         {mobileSheetOpen && (
-          <div className="absolute inset-x-0 bottom-[66px] z-30 max-h-[68dvh] bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 flex flex-col">
+          <div className="absolute inset-x-0 bottom-[calc(4.125rem+env(safe-area-inset-bottom))] z-30 max-h-[68dvh] bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 flex flex-col">
             <div className="pt-2.5 pb-1 px-4 flex items-center justify-between shrink-0">
-              <div className="w-7" />
+              <div className="w-11" />
               <div className="w-10 h-1 rounded-full bg-slate-300" />
               <button
                 type="button"
                 onClick={() => setMobileSheetOpen(false)}
                 aria-label="Cerrar panel"
-                className="w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+                className="w-11 h-11 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
               >
-                <IoCloseOutline className="w-4.5 h-4.5" />
+                <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
               {!canEditMiWeb && (
-                <div className="mx-4 mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[12px] text-slate-600">
+                <div className="mx-4 mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
                   <span className="font-semibold text-slate-800">Solo lectura · Rol Usuario.</span>{' '}
                   Solo administradores pueden editar o publicar Mi Web.
                 </div>
@@ -2357,7 +2357,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     variant="outline"
                     size="sm"
                     onClick={() => setDrill(null)}
-                    className="w-full rounded-full"
+                    className="w-full h-11 rounded-full"
                   >
                     <IoChevronBackOutline className="w-4 h-4" />
                     <span>Volver</span>
@@ -2369,7 +2369,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         )}
 
         {/* Mobile Fixed Bottom Nav (4 tabs + Publicar) */}
-        <nav className="h-[66px] bg-white border-t border-slate-200 px-2.5 flex items-center justify-between gap-1.5 shrink-0 z-40">
+        <nav className="min-h-[4.125rem] bg-white border-t border-slate-200 px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-1.5 shrink-0 z-40">
           {railItems.map(({ id, label, Icon }) => {
             const isAct = activeRail === id && mobileSheetOpen;
             return (
@@ -2384,7 +2384,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     setMobileSheetOpen(true);
                   }
                 }}
-                className={`flex-1 py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors cursor-pointer ${
+                className={`flex-1 min-h-11 py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-xs transition-colors cursor-pointer select-none active:scale-[0.98] ${
                   isAct
                     ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                     : 'text-slate-500 font-medium'
@@ -2401,7 +2401,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               type="button"
               onClick={handlePublish}
               disabled={isPublishing}
-              className="px-4 py-2.5 h-auto rounded-full text-[12.5px] shrink-0"
+              className="px-4 h-11 rounded-full text-xs font-semibold shrink-0 select-none active:scale-[0.98]"
             >
               <span>{isPublishing ? '...' : 'Publicar'}</span>
             </Button>

@@ -85,7 +85,7 @@ export const StageStatusMenu: React.FC<StageStatusMenuProps> = ({
             type="button"
             variant="ghost"
             onClick={() => onSelectStage('en_validacion')}
-            className="w-full h-auto px-1.5 py-1 rounded-xl bg-slate-50 justify-start"
+            className="w-full min-h-11 md:min-h-0 h-auto px-1.5 py-1 rounded-xl bg-slate-50 justify-start"
           >
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${STAGE_META.en_validacion.badgeClass}`}
@@ -104,7 +104,7 @@ export const StageStatusMenu: React.FC<StageStatusMenuProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onSelectStage(stKey)}
-              className={`w-full h-auto px-1.5 py-1 rounded-xl justify-start ${
+              className={`w-full min-h-11 md:min-h-0 h-auto px-1.5 py-1 rounded-xl justify-start ${
                 isCurrent ? 'bg-slate-100/80 hover:bg-slate-100/80' : 'hover:bg-slate-50'
               }`}
             >
@@ -135,7 +135,7 @@ export const StageStatusMenu: React.FC<StageStatusMenuProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onSelectStage(stKey)}
-              className={`w-full h-auto px-1.5 py-1 rounded-xl justify-start ${
+              className={`w-full min-h-11 md:min-h-0 h-auto px-1.5 py-1 rounded-xl justify-start ${
                 isCurrent ? 'bg-slate-100/80 hover:bg-slate-100/80' : 'hover:bg-slate-50'
               }`}
             >
@@ -157,7 +157,7 @@ export const StageStatusMenu: React.FC<StageStatusMenuProps> = ({
           type="button"
           variant="outline"
           onClick={() => onSelectStage('cancelado')}
-          className="w-full h-9 rounded-xl border-[#d88982] bg-white hover:bg-[#fdf0ef] text-[#a94438] hover:text-[#a94438] text-xs font-bold gap-1.5"
+          className="w-full h-11 md:h-9 rounded-xl border-[#d88982] bg-white hover:bg-[#fdf0ef] text-[#a94438] hover:text-[#a94438] text-xs font-bold gap-1.5 select-none active:scale-[0.98]"
         >
           <IoCloseOutline className="w-3.5 h-3.5" />
           <span>Cancelar pedido</span>

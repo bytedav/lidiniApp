@@ -52,8 +52,8 @@ export const AuthResultView: React.FC<AuthResultViewProps> = ({ kind, message, o
   const isError = tone === 'error';
 
   return (
-    <main className="min-h-screen flex-1 bg-background flex flex-col justify-center items-center px-3 py-10 sm:py-12 relative">
-      <Card className="w-full max-w-[390px] bg-white rounded-2xl border-slate-100 shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-4 sm:p-5 pt-14 relative">
+    <main className="min-h-dvh flex-1 bg-background flex flex-col justify-center items-center px-3 py-10 sm:py-12 relative">
+      <Card className="w-full max-w-[24.375rem] bg-white rounded-2xl border-slate-100 shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-5 pt-14 relative">
         <div
           className={`w-20 h-20 rounded-full text-white flex items-center justify-center absolute -top-10 left-1/2 -translate-x-1/2 shadow-sm ${
             isError ? 'bg-amber-600' : 'bg-[#1e5144]'
@@ -80,7 +80,7 @@ export const AuthResultView: React.FC<AuthResultViewProps> = ({ kind, message, o
         <Button
           type="button"
           onClick={onContinue}
-          className="w-full h-10 px-4 rounded-xl text-sm font-bold text-white bg-[#1e5144] hover:bg-[#164034] shadow-sm"
+          className="w-full h-11 md:h-10 px-4 rounded-xl text-sm font-bold text-white bg-[#1e5144] hover:bg-[#164034] shadow-sm select-none active:scale-[0.98]"
         >
           {cta}
         </Button>

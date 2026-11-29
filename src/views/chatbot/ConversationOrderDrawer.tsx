@@ -305,10 +305,10 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
       <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
         <SheetContent
           side="right"
-          className="w-full sm:max-w-[445px] p-0 gap-0 flex flex-col overflow-hidden"
+          className="w-full sm:max-w-[30rem] p-0 gap-0 flex flex-col overflow-hidden"
         >
           <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <SheetHeader className="px-4 py-2.5 pr-12 border-b border-slate-100 shrink-0">
+            <SheetHeader className="px-4 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 pr-12 border-b border-slate-100 shrink-0">
               <SheetTitle className="text-base sm:text-lg">Nuevo pedido</SheetTitle>
             </SheetHeader>
 
@@ -325,7 +325,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Nombre del cliente"
-                      className="h-10"
+                      className="h-11 md:h-10"
                     />
                   </div>
                   <div className="space-y-1">
@@ -335,7 +335,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder="51999999999"
-                      className="h-10 tabular-nums"
+                      className="h-11 md:h-10 tabular-nums"
                     />
                   </div>
                 </div>
@@ -346,7 +346,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                 <button
                   type="button"
                   onClick={() => setShippingOpen((v) => !v)}
-                  className="w-full flex items-center justify-between text-left py-1 cursor-pointer group"
+                  className="w-full min-h-11 flex items-center justify-between text-left py-1 cursor-pointer group select-none"
                 >
                   <span className="text-sm font-bold text-slate-900">
                     Envío y dirección <span className="font-normal text-xs text-slate-400">opcional</span>
@@ -373,7 +373,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                         }
                       }}
                     >
-                      <SelectTrigger className="h-10 font-normal text-slate-700">
+                      <SelectTrigger className="h-11 md:h-10 font-normal text-slate-700">
                         <SelectValue
                           placeholder={
                             shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Tipo de envío'
@@ -396,7 +396,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                           value={docType}
                           onValueChange={(val) => setDocType(val as 'DNI' | 'CE' | 'RUC')}
                         >
-                          <SelectTrigger className="w-24 h-10 shrink-0">
+                          <SelectTrigger className="w-24 h-11 md:h-10 shrink-0">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="z-[160]">
@@ -410,7 +410,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                           value={docNumber}
                           onChange={(e) => setDocNumber(e.target.value)}
                           placeholder="Número"
-                          className="flex-1 min-w-0 h-10"
+                          className="flex-1 min-w-0 h-11 md:h-10"
                         />
                       </div>
                     </div>
@@ -424,7 +424,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                         value={shippingAddress}
                         onChange={(e) => setShippingAddress(e.target.value)}
                         placeholder="Dirección de entrega o agencia"
-                        className="h-10"
+                        className="h-11 md:h-10"
                       />
                     </div>
 
@@ -437,7 +437,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                         value={shippingCostStr}
                         onChange={(e) => setShippingCostStr(e.target.value)}
                         placeholder="0.00"
-                        className="h-10 tabular-nums"
+                        className="h-11 md:h-10 tabular-nums"
                       />
                     </div>
                   </div>
@@ -467,7 +467,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                         value={customItemName}
                         onChange={(e) => setCustomItemName(e.target.value)}
                         placeholder="Nombre producto"
-                        className="col-span-2 h-9 text-xs"
+                        className="col-span-2 h-11 md:h-9 text-base md:text-xs"
                       />
                       <Input
                         type="number"
@@ -476,7 +476,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                         value={customItemPrice}
                         onChange={(e) => setCustomItemPrice(e.target.value)}
                         placeholder="Precio"
-                        className="h-9 text-xs"
+                        className="h-11 md:h-9 text-base md:text-xs"
                       />
                     </div>
                     <div className="flex justify-end gap-2">
@@ -502,13 +502,13 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                     value={productSearch}
                     onChange={(e) => setProductSearch(e.target.value)}
                     placeholder="Buscar producto..."
-                    className="h-10 pl-9"
+                    className="h-11 md:h-10 pl-9"
                   />
                 </div>
 
-                <Card className="p-2.5 max-h-[210px] overflow-y-auto space-y-2 shadow-none">
+                <Card className="p-2.5 max-h-[13.125rem] overflow-y-auto space-y-2 shadow-none">
                   {settings.businessName && (
-                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide px-1">
+                    <p className="text-xs md:text-[0.6875rem] font-bold text-slate-500 uppercase tracking-wide px-1">
                       {settings.businessName}
                     </p>
                   )}
@@ -570,7 +570,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                             type="button"
                             variant="outline"
                             size="icon-xs"
-                            className="w-6 h-6 font-bold"
+                            className="w-10 h-10 md:w-6 md:h-6 font-bold"
                             onClick={() =>
                               setCartItems((prev) =>
                                 prev
@@ -588,7 +588,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                             type="button"
                             variant="outline"
                             size="icon-xs"
-                            className="w-6 h-6 font-bold"
+                            className="w-10 h-10 md:w-6 md:h-6 font-bold"
                             onClick={() =>
                               setCartItems((prev) =>
                                 prev.map((x) =>
@@ -629,7 +629,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                     value={paymentMethod || undefined}
                     onValueChange={(val) => setPaymentMethod(val)}
                   >
-                    <SelectTrigger className="h-10 font-normal text-slate-700">
+                    <SelectTrigger className="h-11 md:h-10 font-normal text-slate-700">
                       <SelectValue
                         placeholder={
                           paymentOptions.length === 0
@@ -653,7 +653,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                     value={paymentCondition}
                     onValueChange={(val) => setPaymentCondition(val as OrderPaymentCondition)}
                   >
-                    <SelectTrigger className="h-10 font-normal text-slate-800">
+                    <SelectTrigger className="h-11 md:h-10 font-normal text-slate-800">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="z-[160]">
@@ -676,7 +676,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                     value={paidAmountStr}
                     onChange={(e) => setPaidAmountStr(e.target.value)}
                     placeholder="0.00"
-                    className="h-10"
+                    className="h-11 md:h-10"
                   />
                 </div>
               )}
@@ -701,7 +701,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                     value={billingType}
                     onValueChange={(val) => setBillingType(val as 'Boleta' | 'Factura')}
                   >
-                    <SelectTrigger className="h-9 text-xs font-normal">
+                    <SelectTrigger className="h-11 md:h-9 text-base md:text-xs font-normal">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="z-[160]">
@@ -714,23 +714,23 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                     value={billingDocNumber}
                     onChange={(e) => setBillingDocNumber(e.target.value)}
                     placeholder="DNI / RUC"
-                    className="h-9 text-xs"
+                    className="h-11 md:h-9 text-base md:text-xs"
                   />
                   <Input
                     type="text"
                     value={billingName}
                     onChange={(e) => setBillingName(e.target.value)}
                     placeholder="Razón social / Nombre"
-                    className="h-9 text-xs"
+                    className="h-11 md:h-9 text-base md:text-xs"
                   />
                 </Card>
               )}
             </div>
 
             {/* Sticky Footer */}
-            <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center justify-between gap-2.5 shrink-0">
+            <div className="px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white flex items-center justify-between gap-2.5 shrink-0">
               <div>
-                <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                <p className="text-xs md:text-[0.65625rem] font-bold uppercase tracking-wider text-slate-400">
                   TOTAL
                 </p>
                 <p className="text-lg font-extrabold text-slate-950 tabular-nums">

@@ -254,7 +254,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   return (
-    <main className="min-h-screen flex-1 bg-background py-4 px-3 sm:px-4 flex flex-col items-center">
+    <main className="min-h-dvh flex-1 bg-background py-4 px-3 sm:px-4 flex flex-col items-center">
       {/* Hidden file inputs for real upload */}
       <input
         type="file"
@@ -297,7 +297,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       </div>
 
       {/* Main Step Container */}
-      <Card className="w-full max-w-2xl bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.05)] border-slate-100 p-4 sm:p-5 relative">
+      <Card className="w-full max-w-2xl bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.05)] border-slate-100 p-5 relative">
         {/* ==============================================================
             PASO 1: DISEÑO (matching screenshot image_832c2bcb.png)
             ============================================================== */}
@@ -328,7 +328,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       variant="ghost"
                       size="xs"
                       onClick={handleRemoveBanner}
-                      className="absolute top-2 right-2 px-2.5 py-1 h-auto bg-black/60 text-white rounded text-xs hover:bg-black hover:text-white font-medium"
+                      className="absolute top-2 right-2 px-3 md:px-2.5 py-2 md:py-1 min-h-11 md:min-h-0 h-auto bg-black/60 text-white rounded-lg md:rounded text-xs hover:bg-black hover:text-white font-medium select-none active:scale-[0.98]"
                     >
                       Quitar portada
                     </Button>
@@ -401,7 +401,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       size="icon"
                       onClick={() => setPrimaryColor(col.hex)}
                       style={{ backgroundColor: col.hex }}
-                      className={`w-9 h-9 sm:w-10 sm:h-10 p-0 rounded-xl transition-all relative hover:opacity-95 ${
+                      className={`w-11 h-11 md:w-10 md:h-10 p-0 rounded-xl transition-all relative hover:opacity-95 select-none active:scale-[0.98] ${
                         isSelected
                           ? 'ring-4 ring-[#06b6d4]/40 scale-105 border-2 border-white shadow-sm'
                           : 'hover:scale-105 border border-black/10'
@@ -422,7 +422,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 size="sm"
                 onClick={() => handleNextFromStep1(true)}
                 disabled={isSaving}
-                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold"
+                className="min-h-11 md:min-h-8 px-3 text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold select-none active:scale-[0.98]"
               >
                 Omitir
               </Button>
@@ -431,7 +431,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep1(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden min-w-[140px] px-4 py-2 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
+                className={`relative overflow-hidden min-w-[8.75rem] px-4 py-2 h-11 md:h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-xl md:rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md select-none active:scale-[0.98] ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -505,18 +505,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     groupingMode === 'colapsada' ? 'border-[#1b4d3e] bg-[#edf2f7]/90 shadow-xs' : 'border-transparent hover:border-slate-300'
                   }`}
                 >
-                  <div className="space-y-1.5 w-full mb-2.5">
-                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
+                  <div aria-hidden="true" className="space-y-1.5 w-full mb-2.5">
+                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[0.5625rem] text-slate-600">
                       <span className="w-12 h-1 bg-slate-300 rounded" />
-                      <span className="text-[8px] text-slate-700">▼</span>
+                      <span className="text-[0.5rem] text-slate-700">▼</span>
                     </div>
-                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
+                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[0.5625rem] text-slate-600">
                       <span className="w-12 h-1 bg-slate-300 rounded" />
-                      <span className="text-[8px] text-slate-700">▼</span>
+                      <span className="text-[0.5rem] text-slate-700">▼</span>
                     </div>
-                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
+                    <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[0.5625rem] text-slate-600">
                       <span className="w-12 h-1 bg-slate-300 rounded" />
-                      <span className="text-[8px] text-slate-700">▼</span>
+                      <span className="text-[0.5rem] text-slate-700">▼</span>
                     </div>
                   </div>
                   <span className="text-xs sm:text-sm font-semibold text-slate-900">Colapsada</span>
@@ -600,7 +600,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 size="sm"
                 onClick={() => handleNextFromStep2(true)}
                 disabled={isSaving}
-                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold"
+                className="min-h-11 md:min-h-8 px-3 text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold select-none active:scale-[0.98]"
               >
                 Omitir
               </Button>
@@ -609,7 +609,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep2(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden min-w-[140px] px-4 py-2 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
+                className={`relative overflow-hidden min-w-[8.75rem] px-4 py-2 h-11 md:h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-xl md:rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md select-none active:scale-[0.98] ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -676,7 +676,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={facebookPage}
                     onChange={(e) => setFacebookPage(e.target.value)}
                     placeholder="mitienda"
-                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-11 md:h-9 px-3 py-2 border-0 rounded-none bg-transparent text-base md:text-sm text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -695,7 +695,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={instagramUser}
                     onChange={(e) => setInstagramUser(e.target.value)}
                     placeholder="mitienda_oficial"
-                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-11 md:h-9 px-3 py-2 border-0 rounded-none bg-transparent text-base md:text-sm text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -714,7 +714,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={twitterUser}
                     onChange={(e) => setTwitterUser(e.target.value)}
                     placeholder="mitienda"
-                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-11 md:h-9 px-3 py-2 border-0 rounded-none bg-transparent text-base md:text-sm text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -733,7 +733,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={tiktokUser}
                     onChange={(e) => setTiktokUser(e.target.value)}
                     placeholder="@mitienda"
-                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-11 md:h-9 px-3 py-2 border-0 rounded-none bg-transparent text-base md:text-sm text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -747,7 +747,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 size="sm"
                 onClick={() => handleNextFromStep3(true)}
                 disabled={isSaving}
-                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold"
+                className="min-h-11 md:min-h-8 px-3 text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold select-none active:scale-[0.98]"
               >
                 Omitir
               </Button>
@@ -756,7 +756,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep3(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden min-w-[140px] px-4 py-2 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
+                className={`relative overflow-hidden min-w-[8.75rem] px-4 py-2 h-11 md:h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-xl md:rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md select-none active:scale-[0.98] ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -814,7 +814,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={handleCopyLink}
-                  className="shrink-0"
+                  className="shrink-0 h-11 md:h-8 px-3.5 md:px-3 rounded-xl md:rounded-lg select-none active:scale-[0.98]"
                 >
                   <IoCopyOutline className="w-4 h-4" />
                   <span>{copiedLink ? '¡Copiado!' : 'Copiar'}</span>
@@ -827,7 +827,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               <Button
                 type="button"
                 onClick={handleFinishOnboarding}
-                className="w-full h-10 bg-[#1b4d3e] hover:bg-[#164034] active:bg-[#12332b] text-white font-bold rounded-xl text-sm shadow-sm"
+                className="w-full h-12 md:h-10 bg-[#1b4d3e] hover:bg-[#164034] active:bg-[#12332b] text-white font-bold rounded-xl text-sm shadow-sm select-none active:scale-[0.98]"
               >
                 Ir a mi Panel de Control
               </Button>

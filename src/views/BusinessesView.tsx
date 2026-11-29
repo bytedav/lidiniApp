@@ -161,21 +161,21 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
       size="sm"
       disabled={isLoggingOut || Boolean(selectingSlug) || Boolean(respondingMemberId)}
       onClick={handleLogoutClick}
-      className="h-8 px-3 rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-none gap-1.5"
+      className="h-11 md:h-8 px-3.5 md:px-3 rounded-xl md:rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-none gap-1.5 select-none active:scale-[0.98]"
     >
-      <IoLogOutOutline className="w-3.5 h-3.5 text-slate-500" />
+      <IoLogOutOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-500" />
       <span>{isLoggingOut ? 'Saliendo...' : 'Cerrar sesión'}</span>
     </Button>
   );
 
   return (
     <AuthFramedStage topRightAction={topRightLogout}>
-      <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
+      <Card className="w-full max-w-[27.5rem] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-5 gap-0">
         <div>
-          <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2]">
             Selecciona una cuenta
           </h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
+          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
             Elige el negocio al que deseas acceder.
           </p>
         </div>
@@ -185,7 +185,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
             variant="destructive"
             className="mt-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
-            <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+            <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
               {errorMessage}
             </AlertDescription>
           </Alert>
@@ -193,7 +193,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
 
         {pendingInvites.length > 0 && onRespondInvitation && (
           <div className="mt-3 space-y-2">
-            <div className="text-[11.5px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
               Invitaciones pendientes ({pendingInvites.length})
             </div>
             <div className="space-y-2">
@@ -204,10 +204,10 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
                 return (
                   <div
                     key={inv.memberId || inv.id || inv.username}
-                    className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 flex items-center justify-between gap-2.5"
+                    className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <div className="w-8 h-8 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#164e43] text-white font-bold text-xs">
+                      <div className="w-9 h-9 md:w-8 md:h-8 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#164e43] text-white font-bold text-xs">
                         {inv.logoUrl ? (
                           <img
                             src={inv.logoUrl}
@@ -220,12 +220,12 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[13px] font-semibold text-slate-900 truncate">
+                          <span className="text-sm md:text-[0.8125rem] font-semibold text-slate-900 truncate">
                             {displayName}
                           </span>
                           {getAccessRoleBadge(inv)}
                         </div>
-                        <div className="text-[11.5px] text-slate-500 truncate">
+                        <div className="text-xs text-slate-500 truncate">
                           /{inv.username}
                         </div>
                       </div>
@@ -237,12 +237,12 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
                         size="xs"
                         disabled={Boolean(respondingMemberId) || Boolean(selectingSlug) || isLoggingOut}
                         onClick={() => inv.memberId && void handleInvitationAction(inv.memberId, 'accept')}
-                        className="h-7 px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold gap-1"
+                        className="flex-1 sm:flex-initial h-11 md:h-7 px-3 md:px-2.5 rounded-xl md:rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold gap-1 select-none active:scale-[0.98]"
                       >
                         {isBusy ? (
-                          <Spinner className="w-3 h-3" />
+                          <Spinner className="w-3.5 h-3.5" />
                         ) : (
-                          <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                          <IoCheckmarkOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                         )}
                         <span>Aceptar</span>
                       </Button>
@@ -252,10 +252,10 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
                         size="xs"
                         disabled={Boolean(respondingMemberId) || Boolean(selectingSlug) || isLoggingOut}
                         onClick={() => inv.memberId && void handleInvitationAction(inv.memberId, 'reject')}
-                        className="h-7 px-2 rounded-lg border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-[11.5px]"
+                        className="h-11 w-11 md:w-auto md:h-7 px-2.5 md:px-2 rounded-xl md:rounded-lg border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-xs select-none active:scale-[0.98]"
                         title="Rechazar invitación"
                       >
-                        <IoCloseOutline className="w-3.5 h-3.5" />
+                        <IoCloseOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                         <span className="sr-only sm:not-sr-only">Rechazar</span>
                       </Button>
                     </div>
@@ -274,13 +274,13 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar negocio..."
-              className="h-9 pl-9 pr-3 rounded-xl border-slate-200 bg-slate-50/70 focus-visible:bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm shadow-none"
+              className="h-11 md:h-9 pl-9 pr-3 rounded-xl border-slate-200 bg-slate-50/70 focus-visible:bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm shadow-none"
             />
           </div>
         )}
 
         {filteredBusinesses.length > 0 ? (
-          <div className="mt-3.5 space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
+          <div className="mt-3.5 space-y-2 max-h-[21.25rem] overflow-y-auto pr-0.5">
             {filteredBusinesses.map((biz) => {
               const displayName = biz.businessName?.trim() || biz.username;
               const initial = displayName.charAt(0).toUpperCase() || 'N';
@@ -292,7 +292,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
                   type="button"
                   disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
                   onClick={() => handleSelect(biz.username)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
+                  className="w-full min-h-[3.75rem] md:min-h-0 flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait select-none active:scale-[0.98]"
                 >
                   <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#ecfdf5] text-[#164e43] font-bold text-sm border border-[#164e43]/15">
                     {biz.logoUrl ? (
@@ -308,12 +308,12 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[14px] font-semibold text-slate-900 truncate">
+                      <span className="text-sm font-semibold text-slate-900 truncate">
                         {displayName}
                       </span>
                       {getAccessRoleBadge(biz)}
                     </div>
-                    <div className="text-[12px] text-slate-500 truncate mt-0.5">
+                    <div className="text-xs text-slate-500 truncate mt-0.5">
                       <span>/{biz.username}</span>
                       {biz.category ? (
                         <>
@@ -343,7 +343,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
           </div>
         ) : (
           <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-4 text-center space-y-2.5">
-            <p className="text-[13.5px] font-medium text-slate-700">
+            <p className="text-sm md:text-[0.84375rem] font-medium text-slate-700">
               {activeBusinesses.length === 0
                 ? 'Aún no tienes un negocio activo en esta cuenta.'
                 : 'No encontramos negocios que coincidan con tu búsqueda.'}
@@ -352,7 +352,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
               <Button
                 type="button"
                 onClick={onCreateBusiness}
-                className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-none"
+                className="h-11 md:h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold shadow-none select-none active:scale-[0.98]"
               >
                 Crear mi primer negocio
               </Button>
@@ -365,16 +365,16 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
             type="button"
             disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
             onClick={onOpenAdmin}
-            className="mt-2.5 w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:border-[#164e43]/40 hover:bg-slate-50 transition-all text-left group cursor-pointer disabled:opacity-60"
+            className="mt-2.5 w-full min-h-[3.5rem] md:min-h-0 flex items-center gap-2.5 px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:border-[#164e43]/40 hover:bg-slate-50 transition-all text-left group cursor-pointer disabled:opacity-60 select-none active:scale-[0.98]"
           >
             <div className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center bg-slate-900 text-white">
               <IoShieldCheckmarkOutline className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[13.5px] font-semibold text-slate-900 truncate">
+              <div className="text-sm md:text-[0.84375rem] font-semibold text-slate-900 truncate">
                 Panel de Administración
               </div>
-              <div className="text-[12px] text-slate-500 truncate">
+              <div className="text-xs text-slate-500 truncate">
                 Gestión global de la plataforma
               </div>
             </div>
@@ -383,7 +383,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
         )}
 
         <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-          <span className="text-[12px] text-slate-400 truncate">
+          <span className="text-xs text-slate-400 truncate">
             {userEmail || 'Sesión activa'}
           </span>
           {canCreateOwnBusiness && (
@@ -393,9 +393,9 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
               disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
               onClick={onCreateBusiness}
               title="Crear mi negocio"
-              className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] shrink-0 gap-1"
+              className="relative h-11 md:h-auto px-2 md:p-0 text-sm md:text-[0.78125rem] font-semibold text-[#164e43] hover:text-[#123e35] shrink-0 gap-1 select-none"
             >
-              <IoAddOutline className="w-3.5 h-3.5" />
+              <IoAddOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
               <span>Crear negocio</span>
             </Button>
           )}

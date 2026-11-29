@@ -153,11 +153,11 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="w-full max-w-none sm:max-w-[600px] h-[100dvh] sm:h-auto sm:max-h-[88dvh] rounded-none sm:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden border-0 sm:border sm:border-slate-200">
+      <DialogContent className="w-full max-w-none md:max-w-[37.5rem] h-dvh md:h-auto md:max-h-[88dvh] rounded-none md:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
         {/* Cabecera */}
-        <DialogHeader className="px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] sm:pt-3.5 pb-2 pr-12 shrink-0">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] md:pt-3.5 pb-2 pr-12 shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <DialogTitle className="text-base sm:text-[18px]">
+            <DialogTitle className="text-base sm:text-lg">
               Configuración del vendedor
             </DialogTitle>
             {!canConfigureSellerAgent && (
@@ -166,7 +166,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Badge>
             )}
           </div>
-          <DialogDescription className="text-xs sm:text-[13px]">
+          <DialogDescription className="text-sm md:text-[0.8125rem]">
             Elige dónde puede responder tu vendedor y cuándo se pausa en una conversación.
           </DialogDescription>
         </DialogHeader>
@@ -183,20 +183,20 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
             <TabsList className="grid grid-cols-2 w-full bg-transparent p-0 h-auto">
               <TabsTrigger
                 value="general"
-                className="rounded-none py-2 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
+                className="rounded-none min-h-11 md:min-h-9 py-2 text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
               >
                 General
               </TabsTrigger>
               <TabsTrigger
                 value="pausas"
-                className="rounded-none py-2 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
+                className="rounded-none min-h-11 md:min-h-9 py-2 text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
               >
                 Pausas y reactivación
               </TabsTrigger>
             </TabsList>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-4">
             <TabsContent value="general" className="space-y-3.5 mt-0">
               {/* Estado del vendedor */}
               <div className="space-y-2">
@@ -211,7 +211,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   </Badge>
                 </div>
 
-                <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed">
+                <p className="text-sm md:text-[0.8125rem] text-slate-500 leading-relaxed">
                   {configState.sellerActive
                     ? 'Tu vendedor puede responder en los canales habilitados, excepto en las conversaciones que estén pausadas.'
                     : 'Tu vendedor está pausado globalmente y no enviará respuestas automáticas hasta que lo actives.'}
@@ -346,7 +346,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
 
                 {canConfigureSellerAgent && editingRuleId === 'manual' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
-                    <Label className="block text-[11px] font-semibold text-[#164e43]">
+                    <Label className="block text-xs font-semibold text-[#164e43]">
                       Volverá a responder
                     </Label>
                     <Select
@@ -358,7 +358,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                         }))
                       }
                     >
-                      <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                      <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="z-[160]">
@@ -413,7 +413,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     } gap-2.5`}
                   >
                     <div className="space-y-1">
-                      <Label className="block text-[11px] font-semibold text-[#164e43]">
+                      <Label className="block text-xs font-semibold text-[#164e43]">
                         Cuando esto ocurre
                       </Label>
                       <Select
@@ -425,7 +425,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           }))
                         }
                       >
-                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                        <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="z-[160]">
@@ -439,7 +439,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     </div>
                     {configState.rules.handoffWhenOccurs !== 'No se pausa por este motivo' && (
                       <div className="space-y-1">
-                        <Label className="block text-[11px] font-semibold text-[#164e43]">
+                        <Label className="block text-xs font-semibold text-[#164e43]">
                           Volverá a responder
                         </Label>
                         <Select
@@ -451,7 +451,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                             }))
                           }
                         >
-                          <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="z-[160]">
@@ -511,7 +511,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
 
                 {canConfigureSellerAgent && editingRuleId === 'sale' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
-                    <Label className="block text-[11px] font-semibold text-[#164e43]">
+                    <Label className="block text-xs font-semibold text-[#164e43]">
                       Cuando esto ocurre
                     </Label>
                     <Select
@@ -523,7 +523,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                         }))
                       }
                     >
-                      <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                      <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="z-[160]">
@@ -578,7 +578,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     } gap-2.5`}
                   >
                     <div className="space-y-1">
-                      <Label className="block text-[11px] font-semibold text-[#164e43]">
+                      <Label className="block text-xs font-semibold text-[#164e43]">
                         Cuando esto ocurre
                       </Label>
                       <Select
@@ -590,7 +590,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           }))
                         }
                       >
-                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                        <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="z-[160]">
@@ -604,7 +604,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     </div>
                     {configState.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo' && (
                       <div className="space-y-1">
-                        <Label className="block text-[11px] font-semibold text-[#164e43]">
+                        <Label className="block text-xs font-semibold text-[#164e43]">
                           Volverá a responder
                         </Label>
                         <Select
@@ -616,7 +616,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                             }))
                           }
                         >
-                          <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="z-[160]">
@@ -683,7 +683,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     } gap-2.5`}
                   >
                     <div className="space-y-1">
-                      <Label className="block text-[11px] font-semibold text-[#164e43]">
+                      <Label className="block text-xs font-semibold text-[#164e43]">
                         Cuando esto ocurre
                       </Label>
                       <Select
@@ -695,7 +695,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           }))
                         }
                       >
-                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                        <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="z-[160]">
@@ -709,7 +709,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     </div>
                     {configState.rules.historyWhenOccurs !== 'No se pausa por este motivo' && (
                       <div className="space-y-1">
-                        <Label className="block text-[11px] font-semibold text-[#164e43]">
+                        <Label className="block text-xs font-semibold text-[#164e43]">
                           Volverá a responder
                         </Label>
                         <Select
@@ -721,7 +721,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                             }))
                           }
                         >
-                          <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectTrigger className="h-11 md:h-8 border-emerald-200 text-base md:text-xs font-normal">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="z-[160]">
@@ -792,7 +792,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                 </div>
 
                 {showContactsInfo && (
-                  <p className="text-[11.5px] text-[#164e43] bg-[#ecfdf5] border border-emerald-200 rounded-lg px-3 py-2 leading-relaxed">
+                  <p className="text-xs text-[#164e43] bg-[#ecfdf5] border border-emerald-200 rounded-lg px-3 py-2 leading-relaxed">
                     Los números agregados aquí nunca recibirán respuestas automáticas de tu vendedor IA y se atenderán de forma personal.
                   </p>
                 )}
@@ -816,7 +816,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                               type="button"
                               onClick={() => onRemoveExcludedPhone(phone)}
                               aria-label={`Quitar +${phone}`}
-                              className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                              className="relative before:content-[''] before:absolute before:-inset-2 md:before:hidden text-slate-400 hover:text-rose-600 cursor-pointer"
                             >
                               <IoTrashOutline className="w-3.5 h-3.5" />
                             </button>

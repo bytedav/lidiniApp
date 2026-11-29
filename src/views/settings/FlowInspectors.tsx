@@ -98,39 +98,39 @@ export const OrderCreationReadOnlyDrawer: React.FC<OrderCreationDrawerProps> = (
   const requirements = extractOrderCreationRequirements(settings);
 
   return (
-    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[400px] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
-      <div className="px-3.5 py-2.5 border-b border-slate-100 shrink-0 flex items-center justify-between gap-2">
-        <h3 className="text-[15px] font-bold text-slate-900 truncate">Creación del pedido</h3>
+    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[25rem] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
+      <div className="px-3.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-2.5 pb-2.5 border-b border-slate-100 shrink-0 flex items-center justify-between gap-2">
+        <h3 className="text-base md:text-[0.9375rem] font-bold text-slate-900 truncate">Creación del pedido</h3>
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={onClose}
           aria-label="Cerrar"
-          className="md:hidden h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+          className="md:hidden h-11 w-11 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
         >
-          <IoCloseOutline className="w-4 h-4" />
+          <IoCloseOutline className="w-5 h-5" />
         </Button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3.5 py-2.5 pb-12 md:pb-3 space-y-2.5">
-        <p className="text-[12px] text-slate-500 pb-1.5 border-b border-slate-100">
+        <p className="text-xs text-slate-500 pb-1.5 border-b border-slate-100">
           Etapa automática · solo lectura
         </p>
 
         <div className="space-y-1">
-          <h4 className="text-[13px] font-bold text-slate-900">Datos</h4>
+          <h4 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Datos</h4>
           <div className="divide-y divide-slate-100">
             {requirements.map((req) => (
               <div key={req.key} className="py-1.5 space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] font-semibold text-slate-900">{req.label}</span>
+                  <span className="text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-900">{req.label}</span>
                   {req.universal && (
-                    <span className="text-[11.5px] text-slate-400">Obligatorio</span>
+                    <span className="text-xs md:text-[0.71875rem] text-slate-400">Obligatorio</span>
                   )}
                 </div>
                 {!req.universal && (
-                  <p className="text-[11.5px] text-slate-500">
+                  <p className="text-xs md:text-[0.71875rem] text-slate-500">
                     Obligatorio en las modalidades: {req.modalities.join(', ')}
                   </p>
                 )}
@@ -140,21 +140,21 @@ export const OrderCreationReadOnlyDrawer: React.FC<OrderCreationDrawerProps> = (
         </div>
 
         <div className="pt-2 border-t border-slate-100 space-y-1">
-          <h4 className="text-[13px] font-bold text-slate-900">Instrucciones</h4>
-          <p className="text-[12.5px] text-slate-900 leading-snug">
+          <h4 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Instrucciones</h4>
+          <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-900 leading-snug">
             Guarda los productos y los datos confirmados del cliente.
           </p>
-          <p className="text-[12px] text-slate-500 leading-snug">
+          <p className="text-xs text-slate-500 leading-snug">
             Disponible en la pantalla de Pedidos.
           </p>
         </div>
       </div>
 
-      <div className="px-3.5 py-2 border-t border-slate-100 bg-white shrink-0">
+      <div className="px-3.5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] md:py-2 border-t border-slate-100 bg-white shrink-0">
         <Button
           type="button"
           onClick={onClose}
-          className="rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold gap-1.5"
+          className="w-full md:w-auto h-12 md:h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold gap-1.5 select-none active:scale-[0.98]"
         >
           <IoCheckmarkOutline className="w-4 h-4" />
           <span>Listo</span>
@@ -259,13 +259,13 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
     edge.to === '__end__' ? 'Terminar conversación' : targetNode?.title || 'Destino';
 
   return (
-    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[400px] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
-      <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[25rem] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
+      <div className="px-3.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-2.5 pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h3 className="text-[14.5px] font-bold text-slate-900 truncate">
+          <h3 className="text-base md:text-[0.90625rem] font-bold text-slate-900 truncate">
             {sourceNode?.title || 'Flujo'}
           </h3>
-          <p className="text-[12px] text-slate-500 truncate">
+          <p className="text-xs text-slate-500 truncate">
             {sourceNode?.title || 'Origen'} → {targetDisplayTitle}
           </p>
         </div>
@@ -278,24 +278,24 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Opciones de ruta"
-                className="h-8 w-8 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="h-11 w-11 md:h-8 md:w-8 rounded-lg text-slate-500 hover:bg-slate-100"
               >
                 <IoEllipsisVerticalOutline className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44 rounded-xl p-1">
+            <DropdownMenuContent align="end" className="w-48 md:w-44 rounded-xl p-1">
               <DropdownMenuItem
                 onSelect={() => {
                   onUpdateEdge(edge.id, (ed) => ({ ...ed, from: ed.to, to: ed.from }));
                   notifyAction('Dirección de la ruta invertida');
                 }}
-                className="rounded-lg text-[12.5px] text-slate-700 cursor-pointer"
+                className="min-h-11 md:min-h-8 rounded-lg text-sm md:text-[0.78125rem] text-slate-700 cursor-pointer"
               >
                 Invertir dirección
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => onDeleteEdge(edge.id)}
-                className="rounded-lg text-[12.5px] text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                className="min-h-11 md:min-h-8 rounded-lg text-sm md:text-[0.78125rem] text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
               >
                 Eliminar ruta
               </DropdownMenuItem>
@@ -306,17 +306,17 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
             type="button"
             size="sm"
             onClick={onClose}
-            className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold gap-1"
+            className="h-11 md:h-8 px-3.5 md:px-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold gap-1 select-none active:scale-[0.98]"
           >
-            <IoCheckmarkOutline className="w-3.5 h-3.5" />
+            <IoCheckmarkOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
             <span>Listo</span>
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 pb-12 md:pb-3 space-y-2.5">
+      <div className="flex-1 overflow-y-auto p-3 pb-[max(2rem,env(safe-area-inset-bottom))] md:pb-3 space-y-2.5">
         {isEdgeMissingCondition(edge) && (
-          <div className="rounded-xl bg-[#fde68a]/70 border border-amber-300/80 px-3 py-2 flex items-start gap-2 text-[12px] text-[#78350f]">
+          <div className="rounded-xl bg-[#fde68a]/70 border border-amber-300/80 px-3 py-2 flex items-start gap-2 text-xs text-[#78350f]">
             <IoWarningOutline className="w-4 h-4 shrink-0 mt-0.5 text-[#92400e]" />
             <span className="leading-snug">
               Esta ruta no tiene condición, así que tu vendedor nunca la va a tomar. Escribe abajo cuándo debería pasar.
@@ -325,12 +325,12 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         )}
 
         <div>
-          <Label className="block text-[12.5px] font-semibold text-slate-700 mb-1">Hacia</Label>
+          <Label className="block text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-700 mb-1">Hacia</Label>
           <Select
             value={edge.to}
             onValueChange={(val) => onUpdateEdge(edge.id, (ed) => ({ ...ed, to: val }))}
           >
-            <SelectTrigger className="w-full h-9 px-3 py-1.5 rounded-xl border-slate-200 bg-white text-[13px] font-medium text-slate-900 shadow-none">
+            <SelectTrigger className="w-full h-11 md:h-9 px-3 py-1.5 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] font-medium text-slate-900 shadow-none">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="rounded-xl">
@@ -339,12 +339,12 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                 .map((node) => {
                   const hasDupTitle = nodes.filter((x) => x.title === node.title).length > 1;
                   return (
-                    <SelectItem key={node.id} value={node.id} className="text-[13px]">
+                    <SelectItem key={node.id} value={node.id} className="text-sm md:text-[0.8125rem]">
                       {hasDupTitle ? `${node.title} (${node.id})` : node.title}
                     </SelectItem>
                   );
                 })}
-              <SelectItem value="__end__" className="text-[13px]">
+              <SelectItem value="__end__" className="text-sm md:text-[0.8125rem]">
                 Terminar conversación
               </SelectItem>
             </SelectContent>
@@ -352,7 +352,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         </div>
 
         <div>
-          <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
+          <Label className="block text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800 mb-1.5">
             ¿Cuándo pasa esta ruta?
           </Label>
           <Popover open={conditionDropdownOpen} onOpenChange={setConditionDropdownOpen}>
@@ -360,7 +360,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
               <Button
                 type="button"
                 variant="outline"
-                className={`w-full justify-between gap-2 h-9 px-3 py-1.5 rounded-xl bg-white text-[13px] font-normal text-slate-900 text-left shadow-none ${
+                className={`w-full justify-between gap-2 h-11 md:h-9 px-3 py-1.5 rounded-xl bg-white text-sm md:text-[0.8125rem] font-normal text-slate-900 text-left shadow-none ${
                   conditionDropdownOpen
                     ? 'border-[#164e43] ring-2 ring-[#164e43]/15'
                     : 'border-slate-200 hover:border-slate-300'
@@ -372,7 +372,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              className="w-[var(--radix-popover-trigger-width)] rounded-xl border-slate-200 p-1 shadow-xl"
+              className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1.5rem)] rounded-xl border-slate-200 p-1 shadow-xl"
             >
               {(
                 [
@@ -402,7 +402,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                       setConditionDropdownOpen(false);
                       onUpdateEdge(edge.id, (ed) => ({ ...ed, conditionType: opt.id }));
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-[12.5px] cursor-pointer transition-colors ${
+                    className={`w-full min-h-11 md:min-h-9 flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-sm md:text-[0.78125rem] cursor-pointer transition-colors ${
                       selected
                         ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                         : 'text-slate-700 hover:bg-slate-50'
@@ -413,7 +413,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                       {opt.recommended && (
                         <Badge
                           variant="secondary"
-                          className="px-2 py-0.5 rounded-full bg-[#164e43]/10 text-[#164e43] text-[10.5px] font-semibold shrink-0 border-transparent"
+                          className="px-2 py-0.5 rounded-full bg-[#164e43]/10 text-[#164e43] text-xs md:text-[0.65625rem] font-semibold shrink-0 border-transparent"
                         >
                           Recomendado
                         </Badge>
@@ -430,7 +430,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         {(edge.conditionType || 'ai_conversation') === 'ai_conversation' && (
           <div className="space-y-1">
             <div className="flex items-center gap-1.5">
-              <Label className="text-[12.5px] font-semibold text-slate-800">Condición</Label>
+              <Label className="text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800">Condición</Label>
               {!edge.condition?.trim() && <span className="w-2 h-2 rounded-full bg-amber-600" />}
             </div>
             <Textarea
@@ -438,10 +438,10 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
               value={edge.condition}
               onChange={(e) => onUpdateEdge(edge.id, (ed) => ({ ...ed, condition: e.target.value }))}
               placeholder="cuando el cliente ya eligió qué comprar"
-              className="px-3 py-2 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 resize-y"
+              className="px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 placeholder:text-slate-400 resize-y"
             />
             {!edge.condition?.trim() && (
-              <p className="text-[12px] text-[#92400e] leading-snug">
+              <p className="text-xs text-[#92400e] leading-snug">
                 Esta ruta no tiene ni intención ni una condición automática, así que nunca se activará.
               </p>
             )}
@@ -449,7 +449,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         )}
 
         {edge.conditionType === 'all_instructions' && (
-          <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5]/60 p-3 text-[12.5px] text-[#164e43] leading-relaxed">
+          <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5]/60 p-3 text-[0.8125rem] md:text-[0.78125rem] text-[#164e43] leading-relaxed">
             Maya avanzará automáticamente por esta ruta apenas complete todas las instrucciones definidas en{' '}
             <strong>{sourceNode?.title || 'el paso anterior'}</strong>.
           </div>
@@ -458,7 +458,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         {edge.conditionType === 'structured_conditions' && (
           <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[13px] font-bold text-slate-900">Condiciones</span>
+              <span className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Condiciones</span>
               {sourceExposesConditions && (
                 <Button
                   type="button"
@@ -476,7 +476,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                       structuredRules: [...(ed.structuredRules || []), newRule],
                     }));
                   }}
-                  className="h-auto p-0 text-[12px] font-semibold text-[#164e43]"
+                  className="min-h-11 md:min-h-0 h-auto p-0 text-xs font-semibold text-[#164e43]"
                 >
                   + Agregar regla
                 </Button>
@@ -485,7 +485,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
 
             {!sourceExposesConditions ? (
               <div className="space-y-2.5">
-                <p className="text-[12.5px] text-slate-500 leading-relaxed">
+                <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-relaxed">
                   Este paso aún no expone datos, acciones ni objetivo — configura el paso para habilitar auto-transiciones.
                 </p>
                 {sourceNode && sourceNode.kind !== 'start' && (
@@ -494,7 +494,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                     variant="outline"
                     size="sm"
                     onClick={() => onSelectNode(sourceNode.id)}
-                    className="rounded-xl border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-[#164e43]"
+                    className="rounded-xl border-slate-200 hover:border-[#164e43] text-xs font-semibold text-[#164e43]"
                   >
                     Configurar "{sourceNode.title}"
                   </Button>
@@ -503,7 +503,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
             ) : (
               <div className="space-y-2">
                 {(edge.structuredRules || []).length === 0 && (
-                  <p className="text-[12px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Agrega una regla usando los datos recopilados o palabras clave del cliente.
                   </p>
                 )}
@@ -524,19 +524,19 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                           }))
                         }
                       >
-                        <SelectTrigger className="flex-1 h-8 px-2.5 rounded-lg border-slate-200 bg-white text-[12px] font-normal shadow-none">
+                        <SelectTrigger className="flex-1 h-11 md:h-8 px-2.5 rounded-lg border-slate-200 bg-white text-base md:text-xs font-normal shadow-none">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="rounded-xl">
                           {sourceStructuredSlots.map((slot) => (
-                            <SelectItem key={slot.id} value={slot.name} className="text-[12px]">
+                            <SelectItem key={slot.id} value={slot.name} className="text-sm md:text-xs">
                               Dato: {slot.name}
                             </SelectItem>
                           ))}
-                          <SelectItem value="Mensaje del cliente" className="text-[12px]">
+                          <SelectItem value="Mensaje del cliente" className="text-sm md:text-xs">
                             Mensaje del cliente
                           </SelectItem>
-                          <SelectItem value="Objetivo cumplido" className="text-[12px]">
+                          <SelectItem value="Objetivo cumplido" className="text-sm md:text-xs">
                             Objetivo cumplido
                           </SelectItem>
                         </SelectContent>
@@ -545,6 +545,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        aria-label="Eliminar regla"
                         onClick={() =>
                           onUpdateEdge(edge.id, (ed) => ({
                             ...ed,
@@ -553,7 +554,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                             ),
                           }))
                         }
-                        className="h-7 w-7 text-slate-400 hover:text-rose-600"
+                        className="h-11 w-11 md:h-7 md:w-7 text-slate-400 hover:text-rose-600"
                       >
                         <IoCloseOutline className="w-4 h-4" />
                       </Button>
@@ -572,17 +573,17 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                           }))
                         }
                       >
-                        <SelectTrigger className="w-auto h-8 px-2.5 rounded-lg border-slate-200 bg-white text-[12px] font-normal shadow-none">
+                        <SelectTrigger className="w-auto h-11 md:h-8 px-2.5 rounded-lg border-slate-200 bg-white text-base md:text-xs font-normal shadow-none">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="rounded-xl">
-                          <SelectItem value="contains" className="text-[12px]">
+                          <SelectItem value="contains" className="text-sm md:text-xs">
                             Contiene
                           </SelectItem>
-                          <SelectItem value="equals" className="text-[12px]">
+                          <SelectItem value="equals" className="text-sm md:text-xs">
                             Es igual a
                           </SelectItem>
-                          <SelectItem value="exists" className="text-[12px]">
+                          <SelectItem value="exists" className="text-sm md:text-xs">
                             Existe / definido
                           </SelectItem>
                         </SelectContent>
@@ -600,7 +601,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                             }))
                           }
                           placeholder="Valor o palabra clave..."
-                          className="h-8 flex-1 px-2.5 rounded-lg border-slate-200 bg-white text-[12px]"
+                          className="h-11 md:h-8 flex-1 px-2.5 rounded-lg border-slate-200 bg-white text-base md:text-xs"
                         />
                       )}
                     </div>
@@ -612,7 +613,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         )}
 
         <div>
-          <Label className="block text-[12px] font-semibold text-slate-700 mb-1">
+          <Label className="block text-xs font-semibold text-slate-700 mb-1">
             Nota interna de ruta <span className="font-normal text-slate-400">(opcional)</span>
           </Label>
           <Input
@@ -622,14 +623,14 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
               onUpdateEdge(edge.id, (ed) => ({ ...ed, description: e.target.value }))
             }
             placeholder="Ej: Priorizar si el cliente ya indicó su distrito o talla"
-            className="h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800 placeholder:text-slate-400"
+            className="min-h-11 md:min-h-0 h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.78125rem] text-slate-800 placeholder:text-slate-400"
           />
         </div>
 
         {/* Además, saltar automáticamente en... */}
         <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[12.5px] font-semibold text-slate-800 leading-snug">
+            <p className="text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800 leading-snug">
               Además, saltar automáticamente en...
             </p>
             {(hasRequiredFieldsSkip || Boolean(toolsSkipRule)) && (
@@ -642,14 +643,14 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                   }))
                 }
               >
-                <SelectTrigger className="w-auto h-7 px-2.5 rounded-lg border-slate-200 bg-white text-[12px] font-medium text-slate-800 shadow-none shrink-0">
+                <SelectTrigger className="w-auto h-11 md:h-7 px-2.5 rounded-lg border-slate-200 bg-white text-sm md:text-xs font-medium text-slate-800 shadow-none shrink-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
-                  <SelectItem value="all" className="text-[12px]">
+                  <SelectItem value="all" className="text-sm md:text-xs">
                     todas las condiciones
                   </SelectItem>
-                  <SelectItem value="any" className="text-[12px]">
+                  <SelectItem value="any" className="text-sm md:text-xs">
                     cualquiera de las condiciones
                   </SelectItem>
                 </SelectContent>
@@ -660,25 +661,26 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
           {hasRequiredFieldsSkip && (
             <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-semibold text-slate-900">
+                <span className="text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-900">
                   Campos requeridos llenados
                 </span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
+                  aria-label="Quitar regla"
                   onClick={() => removeAutoSkipRule('required_fields_filled')}
-                  className="h-6 w-6 text-slate-400 hover:text-rose-600"
+                  className="h-11 w-11 md:h-6 md:w-6 text-slate-400 hover:text-rose-600"
                 >
                   <IoCloseOutline className="w-4 h-4" />
                 </Button>
               </div>
               {sourceRequiredSlots.length === 0 ? (
-                <p className="text-[11.5px] text-rose-700 leading-snug">
+                <p className="text-xs md:text-[0.71875rem] text-rose-700 leading-snug">
                   Este paso ya no marca datos como requeridos — la condición se cumple de inmediato y el paso saltará al instante, sin capturar datos.
                 </p>
               ) : (
-                <p className="text-[11.5px] text-slate-500">
+                <p className="text-xs md:text-[0.71875rem] text-slate-500">
                   Se activa cuando el cliente complete:{' '}
                   <span className="font-semibold text-slate-700">
                     {sourceRequiredSlots.map((s) => s.name).join(', ')}
@@ -691,20 +693,21 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
           {toolsSkipRule && (
             <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-semibold text-slate-900">
+                <span className="text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-900">
                   Herramientas usadas
                 </span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
+                  aria-label="Quitar herramienta"
                   onClick={() => removeAutoSkipRule('tools_used')}
-                  className="h-6 w-6 text-slate-400 hover:text-rose-600"
+                  className="h-11 w-11 md:h-6 md:w-6 text-slate-400 hover:text-rose-600"
                 >
                   <IoCloseOutline className="w-4 h-4" />
                 </Button>
               </div>
-              <div className="max-h-24 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-50">
+              <div className="max-h-36 md:max-h-24 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-50">
                 {AVAILABLE_FLOW_TOOLS.map((tool) => {
                   const active = (toolsSkipRule.tools || []).some(
                     (t) => normalizeToolId(t) === tool.id
@@ -714,7 +717,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                       key={tool.id}
                       type="button"
                       onClick={() => toggleToolInSkip(tool.id)}
-                      className={`w-full text-left px-2.5 py-1 text-[12px] cursor-pointer transition-colors ${
+                      className={`w-full min-h-11 md:min-h-0 text-left px-2.5 py-2 md:py-1 text-sm md:text-xs cursor-pointer transition-colors ${
                         active
                           ? 'bg-slate-200 font-semibold text-slate-900'
                           : 'text-slate-700 hover:bg-slate-50'
@@ -729,7 +732,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
           )}
 
           {!sourceExposesConditions && hasRequiredFieldsSkip && !toolsSkipRule && (
-            <p className="text-[11.5px] text-slate-500 leading-snug">
+            <p className="text-xs md:text-[0.71875rem] text-slate-500 leading-snug">
               Este paso aún no expone datos, acciones ni objetivo — configura el paso para habilitar auto-transiciones.
             </p>
           )}
@@ -742,7 +745,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => addAutoSkipRule('tools_used')}
-                  className="rounded-full border-slate-200 hover:border-[#164e43] text-[12px] font-medium text-slate-700 hover:text-[#164e43] gap-1"
+                  className="rounded-full border-slate-200 hover:border-[#164e43] text-xs font-medium text-slate-700 hover:text-[#164e43] gap-1"
                 >
                   <IoAddOutline className="w-3.5 h-3.5" />
                   <span>Herramientas usadas</span>
@@ -754,7 +757,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => addAutoSkipRule('required_fields_filled')}
-                  className="rounded-full border-slate-200 hover:border-[#164e43] text-[12px] font-medium text-slate-700 hover:text-[#164e43] gap-1"
+                  className="rounded-full border-slate-200 hover:border-[#164e43] text-xs font-medium text-slate-700 hover:text-[#164e43] gap-1"
                 >
                   <IoAddOutline className="w-3.5 h-3.5" />
                   <span>Campos requeridos llenados</span>
@@ -792,7 +795,7 @@ const HelpTipPopover: React.FC<{ text: string; className?: string }> = ({ text, 
       <button
         type="button"
         aria-label="Más información"
-        className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0 inline-flex items-center"
+        className="relative before:absolute before:-inset-2.5 md:before:hidden text-slate-400 hover:text-slate-600 cursor-pointer shrink-0 inline-flex items-center justify-center select-none"
       >
         <IoHelpCircleOutline className={className || 'w-4 h-4'} />
       </button>
@@ -800,7 +803,7 @@ const HelpTipPopover: React.FC<{ text: string; className?: string }> = ({ text, 
     <PopoverContent
       side="top"
       align="start"
-      className="w-72 rounded-xl border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600 shadow-lg"
+      className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border-slate-200 bg-slate-50 px-3 py-2 text-xs md:text-[0.71875rem] text-slate-600 shadow-lg"
     >
       {text}
     </PopoverContent>
@@ -1130,13 +1133,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
   return (
     <div
       className={`fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full ${
-        isWide ? 'md:max-w-[520px]' : 'md:max-w-[410px]'
+        isWide ? 'md:max-w-[32.5rem]' : 'md:max-w-[25.625rem]'
       } bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in transition-all`}
     >
       {/* Header */}
-      <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:pt-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         {greetingMode ? (
-          <h3 className="text-[15.5px] font-bold text-slate-900 truncate flex-1">
+          <h3 className="text-base md:text-[0.96875rem] font-bold text-slate-900 truncate flex-1">
             {node.title}
           </h3>
         ) : (
@@ -1146,7 +1149,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             onChange={(e) =>
               onUpdateNode(node.id, (n) => ({ ...n, title: e.target.value }))
             }
-            className="h-auto px-1 py-0.5 border-transparent bg-transparent shadow-none text-[15.5px] font-bold text-slate-900 focus-visible:border-slate-200 focus-visible:ring-0 min-w-0 flex-1"
+            className="h-11 md:h-auto px-2 md:px-1 py-0.5 border-transparent bg-transparent shadow-none text-base md:text-[0.96875rem] font-bold text-slate-900 focus-visible:border-slate-200 focus-visible:ring-0 min-w-0 flex-1"
           />
         )}
 
@@ -1181,17 +1184,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Opciones del flujo"
-                className="h-8 w-8 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="h-11 w-11 md:h-8 md:w-8 rounded-xl md:rounded-lg text-slate-500 hover:bg-slate-100"
               >
                 <IoEllipsisVerticalOutline className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44 rounded-xl p-1">
+            <DropdownMenuContent align="end" className="w-48 max-w-[calc(100vw-1.5rem)] rounded-xl p-1">
               <DropdownMenuItem
                 onSelect={() =>
                   onUpdateNode(node.id, (n) => ({ ...n, active: !n.active }))
                 }
-                className="rounded-lg text-[12.5px] text-slate-700 cursor-pointer"
+                className="min-h-11 md:min-h-0 rounded-lg text-sm md:text-[0.78125rem] text-slate-700 cursor-pointer"
               >
                 {node.active ? 'Desactivar' : 'Activar'}
               </DropdownMenuItem>
@@ -1199,13 +1202,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <>
                   <DropdownMenuItem
                     onSelect={() => onDuplicateNode(node)}
-                    className="rounded-lg text-[12.5px] text-slate-700 cursor-pointer"
+                    className="min-h-11 md:min-h-0 rounded-lg text-sm md:text-[0.78125rem] text-slate-700 cursor-pointer"
                   >
                     Duplicar flujo
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={() => onDeleteNode(node.id)}
-                    className="rounded-lg text-[12.5px] text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                    className="min-h-11 md:min-h-0 rounded-lg text-sm md:text-[0.78125rem] text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
                   >
                     Eliminar flujo
                   </DropdownMenuItem>
@@ -1218,9 +1221,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             type="button"
             size="sm"
             onClick={onClose}
-            className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold gap-1"
+            className="h-11 md:h-8 px-3.5 md:px-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold gap-1 select-none active:scale-[0.98]"
           >
-            <IoCheckmarkOutline className="w-3.5 h-3.5" />
+            <IoCheckmarkOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
             <span>Listo</span>
           </Button>
         </div>
@@ -1228,8 +1231,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
       {/* Sticky Variation Tabs for Checkout */}
       {checkoutMode && (
-        <div className="shrink-0 border-b border-slate-100 px-3 py-1.5 bg-white space-y-1">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+        <div className="shrink-0 border-b border-slate-100 px-3 py-2 md:py-1.5 bg-white space-y-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {checkoutVariations.map((v) => {
               const isActiveTab = v.id === activeVariation.id;
               const count =
@@ -1248,7 +1251,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       activeCheckoutVariationId: v.id,
                     }))
                   }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[12px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`min-h-11 md:min-h-0 inline-flex items-center gap-1.5 px-3 md:px-2.5 py-1.5 md:py-1 rounded-xl md:rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors select-none active:scale-[0.98] ${
                     isActiveTab
                       ? 'bg-[#ecfdf5]/50 border-[#164e43] text-[#164e43]'
                       : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -1258,12 +1261,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   {count === 0 ? (
                     <Badge
                       variant="secondary"
-                      className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold border-transparent"
+                      className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-xs md:text-[0.625rem] font-semibold border-transparent"
                     >
                       Inactiva
                     </Badge>
                   ) : (
-                    <span className="text-[11px] text-slate-500 font-medium">
+                    <span className="text-xs md:text-[0.6875rem] text-slate-500 font-medium">
                       {count} {count === 1 ? 'tipo' : 'tipos'}
                     </span>
                   )}
@@ -1298,7 +1301,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 }));
                 notifyAction('Variación eliminada');
               }}
-              className="h-auto p-0 text-[11.5px] font-semibold text-rose-600 gap-1"
+              className="min-h-11 md:min-h-0 h-auto px-1 md:p-0 text-xs md:text-[0.71875rem] font-semibold text-rose-600 gap-1"
             >
               <IoTrashOutline className="w-3.5 h-3.5" />
               <span>Eliminar variación</span>
@@ -1308,7 +1311,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
       )}
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto p-2.5 pb-10 md:pb-3 space-y-2">
+      <div className="flex-1 overflow-y-auto p-3 md:p-2.5 pb-[max(2rem,env(safe-area-inset-bottom))] md:pb-3 space-y-2.5 md:space-y-2">
         {/* ================================================================
             VARIANT A: SALUDO INSPECTOR
            ================================================================ */}
@@ -1316,7 +1319,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
           <>
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <Label className="text-[13px] font-bold text-slate-800">
+                <Label className="text-sm md:text-[0.8125rem] font-bold text-slate-800">
                   Mensajes del saludo
                 </Label>
                 <HelpTipPopover text="Estos bloques se envían al recibir el primer mensaje del cliente. Puedes combinar texto, fotos/PDF, audios o un enlace a tu catálogo visual." />
@@ -1370,7 +1373,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               }));
                             }}
                             placeholder="¡Bienvenido/a! Hoy estaré a cargo de tu atención. ¿Qué producto estás buscando?"
-                            className="flex-1 min-w-0 text-[13px] text-slate-900 bg-transparent resize-y leading-relaxed rounded-xl border-slate-100 px-3 py-2 shadow-none"
+                            className="flex-1 min-w-0 text-base md:text-[0.8125rem] text-slate-900 bg-transparent resize-y leading-relaxed rounded-xl border-slate-100 px-3 py-2 shadow-none"
                           />
                           {greetingItems.length > 1 && (
                             <div className="flex flex-col items-center justify-center gap-1 shrink-0">
@@ -1379,7 +1382,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 disabled={idx === 0}
                                 onClick={() => moveGreetingItem(-1)}
                                 title="Subir"
-                                className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg text-xs md:text-[0.6875rem] text-slate-400 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-25 cursor-pointer select-none"
                               >
                                 ↑
                               </button>
@@ -1388,7 +1391,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 disabled={idx === greetingItems.length - 1}
                                 onClick={() => moveGreetingItem(1)}
                                 title="Bajar"
-                                className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg text-xs md:text-[0.6875rem] text-slate-400 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-25 cursor-pointer select-none"
                               >
                                 ↓
                               </button>
@@ -1398,9 +1401,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 size="icon"
                                 onClick={deleteGreetingItem}
                                 title="Eliminar"
-                                className="h-6 w-6 text-slate-400 hover:text-rose-600"
+                                className="h-11 w-11 md:h-6 md:w-6 text-slate-400 hover:text-rose-600"
                               >
-                                <IoTrashOutline className="w-3.5 h-3.5" />
+                                <IoTrashOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                               </Button>
                             </div>
                           )}
@@ -1414,11 +1417,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             <div className="min-w-0 flex-1">
                               <Badge
                                 variant="secondary"
-                                className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold border-transparent"
+                                className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs md:text-[0.6875rem] font-semibold border-transparent"
                               >
                                 Enlace
                               </Badge>
-                              <p className="text-[12.5px] text-slate-600 truncate mt-0.5">
+                              <p className="text-xs md:text-[0.78125rem] text-slate-600 truncate mt-0.5">
                                 {item.url}
                               </p>
                             </div>
@@ -1430,7 +1433,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   type="button"
                                   disabled={idx === 0}
                                   onClick={() => moveGreetingItem(-1)}
-                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg text-xs md:text-[0.6875rem] text-slate-400 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-25 cursor-pointer select-none"
                                 >
                                   ↑
                                 </button>
@@ -1438,7 +1441,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   type="button"
                                   disabled={idx === greetingItems.length - 1}
                                   onClick={() => moveGreetingItem(1)}
-                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg text-xs md:text-[0.6875rem] text-slate-400 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-25 cursor-pointer select-none"
                                 >
                                   ↓
                                 </button>
@@ -1449,9 +1452,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               variant="ghost"
                               size="icon"
                               onClick={deleteGreetingItem}
-                              className="h-7 w-7 text-slate-400 hover:text-rose-600"
+                              className="h-11 w-11 md:h-7 md:w-7 text-slate-400 hover:text-rose-600"
                             >
-                              <IoTrashOutline className="w-3.5 h-3.5" />
+                              <IoTrashOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                             </Button>
                           </div>
                         </div>
@@ -1460,7 +1463,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             {item.kind === 'audio' ? (
                               <div className="flex-1 min-w-0 space-y-1">
-                                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43]">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#164e43]">
                                   <IoMicOutline className="w-3.5 h-3.5" />
                                   <span className="truncate">{item.name || 'Nota de voz'}</span>
                                 </div>
@@ -1481,7 +1484,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                     <IoDocumentTextOutline className="w-4 h-4" />
                                   </span>
                                 )}
-                                <span className="text-[12.5px] font-medium text-slate-700 truncate">
+                                <span className="text-sm md:text-[0.78125rem] font-medium text-slate-700 truncate">
                                   {item.name}
                                 </span>
                               </>
@@ -1494,7 +1497,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   type="button"
                                   disabled={idx === 0}
                                   onClick={() => moveGreetingItem(-1)}
-                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg text-xs md:text-[0.6875rem] text-slate-400 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-25 cursor-pointer select-none"
                                 >
                                   ↑
                                 </button>
@@ -1502,7 +1505,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   type="button"
                                   disabled={idx === greetingItems.length - 1}
                                   onClick={() => moveGreetingItem(1)}
-                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 px-2 py-1 md:px-1.5 md:py-0.5 rounded-lg text-xs md:text-[0.6875rem] text-slate-400 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-25 cursor-pointer select-none"
                                 >
                                   ↓
                                 </button>
@@ -1513,9 +1516,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               variant="ghost"
                               size="icon"
                               onClick={deleteGreetingItem}
-                              className="h-7 w-7 text-slate-400 hover:text-rose-600 shrink-0"
+                              className="h-11 w-11 md:h-7 md:w-7 text-slate-400 hover:text-rose-600 shrink-0"
                             >
-                              <IoTrashOutline className="w-3.5 h-3.5" />
+                              <IoTrashOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                             </Button>
                           </div>
                         </div>
@@ -1548,7 +1551,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       value={linkDraft}
                       onChange={(e) => setLinkDraft(e.target.value)}
                       placeholder="Ej: tutienda.com/catalogo"
-                      className="h-auto px-3.5 py-2.5 rounded-xl border-2 border-[#164e43] bg-white text-[13px] text-slate-900 placeholder:text-slate-400"
+                      className="h-11 md:h-auto px-3.5 py-2.5 rounded-xl border-2 border-[#164e43] bg-white text-base md:text-[0.8125rem] text-slate-900 placeholder:text-slate-400"
                     />
                     <div className="flex items-center gap-2">
                       <Button
@@ -1575,7 +1578,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                           setAddingLinkInline(false);
                           notifyAction('Enlace agregado al saludo y al Catálogo visual', 'success');
                         }}
-                        className="flex-1 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+                        className="flex-1 h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold"
                       >
                         Agregar enlace
                       </Button>
@@ -1586,7 +1589,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                           setAddingLinkInline(false);
                           setLinkDraft('');
                         }}
-                        className="text-[13px] font-semibold text-slate-700 hover:text-slate-900"
+                        className="h-11 md:h-9 text-sm md:text-[0.8125rem] font-semibold text-slate-700 hover:text-slate-900"
                       >
                         Cancelar
                       </Button>
@@ -1599,7 +1602,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     type="button"
                     variant="outline"
                     onClick={() => void handleToggleAudioRecording('greeting')}
-                    className={`rounded-xl text-[12.5px] font-semibold gap-1.5 ${
+                    className={`h-11 md:h-9 rounded-xl text-sm md:text-[0.78125rem] font-semibold gap-1.5 ${
                       recordingFor === 'greeting'
                         ? 'border-rose-400 bg-rose-50 text-rose-700 hover:bg-rose-100 animate-pulse'
                         : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
@@ -1616,35 +1619,35 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       <Button
                         type="button"
                         variant="outline"
-                        className="rounded-xl border-slate-200 bg-white text-slate-800 hover:bg-slate-50 text-[12.5px] font-semibold gap-1.5"
+                        className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-slate-800 hover:bg-slate-50 text-sm md:text-[0.78125rem] font-semibold gap-1.5"
                       >
                         <IoAddOutline className="w-4 h-4" />
                         <span>Agregar mensaje</span>
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-72 rounded-2xl p-1.5 space-y-1">
+                    <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl p-1.5 space-y-1">
                       <DropdownMenuItem
                         onSelect={() => greetingFileInputRef.current?.click()}
-                        className="rounded-xl px-2.5 py-2 flex items-start gap-2.5 cursor-pointer"
+                        className="min-h-11 md:min-h-0 rounded-xl px-2.5 py-2.5 md:py-2 flex items-start gap-2.5 cursor-pointer"
                       >
                         <IoImageOutline className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
                         <div>
-                          <p className="text-[12.5px] font-semibold text-slate-800">
+                          <p className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">
                             Foto o archivo
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-xs md:text-[0.6875rem] text-slate-400">
                             Imágenes, video, audio o PDF · máximo 3 archivos
                           </p>
                         </div>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() => setAddingLinkInline(true)}
-                        className="rounded-xl px-2.5 py-2 flex items-start gap-2.5 cursor-pointer"
+                        className="min-h-11 md:min-h-0 rounded-xl px-2.5 py-2.5 md:py-2 flex items-start gap-2.5 cursor-pointer"
                       >
                         <IoLinkOutline className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
                         <div>
-                          <p className="text-[12.5px] font-semibold text-slate-800">Enlace</p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">Enlace</p>
+                          <p className="text-xs md:text-[0.6875rem] text-slate-400">
                             Catálogo o tienda. También queda en Catálogo visual.
                           </p>
                         </div>
@@ -1658,7 +1661,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {/* Cómo se envía (RadioGroup) */}
             <div className="pt-2.5 border-t border-slate-100 space-y-2">
               <div className="flex items-center gap-1.5">
-                <Label className="text-[13px] font-bold text-slate-800">Cómo se envía</Label>
+                <Label className="text-sm md:text-[0.8125rem] font-bold text-slate-800">Cómo se envía</Label>
                 <HelpTipPopover text="Elige si Maya debe copiar tu saludo palabra por palabra o adaptarlo al mensaje del cliente." />
               </div>
 
@@ -1695,13 +1698,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   return (
                     <label
                       key={opt.id}
-                      className="w-full text-left flex items-start gap-2.5 py-1.5 cursor-pointer group"
+                      className="w-full min-h-11 md:min-h-0 text-left flex items-start gap-2.5 py-2 md:py-1.5 cursor-pointer group"
                     >
                       <RadioGroupItem value={opt.id} className="mt-0.5" />
                       <div>
-                        <p className="text-[13px] font-semibold text-slate-900">{opt.title}</p>
+                        <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">{opt.title}</p>
                         {selected && (
-                          <p className="text-[12px] text-slate-500 leading-snug mt-0.5">{opt.desc}</p>
+                          <p className="text-xs text-slate-500 leading-snug mt-0.5">{opt.desc}</p>
                         )}
                       </div>
                     </label>
@@ -1713,7 +1716,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {/* Mensaje si algo falla */}
             <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <Label className="text-[13px] font-bold text-slate-800">
+                <Label className="text-sm md:text-[0.8125rem] font-bold text-slate-800">
                   Mensaje si algo falla
                 </Label>
                 <HelpTipPopover text="Respuesta de respaldo si falla la conexión con el modelo o hay un error temporal al saludar." />
@@ -1728,7 +1731,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   }))
                 }
                 placeholder="Hola, gracias por escribirnos. ¿Me confirmas por favor qué producto te interesa?"
-                className="px-3.5 py-2.5 rounded-xl border-slate-200 text-[12.5px] text-slate-800 placeholder:text-slate-400 resize-y"
+                className="px-3.5 py-2.5 rounded-xl border-slate-200 text-base md:text-[0.78125rem] text-slate-800 placeholder:text-slate-400 resize-y"
               />
             </div>
           </>
@@ -1741,7 +1744,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div className="space-y-2.5">
               <div>
                 <div className="flex items-center gap-1.5 mb-1">
-                  <Label className="text-[12.5px] font-semibold text-slate-700">Objetivo</Label>
+                  <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">Objetivo</Label>
                   <HelpTipPopover text="Define qué debe confirmar Maya antes de crear el pedido (carrito, envío, cobro y resumen)." />
                 </div>
                 <Textarea
@@ -1750,13 +1753,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   onChange={(e) =>
                     onUpdateNode(node.id, (n) => ({ ...n, prompt: e.target.value }))
                   }
-                  className="px-3 py-2 rounded-xl border-slate-200 text-[12.5px] text-slate-800 resize-y"
+                  className="px-3 py-2 rounded-xl border-slate-200 text-base md:text-[0.78125rem] text-slate-800 resize-y"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 py-1">
+              <div className="min-h-11 md:min-h-0 flex items-center justify-between gap-3 py-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-slate-700">
+                  <span className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">
                     Accesible desde cualquier punto
                   </span>
                   <HelpTipPopover text="Permite que el cliente pase directo al checkout apenas diga que quiere comprar o pagar, desde cualquier paso." />
@@ -1774,7 +1777,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               </div>
               {node.accessibleFromAnywhere && (
                 <div>
-                  <Label className="block text-[12px] font-medium text-slate-600 mb-1">
+                  <Label className="block text-xs font-medium text-slate-600 mb-1">
                     ¿Cuándo debería el cliente poder saltar aquí?
                   </Label>
                   <Textarea
@@ -1787,7 +1790,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       }))
                     }
                     placeholder={`El cliente pide explícitamente ir a "${node.title}".`}
-                    className="px-3 py-2 rounded-xl border-slate-200 text-[12px] text-slate-800"
+                    className="px-3 py-2 rounded-xl border-slate-200 text-base md:text-xs text-slate-800"
                   />
                 </div>
               )}
@@ -1795,21 +1798,21 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
             {/* Cómo cobras */}
             <div className="pt-2.5 border-t border-slate-100 space-y-2">
-              <h4 className="text-[13px] font-bold text-slate-900">Cómo cobras</h4>
+              <h4 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Cómo cobras</h4>
               {(() => {
                 const assigned = storeDeliveries.filter((d) =>
                   isDeliveryAssignedToVariation(activeVariation.assignedDeliveryIds, d)
                 );
                 if (assigned.length === 0) {
                   return (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-500">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
                       Esta variación no tiene envíos asignados.
                     </div>
                   );
                 }
                 return (
                   <div className="space-y-2">
-                    <div className="space-y-1.5 text-[12.5px]">
+                    <div className="space-y-1.5 text-sm md:text-[0.78125rem]">
                       {assigned.map((d) => {
                         const modeText =
                           d.paymentCollectionMode === 'collect_on_delivery'
@@ -1835,7 +1838,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         variant="link"
                         size="sm"
                         onClick={() => onNavigateSubTab('envios-plazos')}
-                        className="h-auto p-0 pt-0.5 text-[12px] font-medium text-[#164e43] underline underline-offset-2 hover:text-[#123e35]"
+                        className="min-h-11 md:min-h-0 h-auto p-0 pt-0.5 text-xs font-medium text-[#164e43] underline underline-offset-2 hover:text-[#123e35]"
                       >
                         Editar envíos y condiciones del adelanto
                       </Button>
@@ -1857,7 +1860,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 [d.id]: !isExpanded,
                               }))
                             }
-                            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 cursor-pointer"
+                            className="w-full min-h-11 md:min-h-0 px-3 py-2.5 md:py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 cursor-pointer select-none"
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <IoChevronDownOutline
@@ -1865,13 +1868,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   isExpanded ? 'rotate-0' : '-rotate-90'
                                 }`}
                               />
-                              <span className="text-[13px] font-bold text-slate-900 truncate">
+                              <span className="text-sm md:text-[0.8125rem] font-bold text-slate-900 truncate">
                                 {d.deliveryName}
                               </span>
                             </div>
                             <Badge
                               variant="outline"
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-semibold shrink-0 ${
                                 isCod
                                   ? 'bg-amber-50 text-amber-800 border-amber-200/70'
                                   : 'bg-[#ecfdf5] text-[#164e43] border-[#bbf7d0]'
@@ -1882,7 +1885,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             </Badge>
                           </button>
                           {isExpanded && (
-                            <div className="px-3 pb-2.5 pt-1 border-t border-slate-100 space-y-2 text-[12px]">
+                            <div className="px-3 pb-2.5 pt-1 border-t border-slate-100 space-y-2 text-xs">
                               <div className="flex items-center gap-1.5 text-slate-500">
                                 <IoLocationOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                 <span>Zonas: {d.zoneName}</span>
@@ -1894,18 +1897,18 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                     if (val) moveDeliveryToVariation(d.id, val);
                                   }}
                                 >
-                                  <SelectTrigger className="flex-1 h-8 px-2.5 rounded-lg border-slate-200 bg-white text-[12px] font-normal text-slate-700 shadow-none">
+                                  <SelectTrigger className="flex-1 h-11 md:h-8 px-3 md:px-2.5 rounded-xl md:rounded-lg border-slate-200 bg-white text-base md:text-xs font-normal text-slate-700 shadow-none">
                                     <SelectValue placeholder="Mover a..." />
                                   </SelectTrigger>
                                   <SelectContent className="rounded-xl">
                                     {checkoutVariations
                                       .filter((v) => v.id !== activeVariation.id)
                                       .map((v) => (
-                                        <SelectItem key={v.id} value={v.id} className="text-[12px]">
+                                        <SelectItem key={v.id} value={v.id} className="text-sm md:text-xs">
                                           {v.name}
                                         </SelectItem>
                                       ))}
-                                    <SelectItem value="__new__" className="text-[12px]">
+                                    <SelectItem value="__new__" className="text-sm md:text-xs">
                                       Nueva variación...
                                     </SelectItem>
                                   </SelectContent>
@@ -1915,7 +1918,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   variant="link"
                                   size="sm"
                                   onClick={() => onNavigateSubTab('envios-plazos')}
-                                  className="h-auto p-0 text-[12px] text-[#164e43] font-semibold gap-1 shrink-0"
+                                  className="min-h-11 md:min-h-0 h-auto p-0 text-xs text-[#164e43] font-semibold gap-1 shrink-0"
                                 >
                                   <IoOpenOutline className="w-3 h-3" />
                                   <span>Editar en Envíos</span>
@@ -1934,12 +1937,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {/* Pagos en línea */}
             <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold text-slate-900">
+                <span className="text-sm md:text-[0.8125rem] font-bold text-slate-900">
                   Pagos en línea en este flujo
                 </span>
                 <HelpTipPopover text="Si está activo y tienes Mercado Pago conectado, Maya generará y enviará automáticamente el enlace de cobro para esta variación." />
               </div>
-              <label className="py-1 flex items-start gap-2.5 cursor-pointer">
+              <label className="min-h-11 md:min-h-0 py-1.5 md:py-1 flex items-start gap-2.5 cursor-pointer">
                 <Checkbox
                   checked={activeVariation.onlinePaymentEnabled}
                   onCheckedChange={(checked) =>
@@ -1951,8 +1954,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   className="mt-0.5"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-slate-900">Pago en línea</p>
-                  <p className="text-[12px] text-slate-500">
+                  <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Pago en línea</p>
+                  <p className="text-xs text-slate-500">
                     {settings.paymentConfig?.mercadoPagoConnected ? (
                       'Mercado Pago conectado y disponible'
                     ) : (
@@ -1964,7 +1967,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             ev.preventDefault();
                             onNavigateSubTab('metodos-pago');
                           }}
-                          className="text-[#164e43] underline underline-offset-2 font-medium hover:text-[#123e35] cursor-pointer"
+                          className="relative before:absolute before:-inset-y-2 before:-inset-x-1 md:before:hidden text-[#164e43] underline underline-offset-2 font-medium hover:text-[#123e35] cursor-pointer"
                         >
                           Conectar cuenta
                         </button>
@@ -1977,7 +1980,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
             {/* Tiempo para que el cliente pague */}
             <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-              <Label className="block text-[13px] font-bold text-slate-900">
+              <Label className="block text-sm md:text-[0.8125rem] font-bold text-slate-900">
                 Tiempo para que el cliente pague
               </Label>
               <div className="flex items-center gap-2">
@@ -1992,7 +1995,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       paymentTimeoutValue: Math.max(1, Number(e.target.value) || 1),
                     }))
                   }
-                  className="flex-1 min-w-0 h-auto px-3 py-2 rounded-xl border-slate-200 bg-slate-50/70 text-[13px] text-slate-900 focus-visible:bg-white"
+                  className="flex-1 min-w-0 h-11 md:h-auto px-3 py-2 rounded-xl border-slate-200 bg-slate-50/70 text-base md:text-[0.8125rem] text-slate-900 focus-visible:bg-white"
                 />
                 <Select
                   value={activeVariation.paymentTimeoutUnit}
@@ -2003,23 +2006,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     }))
                   }
                 >
-                  <SelectTrigger className="w-28 h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-[13px] font-normal text-slate-800 shadow-none shrink-0">
+                  <SelectTrigger className="w-32 md:w-28 h-11 md:h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] font-normal text-slate-800 shadow-none shrink-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
-                    <SelectItem value="Minutos" className="text-[13px]">
+                    <SelectItem value="Minutos" className="text-sm md:text-[0.8125rem]">
                       Minutos
                     </SelectItem>
-                    <SelectItem value="Horas" className="text-[13px]">
+                    <SelectItem value="Horas" className="text-sm md:text-[0.8125rem]">
                       Horas
                     </SelectItem>
-                    <SelectItem value="Días" className="text-[13px]">
+                    <SelectItem value="Días" className="text-sm md:text-[0.8125rem]">
                       Días
                     </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-[11.5px] text-slate-500 leading-snug">
+              <p className="text-xs md:text-[0.71875rem] text-slate-500 leading-snug">
                 Durante este tiempo guardamos el precio y el stock para el cliente. Los cambios aplican solo a pedidos nuevos.
               </p>
             </div>
@@ -2028,7 +2031,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div className="pt-2.5 border-t border-slate-100 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-bold text-slate-900">Resumen del pedido</span>
+                  <span className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Resumen del pedido</span>
                   <HelpTipPopover text="Es el mensaje exacto que Maya enviará al cliente al crear su pedido. Haz clic en Editar para personalizar textos y variables dinámicas." />
                 </div>
                 <Button
@@ -2036,7 +2039,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => setSummaryModalOpen(true)}
-                  className="h-7 px-3 rounded-xl border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43]"
+                  className="h-11 md:h-7 px-3.5 md:px-3 rounded-xl border-slate-200 hover:border-[#164e43] text-sm md:text-xs font-semibold text-slate-700 hover:text-[#164e43]"
                 >
                   Editar
                 </Button>
@@ -2044,7 +2047,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[12px] font-medium text-slate-500 mr-1">Vista previa</span>
+                  <span className="text-xs font-medium text-slate-500 mr-1">Vista previa</span>
                   <Tabs
                     value={previewTab}
                     onValueChange={(val) =>
@@ -2062,7 +2065,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         <TabsTrigger
                           key={id}
                           value={id}
-                          className="py-1.5 px-2.5 rounded-xl border border-slate-200 bg-white text-[11.5px] font-semibold text-slate-700 data-[state=active]:bg-[#ecfdf5] data-[state=active]:border-[#bbf7d0] data-[state=active]:text-[#164e43] data-[state=active]:shadow-none"
+                          className="min-h-11 md:min-h-0 py-2 md:py-1.5 px-3 md:px-2.5 rounded-xl border border-slate-200 bg-white text-xs md:text-[0.71875rem] font-semibold text-slate-700 data-[state=active]:bg-[#ecfdf5] data-[state=active]:border-[#bbf7d0] data-[state=active]:text-[#164e43] data-[state=active]:shadow-none select-none active:scale-[0.98]"
                         >
                           {label}
                         </TabsTrigger>
@@ -2114,13 +2117,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       .replace(/\{\{\s*metodo_pago\s*\}\}/gi, payMethodPreview)
                       .replace(/\{\{\s*validez\s*\}\}/gi, validityLabel);
                     return (
-                      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5 text-[12.5px] text-slate-700">
-                        <p className="text-[12.5px] font-bold text-slate-900">Así quedaría tu orden</p>
-                        <pre className="whitespace-pre-wrap font-sans leading-relaxed text-[12.5px] text-slate-700">
+                      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5 text-sm md:text-[0.78125rem] text-slate-700">
+                        <p className="text-sm md:text-[0.78125rem] font-bold text-slate-900">Así quedaría tu orden</p>
+                        <pre className="whitespace-pre-wrap font-sans leading-relaxed text-sm md:text-[0.78125rem] text-slate-700">
                           {renderedPreview}
                         </pre>
                         {!/\{\{\s*validez\s*\}\}/i.test(rawTpl) && (
-                          <p className="text-slate-400 text-[11.5px]">
+                          <p className="text-slate-400 text-xs md:text-[0.71875rem]">
                             Válida por {validityLabel}
                           </p>
                         )}
@@ -2129,8 +2132,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   }
 
                   return (
-                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-2 text-[12.5px] text-slate-700">
-                      <p className="text-[12.5px] font-bold text-slate-900">Así quedaría tu orden</p>
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-2 text-sm md:text-[0.78125rem] text-slate-700">
+                      <p className="text-sm md:text-[0.78125rem] font-bold text-slate-900">Así quedaría tu orden</p>
                       <div className="space-y-1">
                         <p>
                           • 2 × {p1?.name || 'Polo de algodón'} — {sym}{p1Price.toFixed(2)} c/u
@@ -2147,7 +2150,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                           Total: {sym}{total.toFixed(2)}
                         </p>
                         {previewTab === 'con_adelantado' && (
-                          <div className="pt-0.5 text-[12px] text-[#164e43] font-semibold">
+                          <div className="pt-0.5 text-xs text-[#164e43] font-semibold">
                             <p>Adelanto ({advPct}%): {sym}{advAmt.toFixed(2)}</p>
                             <p className="text-slate-600 font-medium">Saldo al entregar: {sym}{balance.toFixed(2)}</p>
                           </div>
@@ -2162,10 +2165,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         <p className="font-bold text-slate-900">Dirección</p>
                         <p>• Av. Larco 345, Miraflores</p>
                       </div>
-                      <div className="space-y-0.5 pt-0.5 text-[12px] text-slate-600">
+                      <div className="space-y-0.5 pt-0.5 text-xs text-slate-600">
                         <p className="font-bold text-slate-900">Pago</p>
                         <p>• {payMethodPreview}</p>
-                        <p className="text-slate-400 text-[11.5px]">Válida por {validityLabel}</p>
+                        <p className="text-slate-400 text-xs md:text-[0.71875rem]">Válida por {validityLabel}</p>
                       </div>
                     </div>
                   );
@@ -2177,7 +2180,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5">
-                  <Label className="text-[12.5px] font-semibold text-slate-700">Pasos</Label>
+                  <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">Pasos</Label>
                   <HelpTipPopover text="Secuencia ordenada que sigue Maya al armar el pedido y validar datos de entrega." />
                 </div>
                 {stepsModifiedFromPreset && presetOriginal && (
@@ -2192,7 +2195,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       }));
                       notifyAction('Pasos restaurados al original', 'info');
                     }}
-                    className="h-auto p-0 text-[11.5px] font-semibold text-[#164e43] gap-1"
+                    className="min-h-11 md:min-h-0 h-auto p-0 text-xs md:text-[0.71875rem] font-semibold text-[#164e43] gap-1"
                   >
                     <IoRefreshOutline className="w-3.5 h-3.5" />
                     <span>Restaurar el original</span>
@@ -2206,13 +2209,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   onUpdateNode(node.id, (n) => ({ ...n, stepsInstructions: e.target.value }))
                 }
                 placeholder="Instrucciones paso a paso que sigue el vendedor..."
-                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed focus-visible:bg-white resize-y"
+                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-base md:text-[0.78125rem] text-slate-800 leading-relaxed focus-visible:bg-white resize-y"
               />
             </div>
 
             <div>
               <div className="flex items-center gap-1.5 mb-1.5">
-                <Label className="text-[12.5px] font-semibold text-slate-700">
+                <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">
                   Instrucciones adicionales
                 </Label>
                 <HelpTipPopover text="Reglas puntuales o excepciones de cierre (por ejemplo, recargos, promociones o aclaraciones de envío)." />
@@ -2227,7 +2230,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   }))
                 }
                 placeholder="Ej: aclaraciones o excepciones para este flujo."
-                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 focus-visible:bg-white resize-y"
+                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-base md:text-[0.78125rem] text-slate-800 focus-visible:bg-white resize-y"
               />
             </div>
 
@@ -2235,11 +2238,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <Label className="text-[13px] font-bold text-slate-900">Ejemplo de respuesta</Label>
+                  <Label className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Ejemplo de respuesta</Label>
                   <HelpTipPopover text="Ejemplo real de cómo responde tu marca en esta variación de checkout para que Maya imite tu estilo y estructura." />
                 </div>
                 {(exampleEditing || Boolean(activeVariation.responseExample)) && (
-                  <span className="text-[11px] text-slate-400 tabular-nums">
+                  <span className="text-xs md:text-[0.6875rem] text-slate-400 tabular-nums">
                     {(activeVariation.responseExample || '').length}/1000
                   </span>
                 )}
@@ -2259,18 +2262,18 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       setExampleEditing(false);
                     }
                   }}
-                  className="px-3.5 py-2.5 rounded-xl border-2 border-[#164e43] bg-white text-[12.5px] text-slate-800 resize-y"
+                  className="px-3.5 py-2.5 rounded-xl border-2 border-[#164e43] bg-white text-base md:text-[0.78125rem] text-slate-800 resize-y"
                 />
               ) : (
                 <button
                   type="button"
                   onClick={() => setExampleEditing(true)}
-                  className="w-full rounded-xl border border-slate-200/80 bg-slate-50/60 hover:bg-slate-50 hover:border-slate-300 px-3.5 py-3 text-center transition-colors cursor-pointer"
+                  className="w-full min-h-11 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:bg-slate-50 hover:border-slate-300 px-3.5 py-3 text-center transition-colors cursor-pointer select-none"
                 >
-                  <p className="text-[12.5px] font-bold text-slate-900">
+                  <p className="text-sm md:text-[0.78125rem] font-bold text-slate-900">
                     Escribe una respuesta de ejemplo
                   </p>
-                  <p className="text-[11.5px] text-slate-500 leading-snug mt-0.5 max-w-[290px] mx-auto">
+                  <p className="text-xs md:text-[0.71875rem] text-slate-500 leading-snug mt-0.5 max-w-[18.125rem] mx-auto">
                     Muestra cómo debería responder tu vendedor en esta etapa. Escribe un mensaje real, con el tono y el largo que usarías tú.
                   </p>
                 </button>
@@ -2292,7 +2295,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {/* 1. Objetivo */}
             <div className="relative">
               <div className="flex items-center gap-1.5 mb-1.5">
-                <Label className="text-[12.5px] font-semibold text-slate-700">Objetivo</Label>
+                <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">Objetivo</Label>
                 <HelpTipPopover text="Explica qué meta debe cumplir Maya en este paso antes de avanzar al siguiente." />
               </div>
               <Textarea
@@ -2302,7 +2305,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   onUpdateNode(node.id, (n) => ({ ...n, prompt: e.target.value }))
                 }
                 placeholder="Describe qué debe lograr tu vendedor en este paso"
-                className="px-3 py-2 rounded-xl border-slate-200 text-[12.5px] text-slate-800 resize-y"
+                className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 text-base md:text-[0.78125rem] text-slate-800 resize-y"
               />
             </div>
 
@@ -2310,7 +2313,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3 py-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-slate-700">
+                  <span className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">
                     Accesible desde cualquier punto
                   </span>
                   <HelpTipPopover text="Si está activado, el cliente podrá saltar directamente a este paso desde cualquier etapa." />
@@ -2330,7 +2333,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
               {node.accessibleFromAnywhere && (
                 <div>
-                  <Label className="block text-[12px] font-medium text-slate-600 mb-1">
+                  <Label className="block text-xs font-medium text-slate-600 mb-1">
                     ¿Cuándo debería el cliente poder saltar aquí?
                   </Label>
                   <Textarea
@@ -2343,7 +2346,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       }))
                     }
                     placeholder={`El cliente pide explícitamente ir a "${node.title}".`}
-                    className="px-3 py-2 rounded-xl border-slate-200 text-[12px] text-slate-800"
+                    className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 text-base md:text-xs text-slate-800"
                   />
                 </div>
               )}
@@ -2353,7 +2356,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5">
-                  <Label className="text-[12.5px] font-semibold text-slate-700">Pasos</Label>
+                  <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">Pasos</Label>
                   <HelpTipPopover text="Lista numerada o guiada con el procedimiento exacto que Maya ejecuta en esta etapa." />
                 </div>
                 {stepsModifiedFromPreset && presetOriginal && (
@@ -2368,7 +2371,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       }));
                       notifyAction('Pasos restaurados al original', 'info');
                     }}
-                    className="h-auto p-0 text-[11.5px] font-semibold text-[#164e43] gap-1"
+                    className="min-h-11 md:min-h-0 h-auto p-0 text-xs md:text-[0.71875rem] font-semibold text-[#164e43] gap-1 select-none"
                   >
                     <IoRefreshOutline className="w-3.5 h-3.5" />
                     <span>Restaurar el original</span>
@@ -2382,14 +2385,14 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   onUpdateNode(node.id, (n) => ({ ...n, stepsInstructions: e.target.value }))
                 }
                 placeholder={'Ej:\nAntes de recomendar, pregunta para qué lo necesita.\nSi lleva un producto, ofrece el que suele acompañarlo.\nLo que no vendemos: propón la alternativa más cercana.'}
-                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed focus-visible:bg-white resize-y"
+                className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 bg-slate-50/40 text-base md:text-[0.78125rem] text-slate-800 leading-relaxed focus-visible:bg-white resize-y"
               />
             </div>
 
             {/* 4. Instrucciones adicionales */}
             <div>
               <div className="flex items-center gap-1.5 mb-1.5">
-                <Label className="text-[12.5px] font-semibold text-slate-700">
+                <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">
                   Instrucciones adicionales
                 </Label>
                 <HelpTipPopover text="Aclaraciones, límites o excepciones que Maya debe respetar en todo momento dentro de este flujo." />
@@ -2404,7 +2407,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   }))
                 }
                 placeholder="Ej: aclaraciones o excepciones para este flujo."
-                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 focus-visible:bg-white resize-y"
+                className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 bg-slate-50/40 text-base md:text-[0.78125rem] text-slate-800 focus-visible:bg-white resize-y"
               />
             </div>
 
@@ -2412,12 +2415,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5">
-                  <Label className="text-[12.5px] font-semibold text-slate-700">
+                  <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">
                     Ejemplo de respuesta
                   </Label>
                   <HelpTipPopover text="Ejemplo o guía concreta de cómo redactar y estructurar las respuestas en este paso (respetando tu tono y personalidad)." />
                 </div>
-                <span className="text-[11px] font-medium text-slate-400">
+                <span className="text-xs md:text-[0.6875rem] font-medium text-slate-400 tabular-nums">
                   {(node.responseExample || '').length}/1000
                 </span>
               </div>
@@ -2432,18 +2435,18 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   }))
                 }
                 placeholder={'Ej:\n1. Saluda corto y directo según la personalidad.\n2. Pregunta qué producto busca sin soltar todo el catálogo.'}
-                className="px-3 py-2 rounded-xl border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed focus-visible:bg-white resize-y"
+                className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 bg-slate-50/40 text-base md:text-[0.78125rem] text-slate-800 leading-relaxed focus-visible:bg-white resize-y"
               />
             </div>
 
             {/* 5. Productos (Catalog node) */}
             {catalogMode && (
-              <div className="pt-2.5 border-t border-slate-100 space-y-2">
-                <h4 className="text-[13px] font-bold text-slate-900">Productos</h4>
+              <div className="pt-2.5 border-t border-slate-100 space-y-2.5 md:space-y-2">
+                <h4 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Productos</h4>
 
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Label className="block text-[12px] font-semibold text-slate-700">
+                    <Label className="block text-xs font-semibold text-slate-700">
                       Cómo se presentan los productos
                     </Label>
                     <HelpTipPopover
@@ -2463,27 +2466,27 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       }))
                     }
                   >
-                    <SelectTrigger className="w-full h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-[12.5px] font-normal text-slate-800 shadow-none">
+                    <SelectTrigger className="w-full h-11 md:h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.78125rem] font-normal text-slate-800 shadow-none">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
-                      <SelectItem value="detalle" className="text-[12.5px]">
+                      <SelectItem value="detalle" className="text-sm md:text-[0.78125rem]">
                         Detalle de cada producto
                       </SelectItem>
-                      <SelectItem value="solo_cierre" className="text-[12.5px]">
+                      <SelectItem value="solo_cierre" className="text-sm md:text-[0.78125rem]">
                         Solo un mensaje de cierre
                       </SelectItem>
-                      <SelectItem value="sin_texto_final" className="text-[12.5px]">
+                      <SelectItem value="sin_texto_final" className="text-sm md:text-[0.78125rem]">
                         Sin texto final
                       </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 items-start">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-2.5 items-start">
                   <div>
                     <div className="flex items-center gap-1 mb-1">
-                      <Label className="block text-[12px] font-semibold text-slate-700">
+                      <Label className="block text-xs font-semibold text-slate-700">
                         Texto de cada foto
                       </Label>
                       <HelpTipPopover
@@ -2503,17 +2506,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         }))
                       }
                     >
-                      <SelectTrigger className="w-full h-auto px-2.5 py-2 rounded-xl border-slate-200 bg-white text-[12.5px] font-normal text-slate-800 shadow-none">
+                      <SelectTrigger className="w-full h-11 md:h-auto px-2.5 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.78125rem] font-normal text-slate-800 shadow-none">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl">
-                        <SelectItem value="nombre_precio" className="text-[12.5px]">
+                        <SelectItem value="nombre_precio" className="text-sm md:text-[0.78125rem]">
                           Nombre y precio
                         </SelectItem>
-                        <SelectItem value="solo_nombre" className="text-[12.5px]">
+                        <SelectItem value="solo_nombre" className="text-sm md:text-[0.78125rem]">
                           Solo nombre
                         </SelectItem>
-                        <SelectItem value="sin_texto" className="text-[12.5px]">
+                        <SelectItem value="sin_texto" className="text-sm md:text-[0.78125rem]">
                           Sin texto
                         </SelectItem>
                       </SelectContent>
@@ -2521,7 +2524,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-1 text-[11.5px] leading-tight">
+                    <div className="flex items-start justify-between gap-1 text-xs md:text-[0.71875rem] leading-tight">
                       <span className="font-semibold text-slate-700 flex items-center gap-1">
                         <span>Fotos al mostrar productos</span>
                         <HelpTipPopover
@@ -2570,12 +2573,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {(checkoutMode || showSlotsSection) && (
               <div className="pt-2.5 border-t border-slate-100 space-y-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-bold text-slate-900">Datos</span>
+                  <span className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Datos</span>
                   <HelpTipPopover text="Lo que tu vendedor debe recoger del cliente en este flujo. Los obligatorios bloquean la salida hasta llenarse." />
                 </div>
 
                 {checkoutMode ? (
-                  <div className="divide-y divide-slate-100 text-[12.5px]">
+                  <div className="divide-y divide-slate-100 text-sm md:text-[0.78125rem]">
                     {[
                       { label: 'customer_name', key: 'customer_name' },
                       { label: 'phone', key: 'phone' },
@@ -2594,21 +2597,21 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="font-semibold text-slate-800 truncate">{row.label}</span>
                           {row.key && (
-                            <span className="text-[11.5px] text-slate-400 font-normal truncate">
+                            <span className="text-xs md:text-[0.71875rem] text-slate-400 font-normal truncate">
                               {row.key}
                             </span>
                           )}
                         </div>
-                        <span className="text-[12px] text-slate-400 shrink-0">Obligatorio</span>
+                        <span className="text-xs text-slate-400 shrink-0">Obligatorio</span>
                       </div>
                     ))}
                   </div>
                 ) : (
                   <>
-                    <div className="space-y-2">
+                    <div className="space-y-2.5 md:space-y-2">
                       {structuredSlots.map((slot) => (
                         <div key={slot.id} className="space-y-1.5">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                             <Input
                               type="text"
                               value={slot.name}
@@ -2620,7 +2623,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 )
                               }
                               placeholder="slot_1"
-                              className="w-28 min-w-0 h-8 px-2.5 rounded-xl bg-slate-100/80 border-transparent focus-visible:border-[#164e43] focus-visible:bg-white text-[12.5px] font-medium text-slate-900 shadow-none"
+                              className="flex-1 sm:flex-none sm:w-28 min-w-0 h-11 md:h-8 px-2.5 rounded-xl bg-slate-100/80 border-transparent focus-visible:border-[#164e43] focus-visible:bg-white text-base md:text-[0.78125rem] font-medium text-slate-900 shadow-none"
                             />
                             <Select
                               value={slot.type === 'Correo' ? 'Email' : slot.type}
@@ -2634,7 +2637,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 )
                               }
                             >
-                              <SelectTrigger className="flex-1 min-w-0 h-8 px-2 rounded-xl border-slate-200 bg-white text-[12px] font-normal text-slate-800 shadow-none">
+                              <SelectTrigger className="flex-1 min-w-0 h-11 md:h-8 px-2 rounded-xl border-slate-200 bg-white text-base md:text-xs font-normal text-slate-800 shadow-none">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent className="rounded-xl">
@@ -2651,14 +2654,14 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                     'Pago',
                                   ] as StructuredDataSlotType[]
                                 ).map((t) => (
-                                  <SelectItem key={t} value={t} className="text-[12px]">
+                                  <SelectItem key={t} value={t} className="text-sm md:text-xs">
                                     {t}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
 
-                            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-slate-500 cursor-pointer shrink-0">
+                            <label className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 text-xs md:text-[0.71875rem] text-slate-500 cursor-pointer shrink-0 select-none">
                               <Checkbox
                                 checked={slot.required}
                                 onCheckedChange={(checked) =>
@@ -2685,7 +2688,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 syncStructuredSlots([...structuredSlots, dup]);
                               }}
                               title="Duplicar dato"
-                              className="h-6 w-6 text-slate-400 hover:text-[#164e43] shrink-0"
+                              className="h-11 w-11 md:h-6 md:w-6 text-slate-400 hover:text-[#164e43] shrink-0 active:scale-[0.98] select-none"
                             >
                               <IoCopyOutline className="w-3.5 h-3.5" />
                             </Button>
@@ -2699,7 +2702,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 )
                               }
                               title="Eliminar dato"
-                              className="h-6 w-6 text-slate-400 hover:text-rose-600 shrink-0"
+                              className="h-11 w-11 md:h-6 md:w-6 text-slate-400 hover:text-rose-600 shrink-0 active:scale-[0.98] select-none"
                             >
                               <IoTrashOutline className="w-3.5 h-3.5" />
                             </Button>
@@ -2716,12 +2719,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               )
                             }
                             placeholder="Dato que tu vendedor IA debe recoger del cliente."
-                            className="px-3 py-2 rounded-xl border-slate-200 bg-white text-[12px] text-slate-700 resize-y"
+                            className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 bg-white text-base md:text-xs text-slate-700 resize-y"
                           />
 
                           {slot.type === 'Lista de opciones' && (
                             <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 space-y-2">
-                              <p className="text-[11px] font-semibold text-slate-600">
+                              <p className="text-xs md:text-[0.6875rem] font-semibold text-slate-600">
                                 Opciones permitidas
                               </p>
                               {(slot.options || []).length > 0 && (
@@ -2729,7 +2732,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   {(slot.options || []).map((opt, oIdx) => (
                                     <span
                                       key={`${slot.id}-opt-${oIdx}`}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[11.5px] font-medium"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-xs md:text-[0.71875rem] font-medium"
                                     >
                                       <span>{opt}</span>
                                       <button
@@ -2748,7 +2751,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                             )
                                           )
                                         }
-                                        className="text-[#164e43]/70 hover:text-rose-600 cursor-pointer"
+                                        className="relative before:absolute before:-inset-2.5 md:before:hidden text-[#164e43]/70 hover:text-rose-600 cursor-pointer"
                                       >
                                         <IoCloseOutline className="w-3 h-3" />
                                       </button>
@@ -2787,7 +2790,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                     }
                                   }}
                                   placeholder="Escribe una opción y presiona Enter"
-                                  className="h-8 flex-1 min-w-0 px-2.5 rounded-lg border-slate-200 bg-white text-[12px] text-slate-800"
+                                  className="h-11 md:h-8 flex-1 min-w-0 px-2.5 rounded-lg border-slate-200 bg-white text-base md:text-xs text-slate-800"
                                 />
                                 <Button
                                   type="button"
@@ -2807,7 +2810,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                     }
                                     setSlotOptionDrafts((prev) => ({ ...prev, [slot.id]: '' }));
                                   }}
-                                  className="h-8 px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold shrink-0"
+                                  className="h-11 md:h-8 px-3 md:px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs md:text-[0.71875rem] font-semibold shrink-0 select-none active:scale-[0.98]"
                                 >
                                   Añadir
                                 </Button>
@@ -2835,13 +2838,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             },
                           ])
                         }
-                        className="rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] gap-1"
+                        className="h-11 md:h-8 rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-xs font-semibold text-slate-700 hover:text-[#164e43] gap-1 select-none active:scale-[0.98]"
                       >
                         <IoAddOutline className="w-3.5 h-3.5" />
                         <span>Añadir dato</span>
                       </Button>
 
-                      <div className="flex items-center gap-1.5 text-[12px] text-slate-500">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
                         <span>Preguntar</span>
                         <Select
                           value={node.askSlotsMode || 'uno_por_uno'}
@@ -2852,14 +2855,14 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             }))
                           }
                         >
-                          <SelectTrigger className="w-auto h-7 px-2.5 rounded-xl border-slate-200 bg-white text-[12px] font-medium text-slate-800 shadow-none">
+                          <SelectTrigger className="w-auto h-11 md:h-7 px-2.5 rounded-xl border-slate-200 bg-white text-base md:text-xs font-medium text-slate-800 shadow-none">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="rounded-xl">
-                            <SelectItem value="uno_por_uno" className="text-[12px]">
+                            <SelectItem value="uno_por_uno" className="text-sm md:text-xs">
                               uno por uno
                             </SelectItem>
-                            <SelectItem value="todos_juntos" className="text-[12px]">
+                            <SelectItem value="todos_juntos" className="text-sm md:text-xs">
                               todos juntos
                             </SelectItem>
                           </SelectContent>
@@ -2875,8 +2878,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {!checkoutMode && showRulesSection && (
               <div className="pt-2.5 border-t border-slate-100 space-y-2">
                 <div>
-                  <h4 className="text-[13px] font-bold text-slate-900">Reglas automáticas</h4>
-                  <p className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                  <h4 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Reglas automáticas</h4>
+                  <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                     Cuando pase algo específico, tu vendedor ejecuta una acción de inmediato. Hasta 5 reglas.
                   </p>
                 </div>
@@ -2892,7 +2895,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     return (
                       <div key={rule.id} className="space-y-1.5">
                         <div className="flex items-center gap-2">
-                          <span className="w-16 text-[12px] font-medium text-slate-500 shrink-0">
+                          <span className="w-16 text-xs font-medium text-slate-500 shrink-0">
                             Cuando
                           </span>
                           <Input
@@ -2907,12 +2910,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               }))
                             }
                             placeholder="el cliente pide un producto para un uso específico"
-                            className="h-8 flex-1 min-w-0 px-3 rounded-xl bg-slate-100/80 border-transparent focus-visible:border-[#164e43] focus-visible:bg-white text-[12px] text-slate-900 placeholder:text-slate-400 shadow-none"
+                            className="h-11 md:h-8 flex-1 min-w-0 px-3 rounded-xl bg-slate-100/80 border-transparent focus-visible:border-[#164e43] focus-visible:bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 shadow-none"
                           />
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className="w-16 text-[12px] font-medium text-slate-500 shrink-0">
+                          <span className="w-16 text-xs font-medium text-slate-500 shrink-0">
                             Entonces
                           </span>
                           <Select
@@ -2929,17 +2932,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               }));
                             }}
                           >
-                            <SelectTrigger className="flex-1 min-w-0 h-8 px-2.5 rounded-xl border-slate-200 bg-white text-[12.5px] font-medium text-slate-800 shadow-none">
+                            <SelectTrigger className="flex-1 min-w-0 h-11 md:h-8 px-2.5 rounded-xl border-slate-200 bg-white text-base md:text-[0.78125rem] font-medium text-slate-800 shadow-none">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="rounded-xl">
-                              <SelectItem value="send_product" className="text-[12.5px]">
+                              <SelectItem value="send_product" className="text-sm md:text-[0.78125rem]">
                                 Enviar producto
                               </SelectItem>
-                              <SelectItem value="send_category" className="text-[12.5px]">
+                              <SelectItem value="send_category" className="text-sm md:text-[0.78125rem]">
                                 Enviar por categoría
                               </SelectItem>
-                              <SelectItem value="other" className="text-[12.5px]">
+                              <SelectItem value="other" className="text-sm md:text-[0.78125rem]">
                                 Otro
                               </SelectItem>
                             </SelectContent>
@@ -2954,7 +2957,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 autoRules: (n.autoRules || []).filter((r) => r.id !== rule.id),
                               }))
                             }
-                            className="h-7 w-7 text-slate-400 hover:text-rose-600 shrink-0"
+                            className="h-11 w-11 md:h-7 md:w-7 text-slate-400 hover:text-rose-600 shrink-0 active:scale-[0.98] select-none"
                           >
                             <IoTrashOutline className="w-3.5 h-3.5" />
                           </Button>
@@ -2972,7 +2975,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               <Button
                                 type="button"
                                 variant="ghost"
-                                className="w-full justify-between gap-2 h-9 px-3 rounded-xl bg-slate-100/80 hover:bg-slate-100 text-[12.5px] font-normal text-slate-800"
+                                className="w-full justify-between gap-2 h-11 md:h-9 px-3 rounded-xl bg-slate-100/80 hover:bg-slate-100 text-sm md:text-[0.78125rem] font-normal text-slate-800 select-none"
                               >
                                 <span className={`truncate ${matchedProd ? 'font-medium text-slate-900' : 'text-slate-400'}`}>
                                   {matchedProd
@@ -2984,7 +2987,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             </PopoverTrigger>
                             <PopoverContent
                               align="start"
-                              className="w-[var(--radix-popover-trigger-width)] rounded-2xl border-slate-200 p-2 space-y-1.5 shadow-xl"
+                              className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1.5rem)] rounded-2xl border-slate-200 p-2 space-y-1.5 shadow-xl"
                             >
                               <Input
                                 type="text"
@@ -2992,9 +2995,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 value={ruleSearchTerm}
                                 onChange={(e) => setRuleSearchTerm(e.target.value)}
                                 placeholder="Buscar producto..."
-                                className="h-8 px-3 rounded-xl border-2 border-[#164e43] text-[12px]"
+                                className="h-11 md:h-8 px-3 rounded-xl border-2 border-[#164e43] text-base md:text-xs"
                               />
-                              <div className="max-h-36 overflow-y-auto space-y-0.5">
+                              <div className="max-h-40 overflow-y-auto space-y-0.5">
                                 {products
                                   .filter((p) =>
                                     p.name.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
@@ -3013,10 +3016,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                         }));
                                         setOpenRuleSearchId(null);
                                       }}
-                                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#ecfdf5] text-[12px] text-slate-800 hover:text-[#164e43] flex items-center justify-between gap-2 cursor-pointer"
+                                      className="w-full min-h-11 md:min-h-0 text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] flex items-center justify-between gap-2 cursor-pointer select-none"
                                     >
                                       <span className="truncate">{p.name}</span>
-                                      <span className="text-[10.5px] text-slate-400 shrink-0">
+                                      <span className="text-xs md:text-[0.65625rem] text-slate-400 shrink-0">
                                         {p.sku || p.id.slice(0, 6)}
                                       </span>
                                     </button>
@@ -3024,7 +3027,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 {products.filter((p) =>
                                   p.name.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
                                 ).length === 0 && (
-                                  <p className="px-2.5 py-2 text-[12px] text-slate-400">Sin resultados</p>
+                                  <p className="px-2.5 py-2 text-xs text-slate-400">Sin resultados</p>
                                 )}
                               </div>
                             </PopoverContent>
@@ -3043,7 +3046,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               <Button
                                 type="button"
                                 variant="ghost"
-                                className="w-full justify-between gap-2 h-9 px-3 rounded-xl bg-slate-100/80 hover:bg-slate-100 text-[12.5px] font-normal"
+                                className="w-full justify-between gap-2 h-11 md:h-9 px-3 rounded-xl bg-slate-100/80 hover:bg-slate-100 text-sm md:text-[0.78125rem] font-normal select-none"
                               >
                                 <span className={`truncate ${rule.categoryName ? 'font-medium text-slate-900' : 'text-slate-400'}`}>
                                   {rule.categoryName || 'Nombre de la categoría (ej. Ofertas del mes)'}
@@ -3053,7 +3056,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             </PopoverTrigger>
                             <PopoverContent
                               align="start"
-                              className="w-[var(--radix-popover-trigger-width)] rounded-2xl border-slate-200 p-2 space-y-1.5 shadow-xl"
+                              className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1.5rem)] rounded-2xl border-slate-200 p-2 space-y-1.5 shadow-xl"
                             >
                               <Input
                                 type="text"
@@ -3061,9 +3064,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 value={ruleSearchTerm}
                                 onChange={(e) => setRuleSearchTerm(e.target.value)}
                                 placeholder="Buscar categoría..."
-                                className="h-8 px-3 rounded-xl border-2 border-[#164e43] text-[12px]"
+                                className="h-11 md:h-8 px-3 rounded-xl border-2 border-[#164e43] text-base md:text-xs"
                               />
-                              <div className="max-h-36 overflow-y-auto space-y-0.5">
+                              <div className="max-h-40 overflow-y-auto space-y-0.5">
                                 {filteredCats.map((cat) => (
                                   <button
                                     key={cat}
@@ -3077,13 +3080,13 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                       }));
                                       setOpenRuleSearchId(null);
                                     }}
-                                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#ecfdf5] text-[12px] text-slate-800 hover:text-[#164e43] cursor-pointer"
+                                    className="w-full min-h-11 md:min-h-0 flex items-center text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] cursor-pointer select-none"
                                   >
                                     {cat}
                                   </button>
                                 ))}
                                 {filteredCats.length === 0 && (
-                                  <p className="px-2.5 py-2 text-[12px] text-slate-400">
+                                  <p className="px-2.5 py-2 text-xs text-slate-400">
                                     Sin resultados
                                   </p>
                                 )}
@@ -3107,7 +3110,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               }))
                             }
                             placeholder="Instrucción libre..."
-                            className="px-3 py-2 rounded-xl border-slate-200 text-[12px] text-slate-800"
+                            className="px-3 py-2.5 md:py-2 rounded-xl border-slate-200 text-base md:text-xs text-slate-800"
                           />
                         )}
                       </div>
@@ -3131,7 +3134,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         autoRules: [...(n.autoRules || []), newRule],
                       }));
                     }}
-                    className="rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] gap-1"
+                    className="h-11 md:h-8 rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-xs font-semibold text-slate-700 hover:text-[#164e43] gap-1 select-none active:scale-[0.98]"
                   >
                     <IoAddOutline className="w-3.5 h-3.5" />
                     <span>Añadir</span>
@@ -3143,7 +3146,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             {/* MULTIMEDIA SECTION */}
             {!checkoutMode && showMediaSection && (
               <div className="pt-2.5 border-t border-slate-100 space-y-2">
-                <h4 className="text-[13px] font-bold text-slate-900">Multimedia</h4>
+                <h4 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Multimedia</h4>
                 <input
                   ref={nodeMediaInputRef}
                   type="file"
@@ -3158,7 +3161,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => nodeMediaInputRef.current?.click()}
-                  className="w-full py-2.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] bg-slate-50/50 hover:bg-[#ecfdf5]/40 text-[12.5px] font-semibold text-slate-700 hover:text-[#164e43] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="w-full min-h-11 py-2.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] bg-slate-50/50 hover:bg-[#ecfdf5]/40 text-sm md:text-[0.78125rem] font-semibold text-slate-700 hover:text-[#164e43] flex items-center justify-center gap-2 cursor-pointer transition-colors select-none active:scale-[0.98]"
                 >
                   <IoCloudUploadOutline className="w-4 h-4" />
                   <span>Subir archivo</span>
@@ -3169,7 +3172,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => void handleToggleAudioRecording('multimedia')}
-                  className={`rounded-xl text-[12px] font-semibold gap-1.5 ${
+                  className={`h-11 md:h-8 rounded-xl text-xs font-semibold gap-1.5 select-none active:scale-[0.98] ${
                     recordingFor === 'multimedia'
                       ? 'border-rose-400 bg-rose-50 text-rose-700 hover:bg-rose-100 animate-pulse'
                       : 'border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -3199,7 +3202,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             <IoImageOutline className="w-4 h-4 text-slate-500 shrink-0" />
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="text-[12px] font-medium text-slate-800 truncate">
+                            <p className="text-xs font-medium text-slate-800 truncate">
                               {m.name}
                             </p>
                             {m.kind === 'audio' && m.dataUrl && (
@@ -3223,7 +3226,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               };
                             })
                           }
-                          className="h-6 w-6 text-slate-400 hover:text-rose-600 shrink-0"
+                          className="h-11 w-11 md:h-6 md:w-6 text-slate-400 hover:text-rose-600 shrink-0 active:scale-[0.98] select-none"
                         >
                           <IoCloseOutline className="w-4 h-4" />
                         </Button>
@@ -3259,7 +3262,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                           ]);
                         }
                       }}
-                      className="rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] gap-1"
+                      className="h-11 md:h-8 rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-xs font-semibold text-slate-700 hover:text-[#164e43] gap-1 select-none active:scale-[0.98]"
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
                       <span>Datos</span>
@@ -3281,7 +3284,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                           }));
                         }
                       }}
-                      className="rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] gap-1"
+                      className="h-11 md:h-8 rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-xs font-semibold text-slate-700 hover:text-[#164e43] gap-1 select-none active:scale-[0.98]"
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
                       <span>Regla automática</span>
@@ -3293,7 +3296,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       variant="outline"
                       size="sm"
                       onClick={() => setForceShowMedia(true)}
-                      className="rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] gap-1"
+                      className="h-11 md:h-8 rounded-xl border-dashed border-slate-300 hover:border-[#164e43] text-xs font-semibold text-slate-700 hover:text-[#164e43] gap-1 select-none active:scale-[0.98]"
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
                       <span>Multimedia</span>

@@ -26,11 +26,11 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
   onSelectStore,
 }) => {
   return (
-    <div className="min-h-screen bg-background text-slate-900 flex flex-col font-sans">
+    <div className="min-h-dvh bg-background text-slate-900 flex flex-col font-sans">
       
       {/* Navigation Header */}
       <header className="w-full bg-white border-b border-slate-200 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-12 sm:h-13 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-14 md:min-h-13 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="w-7.5 h-7.5 rounded-xl bg-[#1b4d3e] text-white font-black text-base flex items-center justify-center shadow-xs">
               L
@@ -49,7 +49,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               variant="ghost"
               size="sm"
               onClick={onNavigateToLogin}
-              className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 px-2.5"
+              className="h-11 md:h-8 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 px-3 md:px-2.5 rounded-xl md:rounded-lg select-none active:scale-[0.98]"
             >
               Iniciar sesión
             </Button>
@@ -57,7 +57,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               type="button"
               size="sm"
               onClick={onNavigateToSignUp}
-              className="px-3 text-xs sm:text-sm font-bold text-white bg-[#1b4d3e] hover:bg-[#163f35] shadow-xs"
+              className="h-11 md:h-8 px-3.5 md:px-3 rounded-xl md:rounded-lg text-xs sm:text-sm font-bold text-white bg-[#1b4d3e] hover:bg-[#163f35] shadow-xs select-none active:scale-[0.98]"
             >
               <span>Crear cuenta gratis</span>
               <IoArrowForwardOutline className="w-3.5 h-3.5" />
@@ -76,7 +76,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
         </Badge>
 
         {/* Main Headline */}
-        <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-black text-slate-900 tracking-tight max-w-4xl leading-tight">
+        <h1 className="text-2xl sm:text-4xl lg:text-[2.625rem] font-black text-slate-900 tracking-tight max-w-4xl leading-tight">
           Vende online y recibe pedidos directamente en tu <span className="text-[#2ea36f]">WhatsApp</span>
         </h1>
 
@@ -123,7 +123,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <Button
                 type="button"
                 onClick={onNavigateToSignUp}
-                className="w-full h-auto py-2 px-3.5 bg-[#1b4d3e] hover:bg-[#163f35] text-white font-bold rounded-xl text-sm shadow-xs group-hover:scale-[1.01]"
+                className="w-full min-h-11 md:min-h-9 h-auto py-2 px-3.5 bg-[#1b4d3e] hover:bg-[#163f35] text-white font-bold rounded-xl text-sm shadow-xs group-hover:scale-[1.01] select-none active:scale-[0.98]"
               >
                 <span>Registrarme gratis</span>
                 <IoArrowForwardOutline className="w-4 h-4" />
@@ -166,7 +166,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <Button
                 type="button"
                 onClick={onNavigateToLogin}
-                className="w-full h-auto py-2 px-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm shadow-xs"
+                className="w-full min-h-11 md:min-h-9 h-auto py-2 px-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm shadow-xs select-none active:scale-[0.98]"
               >
                 <span>Iniciar sesión</span>
                 <IoLogInOutline className="w-4 h-4" />
@@ -197,7 +197,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
             variant="outline"
             size="sm"
             onClick={() => onSelectStore('demon1')}
-            className="w-full sm:w-auto px-3 bg-emerald-50 hover:bg-emerald-100 text-[#1b4d3e] font-bold border-emerald-300 whitespace-nowrap"
+            className="w-full sm:w-auto h-11 md:h-8 px-3.5 md:px-3 rounded-xl md:rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#1b4d3e] font-bold border-emerald-300 whitespace-nowrap select-none active:scale-[0.98]"
           >
             Abrir demon1 →
           </Button>
@@ -239,7 +239,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
       </main>
 
       {/* Footer */}
-      <footer className="w-full bg-white border-t border-slate-200 py-3 text-xs text-slate-500 text-center">
+      <footer className="w-full bg-white border-t border-slate-200 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs text-slate-500 text-center">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
             © {new Date().getFullYear()} LIDINI. Todos los derechos reservados.

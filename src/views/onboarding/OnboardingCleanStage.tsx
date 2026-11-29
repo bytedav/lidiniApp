@@ -21,9 +21,9 @@ export const ONBOARDING_COUNTRY_CODES = [
 export const OnboardingLocaleBadge: React.FC = () => (
   <div
     aria-label="Idioma Español"
-    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-700 font-medium select-none whitespace-nowrap shrink-0"
+    className="inline-flex items-center gap-1.5 h-9 md:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 font-medium select-none whitespace-nowrap shrink-0"
   >
-    <span className="text-[11px] font-bold text-slate-500">ES</span>
+    <span className="text-xs md:text-[0.6875rem] font-bold text-slate-500">ES</span>
     <span>Español</span>
   </div>
 );
@@ -33,7 +33,7 @@ export const OnboardingCleanStage: React.FC<{
   hideHeader?: boolean;
   topRightAction?: React.ReactNode;
 }> = ({ children, hideHeader = false, topRightAction }) => (
-  <main className="min-h-screen flex-1 bg-[#faf9f7] flex flex-col">
+  <main className="min-h-dvh flex-1 bg-[#faf9f7] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
     {!hideHeader && (
       <LidiniBrandHeader topRightAction={topRightAction || <OnboardingLocaleBadge />} />
     )}

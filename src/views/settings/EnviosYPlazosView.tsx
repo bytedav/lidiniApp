@@ -155,7 +155,7 @@ const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, disab
         size="xs"
         disabled={disabled}
         onClick={(e) => e.stopPropagation()}
-        className={`h-auto px-3 py-1.5 rounded-full text-[12.5px] font-semibold border-transparent ${
+        className={`relative before:absolute before:-inset-y-1.5 before:inset-x-0 md:before:hidden h-8 md:h-7 px-3 rounded-full text-xs md:text-[0.78125rem] font-semibold border-transparent select-none active:scale-[0.98] ${
           isActive
             ? 'bg-[#dcfce7] text-[#15803d] hover:bg-[#bbf7d0]/80 hover:text-[#15803d]'
             : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-700'
@@ -168,7 +168,7 @@ const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, disab
         <IoChevronDownOutline className="w-3.5 h-3.5 opacity-80" />
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-36" onClick={(e) => e.stopPropagation()}>
+    <DropdownMenuContent align="end" className="w-36 max-w-[calc(100vw-1.5rem)]" onClick={(e) => e.stopPropagation()}>
       <DropdownMenuItem
         onClick={() => onChange(true)}
         className={isActive ? 'font-semibold text-[#15803d]' : ''}
@@ -320,19 +320,19 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
       {/* Delivery Type Header */}
-      <div className={`px-3.5 py-2 flex items-center justify-between gap-2 ${bodyCollapsed ? '' : 'border-b border-slate-100'}`}>
+      <div className={`px-3.5 py-2.5 md:py-2 flex items-center justify-between gap-2 ${bodyCollapsed ? '' : 'border-b border-slate-100'}`}>
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-5.5 h-5.5 rounded-full bg-[#164e43] text-white text-[11.5px] font-bold flex items-center justify-center shrink-0">
+          <span className="w-6 h-6 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
             {index + 1}
           </span>
           <div className="min-w-0">
-            <span className="block text-[13.5px] font-bold text-slate-900 truncate">
+            <span className="block text-sm md:text-[0.84375rem] font-bold text-slate-900 truncate">
               {bodyCollapsed
                 ? (item.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[item.template]
                 : 'Tipo de envío'}
             </span>
             {bodyCollapsed && collapsedSummary && (
-              <span className="block text-[11.5px] text-slate-500 truncate">
+              <span className="block text-xs md:text-[0.71875rem] text-slate-500 truncate">
                 {collapsedSummary}
               </span>
             )}
@@ -351,7 +351,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
               }
               setBodyCollapsed(nextReady);
             }}
-            className={`h-auto px-2.5 py-1 rounded-xl text-[12px] font-semibold ${
+            className={`relative before:absolute before:-inset-y-1.5 before:inset-x-0 md:before:hidden h-8 md:h-7 px-2.5 rounded-xl text-xs font-semibold select-none active:scale-[0.98] ${
               bodyCollapsed
                 ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
@@ -370,7 +370,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 onClick={onDuplicate}
                 title="Duplicar tipo de envío"
                 aria-label="Duplicar tipo de envío"
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className="h-11 w-11 md:h-8 md:w-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100"
               >
                 <IoCopyOutline className="w-4 h-4" />
               </Button>
@@ -382,7 +382,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 onClick={onDelete}
                 title="Eliminar tipo de envío"
                 aria-label="Eliminar tipo de envío"
-                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                className="h-11 w-11 md:h-8 md:w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
               >
                 <IoTrashOutline className="w-4 h-4" />
               </Button>
@@ -392,14 +392,14 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
       </div>
 
       {!bodyCollapsed && (
-        <div className={`p-3 sm:p-3.5 space-y-2.5 ${!canEdit ? 'pointer-events-none opacity-85' : ''}`}>
+        <div className={`p-3.5 space-y-3 md:space-y-2.5 ${!canEdit ? 'pointer-events-none opacity-85' : ''}`}>
           {/* Template Dropdown */}
           <div className="space-y-1.5">
             <Select
               value={item.template}
               onValueChange={(v) => handleTemplateChange(v as ShippingDeliveryTemplate)}
             >
-              <SelectTrigger className="h-9 rounded-xl border-[#164e43]/40 bg-white text-[13.5px] font-medium text-slate-900">
+              <SelectTrigger className="h-11 md:h-9 rounded-xl border-[#164e43]/40 bg-white text-base md:text-[0.84375rem] font-medium text-slate-900">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -414,7 +414,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
             {(item.template === 'personalizado' || item.template === 'olva' || item.template === 'shalom') && (
               <div>
                 {item.template !== 'personalizado' && (
-                  <Label className="block text-[12px] font-semibold text-slate-600 mb-1">
+                  <Label className="block text-xs font-semibold text-slate-600 mb-1">
                     Nombre visible para el cliente
                   </Label>
                 )}
@@ -427,7 +427,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       ? 'Ej: Courier local, Envío express, Flores Lima...'
                       : DEFAULT_COURIER_NAMES[item.template] || ''
                   }
-                  className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900"
+                  className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                 />
               </div>
             )}
@@ -440,7 +440,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 <button
                   type="button"
                   onClick={() => setPickupPointOpen((v) => !v)}
-                  className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+                  className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
                 >
                   <span>Punto de recojo</span>
                   {pickupPointOpen ? (
@@ -454,7 +454,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   <div className="mt-2 space-y-2.5">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       <div>
-                        <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">
+                        <Label className="block text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800 mb-1">
                           Nombre del punto
                         </Label>
                         <Input
@@ -462,15 +462,15 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           value={item.pickupPointName || ''}
                           onChange={(e) => updateField('pickupPointName', e.target.value)}
                           placeholder="Ej. Almacén Gamarra"
-                          className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900"
+                          className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                         />
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="mt-1 text-xs md:text-[0.6875rem] text-slate-500">
                           Se usa cuando tienes más de un punto de recojo.
                         </p>
                       </div>
 
                       <div>
-                        <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">
+                        <Label className="block text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800 mb-1">
                           Link de Google Maps (opcional)
                         </Label>
                         <Input
@@ -478,13 +478,13 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           value={item.pickupMapsUrl || ''}
                           onChange={(e) => updateField('pickupMapsUrl', e.target.value)}
                           placeholder="https://maps.app.goo.gl/..."
-                          className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900"
+                          className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">
+                      <Label className="block text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800 mb-1">
                         Dirección completa
                       </Label>
                       <Textarea
@@ -493,14 +493,14 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                         onChange={(e) => updateField('pickupAddress', e.target.value)}
                         rows={2}
                         placeholder="Calle, número y referencia — tal como el vendedor se la enviará al cliente"
-                        className={`rounded-xl bg-white text-[13.5px] text-slate-900 resize-y ${
+                        className={`rounded-xl bg-white text-base md:text-[0.84375rem] text-slate-900 resize-y ${
                           pickupAddressMissing
                             ? 'border-rose-600 focus-visible:ring-rose-500/15'
                             : 'border-slate-200'
                         }`}
                       />
                       {(pickupAddressMissing || pickupAddressTouched) && pickupAddressMissing && (
-                        <p className="mt-1 text-[12.5px] font-medium text-rose-700">
+                        <p className="mt-1 text-xs md:text-[0.78125rem] font-medium text-rose-700">
                           La dirección del punto de recojo es obligatoria.
                         </p>
                       )}
@@ -514,7 +514,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 <button
                   type="button"
                   onClick={() => setPickupHoursOpen((v) => !v)}
-                  className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+                  className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
                 >
                   <span>Horario de atención</span>
                   {pickupHoursOpen ? (
@@ -530,7 +530,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       <button
                         type="button"
                         onClick={copyMondayToOpenDays}
-                        className="text-[12px] font-semibold text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer"
+                        className="min-h-11 md:min-h-0 inline-flex items-center text-xs font-semibold text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer select-none"
                       >
                         Copiar el horario del lunes a los días abiertos
                       </button>
@@ -555,10 +555,10 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                               }}
                             />
                             <div className="leading-tight">
-                              <div className="text-[13px] font-semibold text-slate-900">
+                              <div className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                                 {dayRow.day}
                               </div>
-                              <div className="text-[11px] text-slate-400">
+                              <div className="text-xs md:text-[0.6875rem] text-slate-400">
                                 {dayRow.isOpen ? 'Abierto' : 'Cerrado'}
                               </div>
                             </div>
@@ -584,7 +584,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                       updateField('pickupHours', next);
                                     }}
                                   >
-                                    <SelectTrigger className="w-[88px] h-8.5 rounded-xl border-slate-200 text-[12.5px] font-medium">
+                                    <SelectTrigger className="w-[5.75rem] md:w-[5.5rem] h-11 md:h-9 rounded-xl border-slate-200 text-base md:text-[0.78125rem] font-medium">
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -612,7 +612,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                       updateField('pickupHours', next);
                                     }}
                                   >
-                                    <SelectTrigger className="w-[88px] h-8.5 rounded-xl border-slate-200 text-[12.5px] font-medium">
+                                    <SelectTrigger className="w-[5.75rem] md:w-[5.5rem] h-11 md:h-9 rounded-xl border-slate-200 text-base md:text-[0.78125rem] font-medium">
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -634,7 +634,8 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                         );
                                         updateField('pickupHours', next);
                                       }}
-                                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer"
+                                      aria-label="Eliminar franja horaria"
+                                      className="h-11 w-11 md:h-8 md:w-8 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer select-none"
                                     >
                                       <IoTrashOutline className="w-4 h-4" />
                                     </button>
@@ -657,14 +658,14 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                   );
                                   updateField('pickupHours', next);
                                 }}
-                                className="inline-flex items-center gap-1 text-[12px] font-medium text-slate-500 hover:text-[#164e43] cursor-pointer"
+                                className="min-h-11 md:min-h-0 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#164e43] cursor-pointer select-none"
                               >
-                                <IoAddOutline className="w-3.5 h-3.5" />
+                                <IoAddOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                                 <span>Agregar horario</span>
                               </button>
                             </div>
                           ) : (
-                            <div className="text-[12px] text-slate-400 pt-1">No atiende</div>
+                            <div className="text-xs text-slate-400 pt-1">No atiende</div>
                           )}
                         </div>
                       ))}
@@ -678,7 +679,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 <button
                   type="button"
                   onClick={() => setPickupLeadOpen((v) => !v)}
-                  className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+                  className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
                 >
                   <span>Plazo para recojo</span>
                   {pickupLeadOpen ? (
@@ -692,7 +693,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   <div className="mt-2 space-y-2.5">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       <div>
-                        <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">
+                        <Label className="block text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800 mb-1">
                           El pedido queda listo en
                         </Label>
                         <div className="flex items-center gap-2">
@@ -717,7 +718,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                   : {}),
                               });
                             }}
-                            className="w-20 h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900"
+                            className="w-20 h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                           />
                           <Select
                             value={item.pickupReadyUnit || 'horas'}
@@ -739,7 +740,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                               });
                             }}
                           >
-                            <SelectTrigger className="flex-1 sm:w-36 h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-medium">
+                            <SelectTrigger className="flex-1 sm:w-36 h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.84375rem] font-medium">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -752,7 +753,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       </div>
 
                       <div>
-                        <Label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                        <Label className="block text-[0.8125rem] font-semibold text-slate-800 mb-1.5">
                           Hora de corte (opcional)
                         </Label>
                         <Select
@@ -774,7 +775,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             });
                           }}
                         >
-                          <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-medium">
+                          <SelectTrigger className="w-full h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.84375rem] font-medium">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -785,7 +786,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             ))}
                           </SelectContent>
                         </Select>
-                        <p className="mt-1 text-[11.5px] text-slate-500">
+                        <p className="mt-1 text-xs md:text-[0.71875rem] text-slate-500">
                           Pedidos después de esta hora quedan listos al día siguiente.
                         </p>
                       </div>
@@ -793,7 +794,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                        <Label className="text-[13px] font-semibold text-slate-800">
+                        <Label className="text-[0.8125rem] font-semibold text-slate-800">
                           Promesa al cliente
                         </Label>
                         <button
@@ -809,7 +810,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                               ),
                             })
                           }
-                          className="px-3 py-1 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[11.5px] font-semibold text-slate-700 cursor-pointer transition-colors"
+                          className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 md:before:hidden px-3 py-1.5 md:py-1 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs md:text-[0.71875rem] font-semibold text-slate-700 cursor-pointer transition-colors select-none active:scale-[0.98]"
                         >
                           Se genera automáticamente
                         </button>
@@ -831,7 +832,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           })
                         }
                         rows={2}
-                        className="rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 resize-y"
+                        className="rounded-xl border-slate-200 bg-white text-base md:text-[0.84375rem] text-slate-900 resize-y"
                       />
                     </div>
                   </div>
@@ -846,7 +847,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   <Button
                     type="button"
                     variant="ghost"
-                    className="w-full h-auto px-0 py-0.5 flex items-center justify-between text-[13px] font-bold text-slate-900 hover:bg-transparent"
+                    className="w-full min-h-11 md:min-h-0 h-auto px-0 py-1 md:py-0.5 flex items-center justify-between text-sm md:text-[0.8125rem] font-bold text-slate-900 hover:bg-transparent select-none"
                   >
                     <span>Costo de envío</span>
                     {costOpen ? (
@@ -875,7 +876,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           variant={active ? 'default' : 'outline'}
                           size="sm"
                           onClick={() => updateField('costMode', mode)}
-                          className={`rounded-xl text-[13px] font-semibold ${
+                          className={`h-11 md:h-8 rounded-xl text-sm md:text-[0.8125rem] font-semibold select-none active:scale-[0.98] ${
                             active
                               ? 'bg-[#164e43] text-white border-[#164e43] hover:bg-[#164e43]'
                               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -887,9 +888,9 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                     })}
 
                     {item.costMode === 'fijo' && (
-                      <InputGroup className="w-28 h-9 rounded-xl border-slate-200 bg-white shadow-none ml-0 sm:ml-1">
+                      <InputGroup className="w-32 md:w-28 h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none ml-0 sm:ml-1">
                         <InputGroupAddon align="inline-start">
-                          <InputGroupText className="text-[13px] font-medium text-slate-500">S/</InputGroupText>
+                          <InputGroupText className="text-[0.8125rem] font-medium text-slate-500">S/</InputGroupText>
                         </InputGroupAddon>
                         <InputGroupInput
                           type="number"
@@ -898,16 +899,16 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           value={item.fixedCost || ''}
                           onChange={(e) => updateField('fixedCost', e.target.value)}
                           placeholder="10"
-                          className="h-full px-2 text-[13.5px] text-slate-900 tabular-nums"
+                          className="h-full px-2 text-base md:text-[0.84375rem] text-slate-900 tabular-nums"
                         />
                       </InputGroup>
                     )}
 
                     {item.costMode === 'rango' && (
                       <div className="inline-flex flex-wrap items-center gap-2 ml-0 sm:ml-1">
-                        <InputGroup className="w-32 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                        <InputGroup className="w-36 md:w-32 h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none">
                           <InputGroupAddon align="inline-start">
-                            <InputGroupText className="text-[12.5px] text-slate-500">Mín S/</InputGroupText>
+                            <InputGroupText className="text-xs md:text-[0.78125rem] text-slate-500">Mín S/</InputGroupText>
                           </InputGroupAddon>
                           <InputGroupInput
                             type="number"
@@ -915,12 +916,12 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             step="0.5"
                             value={item.minCost || ''}
                             onChange={(e) => updateField('minCost', e.target.value)}
-                            className="h-full px-2 text-[13.5px] text-slate-900 tabular-nums"
+                            className="h-full px-2 text-base md:text-[0.84375rem] text-slate-900 tabular-nums"
                           />
                         </InputGroup>
-                        <InputGroup className="w-32 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                        <InputGroup className="w-36 md:w-32 h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none">
                           <InputGroupAddon align="inline-start">
-                            <InputGroupText className="text-[12.5px] text-slate-500">Máx S/</InputGroupText>
+                            <InputGroupText className="text-xs md:text-[0.78125rem] text-slate-500">Máx S/</InputGroupText>
                           </InputGroupAddon>
                           <InputGroupInput
                             type="number"
@@ -928,7 +929,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             step="0.5"
                             value={item.maxCost || ''}
                             onChange={(e) => updateField('maxCost', e.target.value)}
-                            className="h-full px-2 text-[13.5px] text-slate-900 tabular-nums"
+                            className="h-full px-2 text-base md:text-[0.84375rem] text-slate-900 tabular-nums"
                           />
                         </InputGroup>
                       </div>
@@ -936,13 +937,13 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   </div>
 
                   {item.costMode === 'gratis' && (
-                    <p className="text-[12.5px] text-slate-500">El envío no tiene costo.</p>
+                    <p className="text-xs md:text-[0.78125rem] text-slate-500">El envío no tiene costo.</p>
                   )}
 
                   {(item.costMode === 'fijo' || item.costMode === 'rango') && (
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 relative min-w-0">
-                        <span className="text-[13px] font-semibold text-slate-800 whitespace-nowrap">
+                        <span className="text-[0.8125rem] font-semibold text-slate-800 whitespace-nowrap">
                           Envío gratis desde
                         </span>
                         <Popover open={showFreeFromHelp} onOpenChange={setShowFreeFromHelp}>
@@ -951,7 +952,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                               type="button"
                               variant="ghost"
                               size="icon-xs"
-                              className="h-6 w-6 text-slate-400 hover:text-slate-600 shrink-0"
+                              className="relative before:absolute before:-inset-2 md:before:hidden h-7 w-7 md:h-6 md:w-6 text-slate-400 hover:text-slate-600 shrink-0"
                               aria-label="Ayuda sobre envío gratis desde"
                             >
                               <IoHelpCircleOutline className="w-4 h-4" />
@@ -960,14 +961,14 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           <PopoverContent
                             align="start"
                             sideOffset={6}
-                            className="w-64 rounded-xl border-slate-200 bg-white p-2.5 text-[12px] text-slate-600 shadow-lg"
+                            className="w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border-slate-200 bg-white p-2.5 text-xs text-slate-600 shadow-lg"
                           >
                             Si el pedido supera este monto total, Maya ofrecerá envío gratuito automáticamente.
                           </PopoverContent>
                         </Popover>
-                        <InputGroup className="w-32 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                        <InputGroup className="w-36 md:w-32 h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none">
                           <InputGroupAddon align="inline-start">
-                            <InputGroupText className="text-[13px] text-slate-500">S/</InputGroupText>
+                            <InputGroupText className="text-[0.8125rem] text-slate-500">S/</InputGroupText>
                           </InputGroupAddon>
                           <InputGroupInput
                             type="number"
@@ -976,28 +977,28 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             value={item.freeShippingFrom || ''}
                             onChange={(e) => updateField('freeShippingFrom', e.target.value)}
                             placeholder="Ej. 150"
-                            className="h-full px-2 text-[13.5px] text-slate-900 placeholder:text-slate-400 tabular-nums"
+                            className="h-full px-2 text-base md:text-[0.84375rem] text-slate-900 placeholder:text-slate-400 tabular-nums"
                           />
                         </InputGroup>
                       </div>
-                      <span className="text-[12px] text-slate-400 shrink-0">Opcional</span>
+                      <span className="text-xs text-slate-400 shrink-0">Opcional</span>
                     </div>
                   )}
 
                     {item.costMode === 'transportista' && (
                       <div className="space-y-2 pt-1">
-                        <div className="flex items-center gap-2 text-[13px]">
+                        <div className="flex items-center gap-2 text-[0.8125rem]">
                           <span className="font-semibold text-slate-800">Referencia</span>
-                          <span className="text-[12px] text-slate-400">Opcional</span>
+                          <span className="text-xs text-slate-400">Opcional</span>
                         </div>
                         <Input
                           type="text"
                           value={item.carrierReference || ''}
                           onChange={(e) => updateField('carrierReference', e.target.value)}
                           placeholder="Ej: tarifa de courier según destino"
-                          className="w-full sm:w-80 h-auto rounded-xl border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                          className="w-full sm:w-80 h-11 md:h-9 rounded-xl border-slate-200 bg-white px-3.5 text-base md:text-[0.84375rem] text-slate-900 placeholder:text-slate-400"
                         />
-                        <p className="text-[12px] text-slate-500">
+                        <p className="text-xs text-slate-500">
                           Tu vendedor dirá que se paga aparte, al transportista.
                         </p>
                       </div>
@@ -1010,7 +1011,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 <button
                   type="button"
                   onClick={() => setScheduleOpen((v) => !v)}
-                  className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+                  className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
                 >
                   <span>Plazos de entrega</span>
                   {scheduleOpen ? (
@@ -1023,14 +1024,14 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 {scheduleOpen && (
                   <div className="mt-2 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="text-[13px] text-slate-700">¿Qué días entregas pedidos?</span>
+                      <span className="text-[0.8125rem] text-slate-700">¿Qué días entregas pedidos?</span>
                       <Select
                         value={item.deliveryDaysMode}
                         onValueChange={(v) =>
                           updateField('deliveryDaysMode', v as ShippingDeliveryDaysMode)
                         }
                       >
-                        <SelectTrigger className="w-auto min-w-[165px] h-9 rounded-xl border-slate-200 bg-white text-[13px] font-semibold text-slate-800">
+                        <SelectTrigger className="w-auto min-w-[10.3125rem] h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] font-semibold text-slate-800">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1042,7 +1043,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       </Select>
                     </div>
 
-                    <div className="grid grid-cols-12 gap-2 sm:gap-3 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 pt-1">
+                    <div className="grid grid-cols-12 gap-2 sm:gap-3 text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400 pt-1">
                       <div className="col-span-6 sm:col-span-5">Horario</div>
                       <div className="col-span-6 sm:col-span-7">Promesa al cliente</div>
                     </div>
@@ -1051,9 +1052,9 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       {item.deliverySchedules.map((row) => (
                         <div
                           key={row.id}
-                          className="py-2.5 flex items-center gap-1.5 sm:grid sm:grid-cols-12 sm:gap-2.5"
+                          className="py-2.5 flex flex-col sm:grid sm:grid-cols-12 gap-2 sm:gap-2.5"
                         >
-                          <div className="sm:col-span-5 flex items-center gap-1 sm:gap-2 shrink-0">
+                          <div className="sm:col-span-5 flex items-center gap-1.5 sm:gap-2 shrink-0">
                             <Select
                               value={row.from}
                               onValueChange={(val) =>
@@ -1065,7 +1066,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 )
                               }
                             >
-                              <SelectTrigger className="w-[78px] sm:w-[88px] h-9 rounded-xl border-slate-200 px-2 text-[12px] sm:text-[13px] font-medium">
+                              <SelectTrigger className="w-[5.75rem] md:w-[5.5rem] h-11 md:h-9 rounded-xl border-slate-200 px-2 text-base md:text-[0.8125rem] font-medium">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -1076,7 +1077,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 ))}
                               </SelectContent>
                             </Select>
-                            <span className="text-[11.5px] sm:text-[12.5px] text-slate-400">a</span>
+                            <span className="text-xs md:text-[0.78125rem] text-slate-400">a</span>
                             <Select
                               value={row.to}
                               onValueChange={(val) =>
@@ -1088,7 +1089,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 )
                               }
                             >
-                              <SelectTrigger className="w-[78px] sm:w-[88px] h-9 rounded-xl border-slate-200 px-2 text-[12px] sm:text-[13px] font-medium">
+                              <SelectTrigger className="w-[5.75rem] md:w-[5.5rem] h-11 md:h-9 rounded-xl border-slate-200 px-2 text-base md:text-[0.8125rem] font-medium">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -1101,7 +1102,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             </Select>
                           </div>
 
-                          <div className="flex-1 min-w-0 sm:col-span-7 flex items-center gap-1 sm:gap-2">
+                          <div className="flex-1 min-w-0 sm:col-span-7 flex items-center gap-1.5 sm:gap-2">
                             <Input
                               type="text"
                               value={row.promise}
@@ -1114,7 +1115,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 )
                               }
                               placeholder="Ej: Llega hoy antes de las 6pm"
-                              className="flex-1 min-w-0 h-9 rounded-xl border-slate-200 bg-white text-[12.5px] sm:text-[13px] text-slate-900"
+                              className="flex-1 min-w-0 h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                             />
                             <button
                               type="button"
@@ -1125,7 +1126,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 )
                               }
                               aria-label="Eliminar rango horario"
-                              className="p-1.5 sm:p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                              className="h-11 w-11 md:h-8 md:w-8 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer shrink-0 select-none"
                             >
                               <IoTrashOutline className="w-4 h-4" />
                             </button>
@@ -1134,30 +1135,30 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       ))}
 
                       {/* Resto de horarios */}
-                      <div className="py-2.5 grid grid-cols-12 gap-2 sm:gap-2.5 items-center relative">
-                        <div className="col-span-5 flex items-center gap-1 text-[12px] sm:text-[13px] italic text-slate-600 min-w-0">
+                      <div className="py-2.5 flex flex-col sm:grid sm:grid-cols-12 gap-2 sm:gap-2.5 sm:items-center relative">
+                        <div className="sm:col-span-5 flex items-center gap-1.5 text-xs sm:text-[0.8125rem] italic text-slate-600 min-w-0">
                           <span className="leading-tight">Resto de horarios (opcional)</span>
                           <button
                             type="button"
                             onClick={() => setShowOtherScheduleHelp((v) => !v)}
-                            className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                            className="relative before:absolute before:-inset-2 md:before:hidden text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
                             aria-label="Ayuda sobre resto de horarios"
                           >
                             <IoHelpCircleOutline className="w-4 h-4" />
                           </button>
                           {showOtherScheduleHelp && (
-                            <div className="absolute left-0 top-9 z-30 w-64 not-italic rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] text-slate-600 shadow-lg">
+                            <div className="absolute left-0 top-10 z-30 w-64 max-w-[calc(100vw-2rem)] not-italic rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-600 shadow-lg">
                               Promesa general cuando el pedido llega fuera de los horarios detallados.
                             </div>
                           )}
                         </div>
-                        <div className="col-span-7">
+                        <div className="sm:col-span-7">
                           <Input
                             type="text"
                             value={item.otherSchedulesNote || ''}
                             onChange={(e) => updateField('otherSchedulesNote', e.target.value)}
                             placeholder="Ej. 1-2 días hábiles"
-                            className="h-9 rounded-xl border-slate-200 bg-white text-[12.5px] sm:text-[13px] text-slate-900"
+                            className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                           />
                         </div>
                       </div>
@@ -1176,7 +1177,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           },
                         ])
                       }
-                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-[#164e43] cursor-pointer pt-1"
+                      className="min-h-11 md:min-h-0 inline-flex items-center gap-1.5 text-sm md:text-[0.8125rem] font-medium text-slate-600 hover:text-[#164e43] cursor-pointer pt-1 select-none"
                     >
                       <IoAddOutline className="w-4 h-4" />
                       <span>Agregar horario</span>
@@ -1192,7 +1193,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
             <button
               type="button"
               onClick={() => setPaymentOpen((v) => !v)}
-              className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+              className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
             >
               <span>Forma de pago</span>
               {paymentOpen ? (
@@ -1217,7 +1218,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                         partialPaymentMin: '',
                       })
                     }
-                    className={`text-left rounded-xl border p-2.5 sm:p-3 flex items-start gap-2.5 transition-all cursor-pointer ${
+                    className={`text-left rounded-xl border p-3 flex items-start gap-2.5 transition-all cursor-pointer select-none active:scale-[0.98] ${
                       !item.paymentAhead && !item.paymentOnDelivery
                         ? 'border-[#164e43] bg-[#ecfdf5]/40'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1233,8 +1234,8 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       )}
                     </span>
                     <div>
-                      <div className="text-[13px] font-bold text-slate-900">Según formas de pago</div>
-                      <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                      <div className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Según formas de pago</div>
+                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                         Usa las reglas y métodos configurados en Formas de pago
                       </div>
                     </div>
@@ -1250,7 +1251,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                         paymentOnDelivery: false,
                       })
                     }
-                    className={`text-left rounded-xl border p-2.5 sm:p-3 flex items-start gap-2.5 transition-all cursor-pointer ${
+                    className={`text-left rounded-xl border p-3 flex items-start gap-2.5 transition-all cursor-pointer select-none active:scale-[0.98] ${
                       item.paymentAhead
                         ? 'border-[#164e43] bg-[#ecfdf5]/40'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1264,8 +1265,8 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       {item.paymentAhead && <span className="w-2 h-2 rounded-full bg-[#164e43]" />}
                     </span>
                     <div>
-                      <div className="text-[13px] font-bold text-slate-900">Pago adelantado</div>
-                      <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                      <div className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Pago adelantado</div>
+                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                         Exige pago previo antes de enviar el pedido
                       </div>
                     </div>
@@ -1283,7 +1284,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                         partialPaymentMin: '',
                       })
                     }
-                    className={`text-left rounded-xl border p-2.5 sm:p-3 flex items-start gap-2.5 transition-all cursor-pointer ${
+                    className={`text-left rounded-xl border p-3 flex items-start gap-2.5 transition-all cursor-pointer select-none active:scale-[0.98] ${
                       item.paymentOnDelivery && !item.paymentAhead
                         ? 'border-[#164e43] bg-[#ecfdf5]/40'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1299,8 +1300,8 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       )}
                     </span>
                     <div>
-                      <div className="text-[13px] font-bold text-slate-900">Contraentrega</div>
-                      <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                      <div className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Contraentrega</div>
+                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                         Permite pagar cuando el cliente recibe su pedido
                       </div>
                     </div>
@@ -1314,7 +1315,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                         checked={item.allowPartialPayments}
                         onCheckedChange={(checked) => updateField('allowPartialPayments', checked)}
                       />
-                      <span className="text-[13px] font-medium text-slate-800">
+                      <span className="text-sm md:text-[0.8125rem] font-medium text-slate-800">
                         Permitir pagos parciales
                       </span>
                     </div>
@@ -1327,7 +1328,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                               key={unit}
                               type="button"
                               onClick={() => updateField('partialPaymentUnit', unit)}
-                              className={`w-10 h-10 rounded-xl text-[13px] font-bold border transition-colors cursor-pointer flex items-center justify-center ${
+                              className={`w-11 h-11 md:w-10 md:h-10 rounded-xl text-sm md:text-[0.8125rem] font-bold border transition-colors cursor-pointer flex items-center justify-center select-none active:scale-[0.98] ${
                                 item.partialPaymentUnit === unit
                                   ? 'bg-[#164e43] text-white border-[#164e43]'
                                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -1338,11 +1339,11 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           ))}
                         </div>
                         <div className="space-y-1">
-                          <div className="text-[12px] font-medium text-slate-500">
+                          <div className="text-xs font-medium text-slate-500">
                             Mínimo a adelantar
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="text-[13px] text-slate-400">
+                            <span className="text-sm md:text-[0.8125rem] text-slate-400">
                               {item.partialPaymentUnit}
                             </span>
                             <Input
@@ -1351,7 +1352,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                               value={item.partialPaymentMin || ''}
                               onChange={(e) => updateField('partialPaymentMin', e.target.value)}
                               placeholder="50"
-                              className="w-24 h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
+                              className="w-24 h-11 md:h-10 rounded-xl border-slate-200 bg-white text-base md:text-[0.84375rem] text-slate-900"
                             />
                           </div>
                         </div>
@@ -1368,7 +1369,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
             <button
               type="button"
               onClick={() => setRequiredOpen((v) => !v)}
-              className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+              className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
             >
               <span>Datos obligatorios</span>
               {requiredOpen ? (
@@ -1386,7 +1387,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                     return (
                       <label
                         key={rf.key}
-                        className="flex items-center gap-2 text-left text-[12.5px] text-slate-800 hover:text-slate-950 cursor-pointer py-0.5 select-none"
+                        className="min-h-11 md:min-h-0 flex items-center gap-2 text-left text-[0.8125rem] md:text-[0.78125rem] text-slate-800 hover:text-slate-950 cursor-pointer py-0.5 select-none"
                       >
                         <Checkbox
                           checked={checked}
@@ -1403,7 +1404,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   value={item.customGuideField || ''}
                   onChange={(e) => updateField('customGuideField', e.target.value)}
                   placeholder="Ej: Nombre del guía"
-                  className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900"
+                  className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                 />
               </div>
             )}
@@ -1414,7 +1415,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
             <button
               type="button"
               onClick={() => setRulesOpen((v) => !v)}
-              className="w-full flex items-center justify-between py-0.5 text-[13px] font-bold text-slate-900 cursor-pointer"
+              className="w-full min-h-11 md:min-h-0 flex items-center justify-between py-1 md:py-0.5 text-sm md:text-[0.8125rem] font-bold text-slate-900 cursor-pointer select-none"
             >
               <span>Reglas adicionales de envío (opcional)</span>
               {rulesOpen ? (
@@ -1431,7 +1432,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   onChange={(e) => updateField('additionalRules', e.target.value)}
                   rows={2}
                   placeholder="Ej: Indicar al cliente que el motorizado espera máximo 10 minutos en puerta."
-                  className="rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-900 resize-y"
+                  className="rounded-xl border-slate-200 bg-white text-base md:text-[0.78125rem] text-slate-900 resize-y"
                 />
               </div>
             )}
@@ -1529,14 +1530,14 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               onUpdateZone({ ...zone, name: e.target.value });
             }}
             placeholder="Sin nombre"
-            className={`w-full h-auto rounded-xl bg-white px-2.5 py-1 text-[14.5px] font-bold text-slate-900 placeholder:italic placeholder:font-semibold placeholder:text-slate-400 shadow-none transition-all disabled:opacity-75 ${
+            className={`w-full min-h-11 md:min-h-0 h-auto rounded-xl bg-white px-2.5 py-1.5 md:py-1 text-base md:text-[0.90625rem] font-bold text-slate-900 placeholder:italic placeholder:font-semibold placeholder:text-slate-400 shadow-none transition-all disabled:opacity-75 ${
               nameMissing && nameTouched
                 ? 'border-rose-600 focus-visible:border-rose-600 focus-visible:ring-2 focus-visible:ring-rose-500/15'
                 : 'border-transparent hover:border-slate-200 focus-visible:border-[#164e43]'
             }`}
           />
           {nameMissing ? (
-            <p className={`mt-1 px-1 text-[12px] ${nameTouched ? 'font-medium text-rose-700' : 'text-slate-500'}`}>
+            <p className={`mt-1 px-1 text-xs ${nameTouched ? 'font-medium text-rose-700' : 'text-slate-500'}`}>
               {nameTouched ? 'El nombre de la zona es obligatorio.' : 'Ponle un nombre para guardar esta zona'}
             </p>
           ) : null}
@@ -1548,7 +1549,8 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               type="button"
               onClick={onDuplicateZone}
               title="Duplicar zona"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              aria-label="Duplicar zona"
+              className="w-11 h-11 md:w-7 md:h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer select-none"
             >
               <IoCopyOutline className="w-4 h-4" />
             </button>
@@ -1567,7 +1569,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
             type="button"
             onClick={onCollapse}
             aria-label="Contraer zona"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-11 h-11 md:w-7 md:h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer select-none"
           >
             <IoChevronUpOutline className="w-4 h-4" />
           </button>
@@ -1580,13 +1582,13 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-[13.5px] font-bold text-slate-900">Regiones cubiertas</h3>
-              <p className="text-[12.5px] text-slate-500 mt-0.5">
+              <h3 className="text-sm md:text-[0.84375rem] font-bold text-slate-900">Regiones cubiertas</h3>
+              <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 mt-0.5">
                 Estados, ciudades, barrios o áreas donde puedes entregar. Presiona Enter para agregar.
               </p>
             </div>
             {zone.regions.length > 0 && (
-              <span className="text-[11.5px] font-semibold text-slate-500 tabular-nums shrink-0">
+              <span className="text-xs md:text-[0.71875rem] font-semibold text-slate-500 tabular-nums shrink-0">
                 {zone.regions.length} {zone.regions.length === 1 ? 'distrito' : 'distritos'}
               </span>
             )}
@@ -1594,11 +1596,11 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
 
           <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
             {zone.regions.length > 0 && (
-              <div className="flex flex-wrap gap-1 mb-1.5 max-h-32 overflow-y-auto pr-1">
+              <div className="flex flex-wrap gap-1.5 md:gap-1 mb-1.5 max-h-32 overflow-y-auto pr-1">
                 {zone.regions.map((region) => (
                   <span
                     key={region}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-[11px] leading-tight font-medium"
+                    className="inline-flex items-center gap-1.5 md:gap-1 px-2.5 md:px-2 py-1 md:py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-xs md:text-[0.6875rem] leading-tight font-medium"
                   >
                     <span>{region}</span>
                     {canEdit && (
@@ -1606,9 +1608,9 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                         type="button"
                         onClick={() => removeRegion(region)}
                         aria-label={`Quitar ${region}`}
-                        className="text-[#164e43]/70 hover:text-[#164e43] cursor-pointer"
+                        className="relative before:absolute before:-inset-3 md:before:hidden text-[#164e43]/70 hover:text-[#164e43] cursor-pointer"
                       >
-                        <IoCloseOutline className="w-3 h-3" />
+                        <IoCloseOutline className="w-3.5 h-3.5 md:w-3 md:h-3" />
                       </button>
                     )}
                   </span>
@@ -1628,12 +1630,12 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                 }
               }}
               placeholder={canEdit ? 'Ej: Miraflores' : 'Solo lectura'}
-              className="w-full h-auto border-0 shadow-none px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 bg-transparent focus-visible:ring-0 disabled:opacity-60"
+              className="w-full min-h-10 md:min-h-0 h-auto border-0 shadow-none px-0 py-0 text-base md:text-[0.8125rem] text-slate-900 placeholder:text-slate-400 bg-transparent focus-visible:ring-0 disabled:opacity-60"
             />
           </div>
 
           {zone.regions.length === 0 && (
-            <p className="text-[12px] text-slate-500">Aún no agregaste distritos.</p>
+            <p className="text-xs text-slate-500">Aún no agregaste distritos.</p>
           )}
 
           {/* Quick Region Pills */}
@@ -1673,19 +1675,19 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   key={grp.id}
                   type="button"
                   onClick={() => toggleGroupRegions(grp.items)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11.5px] font-medium transition-colors cursor-pointer ${
+                  className={`min-h-11 md:min-h-0 inline-flex items-center gap-1 px-3 md:px-2.5 py-2 md:py-1 rounded-full border text-xs md:text-[0.71875rem] font-medium transition-colors cursor-pointer select-none active:scale-[0.98] ${
                     selected
                       ? 'bg-[#ecfdf5] text-[#164e43] border-[#6ee7b7]'
                       : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   {selected ? (
-                    <IoCheckmarkOutline className="w-3 h-3 text-[#164e43]" />
+                    <IoCheckmarkOutline className="w-3.5 h-3.5 md:w-3 md:h-3 text-[#164e43]" />
                   ) : (
-                    <IoAddOutline className="w-3 h-3 text-slate-500" />
+                    <IoAddOutline className="w-3.5 h-3.5 md:w-3 md:h-3 text-slate-500" />
                   )}
                   <span>{grp.label}</span>
-                  <span className="text-[10.5px] opacity-70">({grp.count})</span>
+                  <span className="text-xs md:text-[0.65625rem] opacity-70">({grp.count})</span>
                 </button>
               );
             })}
@@ -1694,23 +1696,23 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11.5px] font-medium transition-colors cursor-pointer ${
+                  className={`min-h-11 md:min-h-0 inline-flex items-center gap-1 px-3 md:px-2.5 py-2 md:py-1 rounded-full border text-xs md:text-[0.71875rem] font-medium transition-colors cursor-pointer select-none active:scale-[0.98] ${
                     othersOpen || PERU_OTHER_DEPARTMENTS.some((d) => isGroupSelected(d.subRegions))
                       ? 'bg-[#ecfdf5] text-[#164e43] border-[#6ee7b7]'
                       : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <IoAddOutline className="w-3 h-3" />
+                  <IoAddOutline className="w-3.5 h-3.5 md:w-3 md:h-3" />
                   <span>Otros</span>
-                  <IoChevronDownOutline className="w-3 h-3 opacity-75" />
+                  <IoChevronDownOutline className="w-3.5 h-3.5 md:w-3 md:h-3 opacity-75" />
                 </button>
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className="w-72 p-0 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-[180]"
+                className="w-72 max-w-[calc(100vw-1.5rem)] p-0 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-[180]"
               >
                 <div className="p-2.5 border-b border-slate-100">
-                  <InputGroup className="h-9 rounded-xl border-2 border-[#164e43] bg-white shadow-none">
+                  <InputGroup className="h-11 md:h-9 rounded-xl border-2 border-[#164e43] bg-white shadow-none">
                     <InputGroupAddon align="inline-start" className="text-slate-400">
                       <IoSearchOutline className="w-4 h-4" />
                     </InputGroupAddon>
@@ -1721,7 +1723,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                       onChange={(e) => setDeptSearch(e.target.value)}
                       placeholder="Buscar departamento"
                       autoFocus
-                      className="h-full pr-3 text-[13px]"
+                      className="h-full pr-3 text-base md:text-[0.8125rem]"
                     />
                   </InputGroup>
                 </div>
@@ -1733,7 +1735,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                         key={dept.name}
                         type="button"
                         onClick={() => toggleGroupRegions(dept.subRegions)}
-                        className={`w-full px-3 py-2 flex items-center justify-between text-[12.5px] transition-colors cursor-pointer ${
+                        className={`w-full min-h-11 md:min-h-9 px-3 py-2 flex items-center justify-between text-sm md:text-[0.78125rem] transition-colors cursor-pointer ${
                           deptSelected
                             ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                             : 'text-slate-800 hover:bg-slate-50'
@@ -1747,12 +1749,12 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                           )}
                           <span>{dept.name}</span>
                         </span>
-                        <span className="text-[12px] text-slate-400 tabular-nums">{dept.count}</span>
+                        <span className="text-xs text-slate-400 tabular-nums">{dept.count}</span>
                       </button>
                     );
                   })}
                   {filteredDepartments.length === 0 && (
-                    <div className="px-4 py-3 text-[12.5px] text-slate-400 text-center">
+                    <div className="px-4 py-3 text-[0.8125rem] md:text-[0.78125rem] text-slate-400 text-center">
                       Sin coincidencias
                     </div>
                   )}
@@ -1766,13 +1768,13 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
         {/* Tipos de entrega */}
         <div className="pt-3 border-t border-slate-100 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13.5px] font-bold text-slate-900">Tipos de entrega</h3>
+            <h3 className="text-sm md:text-[0.84375rem] font-bold text-slate-900">Tipos de entrega</h3>
             {canEdit && (
               <Button
                 type="button"
                 size="sm"
                 onClick={() => setShowTemplateBar((v) => !v)}
-                className="h-8 px-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
+                className="h-11 md:h-8 px-3.5 md:px-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold select-none active:scale-[0.98]"
               >
                 <IoAddOutline className="w-4 h-4" />
                 <span>Agregar</span>
@@ -1782,7 +1784,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
 
           {canEdit && showTemplateBar && (
             <div className="flex flex-wrap items-center gap-1.5 py-0.5">
-              <span className="text-[12px] text-slate-400 mr-1">Plantillas:</span>
+              <span className="text-xs text-slate-400 mr-1">Plantillas:</span>
               {(
                 [
                   ['motorizado', 'Motorizado'],
@@ -1797,7 +1799,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => handleAddDeliveryTemplate(tpl)}
-                  className="h-8 px-2.5 rounded-xl border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-[12.5px] font-semibold text-slate-800"
+                  className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-sm md:text-[0.78125rem] font-semibold text-slate-800 select-none active:scale-[0.98]"
                 >
                   {label}
                 </Button>
@@ -1807,7 +1809,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                 variant="outline"
                 size="sm"
                 onClick={() => handleAddDeliveryTemplate('personalizado')}
-                className="h-8 px-2.5 rounded-xl border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-[12.5px] font-semibold text-slate-800"
+                className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-sm md:text-[0.78125rem] font-semibold text-slate-800 select-none active:scale-[0.98]"
               >
                 <IoAddOutline className="w-3.5 h-3.5" />
                 <span>Personalizado / Otro</span>
@@ -1816,7 +1818,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
           )}
 
           {zone.deliveryTypes.length === 0 ? (
-            <p className="text-[12px] text-slate-500">Aún no agregaste tipos de entrega.</p>
+            <p className="text-xs text-slate-500">Aún no agregaste tipos de entrega.</p>
           ) : (
             <div className="space-y-2.5">
               {zone.deliveryTypes.map((dt, idx) => (
@@ -1863,18 +1865,18 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
 
       {/* Zone Footer */}
       <div className="px-3.5 sm:px-4 py-2 border-t border-slate-100 flex items-center justify-between gap-3 bg-white">
-        <span className="text-[12px] text-slate-400">
+        <span className="text-xs text-slate-400">
           {zone.regions.length} {zone.regions.length === 1 ? 'región' : 'regiones'} ·{' '}
           {zone.deliveryTypes.length}{' '}
           {zone.deliveryTypes.length === 1 ? 'tipo de entrega' : 'tipos de entrega'}
         </span>
 
         {canEdit && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 md:gap-3">
             <button
               type="button"
               onClick={() => onUpdateZone({ ...zone, isActive: !zone.isActive })}
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="min-h-11 md:min-h-0 px-2 md:px-0 inline-flex items-center gap-1.5 text-sm md:text-[0.8125rem] font-medium text-slate-600 hover:text-slate-900 cursor-pointer select-none"
             >
               {zone.isActive ? (
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
@@ -1893,7 +1895,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               type="button"
               onClick={onDeleteZone}
               aria-label="Eliminar zona"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+              className="h-11 w-11 md:h-8 md:w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer select-none"
             >
               <IoTrashOutline className="w-4 h-4" />
             </button>
@@ -2010,13 +2012,13 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         {/* Zonas de envío */}
         <section className="lg:col-span-8 space-y-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold text-slate-900">Zonas de envío</h2>
-            <span className="text-[11.5px] text-slate-500">
+            <h2 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Zonas de envío</h2>
+            <span className="text-xs md:text-[0.71875rem] text-slate-500">
               {zones.filter((z) => z.isActive).length} de {zones.length} activas
             </span>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2 md:space-y-1.5">
             {zones.map((zone) => {
               const isExpandedDesktop = expandedZoneId === zone.id;
               const regionsCount = zone.regions.length;
@@ -2041,12 +2043,12 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                 <div
                   key={zone.id}
                   onClick={() => openZoneEditor(zone.id)}
-                  className="group rounded-2xl border border-slate-200/85 bg-white hover:border-slate-300 px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-all"
+                  className="group rounded-2xl border border-slate-200/85 bg-white hover:border-slate-300 px-3 sm:px-3.5 py-2.5 md:py-2 flex items-center justify-between gap-2 cursor-pointer transition-all"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span
-                        className={`text-[13.5px] font-bold truncate ${
+                        className={`text-sm md:text-[0.84375rem] font-bold truncate ${
                           zone.name.trim() ? 'text-slate-900' : 'italic text-slate-400'
                         }`}
                       >
@@ -2054,7 +2056,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                       </span>
                       <IoPencilOutline className="w-3.5 h-3.5 text-slate-400 opacity-70 group-hover:opacity-100 shrink-0" />
                     </div>
-                    <p className="mt-0.5 text-[11.5px] text-slate-500 truncate">
+                    <p className="mt-0.5 text-xs md:text-[0.71875rem] text-slate-500 truncate">
                       {regionsCount} {regionsCount === 1 ? 'zona' : 'zonas'} de cobertura ·{' '}
                       {optionsCount} {optionsCount === 1 ? 'opción' : 'opciones'} de envío
                       {zone.deliveryTypes.length > 0
@@ -2078,7 +2080,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                         onClick={() => handleDuplicateZone(zone)}
                         title="Duplicar zona"
                         aria-label="Duplicar zona"
-                        className="h-7.5 w-7.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                        className="h-11 w-11 md:h-8 md:w-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                       >
                         <IoCopyOutline className="w-4 h-4" />
                       </Button>
@@ -2096,7 +2098,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                       size="icon"
                       onClick={() => openZoneEditor(zone.id)}
                       aria-label="Expandir zona"
-                      className="h-7.5 w-7.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                      className="h-11 w-11 md:h-8 md:w-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                     >
                       <IoChevronDownOutline className="w-4 h-4" />
                     </Button>
@@ -2110,7 +2112,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                 type="button"
                 variant="outline"
                 onClick={handleAddZone}
-                className="w-full h-auto rounded-2xl border-slate-200/85 bg-white hover:bg-slate-50 px-3 py-2 text-[12.5px] font-semibold text-slate-800 shadow-none"
+                className="w-full min-h-11 md:min-h-0 h-auto rounded-2xl border-slate-200/85 bg-white hover:bg-slate-50 px-3 py-2.5 md:py-2 text-sm md:text-[0.78125rem] font-semibold text-slate-800 shadow-none select-none active:scale-[0.98]"
               >
                 <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center">
                   <IoAddOutline className="w-3 h-3 text-slate-700" />
@@ -2124,18 +2126,18 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         {/* Pedidos mínimos */}
         <section className="lg:col-span-4 lg:sticky lg:top-24 space-y-2 min-w-0">
           <div>
-            <h2 className="text-[13px] font-bold text-slate-900">Pedidos mínimos</h2>
-            <p className="text-[11.5px] text-slate-500 mt-0.5">
+            <h2 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Pedidos mínimos</h2>
+            <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
               Define montos mínimos de compra según la modalidad elegida por el cliente.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/85 bg-white p-3 space-y-2">
+          <div className="rounded-2xl border border-slate-200/85 bg-white p-3 space-y-2.5">
             <Field className="gap-1">
-              <FieldLabel className="text-[12px] font-bold text-slate-800">
+              <FieldLabel className="text-xs font-bold text-slate-800">
                 Pedido mínimo general
               </FieldLabel>
-              <InputGroup className="h-9 rounded-xl border-slate-200 bg-white shadow-none">
+              <InputGroup className="h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none">
                 <InputGroupAddon align="inline-start">
                   <InputGroupText className="text-xs font-semibold text-slate-500">
                     {settings.currency || 'PEN'}
@@ -2156,19 +2158,19 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     markDirty();
                   }}
                   placeholder="0 = sin mínimo"
-                  className="h-full pr-3 text-[13px] text-slate-900 tabular-nums disabled:opacity-65"
+                  className="h-full pr-3 text-base md:text-[0.8125rem] text-slate-900 tabular-nums disabled:opacity-65"
                 />
               </InputGroup>
-              <FieldDescription className="text-[11px] text-slate-400">
+              <FieldDescription className="text-xs md:text-[0.6875rem] text-slate-400">
                 Aplica a toda compra (0 = desactivado)
               </FieldDescription>
             </Field>
 
             <Field className="gap-1">
-              <FieldLabel className="text-[12px] font-bold text-slate-800">
+              <FieldLabel className="text-xs font-bold text-slate-800">
                 Pedido mínimo para envío
               </FieldLabel>
-              <InputGroup className="h-9 rounded-xl border-slate-200 bg-white shadow-none">
+              <InputGroup className="h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none">
                 <InputGroupAddon align="inline-start">
                   <InputGroupText className="text-xs font-semibold text-slate-500">
                     {settings.currency || 'PEN'}
@@ -2189,19 +2191,19 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     markDirty();
                   }}
                   placeholder="Sin mínimo de envío"
-                  className="h-full pr-3 text-[13px] text-slate-900 tabular-nums disabled:opacity-65"
+                  className="h-full pr-3 text-base md:text-[0.8125rem] text-slate-900 tabular-nums disabled:opacity-65"
                 />
               </InputGroup>
-              <FieldDescription className="text-[11px] text-slate-400">
+              <FieldDescription className="text-xs md:text-[0.6875rem] text-slate-400">
                 Vacío = sin mínimo para envío
               </FieldDescription>
             </Field>
 
             <Field className="gap-1">
-              <FieldLabel className="text-[12px] font-bold text-slate-800">
+              <FieldLabel className="text-xs font-bold text-slate-800">
                 Pedido mínimo para retiro
               </FieldLabel>
-              <InputGroup className="h-9 rounded-xl border-slate-200 bg-white shadow-none">
+              <InputGroup className="h-11 md:h-9 rounded-xl border-slate-200 bg-white shadow-none">
                 <InputGroupAddon align="inline-start">
                   <InputGroupText className="text-xs font-semibold text-slate-500">
                     {settings.currency || 'PEN'}
@@ -2222,10 +2224,10 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     markDirty();
                   }}
                   placeholder="Sin mínimo de retiro"
-                  className="h-full pr-3 text-[13px] text-slate-900 tabular-nums disabled:opacity-65"
+                  className="h-full pr-3 text-base md:text-[0.8125rem] text-slate-900 tabular-nums disabled:opacity-65"
                 />
               </InputGroup>
-              <FieldDescription className="text-[11px] text-slate-400">
+              <FieldDescription className="text-xs md:text-[0.6875rem] text-slate-400">
                 Vacío = sin mínimo para retiro
               </FieldDescription>
             </Field>
@@ -2243,23 +2245,23 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          className="md:hidden h-[100dvh] rounded-none border-0 p-0 flex flex-col bg-white"
+          className="md:hidden h-dvh rounded-none border-0 p-0 flex flex-col bg-white"
         >
           <SheetTitle className="sr-only">Editar zona de envío</SheetTitle>
-          <div className="flex items-center justify-end px-3 pt-2 pb-1 shrink-0">
+          <div className="flex items-center justify-end px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 shrink-0">
             <Button
               type="button"
               variant="ghost"
               size="icon"
               onClick={() => setMobileModalZoneId(null)}
               aria-label="Cerrar editor de zona"
-              className="w-9 h-9 rounded-xl text-slate-500 hover:text-slate-900"
+              className="w-11 h-11 rounded-xl text-slate-500 hover:text-slate-900"
             >
               <IoCloseOutline className="w-5 h-5" />
             </Button>
           </div>
           {mobileEditingZone && (
-            <div className="flex-1 overflow-y-auto px-3 pb-6">
+            <div className="flex-1 overflow-y-auto px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               <ZoneEditorContent
                 zone={mobileEditingZone}
                 canEdit={canEdit}

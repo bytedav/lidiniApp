@@ -324,16 +324,16 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         }`}
       >
         {/* Top Row */}
-        <div className="px-3 sm:px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div className="min-h-14 md:min-h-0 px-3 sm:px-3.5 py-2.5 md:py-2 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 flex items-center justify-center shrink-0">
+            <span className="w-6 h-6 md:w-5 md:h-5 rounded-full border border-slate-200 bg-slate-50 text-xs md:text-[0.6875rem] font-bold text-slate-700 flex items-center justify-center shrink-0">
               {indexNum}
             </span>
-            <span className="text-[13px] font-semibold text-slate-900">{title}</span>
+            <span className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">{title}</span>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-[12px] font-medium text-slate-400">
+            <span className="text-xs font-medium text-slate-400">
               {isSecondLockedForTemp
                 ? 'Solo disponible en Caliente'
                 : !isStepEnabled
@@ -365,12 +365,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         {isStepEnabled && (
           <>
             {/* El vendedor escribe Toggle Row */}
-            <div className="px-3 sm:px-3.5 py-1.5 bg-[#ecfdf5]/80 border-b border-[#bbf7d0]/70 flex items-center justify-between gap-2">
+            <div className="min-h-12 md:min-h-0 px-3 sm:px-3.5 py-2 md:py-1.5 bg-[#ecfdf5]/80 border-b border-[#bbf7d0]/70 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <IoSparklesOutline className="w-3.5 h-3.5 text-[#164e43]" />
-                <span className="text-[12.5px] font-semibold text-[#164e43]">El vendedor escribe</span>
+                <IoSparklesOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-[#164e43]" />
+                <span className="text-sm md:text-[0.78125rem] font-semibold text-[#164e43]">El vendedor escribe</span>
                 {!step.sellerWrites && (
-                  <span className="px-2 py-0.5 rounded-full bg-white text-[#164e43] border border-[#bbf7d0] text-[10.5px] font-semibold">
+                  <span className="px-2 py-0.5 rounded-full bg-white text-[#164e43] border border-[#bbf7d0] text-xs md:text-[0.65625rem] font-semibold">
                     Nuevo
                   </span>
                 )}
@@ -390,7 +390,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 {/* Cómo escribe */}
                 <div className="p-3 sm:p-3.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-medium text-slate-600">Cómo escribe</span>
+                    <span className="text-sm md:text-[0.78125rem] font-medium text-slate-600">Cómo escribe</span>
                     {canEdit && (
                       <button
                         type="button"
@@ -398,7 +398,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                           setEditingStyleTarget(stepKey);
                           setStyleDraft(step.writingStyle);
                         }}
-                        className="text-[13px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                        className="relative before:absolute before:-inset-2 md:before:hidden text-sm md:text-[0.8125rem] font-semibold text-[#164e43] hover:underline cursor-pointer"
                       >
                         Editar
                       </button>
@@ -411,7 +411,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                         rows={2}
                         value={styleDraft}
                         onChange={(e) => setStyleDraft(e.target.value)}
-                        className="px-3.5 py-2.5 rounded-xl border-[#164e43] text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
+                        className="px-3.5 py-2.5 rounded-xl border-[#164e43] text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43]"
                       />
                       <div className="flex justify-end gap-2">
                         <Button
@@ -419,7 +419,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                           variant="outline"
                           size="sm"
                           onClick={() => setEditingStyleTarget(null)}
-                          className="rounded-lg text-[12px] font-semibold text-slate-600"
+                          className="h-11 md:h-8 rounded-lg text-sm md:text-xs font-semibold text-slate-600"
                         >
                           Cancelar
                         </Button>
@@ -430,19 +430,19 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                             updateStep(stepKey, { writingStyle: styleDraft.trim() || step.writingStyle });
                             setEditingStyleTarget(null);
                           }}
-                          className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold"
+                          className="h-11 md:h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-xs font-semibold"
                         >
                           Guardar
                         </Button>
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-slate-100/90 px-3 py-2 text-[12.5px] text-slate-800 leading-snug">
+                    <div className="rounded-xl bg-slate-100/90 px-3 py-2 text-sm md:text-[0.78125rem] text-slate-800 leading-snug">
                       {step.writingStyle}
                     </div>
                   )}
 
-                  <p className="text-[11px] text-slate-400">ⓘ Texto estándar · puedes cambiarlo</p>
+                  <p className="text-xs md:text-[0.6875rem] text-slate-400">ⓘ Texto estándar · puedes cambiarlo</p>
                 </div>
 
                 {/* Ver ejemplo */}
@@ -454,15 +454,15 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     setSelectedCandidateConvId('');
                     void runAiExamplePreview(stepKey, 'no-pago');
                   }}
-                  className="w-full px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
+                  className="w-full min-h-12 md:min-h-0 px-3 sm:px-3.5 py-2.5 md:py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors cursor-pointer text-left select-none"
                 >
-                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-slate-900">
-                    <IoSparklesOutline className="w-4 h-4 text-[#164e43]" />
+                  <span className="inline-flex items-center gap-2 text-sm md:text-[0.78125rem] font-semibold text-slate-900">
+                    <IoSparklesOutline className="w-5 h-5 md:w-4 md:h-4 text-[#164e43]" />
                     <span>Probar con IA</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[12.5px] text-slate-500">
+                  <span className="inline-flex items-center gap-1 text-xs md:text-[0.78125rem] text-slate-500">
                     <span>Simular escenario</span>
-                    <IoChevronForwardOutline className="w-4 h-4" />
+                    <IoChevronForwardOutline className="w-5 h-5 md:w-4 md:h-4" />
                   </span>
                 </button>
 
@@ -470,25 +470,25 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 <button
                   type="button"
                   onClick={() => setWhenModalTarget(stepKey)}
-                  className="w-full px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
+                  className="w-full min-h-12 md:min-h-0 px-3 sm:px-3.5 py-2.5 md:py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors cursor-pointer text-left select-none"
                 >
-                  <span className="text-[12.5px] font-semibold text-slate-900">Cuándo enviar</span>
-                  <span className="inline-flex items-center gap-1 text-[12.5px] text-slate-500">
+                  <span className="text-sm md:text-[0.78125rem] font-semibold text-slate-900">Cuándo enviar</span>
+                  <span className="inline-flex items-center gap-1 text-xs md:text-[0.78125rem] text-slate-500">
                     <span>{activeCasesCount} de 4 casos</span>
-                    <IoChevronForwardOutline className="w-4 h-4" />
+                    <IoChevronForwardOutline className="w-5 h-5 md:w-4 md:h-4" />
                   </span>
                 </button>
 
                 {/* 5 reglas fijas */}
-                <div className="px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-slate-800">
-                    <IoLockClosedOutline className="w-3.5 h-3.5 text-slate-400" />
+                <div className="min-h-12 md:min-h-0 px-3 sm:px-3.5 py-2 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-sm md:text-[0.78125rem] font-semibold text-slate-800">
+                    <IoLockClosedOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-400" />
                     <span>5 reglas fijas</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setFixedRulesModalOpen(true)}
-                    className="text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    className="relative before:absolute before:-inset-2 md:before:hidden text-sm md:text-[0.78125rem] font-semibold text-[#164e43] hover:underline cursor-pointer"
                   >
                     Ver
                   </button>
@@ -496,12 +496,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
                 {/* Footer action */}
                 {canEdit && (
-                  <div className="px-3 sm:px-3.5 py-1.5 text-[11.5px] text-slate-500 flex flex-wrap items-center gap-1.5 bg-slate-50/40">
+                  <div className="px-3 sm:px-3.5 py-2 md:py-1.5 text-xs md:text-[0.71875rem] text-slate-500 flex flex-wrap items-center gap-1.5 bg-slate-50/40">
                     <span>Se aplica cuando publiques tu vendedor ·</span>
                     <button
                       type="button"
                       onClick={handlePublish}
-                      className="font-semibold text-[#164e43] hover:underline cursor-pointer"
+                      className="relative before:absolute before:-inset-2 md:before:hidden font-semibold text-[#164e43] hover:underline cursor-pointer"
                     >
                       Publicar
                     </button>
@@ -519,7 +519,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     value={step.fixedMessage}
                     onChange={(e) => updateStep(stepKey, { fixedMessage: e.target.value })}
                     placeholder="Escribe el mensaje fijo que enviará tu tienda..."
-                    className="border-0 shadow-none bg-transparent px-0 py-0 text-[13.5px] text-slate-900 resize-none focus-visible:ring-0 disabled:opacity-75"
+                    className="border-0 shadow-none bg-transparent px-0 py-0 text-base md:text-[0.84375rem] text-slate-900 resize-none focus-visible:ring-0 disabled:opacity-75"
                   />
                   {canEdit && (
                     <div className="flex flex-wrap items-center justify-between gap-2 relative">
@@ -527,9 +527,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                         <button
                           type="button"
                           onClick={() => void handleRequestAiTemplateSuggestions(stepKey)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[12px] font-semibold cursor-pointer"
+                          className="inline-flex min-h-11 md:min-h-0 items-center gap-1.5 px-3.5 md:px-3 py-1.5 md:py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
                         >
-                          <IoSparklesOutline className="w-3.5 h-3.5" />
+                          <IoSparklesOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                           <span>Sugerir con IA</span>
                         </button>
 
@@ -538,23 +538,24 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                           onClick={() =>
                             setEmojiPickerTarget((prev) => (prev === stepKey ? null : stepKey))
                           }
-                          className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                          className="h-11 w-11 md:h-auto md:w-auto inline-flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer"
                           title="Insertar emoji"
+                          aria-label="Insertar emoji"
                         >
-                          <IoHappyOutline className="w-4 h-4" />
+                          <IoHappyOutline className="w-5 h-5 md:w-4 md:h-4" />
                         </button>
 
-                        <span className="hidden sm:inline text-[12px] text-slate-400">
+                        <span className="hidden sm:inline text-xs text-slate-400">
                           Genera borradores con la personalidad de {sellerName}
                         </span>
                       </div>
 
-                    <span className="text-[12px] text-slate-400 tabular-nums">
+                    <span className="text-xs text-slate-400 tabular-nums">
                       {step.fixedMessage.length}/500
                     </span>
 
                     {emojiPickerTarget === stepKey && (
-                      <div className="absolute left-24 bottom-9 z-20 rounded-xl border border-slate-200 bg-white shadow-xl p-2 flex gap-1">
+                      <div className="absolute left-0 sm:left-24 bottom-12 md:bottom-9 z-20 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-2 flex flex-wrap gap-1">
                         {QUICK_EMOJIS.map((em) => (
                           <button
                             key={em}
@@ -563,7 +564,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                               updateStep(stepKey, { fixedMessage: `${step.fixedMessage} ${em}`.trim() });
                               setEmojiPickerTarget(null);
                             }}
-                            className="w-8 h-8 rounded-lg hover:bg-slate-100 text-base cursor-pointer"
+                            className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-slate-100 text-base cursor-pointer"
                           >
                             {em}
                           </button>
@@ -572,25 +573,26 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     )}
 
                     {templatesPickerTarget === stepKey && (
-                      <div className="absolute left-0 bottom-9 z-20 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl p-2.5 space-y-1.5">
+                      <div className="absolute left-0 bottom-12 md:bottom-9 z-20 w-[calc(100vw-2rem)] sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-2.5 space-y-1.5">
                         <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-100">
-                          <span className="text-[11.5px] font-semibold text-slate-700">
+                          <span className="text-xs md:text-[0.71875rem] font-semibold text-slate-700">
                             Sugerencias generadas por IA
                           </span>
                           <button
                             type="button"
                             onClick={() => setTemplatesPickerTarget(null)}
-                            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                            className="h-11 w-11 md:h-7 md:w-7 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                            aria-label="Cerrar sugerencias"
                           >
-                            <IoCloseOutline className="w-4 h-4" />
+                            <IoCloseOutline className="w-5 h-5 md:w-4 md:h-4" />
                           </button>
                         </div>
                         {aiTemplatesLoading ? (
-                          <div className="py-4 text-center text-[12px] text-slate-500">
+                          <div className="py-4 text-center text-xs text-slate-500">
                             Generando propuestas con la personalidad y catálogo real...
                           </div>
                         ) : aiTemplatesError ? (
-                          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[12px] text-rose-700">
+                          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
                             {aiTemplatesError}
                           </div>
                         ) : (
@@ -602,7 +604,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                                 updateStep(stepKey, { fixedMessage: tpl });
                                 setTemplatesPickerTarget(null);
                               }}
-                              className="w-full text-left px-3 py-2 rounded-lg text-[12px] text-slate-700 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                              className="w-full min-h-11 md:min-h-0 text-left px-3 py-2.5 md:py-2 rounded-lg text-xs text-slate-700 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
                             >
                               {tpl}
                             </button>
@@ -618,9 +620,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
             {/* Attachment Footer */}
             {canEdit ? (
-              <label className="px-3 sm:px-3.5 py-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[12px] font-semibold text-[#164e43] hover:bg-slate-50/70 cursor-pointer">
+              <label className="min-h-12 md:min-h-0 px-3 sm:px-3.5 py-2.5 md:py-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs font-semibold text-[#164e43] hover:bg-slate-50/70 cursor-pointer">
                 <span className="inline-flex items-center gap-2">
-                  <IoImageOutline className="w-4 h-4" />
+                  <IoImageOutline className="w-5 h-5 md:w-4 md:h-4 shrink-0" />
                   <span>
                     {step.attachmentName
                       ? `Archivo adjunto: ${step.attachmentName}`
@@ -654,15 +656,16 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                       }
                       updateStep(stepKey, { attachmentName: undefined, attachmentUrl: undefined });
                     }}
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    aria-label="Quitar archivo adjunto"
+                    className="h-11 w-11 md:h-auto md:w-auto inline-flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer"
                   >
-                    <IoTrashOutline className="w-4 h-4" />
+                    <IoTrashOutline className="w-5 h-5 md:w-4 md:h-4" />
                   </button>
                 )}
               </label>
             ) : step.attachmentName ? (
-              <div className="px-3 sm:px-3.5 py-2 border-t border-slate-100 flex items-center gap-2 text-[12px] text-slate-600">
-                <IoImageOutline className="w-4 h-4 text-slate-400" />
+              <div className="min-h-12 md:min-h-0 px-3 sm:px-3.5 py-2 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-600">
+                <IoImageOutline className="w-5 h-5 md:w-4 md:h-4 text-slate-400" />
                 <span>Archivo adjunto: {step.attachmentName}</span>
               </div>
             ) : null}
@@ -689,7 +692,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
       />
 
       {/* 7-day metric banner */}
-      <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 text-[12px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 md:px-3 md:py-1.5 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
         <span>
           {remindersPreview && remindersPreview.activeRulesCount
             ? `Reglas publicadas activas: ${remindersPreview.activeRulesCount} · Conversaciones elegibles ahora en bandeja IA: ${remindersPreview.candidatesCount || 0}`
@@ -711,7 +714,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         }}
         className="w-full"
       >
-        <TabsList className="grid w-full grid-cols-3 h-8.5 p-0.5 rounded-xl bg-slate-200/70 border border-slate-200/80">
+        <TabsList className="grid w-full grid-cols-3 h-11 md:h-9 p-0.5 rounded-xl bg-slate-200/70 border border-slate-200/80">
           {(
             [
               ['frio', 'Frío'],
@@ -722,7 +725,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             <TabsTrigger
               key={id}
               value={id}
-              className="rounded-lg text-[12.5px] font-semibold data-[state=active]:bg-white data-[state=active]:text-[#164e43] data-[state=active]:shadow-2xs"
+              className="rounded-lg text-base md:text-[0.78125rem] font-semibold select-none data-[state=active]:bg-white data-[state=active]:text-[#164e43] data-[state=active]:shadow-2xs"
             >
               {label}
             </TabsTrigger>
@@ -742,11 +745,11 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
           if (!open) setExampleModalTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden gap-0">
-          <DialogHeader className="px-3.5 py-2.5 border-b border-slate-100 text-left">
-            <div className="flex items-center gap-2 pr-6">
-              <DialogTitle className="text-[15px] font-bold text-slate-900">Prueba real con IA</DialogTitle>
-              <span className="text-[12px] text-slate-400">
+        <DialogContent className="h-dvh w-full max-w-none rounded-none md:h-auto md:max-w-[35rem] md:rounded-2xl p-0 overflow-hidden gap-0 flex flex-col">
+          <DialogHeader className="px-4 md:px-3.5 py-3 md:py-2.5 border-b border-slate-100 text-left shrink-0">
+            <div className="flex items-center gap-2 pr-8">
+              <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">Prueba real con IA</DialogTitle>
+              <span className="text-xs text-slate-400">
                 {exampleModalTarget === 'first' ? '1.er recordatorio' : '2.do recordatorio'}
               </span>
             </div>
@@ -755,8 +758,8 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-3.5 space-y-2.5 max-h-[75dvh] overflow-y-auto">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex-1 p-4 md:p-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 md:space-y-2.5 md:max-h-[75dvh] overflow-y-auto">
+            <div className="flex flex-wrap gap-2 md:gap-1.5">
               {SCENARIO_OPTIONS.map((sc) => {
                 const active = !selectedCandidateConvId && sc.id === activeExampleScenario;
                 return (
@@ -770,7 +773,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                       setActiveExampleScenario(sc.id);
                       void runAiExamplePreview(exampleModalTarget, sc.id);
                     }}
-                    className={`px-3.5 py-1.5 rounded-full border text-[12.5px] font-medium cursor-pointer transition-colors disabled:opacity-60 ${
+                    className={`min-h-11 md:min-h-0 px-3.5 py-2 md:py-1.5 rounded-full border text-sm md:text-[0.78125rem] font-medium cursor-pointer transition-colors disabled:opacity-60 select-none ${
                       active
                         ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] font-semibold'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -784,7 +787,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
             {remindersPreview?.candidates && remindersPreview.candidates.length > 0 && (
               <div className="space-y-1">
-                <Label className="block text-[11.5px] font-semibold text-slate-600">
+                <Label className="block text-xs md:text-[0.71875rem] font-semibold text-slate-600">
                   O probar con una conversación abierta real:
                 </Label>
                 <Select
@@ -800,7 +803,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     }
                   }}
                 >
-                  <SelectTrigger className="w-full h-auto px-3 py-2 rounded-xl border-slate-200 text-[12.5px] bg-white shadow-none focus:border-[#164e43]">
+                  <SelectTrigger className="w-full h-11 md:h-9 px-3 py-2 rounded-xl border-slate-200 text-base md:text-[0.78125rem] bg-white shadow-none focus:border-[#164e43]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -816,7 +819,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             )}
 
             <div className="rounded-2xl bg-slate-50/75 border border-slate-200/80 p-3 space-y-2">
-              <div className="flex items-center justify-between text-[11.5px] text-slate-500">
+              <div className="flex items-center justify-between gap-2 text-xs md:text-[0.71875rem] text-slate-500">
                 <span>
                   Evaluado con Personalidad de {sellerName}, reglas y catálogo real
                 </span>
@@ -831,19 +834,19 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                       selectedCandidateConvId || undefined
                     );
                   }}
-                  className="inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer disabled:opacity-50"
+                  className="relative before:absolute before:-inset-2 md:before:hidden inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer disabled:opacity-50 shrink-0"
                 >
-                  <IoRefreshOutline className="w-3.5 h-3.5" />
+                  <IoRefreshOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                   <span>Regenerar</span>
                 </button>
               </div>
 
               {exampleLoading ? (
-                <div className="py-4 text-center text-[12.5px] text-slate-500">
+                <div className="py-4 text-center text-sm md:text-[0.78125rem] text-slate-500">
                   Generando evaluación y mensaje con IA real...
                 </div>
               ) : exampleResult && !exampleResult.success ? (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-[12.5px] text-rose-700">
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-sm md:text-[0.78125rem] text-rose-700">
                   {exampleResult.error || 'No se pudo generar el recordatorio con IA.'}
                 </div>
               ) : exampleResult ? (
@@ -855,7 +858,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                         className={`flex flex-col ${m.who === 'store' ? 'items-end' : 'items-start'}`}
                       >
                         <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug ${
+                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm md:text-[0.78125rem] leading-snug ${
                             m.who === 'store'
                               ? 'bg-[#164e43] text-white'
                               : 'bg-white border border-slate-200 text-slate-800'
@@ -867,15 +870,15 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     ))}
 
                   {exampleResult.shouldSend === false ? (
-                    <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-[12.5px] text-slate-700">
+                    <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-sm md:text-[0.78125rem] text-slate-700">
                       🚫 {exampleResult.blockedReason || 'Este caso está bloqueado o desactivado: no se enviará recordatorio.'}
                     </div>
                   ) : (
                     <div className="flex flex-col items-end">
-                      <span className="text-[11px] font-semibold text-[#164e43] mb-1">
+                      <span className="text-xs md:text-[0.6875rem] font-semibold text-[#164e43] mb-1">
                         ✨ {sellerName} escribiría
                       </span>
-                      <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug bg-[#ecfdf5] text-[#062019] border border-[#bbf7d0]">
+                      <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm md:text-[0.78125rem] leading-snug bg-[#ecfdf5] text-[#062019] border border-[#bbf7d0]">
                         {exampleResult.messageText}
                       </div>
                     </div>
@@ -894,15 +897,15 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
           if (!open) setWhenModalTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden gap-0">
-          <DialogHeader className="px-3.5 py-2.5 border-b border-slate-100 text-left">
-            <DialogTitle className="text-[15px] font-bold text-slate-900">Cuándo enviar</DialogTitle>
+        <DialogContent className="h-dvh w-full max-w-none rounded-none md:h-auto md:max-w-[35rem] md:rounded-2xl p-0 overflow-hidden gap-0 flex flex-col">
+          <DialogHeader className="px-4 md:px-3.5 py-3 md:py-2.5 border-b border-slate-100 text-left shrink-0">
+            <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">Cuándo enviar</DialogTitle>
             <DialogDescription className="sr-only">
               Selecciona los casos y reglas personalizadas para enviar recordatorios.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="divide-y divide-slate-100 max-h-[75dvh] overflow-y-auto">
+          <div className="flex-1 divide-y divide-slate-100 md:max-h-[75dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             {(
               [
                 [
@@ -917,10 +920,10 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             ).map(([key, label, sub]) => {
               const checked = modalStep.sendCases[key];
               return (
-                <div key={key} className="px-3.5 py-2 flex items-start justify-between gap-2.5">
+                <div key={key} className="min-h-14 md:min-h-0 px-4 md:px-3.5 py-3 md:py-2 flex items-start justify-between gap-2.5">
                   <div className="space-y-0.5">
-                    <p className="text-[13px] font-semibold text-slate-900">{label}</p>
-                    <p className="text-[11.5px] text-[#164e43]">✨ {sub}</p>
+                    <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">{label}</p>
+                    <p className="text-xs md:text-[0.71875rem] text-[#164e43]">✨ {sub}</p>
                   </div>
                   <Switch
                     aria-label={label}
@@ -937,9 +940,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
               );
             })}
 
-            <div className="p-3.5 space-y-2">
+            <div className="p-4 md:p-3.5 space-y-2.5 md:space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[13.5px] font-bold text-slate-900">Tus reglas</span>
+                <span className="text-base md:text-[0.84375rem] font-bold text-slate-900">Tus reglas</span>
                 {canEdit && (
                   <Button
                     type="button"
@@ -951,22 +954,22 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                       setRuleWhat('');
                       setNewRuleModalOpen(true);
                     }}
-                    className="h-8 px-2.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12px] font-semibold text-slate-800"
+                    className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-sm md:text-xs font-semibold text-slate-800"
                   >
-                    <IoAddOutline className="w-4 h-4" />
+                    <IoAddOutline className="w-5 h-5 md:w-4 md:h-4" />
                     <span>Regla</span>
                   </Button>
                 )}
               </div>
 
               {modalStep.customRules.length === 0 ? (
-                <p className="text-[12px] text-slate-400">Todavía no tienes reglas.</p>
+                <p className="text-xs text-slate-400">Todavía no tienes reglas.</p>
               ) : (
                 <div className="space-y-1.5">
                   {modalStep.customRules.map((r) => (
                     <div
                       key={r.id}
-                      className="rounded-xl border border-slate-200 p-2.5 flex items-start justify-between gap-2 text-[12px]"
+                      className="rounded-xl border border-slate-200 p-3 md:p-2.5 flex items-start justify-between gap-2 text-xs"
                     >
                       <div>
                         <p className="font-semibold text-slate-900">{r.when}</p>
@@ -980,9 +983,10 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                               customRules: modalStep.customRules.filter((x) => x.id !== r.id),
                             })
                           }
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          aria-label="Eliminar regla"
+                          className="h-11 w-11 md:h-auto md:w-auto inline-flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                         >
-                          <IoTrashOutline className="w-4 h-4" />
+                          <IoTrashOutline className="w-5 h-5 md:w-4 md:h-4" />
                         </button>
                       )}
                     </div>
@@ -990,15 +994,15 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 </div>
               )}
 
-              <div className="rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-slate-800">
+              <div className="min-h-12 md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800">
                   <IoLockClosedOutline className="w-4 h-4 text-slate-400" />
                   <span>5 reglas fijas</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setFixedRulesModalOpen(true)}
-                  className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                  className="relative before:absolute before:-inset-2 md:before:hidden text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
                 >
                   Ver
                 </button>
@@ -1010,11 +1014,11 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
       {/* Modal Nueva regla */}
       <Dialog open={newRuleModalOpen} onOpenChange={setNewRuleModalOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden gap-0">
-          <DialogHeader className="px-3.5 py-2.5 border-b border-slate-100 text-left">
-            <div className="flex items-center gap-2 pr-6">
-              <DialogTitle className="text-[15px] font-bold text-slate-900">Nueva regla</DialogTitle>
-              <span className="text-[12px] text-slate-400">
+        <DialogContent className="h-dvh w-full max-w-none rounded-none md:h-auto md:max-w-[35rem] md:rounded-2xl p-0 overflow-hidden gap-0 flex flex-col">
+          <DialogHeader className="px-4 md:px-3.5 py-3 md:py-2.5 border-b border-slate-100 text-left shrink-0">
+            <div className="flex items-center gap-2 pr-8">
+              <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">Nueva regla</DialogTitle>
+              <span className="text-xs text-slate-400">
                 {modalStep.customRules.length + 1} de 3 reglas
               </span>
             </div>
@@ -1023,9 +1027,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-3.5 space-y-2.5">
+          <div className="flex-1 p-4 md:p-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 md:space-y-2.5 overflow-y-auto">
             <div>
-              <div className="flex items-center justify-between text-[12px] mb-1">
+              <div className="flex items-center justify-between text-xs mb-1">
                 <Label className="font-semibold text-slate-800">¿Cuándo?</Label>
                 <span className="text-slate-400">{ruleWhen.length}/80</span>
               </div>
@@ -1035,9 +1039,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 value={ruleWhen}
                 onChange={(e) => setRuleWhen(e.target.value)}
                 placeholder="Ej.: si pregunta por el envío"
-                className="h-9 px-3 rounded-xl border-slate-200 text-[13px] shadow-none focus-visible:border-[#164e43]"
+                className="h-11 md:h-9 px-3 rounded-xl border-slate-200 text-base md:text-[0.8125rem] shadow-none focus-visible:border-[#164e43]"
               />
-              <div className="flex flex-wrap gap-1.5 mt-1.5">
+              <div className="flex flex-wrap gap-1.5 mt-2">
                 {[
                   'Si pide fotos',
                   'Si pregunta el pedido mínimo',
@@ -1048,7 +1052,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     key={chip}
                     type="button"
                     onClick={() => setRuleWhen(chip)}
-                    className={`px-2.5 py-0.5 rounded-full border text-[11.5px] font-medium cursor-pointer ${
+                    className={`min-h-10 md:min-h-0 px-3 md:px-2.5 py-1 md:py-0.5 rounded-full border text-xs md:text-[0.71875rem] font-medium cursor-pointer ${
                       ruleWhen === chip
                         ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1061,7 +1065,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             </div>
 
             <div>
-              <div className="flex items-center justify-between text-[12px] mb-1">
+              <div className="flex items-center justify-between text-xs mb-1">
                 <Label className="font-semibold text-slate-800">¿Qué hace?</Label>
                 <span className="text-slate-400">{ruleWhat.length}/200</span>
               </div>
@@ -1071,12 +1075,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 value={ruleWhat}
                 onChange={(e) => setRuleWhat(e.target.value)}
                 placeholder="Ej.: recordar que enviamos el mismo día a Lima y por agencia a provincia"
-                className="px-3 py-2 rounded-xl border-slate-200 text-[13px] shadow-none focus-visible:border-[#164e43]"
+                className="px-3 py-2 rounded-xl border-slate-200 text-base md:text-[0.8125rem] shadow-none focus-visible:border-[#164e43]"
               />
             </div>
 
-            <p className="text-[11.5px] text-slate-400 flex items-center gap-1.5">
-              <IoLockClosedOutline className="w-3.5 h-3.5" />
+            <p className="text-xs md:text-[0.71875rem] text-slate-400 flex items-center gap-1.5">
+              <IoLockClosedOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
               <span>Las reglas fijas ganan a las tuyas</span>
             </p>
 
@@ -1095,7 +1099,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 setNewRuleModalOpen(false);
                 notifyAction('Regla guardada correctamente', 'success');
               }}
-              className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+              className="w-full h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold"
             >
               Guardar regla
             </Button>
@@ -1105,18 +1109,18 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
       {/* Modal 5 reglas fijas */}
       <Dialog open={fixedRulesModalOpen} onOpenChange={setFixedRulesModalOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl p-3.5 sm:p-4 space-y-2.5 gap-0">
+        <DialogContent className="w-[calc(100%-2rem)] max-w-[25rem] rounded-2xl p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-2.5 gap-0">
           <DialogHeader className="text-left">
-            <DialogTitle className="text-[15px] font-bold text-slate-900">
+            <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">
               5 reglas fijas de seguridad
             </DialogTitle>
             <DialogDescription className="sr-only">
               Reglas de protección aplicadas automáticamente a todos los recordatorios.
             </DialogDescription>
           </DialogHeader>
-          <ul className="space-y-1.5 text-[12px] text-slate-700">
+          <ul className="space-y-1.5 text-xs text-slate-700">
             {fixedRulesList.map((rule, i) => (
-              <li key={i} className="p-2 rounded-xl bg-slate-50 border border-slate-200/70">
+              <li key={i} className="p-2.5 md:p-2 rounded-xl bg-slate-50 border border-slate-200/70">
                 {i + 1}. {rule}
               </li>
             ))}
@@ -1125,7 +1129,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             <Button
               type="button"
               onClick={() => setFixedRulesModalOpen(false)}
-              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold"
+              className="w-full sm:w-auto h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-xs font-semibold"
             >
               Entendido
             </Button>

@@ -107,14 +107,14 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
         if (!next && !isGenerating) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col">
-        <DialogHeader className="px-4 pt-3 pb-2.5 pr-10 border-b border-slate-100 text-left space-y-0 shrink-0">
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-lg sm:p-0 p-0 gap-0 overflow-hidden sm:max-h-[90dvh] sm:rounded-3xl flex flex-col">
+        <DialogHeader className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-3 pb-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
               <IoDocumentTextOutline className="w-4 h-4" />
             </div>
             <div>
-              <DialogTitle className="text-[15.5px] font-bold text-slate-900">
+              <DialogTitle className="text-base font-bold text-slate-900">
                 Pedidos en PDF
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
@@ -130,27 +130,27 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
               type="button"
               variant="outline"
               onClick={() => setFormat('dispatch')}
-              className={`h-auto p-3 rounded-xl flex-col items-start justify-start text-left gap-0.5 ${
+              className={`h-auto min-h-11 p-3 rounded-xl flex-col items-start justify-start text-left gap-0.5 select-none active:scale-[0.98] ${
                 format === 'dispatch'
                   ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                   : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
               }`}
             >
               <div className="text-xs font-bold">Para despachar</div>
-              <div className="text-[11px] font-normal opacity-80">Cliente y dirección</div>
+              <div className="text-xs md:text-[0.6875rem] font-normal opacity-80">Cliente y dirección</div>
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={() => setFormat('picking')}
-              className={`h-auto p-3 rounded-xl flex-col items-start justify-start text-left gap-0.5 ${
+              className={`h-auto min-h-11 p-3 rounded-xl flex-col items-start justify-start text-left gap-0.5 select-none active:scale-[0.98] ${
                 format === 'picking'
                   ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                   : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
               }`}
             >
               <div className="text-xs font-bold">Para separar</div>
-              <div className="text-[11px] font-normal opacity-80">Fotos de cada producto</div>
+              <div className="text-xs md:text-[0.6875rem] font-normal opacity-80">Fotos de cada producto</div>
             </Button>
           </div>
 
@@ -160,7 +160,7 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
               variant="link"
               size="xs"
               onClick={toggleAll}
-              className="h-auto p-0 font-semibold text-[#164e43]"
+              className="h-auto min-h-11 sm:min-h-0 px-1 font-semibold text-[#164e43]"
             >
               {allSelected ? 'Deseleccionar todos' : 'Seleccionar todos'}
             </Button>
@@ -176,7 +176,7 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
             return (
               <label
                 key={order.id}
-                className="flex items-center justify-between gap-2.5 py-2 cursor-pointer"
+                className="flex items-center justify-between gap-2.5 min-h-11 py-2.5 sm:py-2 cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Checkbox
@@ -203,13 +203,13 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
           })}
         </div>
 
-        <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2 shrink-0">
+        <DialogFooter className="px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-2.5 border-t border-slate-100 bg-white flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={isGenerating}
-            className="rounded-xl text-xs sm:text-sm font-semibold"
+            className="w-full sm:w-auto h-11 sm:h-9 rounded-xl text-sm font-semibold select-none"
           >
             Cancelar
           </Button>
@@ -217,7 +217,7 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
             type="button"
             onClick={handleDownload}
             disabled={isGenerating || selectedIds.length === 0}
-            className="rounded-xl text-xs sm:text-sm font-bold"
+            className="w-full sm:w-auto h-11 sm:h-9 rounded-xl text-sm font-bold select-none"
           >
             {isGenerating ? 'Generando PDF...' : `Descargar PDF (${selectedIds.length})`}
           </Button>

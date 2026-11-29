@@ -185,9 +185,9 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
       size="sm"
       disabled={isLoading}
       onClick={onBackToBusinesses}
-      className="h-8 px-3 rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-none gap-1.5"
+      className="h-11 md:h-8 px-3.5 md:px-3 rounded-xl md:rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-none gap-1.5 select-none active:scale-[0.98]"
     >
-      <IoArrowBackOutline className="w-3.5 h-3.5 text-slate-500" />
+      <IoArrowBackOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-500" />
       <span>Volver</span>
     </Button>
   );
@@ -195,17 +195,17 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
   if (limitReached) {
     return (
       <AuthFramedStage topRightAction={backButton}>
-        <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-3">
+        <Card className="w-full max-w-[27.5rem] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-5 gap-3">
           <div>
-            <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+            <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2]">
               Ya tienes un negocio registrado
             </h1>
-            <p className="text-[13.5px] text-slate-500 mt-1">
+            <p className="text-sm md:text-[0.84375rem] text-slate-500 mt-1">
               Cada usuario puede crear un único negocio propio en esta cuenta.
             </p>
           </div>
           <Alert className="p-3.5 bg-slate-50 border-slate-200 text-slate-700 rounded-xl">
-            <AlertDescription className="col-span-full text-[13px] leading-relaxed text-slate-700">
+            <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] leading-relaxed text-slate-700">
               {errorMessage ||
                 'Puedes acceder a tu negocio propio o a las tiendas donde fuiste invitado desde el selector de cuentas.'}
             </AlertDescription>
@@ -213,7 +213,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           <Button
             type="button"
             onClick={onBackToBusinesses}
-            className="w-full h-10 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shadow-none"
+            className="w-full h-11 md:h-10 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shadow-none select-none active:scale-[0.98]"
           >
             Volver a mis negocios
           </Button>
@@ -224,12 +224,12 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
 
   return (
     <AuthFramedStage topRightAction={backButton}>
-      <Card className="w-full max-w-[460px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
+      <Card className="w-full max-w-[28.75rem] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-5 gap-0">
         <div className="mb-3.5">
-          <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2]">
             Crea tu tienda
           </h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
+          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
             Configura los datos de tu comercio{accountEmail ? ` en ${accountEmail}` : ''}.
           </p>
         </div>
@@ -239,15 +239,15 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
             variant="destructive"
             className="mb-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
-            <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+            <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
               {errorMessage}
             </AlertDescription>
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-2.5">
+        <form onSubmit={handleSubmit} className="space-y-3">
           <Field className="gap-1.5">
-            <FieldLabel className="text-[13px] font-semibold text-slate-800">
+            <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
               Nombre del negocio
             </FieldLabel>
             <Input
@@ -255,16 +255,16 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
               value={businessName}
               onChange={(e) => handleBusinessNameChange(e.target.value)}
               placeholder="Ej. Perfumería Violeta"
-              className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
+              className="h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
               required
             />
           </Field>
 
           <Field className="gap-1.5">
-            <FieldLabel className="text-[13px] font-semibold text-slate-800">
+            <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
               Enlace de tu tienda
             </FieldLabel>
-            <InputGroup className="h-10 rounded-xl overflow-hidden border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+            <InputGroup className="h-11 md:h-10 rounded-xl overflow-hidden border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
               <InputGroupAddon align="inline-start" className="self-stretch bg-slate-50 px-3 border-r border-slate-200">
                 <InputGroupText className="text-slate-500 font-medium text-xs select-none">
                   lidini.com/
@@ -275,7 +275,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
                 value={username}
                 onChange={(e) => handleUsernameChange(e.target.value)}
                 placeholder="mi-tienda"
-                className="h-full px-3 text-sm text-slate-900 placeholder:text-slate-400"
+                className="h-full px-3 text-base md:text-sm text-slate-900 placeholder:text-slate-400"
                 required
               />
             </InputGroup>
@@ -293,9 +293,9 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           </Field>
 
           <Field className="gap-1.5">
-            <FieldLabel className="text-[13px] font-semibold text-slate-800">Rubro</FieldLabel>
+            <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">Rubro</FieldLabel>
             <Select value={category} onValueChange={setCategory} required>
-              <SelectTrigger className="w-full h-10 px-3.5 rounded-xl border-slate-200 bg-white text-sm text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
+              <SelectTrigger className="w-full h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white text-base md:text-sm text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
                 <SelectValue placeholder="Selecciona un rubro" />
               </SelectTrigger>
               <SelectContent>
@@ -309,7 +309,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           </Field>
 
           <Field className="gap-1.5">
-            <FieldLabel className="text-[13px] font-semibold text-slate-800">
+            <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
               WhatsApp del negocio
             </FieldLabel>
             <div className="flex gap-2">
@@ -323,7 +323,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
                   }
                 }}
               >
-                <SelectTrigger className="w-[104px] h-10 px-3 rounded-xl border-slate-200 bg-white text-sm font-medium text-slate-800 shadow-none shrink-0">
+                <SelectTrigger className="w-[6.5rem] h-11 md:h-10 px-3 rounded-xl border-slate-200 bg-white text-base md:text-sm font-medium text-slate-800 shadow-none shrink-0">
                   <SelectValue>
                     {selectedCountry.flag} {selectedCountry.code}
                   </SelectValue>
@@ -341,13 +341,13 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
                 value={whatsappPhone}
                 onChange={(e) => handleWhatsappChange(e.target.value)}
                 placeholder="999 999 999"
-                className="flex-1 h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
+                className="flex-1 h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
                 required
               />
             </div>
           </Field>
 
-          <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+          <label className="flex items-center gap-2.5 min-h-11 md:min-h-0 text-sm md:text-xs text-slate-600 cursor-pointer select-none">
             <Checkbox
               checked={isSamePhone}
               onCheckedChange={(v) => handleSamePhoneToggle(Boolean(v))}
@@ -358,7 +358,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
 
           {!isSamePhone && (
             <Field className="gap-1.5">
-              <FieldLabel className="text-[13px] font-semibold text-slate-800">
+              <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">
                 Teléfono personal
               </FieldLabel>
               <div className="flex gap-2">
@@ -369,7 +369,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
                     if (found) setSelectedPersonalCountry(found);
                   }}
                 >
-                  <SelectTrigger className="w-[104px] h-10 px-3 rounded-xl border-slate-200 bg-white text-sm font-medium text-slate-800 shadow-none shrink-0">
+                  <SelectTrigger className="w-[6.5rem] h-11 md:h-10 px-3 rounded-xl border-slate-200 bg-white text-base md:text-sm font-medium text-slate-800 shadow-none shrink-0">
                     <SelectValue>
                       {selectedPersonalCountry.flag} {selectedPersonalCountry.code}
                     </SelectValue>
@@ -387,7 +387,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
                   value={personalPhone}
                   onChange={(e) => setPersonalPhone(e.target.value)}
                   placeholder="999 999 999"
-                  className="flex-1 h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
+                  className="flex-1 h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
                 />
               </div>
             </Field>
@@ -396,7 +396,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           <Button
             type="submit"
             disabled={isLoading}
-            className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
+            className="w-full h-11 md:h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1 select-none active:scale-[0.98]"
           >
             {isLoading ? (
               <>

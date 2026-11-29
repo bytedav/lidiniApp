@@ -80,12 +80,12 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
 
   return (
     <OnboardingCleanStage>
-      <div className="w-full max-w-[392px] mx-auto">
-        <Card className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 sm:p-5 gap-0">
-          <h1 className="text-[20px] sm:text-[21px] font-bold tracking-tight text-slate-900 leading-[1.2] text-balance">
+      <div className="w-full max-w-[24.5rem] mx-auto">
+        <Card className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-5 sm:p-6 gap-0">
+          <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2] text-balance">
             Necesitamos tu número de teléfono
           </h1>
-          <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">
+          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1 leading-relaxed">
             Lo usaremos para contactarte sobre tu cuenta y dar soporte.
           </p>
 
@@ -94,23 +94,23 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
               variant="destructive"
               className="mt-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
             >
-              <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+              <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
                 {errorMessage}
               </AlertDescription>
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-3.5 space-y-3">
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
             <Field className="gap-1.5">
               <FieldLabel
                 htmlFor="capture-phone-input"
-                className="text-[12.5px] font-semibold text-slate-800"
+                className="text-sm md:text-[0.78125rem] font-semibold text-slate-800"
               >
                 Tu número
               </FieldLabel>
-              <div className="flex items-center h-10 rounded-xl border border-slate-200 bg-white focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 overflow-hidden">
+              <div className="flex items-center h-11 md:h-10 rounded-xl border border-slate-200 bg-white focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 overflow-hidden">
                 <Select value={countryCode} onValueChange={setCountryCode}>
-                  <SelectTrigger className="w-auto min-w-[106px] max-w-[152px] h-full border-0 border-r border-slate-200 rounded-none bg-transparent px-2.5 text-[12.5px] font-medium text-slate-700 shadow-none focus-visible:ring-0 shrink-0">
+                  <SelectTrigger className="w-auto min-w-[6.625rem] max-w-[9.5rem] h-full border-0 border-r border-slate-200 rounded-none bg-transparent px-2.5 text-sm md:text-[0.78125rem] font-medium text-slate-700 shadow-none focus-visible:ring-0 shrink-0">
                     <SelectValue>
                       <span className="font-semibold text-slate-500 mr-1">
                         {selectedCountry.short}
@@ -137,7 +137,7 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder="999 999 999"
-                  className="flex-1 h-full border-0 rounded-none bg-transparent px-3 text-sm text-slate-900 placeholder:text-slate-400 shadow-none focus-visible:ring-0 tabular-nums"
+                  className="flex-1 h-full border-0 rounded-none bg-transparent px-3 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none focus-visible:ring-0 tabular-nums"
                   required
                 />
               </div>
@@ -146,7 +146,7 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
             <Button
               type="submit"
               disabled={!isValid || isSaving}
-              className={`w-full h-10 rounded-xl text-[13.5px] font-semibold shadow-none transition-colors ${
+              className={`w-full h-11 md:h-10 rounded-xl text-sm font-semibold shadow-none transition-colors ${
                 isValid
                   ? 'bg-[#164e43] hover:bg-[#123e35] text-white'
                   : 'bg-slate-200 text-slate-500 hover:bg-slate-200 cursor-not-allowed'
@@ -169,7 +169,7 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
             <button
               type="button"
               onClick={() => void onLogout()}
-              className="text-[12px] text-slate-500 hover:text-slate-800 underline-offset-4 hover:underline cursor-pointer"
+              className="min-h-11 md:min-h-8 inline-flex items-center px-3 text-xs text-slate-500 hover:text-slate-800 underline-offset-4 hover:underline cursor-pointer select-none"
             >
               Cambiar de cuenta
             </button>

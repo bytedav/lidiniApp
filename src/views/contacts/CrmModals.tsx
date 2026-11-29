@@ -240,9 +240,9 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[640px] max-h-[90dvh] rounded-2xl sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-4 sm:px-5 pt-4 pb-2.5 pr-11">
-          <DialogTitle className="text-[16px] font-bold text-slate-900">
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[40rem] sm:max-h-[90dvh] sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-4 pb-2.5 pr-12">
+          <DialogTitle className="text-base font-bold text-slate-900">
             {mode === 'segment' ? 'Nuevo segmento' : 'Filtros avanzados'}
           </DialogTitle>
         </DialogHeader>
@@ -251,7 +251,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
         <div className="flex-1 overflow-y-auto px-4 sm:px-5 pb-4 space-y-3">
           {mode === 'segment' && (
             <div className="space-y-1">
-              <Label htmlFor="crm-segment-name" className="text-[13px] font-semibold text-slate-800">
+              <Label htmlFor="crm-segment-name" className="text-sm sm:text-[0.8125rem] font-semibold text-slate-800">
                 Nombre del segmento
               </Label>
               <Input
@@ -261,7 +261,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                 onChange={(e) => setSegmentName(e.target.value)}
                 placeholder="Nombre del segmento"
                 autoFocus
-                className="h-9 rounded-xl border-2 border-[#164e43]/80 focus-visible:border-[#164e43]"
+                className="h-11 sm:h-9 text-base sm:text-sm rounded-xl border-2 border-[#164e43]/80 focus-visible:border-[#164e43]"
               />
             </div>
           )}
@@ -278,10 +278,10 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                     variant="outline"
                     size="xs"
                     onClick={() => handleToggleGroupOp(gIdx)}
-                    className="rounded-full bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-bold hover:bg-emerald-100"
+                    className="h-11 min-w-11 sm:min-w-0 sm:h-6 rounded-full bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-bold hover:bg-emerald-100 select-none"
                   >
                     <span>{group.logicOp === 'OR' ? 'O' : 'Y'}</span>
-                    <span className="text-[10px]">⇄</span>
+                    <span className="text-xs sm:text-[0.625rem]">⇄</span>
                   </Button>
                 )}
               </div>
@@ -304,22 +304,22 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                             size="xs"
                             onClick={() => handleToggleConditionOp(gIdx, cIdx)}
                             title="Cambiar entre Y / O"
-                            className="rounded-full bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-bold hover:bg-emerald-100 shrink-0"
+                            className="h-11 min-w-11 sm:min-w-0 sm:h-6 rounded-full bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-bold hover:bg-emerald-100 shrink-0 select-none"
                           >
                             <span>{cond.logicOp === 'OR' ? 'O' : 'Y'}</span>
-                            <span className="text-[10px]">⇄</span>
+                            <span className="text-xs sm:text-[0.625rem]">⇄</span>
                           </Button>
                         )}
 
                         {/* Field selector */}
-                        <div className="min-w-[140px] flex-1 sm:flex-initial">
+                        <div className="min-w-[8.75rem] flex-1 sm:flex-initial">
                           <Select
                             value={cond.fieldKey}
                             onValueChange={(val) =>
                               handleUpdateCondition(gIdx, cIdx, { fieldKey: val })
                             }
                           >
-                            <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] font-medium text-slate-800">
+                            <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-[0.8125rem] font-medium text-slate-800">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="z-[160]">
@@ -333,14 +333,14 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                         </div>
 
                         {/* Operator selector */}
-                        <div className="min-w-[130px] flex-1 sm:flex-initial">
+                        <div className="min-w-[8.125rem] flex-1 sm:flex-initial">
                           <Select
                             value={cond.operator}
                             onValueChange={(val) =>
                               handleUpdateCondition(gIdx, cIdx, { operator: val })
                             }
                           >
-                            <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] font-medium text-slate-800">
+                            <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-[0.8125rem] font-medium text-slate-800">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="z-[160]">
@@ -355,7 +355,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
 
                         {/* Value Input */}
                         {opDef.requiresValue && (
-                          <div className="flex items-center gap-1.5 min-w-[140px] flex-1">
+                          <div className="flex items-center gap-1.5 min-w-[8.75rem] flex-1">
                             {opDef.inputType === 'tag' && tags.length > 0 ? (
                               <div className="w-full">
                                 <Select
@@ -364,7 +364,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                                     handleUpdateCondition(gIdx, cIdx, { value: val })
                                   }
                                 >
-                                  <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-800">
+                                  <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-[0.8125rem] text-slate-800">
                                     <SelectValue placeholder="Etiqueta" />
                                   </SelectTrigger>
                                   <SelectContent className="z-[160]">
@@ -384,7 +384,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                                     handleUpdateCondition(gIdx, cIdx, { value: val })
                                   }
                                 >
-                                  <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-800">
+                                  <SelectTrigger className="h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-[0.8125rem] text-slate-800">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent className="z-[160]">
@@ -413,7 +413,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                                       ? '1'
                                       : 'Valor'
                                 }
-                                className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-white text-[13px] tabular-nums"
+                                className="h-11 sm:h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-white text-base sm:text-[0.8125rem] tabular-nums"
                               />
                             )}
                           </div>
@@ -425,7 +425,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                           size="icon"
                           onClick={() => handleRemoveCondition(gIdx, cIdx)}
                           aria-label="Eliminar condición"
-                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                          className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                         >
                           <IoTrashOutline className="w-4 h-4" />
                         </Button>
@@ -439,7 +439,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => handleAddCondition(gIdx)}
-                  className="gap-1.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
+                  className="h-11 sm:h-8 gap-1.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-sm sm:text-[0.8125rem] font-semibold text-slate-800 select-none"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Agregar condición</span>
@@ -454,7 +454,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
               variant="outline"
               size="sm"
               onClick={handleAddGroup}
-              className="gap-1.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
+              className="h-11 sm:h-8 gap-1.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-sm sm:text-[0.8125rem] font-semibold text-slate-800 select-none"
             >
               <IoAddOutline className="w-4 h-4" />
               <span>Agregar grupo</span>
@@ -468,7 +468,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
           )}
 
           {mode === 'segment' && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[13px] text-slate-700 tabular-nums">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm sm:text-[0.8125rem] text-slate-700 tabular-nums">
               {liveMatchPreview ? (
                 <span className="font-medium text-slate-900">
                   {liveMatchPreview.total} {liveMatchPreview.total === 1 ? 'contacto' : 'contactos'} · a{' '}
@@ -482,8 +482,8 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
         </div>
 
         {/* Footer */}
-        <DialogFooter className="px-4 sm:px-5 py-3 border-t border-slate-100 flex-row flex-wrap items-center justify-between gap-2 bg-white">
-          <div>
+        <DialogFooter className="px-4 sm:px-5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-3 border-t border-slate-100 flex-col-reverse sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-2 bg-white">
+          <div className="flex flex-col sm:flex-row">
             {mode === 'filter' && hasActiveFilter && (
               <Button
                 type="button"
@@ -493,14 +493,14 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                   onClearFilter();
                   onClose();
                 }}
-                className="rounded-xl text-[13px] font-semibold text-slate-600"
+                className="h-11 sm:h-9 w-full sm:w-auto rounded-xl text-sm sm:text-[0.8125rem] font-semibold text-slate-600 select-none"
               >
                 Limpiar filtro
               </Button>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 ml-auto">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:ml-auto">
             {mode === 'filter' || !canManageCrmStructure ? (
               <>
                 {canManageCrmStructure && (
@@ -508,7 +508,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                     type="button"
                     variant="outline"
                     onClick={() => onSwitchToSegmentMode(groups, groupOperator)}
-                    className="rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
+                    className="h-11 sm:h-9 w-full sm:w-auto rounded-xl border-slate-200 text-sm sm:text-[0.8125rem] font-semibold text-slate-800 whitespace-nowrap select-none"
                   >
                     Crear segmento
                   </Button>
@@ -520,7 +520,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                     onApplyFilter(groups, groupOperator);
                     onClose();
                   }}
-                  className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-[13px] font-semibold text-white whitespace-nowrap"
+                  className="h-11 sm:h-9 w-full sm:w-auto rounded-xl bg-[#164e43] hover:bg-[#123e35] text-sm sm:text-[0.8125rem] font-semibold text-white whitespace-nowrap select-none"
                 >
                   Aplicar filtro
                 </Button>
@@ -530,7 +530,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                 type="button"
                 disabled={!canSaveSegment}
                 onClick={() => void onSaveSegment(segmentName.trim(), groups, groupOperator)}
-                className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-[13px] font-semibold text-white whitespace-nowrap"
+                className="h-11 sm:h-9 w-full sm:w-auto px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-sm sm:text-[0.8125rem] font-semibold text-white whitespace-nowrap select-none"
               >
                 {saving ? 'Guardando...' : 'Guardar'}
               </Button>
@@ -611,18 +611,18 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[480px] rounded-2xl sm:rounded-3xl p-4 sm:p-5">
-        <DialogHeader className="pr-8">
-          <DialogTitle className="text-[16px] font-bold text-slate-900">Crear contacto</DialogTitle>
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[30rem] sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-5 pb-2.5 pr-12 border-b border-slate-100 sm:border-0">
+          <DialogTitle className="text-base font-bold text-slate-900">Crear contacto</DialogTitle>
           <DialogDescription className="text-xs text-slate-500 mt-0.5 leading-snug">
             Pasa por la misma validación que la importación: teléfono con código de país.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="space-y-2.5 pt-0.5">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-3 sm:py-0 space-y-2.5">
             <Field className="gap-1">
-              <FieldLabel htmlFor="crm-create-phone" className="text-[13px] font-semibold text-slate-800">
+              <FieldLabel htmlFor="crm-create-phone" className="text-sm sm:text-[0.8125rem] font-semibold text-slate-800">
                 Teléfono
               </FieldLabel>
               <Input
@@ -635,7 +635,7 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
                 }}
                 placeholder="+51 987 654 321"
                 autoFocus
-                className="h-10 rounded-xl border-2 border-[#164e43]/75 focus-visible:border-[#164e43]"
+                className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-2 border-[#164e43]/75 focus-visible:border-[#164e43]"
               />
               <FieldDescription className="text-xs text-slate-500 leading-snug">
                 Escribe el teléfono en formato internacional, con + y código de país: +51987654321.
@@ -643,7 +643,7 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
             </Field>
 
             <Field className="gap-1">
-              <FieldLabel htmlFor="crm-create-name" className="text-[13px] font-semibold text-slate-800">
+              <FieldLabel htmlFor="crm-create-name" className="text-sm sm:text-[0.8125rem] font-semibold text-slate-800">
                 Nombre
               </FieldLabel>
               <Input
@@ -651,12 +651,12 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 focus-visible:border-[#164e43]"
               />
             </Field>
 
             <Field className="gap-1">
-              <FieldLabel htmlFor="crm-create-email" className="text-[13px] font-semibold text-slate-800">
+              <FieldLabel htmlFor="crm-create-email" className="text-sm sm:text-[0.8125rem] font-semibold text-slate-800">
                 Email
               </FieldLabel>
               <Input
@@ -664,12 +664,12 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 focus-visible:border-[#164e43]"
               />
             </Field>
 
             <Field className="gap-1">
-              <FieldLabel htmlFor="crm-create-tags" className="text-[13px] font-semibold text-slate-800">
+              <FieldLabel htmlFor="crm-create-tags" className="text-sm sm:text-[0.8125rem] font-semibold text-slate-800">
                 Etiquetas
               </FieldLabel>
               <Input
@@ -678,22 +678,22 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
                 placeholder="vip|mayorista"
-                className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 focus-visible:border-[#164e43]"
               />
             </Field>
+
+            {error && (
+              <FieldError className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
+                {error}
+              </FieldError>
+            )}
           </div>
 
-          {error && (
-            <FieldError className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
-              {error}
-            </FieldError>
-          )}
-
-          <DialogFooter className="pt-2">
+          <DialogFooter className="px-4 sm:px-5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 sm:pt-4 border-t border-slate-100 sm:border-0 bg-white">
             <Button
               type="submit"
               disabled={!phoneCheck.valid || saving}
-              className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-[13px] font-semibold text-white"
+              className="w-full sm:w-auto h-11 sm:h-9 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-sm sm:text-[0.8125rem] font-semibold text-white select-none"
             >
               {saving ? 'Creando...' : 'Crear'}
             </Button>
@@ -757,9 +757,9 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[600px] max-h-[90dvh] rounded-2xl sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-4 sm:px-5 py-3 pr-11 border-b border-slate-100">
-          <DialogTitle className="text-[16px] font-bold text-slate-900">
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[37.5rem] sm:max-h-[90dvh] sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] sm:py-3 pb-2.5 pr-12 border-b border-slate-100">
+          <DialogTitle className="text-base font-bold text-slate-900">
             Importar contactos desde CSV
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500 mt-0.5">
@@ -774,7 +774,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
               variant="link"
               size="sm"
               onClick={downloadSampleCsvTemplate}
-              className="gap-1.5 h-auto p-0 text-xs font-semibold text-[#164e43]"
+              className="gap-1.5 h-auto min-h-11 sm:min-h-0 px-1 py-0 text-xs font-semibold text-[#164e43]"
             >
               <IoDownloadOutline className="w-4 h-4" />
               <span>Descargar plantilla CSV</span>
@@ -797,7 +797,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
             onChange={(e) => setCsvText(e.target.value)}
             rows={5}
             placeholder={'telefono,nombre,email,pais,idioma,etiquetas\n+51987654321,María Gómez,maria@ejemplo.com,Perú,Español,vip|mayorista'}
-            className="rounded-2xl border-slate-200 focus-visible:border-[#164e43] text-xs font-mono resize-y"
+            className="rounded-2xl border-slate-200 focus-visible:border-[#164e43] text-base sm:text-xs font-mono resize-y"
           />
 
           {parsedRows.length > 0 && (
@@ -840,13 +840,13 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
           )}
         </div>
 
-        <DialogFooter className="px-4 sm:px-5 py-3 border-t border-slate-100 gap-2 bg-white">
+        <DialogFooter className="px-4 sm:px-5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-3 border-t border-slate-100 flex-col-reverse sm:flex-row gap-2 bg-white">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onClose}
-            className="rounded-xl border-slate-200 text-xs font-semibold text-slate-700"
+            className="w-full sm:w-auto h-11 sm:h-9 rounded-xl border-slate-200 text-sm sm:text-xs font-semibold text-slate-700 select-none"
           >
             Cancelar
           </Button>
@@ -855,7 +855,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
             size="sm"
             disabled={validRows.length === 0 || importing}
             onClick={() => void handleImportSubmit()}
-            className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-xs font-semibold text-white"
+            className="w-full sm:w-auto h-11 sm:h-9 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-sm sm:text-xs font-semibold text-white select-none"
           >
             {importing ? 'Importando...' : `Importar (${validRows.length})`}
           </Button>
@@ -933,9 +933,9 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[460px] max-h-[90dvh] rounded-2xl sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-4 sm:px-5 py-3 pr-11 border-b border-slate-100">
-          <DialogTitle className="text-[16px] font-bold text-slate-900">
+      <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[28.75rem] sm:max-h-[90dvh] sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] sm:py-3 pb-2.5 pr-12 border-b border-slate-100">
+          <DialogTitle className="text-base font-bold text-slate-900">
             Campos y columnas
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500 mt-0.5">
@@ -943,9 +943,9 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+        <div className="flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5 space-y-3.5">
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-xs sm:text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400">
               Columnas del sistema
             </span>
             <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
@@ -954,9 +954,9 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                 return (
                   <label
                     key={col.key}
-                    className="w-full px-3.5 py-2 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="w-full min-h-11 sm:min-h-0 px-3.5 py-2 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
                   >
-                    <span className="text-[13px] font-medium text-slate-800">{col.label}</span>
+                    <span className="text-sm sm:text-[0.8125rem] font-medium text-slate-800">{col.label}</span>
                     <Checkbox
                       checked={checked}
                       onCheckedChange={() =>
@@ -970,7 +970,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-xs sm:text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400">
               Campos personalizados ({customFields.length})
             </span>
             {customFields.length > 0 ? (
@@ -978,7 +978,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                 {customFields.map((cf) => (
                   <div
                     key={cf.id}
-                    className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white"
+                    className="min-h-11 sm:min-h-0 px-3.5 py-1.5 sm:py-2 flex items-center justify-between gap-2 bg-white"
                   >
                     <label
                       className={`flex items-center gap-2.5 flex-1 text-left min-w-0 ${
@@ -993,7 +993,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                           void onToggleCustomVisibility(cf.id, !cf.isVisible);
                         }}
                       />
-                      <span className="text-[13.5px] font-medium text-slate-800 truncate">
+                      <span className="text-sm sm:text-[0.84375rem] font-medium text-slate-800 truncate">
                         {cf.label}
                       </span>
                     </label>
@@ -1004,7 +1004,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                         size="icon"
                         onClick={() => void onDeleteColumn(cf.id)}
                         aria-label={`Eliminar columna ${cf.label}`}
-                        className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                        className="h-11 w-11 sm:h-7 sm:w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                       >
                         <IoTrashOutline className="w-4 h-4" />
                       </Button>
@@ -1021,23 +1021,23 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
 
           {canManageCrmStructure ? (
             <form onSubmit={handleAdd} className="space-y-2.5 pt-2 border-t border-slate-100">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <span className="text-xs sm:text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400">
                 Nueva columna
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   type="text"
                   autoFocus={focusNewColumn}
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="Ej. Ciudad, RUC, Tipo cliente"
-                  className="flex-1 h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                  className="flex-1 h-11 sm:h-9 text-base sm:text-sm rounded-xl border-slate-200 focus-visible:border-[#164e43]"
                 />
                 <Select
                   value={fieldType}
                   onValueChange={(val) => setFieldType(val as 'text' | 'number' | 'date')}
                 >
-                  <SelectTrigger className="w-[120px] h-9 rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-700">
+                  <SelectTrigger className="w-full sm:w-[7.5rem] h-11 sm:h-9 rounded-xl border-slate-200 bg-white text-base sm:text-xs font-medium text-slate-700">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="z-[160]">
@@ -1050,7 +1050,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
               <Button
                 type="submit"
                 disabled={!label.trim() || creating}
-                className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-xs font-semibold text-white"
+                className="w-full h-11 sm:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-sm sm:text-xs font-semibold text-white select-none"
               >
                 {creating ? 'Agregando...' : 'Agregar columna'}
               </Button>
@@ -1099,9 +1099,9 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[480px] rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-[30rem] rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
         <DialogHeader className="pr-8">
-          <DialogTitle className="text-[16px] font-bold text-slate-900">
+          <DialogTitle className="text-base font-bold text-slate-900">
             Guía de Contactos CRM
           </DialogTitle>
         </DialogHeader>
@@ -1109,7 +1109,7 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
         <div className="space-y-2">
           {tips.map((t) => (
             <div key={t.title} className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3">
-              <p className="text-[13px] font-bold text-[#164e43]">{t.title}</p>
+              <p className="text-sm sm:text-[0.8125rem] font-bold text-[#164e43]">{t.title}</p>
               <p className="text-xs text-slate-600 mt-0.5 leading-snug">{t.body}</p>
             </div>
           ))}
@@ -1120,7 +1120,7 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
             type="button"
             size="sm"
             onClick={onClose}
-            className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
+            className="w-full sm:w-auto h-11 sm:h-9 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm sm:text-xs font-semibold select-none"
           >
             Entendido
           </Button>

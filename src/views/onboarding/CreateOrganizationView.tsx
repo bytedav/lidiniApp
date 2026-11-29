@@ -361,13 +361,13 @@ const PixelBeachProvisioningGame: React.FC<{
       onPointerDown={triggerJump}
       role="region"
       aria-label="Juego interactivo mientras se prepara tu negocio"
-      className="w-full max-w-[540px] mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-3 sm:p-3.5 select-none cursor-pointer"
+      className="w-full max-w-[33.75rem] mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-3 sm:p-3.5 select-none cursor-pointer"
     >
       <div className="flex items-center justify-between mb-2">
-        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[11.5px] font-semibold text-slate-700 tabular-nums">
+        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-xs md:text-[0.71875rem] font-semibold text-slate-700 tabular-nums">
           Puntos: {score}
         </span>
-        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[11.5px] font-semibold text-slate-700 tabular-nums">
+        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-xs md:text-[0.71875rem] font-semibold text-slate-700 tabular-nums">
           Velocidad: {speedMultiplier.toFixed(1)}x
         </span>
       </div>
@@ -381,7 +381,7 @@ const PixelBeachProvisioningGame: React.FC<{
         />
       </div>
 
-      <p className="text-[11.5px] text-slate-500 text-center mt-2">
+      <p className="text-xs md:text-[0.71875rem] text-slate-500 text-center mt-2">
         Haz clic en cualquier parte de la pantalla o presiona ESPACIO para saltar.
       </p>
 
@@ -490,18 +490,18 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
   if (phase === 'provisioning') {
     return (
       <OnboardingCleanStage hideHeader>
-        <div className="w-full max-w-[600px] mx-auto flex flex-col items-center space-y-3.5">
+        <div className="w-full max-w-[37.5rem] mx-auto flex flex-col items-center space-y-3.5">
           <div className="flex flex-col items-center gap-2.5 text-center">
             <div className="inline-flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-[#164e43] text-white flex items-center justify-center shadow-sm">
                 <Store className="w-5 h-5" />
               </div>
-              <span className="text-[28px] font-bold tracking-tight text-slate-900">
+              <span className="text-[1.75rem] font-bold tracking-tight text-slate-900">
                 lidini
               </span>
             </div>
 
-            <h1 className="text-[16px] sm:text-[17px] font-bold text-slate-900 mt-1">
+            <h1 className="text-base sm:text-[1.0625rem] font-bold text-slate-900 mt-1">
               Tu vendedor IA trabaja las 24 horas del día...
             </h1>
 
@@ -522,18 +522,18 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
   if (hasOwnedBusiness || limitReached) {
     return (
       <OnboardingCleanStage>
-        <div className="w-full max-w-[420px] mx-auto space-y-3.5 text-center">
+        <div className="w-full max-w-[26.25rem] mx-auto space-y-3.5 text-center">
           <div>
-            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
+            <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
               Ya tienes un negocio registrado
             </h1>
-            <p className="text-[13px] text-slate-500 mt-1">
+            <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
               Cada usuario puede crear un único negocio propio en esta cuenta.
             </p>
           </div>
 
           <Alert className="p-3 bg-slate-50 border-slate-200 text-slate-700 rounded-xl text-left">
-            <AlertDescription className="col-span-full text-[13px] leading-relaxed text-slate-700">
+            <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] leading-relaxed text-slate-700">
               {errorMessage ||
                 'Puedes ingresar a tu negocio propio o a los equipos donde fuiste invitado desde tu selector de cuentas.'}
             </AlertDescription>
@@ -543,7 +543,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
             <Button
               type="button"
               onClick={onBackToBusinesses}
-              className="w-full h-10 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-none"
+              className="w-full h-11 md:h-10 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shadow-none"
             >
               Volver a mis negocios
             </Button>
@@ -555,12 +555,12 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
 
   return (
     <OnboardingCleanStage>
-      <div className="w-full max-w-[420px] mx-auto">
-        <div className="text-center mb-3.5">
-          <h1 className="text-[21px] sm:text-[23px] font-bold tracking-tight text-slate-900">
+      <div className="w-full max-w-[26.25rem] mx-auto">
+        <div className="text-center mb-4">
+          <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
             Primero, sobre tu negocio
           </h1>
-          <p className="text-[13px] text-slate-500 mt-1">
+          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
             Implementa tu nuevo proyecto con un solo clic.
           </p>
         </div>
@@ -570,17 +570,17 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
             variant="destructive"
             className="mb-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
-            <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+            <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
               {errorMessage}
             </AlertDescription>
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-2.5">
+        <form onSubmit={handleSubmit} className="space-y-3">
           <Field className="gap-1.5">
             <FieldLabel
               htmlFor="org-business-name"
-              className="text-[12.5px] font-semibold text-slate-800"
+              className="text-sm md:text-[0.78125rem] font-semibold text-slate-800"
             >
               Nombre de tu empresa
             </FieldLabel>
@@ -595,7 +595,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
                   if (errorMessage) setErrorMessage(null);
                 }}
                 placeholder="Ej: Moda Urbana"
-                className={`h-10 rounded-full bg-white px-4 pr-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-none transition-colors ${
+                className={`h-11 md:h-10 rounded-full bg-white px-4 pr-10 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none transition-colors ${
                   isNameValid
                     ? 'border-[#22c55e] focus-visible:border-[#22c55e] focus-visible:ring-[#22c55e]/20'
                     : 'border-slate-200 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15'
@@ -613,11 +613,11 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Field className="gap-1.5">
-              <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
+              <FieldLabel className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">
                 País
               </FieldLabel>
               <Select value={country} onValueChange={handleCountryChange}>
-                <SelectTrigger className="h-10 w-full rounded-full border-slate-200 bg-white px-4 text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
+                <SelectTrigger className="h-11 md:h-10 w-full rounded-full border-slate-200 bg-white px-4 text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
                   <SelectValue placeholder="Seleccionar" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -631,7 +631,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
             </Field>
 
             <Field className="gap-1.5">
-              <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
+              <FieldLabel className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">
                 Moneda
               </FieldLabel>
               <Select
@@ -641,7 +641,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
                   setCurrencyCustomized(true);
                 }}
               >
-                <SelectTrigger className="h-10 w-full rounded-full border-slate-200 bg-white px-4 text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
+                <SelectTrigger className="h-11 md:h-10 w-full rounded-full border-slate-200 bg-white px-4 text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
                   <SelectValue placeholder="Seleccionar" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -656,7 +656,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
           </div>
 
           <Field className="gap-1.5">
-            <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
+            <FieldLabel className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">
               Industria
             </FieldLabel>
             <Select
@@ -671,7 +671,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
                 }
               }}
             >
-              <SelectTrigger className="h-10 w-full rounded-full border-slate-200 bg-white px-4 text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
+              <SelectTrigger className="h-11 md:h-10 w-full rounded-full border-slate-200 bg-white px-4 text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15">
                 <SelectValue placeholder="Seleccionar" />
               </SelectTrigger>
               <SelectContent className="rounded-xl">
@@ -692,7 +692,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
               <div className="pt-1.5 space-y-1.5">
                 <FieldLabel
                   htmlFor="org-custom-industry"
-                  className="text-[12px] font-medium text-slate-600"
+                  className="text-sm md:text-xs font-medium text-slate-600"
                 >
                   ¿Cuál es tu industria o rubro?
                 </FieldLabel>
@@ -708,7 +708,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
                       if (errorMessage) setErrorMessage(null);
                     }}
                     placeholder="Ej: Ferretería, Pastelería, Autopartes..."
-                    className={`h-10 rounded-full bg-white px-4 pr-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-none transition-colors ${
+                    className={`h-11 md:h-10 rounded-full bg-white px-4 pr-10 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none transition-colors ${
                       isCustomIndustryValid
                         ? 'border-[#22c55e] focus-visible:border-[#22c55e] focus-visible:ring-[#22c55e]/20'
                         : 'border-slate-200 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15'
@@ -736,10 +736,10 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
               onCheckedChange={(checked) => setWhatsappOnboardingOptIn(Boolean(checked))}
               className="mt-0.5 border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
             />
-            <span className="text-[12.5px] leading-snug text-slate-800">
+            <span className="text-sm md:text-[0.78125rem] leading-snug text-slate-800">
               Quiero recibir por WhatsApp ayuda para configurar mi cuenta y la invitación a la
               comunidad de Lidini.
-              <span className="block text-[11.5px] text-slate-400 mt-0.5">
+              <span className="block text-xs md:text-[0.71875rem] text-slate-400 mt-0.5">
                 Desmarca si no quieres recibirlo.
               </span>
             </span>
@@ -749,7 +749,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
             <Button
               type="submit"
               disabled={!canContinue}
-              className={`w-full h-10 rounded-full text-[13.5px] font-semibold shadow-none transition-colors ${
+              className={`w-full h-11 md:h-10 rounded-full text-sm font-semibold shadow-none transition-colors ${
                 canContinue
                   ? 'bg-[#164e43] hover:bg-[#123e35] text-white'
                   : 'bg-slate-200 text-slate-500 hover:bg-slate-200 cursor-not-allowed'
@@ -763,7 +763,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
                 <button
                   type="button"
                   onClick={onBackToBusinesses}
-                  className="text-[12.5px] font-semibold text-slate-700 hover:text-slate-900 py-1 px-3 cursor-pointer"
+                  className="min-h-11 md:min-h-8 inline-flex items-center text-sm md:text-[0.78125rem] font-semibold text-slate-700 hover:text-slate-900 py-1 px-4 cursor-pointer select-none"
                 >
                   Volver a mis negocios
                 </button>

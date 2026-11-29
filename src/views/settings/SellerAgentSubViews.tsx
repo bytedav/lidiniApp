@@ -286,11 +286,11 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       {/* Información base */}
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-[13px] font-semibold text-slate-900">Información base</h2>
+          <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Información base</h2>
         </div>
         <div className="p-3 sm:p-3.5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
           <div>
-            <Label className="block text-[12px] font-medium text-slate-700 mb-1">
+            <Label className="block text-xs font-medium text-slate-700 mb-1">
               Nombre del vendedor
             </Label>
             <Input
@@ -299,11 +299,11 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               value={config.sellerName}
               onChange={(e) => patchConfig({ sellerName: e.target.value })}
               placeholder="Ej: Maya"
-              className="h-9 px-3 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
+              className="h-11 md:h-9 px-3 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
             />
           </div>
           <div>
-            <Label className="block text-[12px] font-medium text-slate-700 mb-1">Género</Label>
+            <Label className="block text-xs font-medium text-slate-700 mb-1">Género</Label>
             <Select
               disabled={!canEdit}
               value={config.gender}
@@ -311,7 +311,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 patchConfig({ gender: val as SellerPersonalityConfig['gender'] })
               }
             >
-              <SelectTrigger className="w-full h-9 px-3 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus:border-[#164e43] focus:ring-[#164e43]/15">
+              <SelectTrigger className="w-full h-11 md:h-9 px-3 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus:border-[#164e43] focus:ring-[#164e43]/15">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -327,18 +327,18 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       {/* Tono de voz y lenguaje */}
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50 flex items-center gap-2 relative">
-          <h2 className="text-[13px] font-semibold text-slate-900">Tono de voz y lenguaje</h2>
+          <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Tono de voz y lenguaje</h2>
           <Popover open={toneInfoOpen} onOpenChange={setToneInfoOpen}>
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="relative before:absolute before:-inset-2.5 md:before:hidden text-slate-400 hover:text-slate-600 cursor-pointer inline-flex items-center justify-center"
                 aria-label="Más información sobre el tono de voz"
               >
                 <IoHelpCircleOutline className="w-4 h-4" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="max-w-xs rounded-xl border-slate-200 p-2.5 text-[12px] text-slate-600 shadow-xl">
+            <PopoverContent align="start" className="max-w-[calc(100vw-1.5rem)] md:max-w-xs rounded-xl border-slate-200 p-2.5 text-xs text-slate-600 shadow-xl">
               Define la personalidad con la que Maya redacta saludos, responde consultas y hace seguimiento.
             </PopoverContent>
           </Popover>
@@ -352,7 +352,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => patchConfig({ tone: item.id })}
-                className={`text-left rounded-xl p-2.5 border transition-all flex items-start justify-between gap-2 disabled:opacity-75 disabled:cursor-not-allowed ${
+                className={`text-left rounded-xl min-h-11 p-3 md:p-2.5 border transition-all flex items-start justify-between gap-2 disabled:opacity-75 disabled:cursor-not-allowed select-none active:scale-[0.98] ${
                   selected
                     ? 'border-[#164e43] bg-[#ecfdf5]/50'
                     : 'border-slate-200 bg-white hover:border-slate-300'
@@ -364,14 +364,14 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                       {item.icon}
                     </span>
                     <span
-                      className={`text-[13px] font-semibold ${
+                      className={`text-sm md:text-[0.8125rem] font-semibold ${
                         selected ? 'text-[#164e43]' : 'text-slate-900'
                       }`}
                     >
                       {item.label}
                     </span>
                   </div>
-                  <p className="text-[12px] text-slate-500 leading-snug">{item.description}</p>
+                  <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
                 </div>
                 <span
                   className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
@@ -389,7 +389,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       {/* Largo de las respuestas */}
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-[13px] font-semibold text-slate-900">Largo de las respuestas</h2>
+          <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Largo de las respuestas</h2>
         </div>
         <div className="p-3 sm:p-3.5 grid grid-cols-1 md:grid-cols-3 gap-2">
           {lengthOptions.map((item) => {
@@ -400,7 +400,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 type="button"
                 disabled={!canEdit}
                 onClick={() => patchConfig({ responseLength: item.id })}
-                className={`text-left rounded-xl p-2.5 border transition-all flex items-start justify-between gap-2 disabled:opacity-75 disabled:cursor-not-allowed ${
+                className={`text-left rounded-xl min-h-11 p-3 md:p-2.5 border transition-all flex items-start justify-between gap-2 disabled:opacity-75 disabled:cursor-not-allowed select-none active:scale-[0.98] ${
                   selected
                     ? 'border-[#164e43] bg-[#ecfdf5]/50'
                     : 'border-slate-200 bg-white hover:border-slate-300'
@@ -410,14 +410,14 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="text-slate-400 text-xs font-bold">=</span>
                     <span
-                      className={`text-[13px] font-semibold ${
+                      className={`text-sm md:text-[0.8125rem] font-semibold ${
                         selected ? 'text-[#164e43]' : 'text-slate-900'
                       }`}
                     >
                       {item.label}
                     </span>
                   </div>
-                  <p className="text-[12px] text-slate-500 leading-snug">{item.description}</p>
+                  <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
                 </div>
                 <span
                   className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
@@ -435,7 +435,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       {/* Emojis y naturalidad */}
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-[13px] font-semibold text-slate-900">Uso de emojis y estilo comercial</h2>
+          <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Uso de emojis y estilo comercial</h2>
         </div>
         <div className="p-3 sm:p-3.5 space-y-2.5">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -447,7 +447,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   type="button"
                   disabled={!canEdit}
                   onClick={() => patchConfig({ emojiUsage: item.id })}
-                  className={`text-left rounded-xl p-2.5 border transition-all flex items-start justify-between gap-2 disabled:opacity-75 disabled:cursor-not-allowed ${
+                  className={`text-left rounded-xl min-h-11 p-3 md:p-2.5 border transition-all flex items-start justify-between gap-2 disabled:opacity-75 disabled:cursor-not-allowed select-none active:scale-[0.98] ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/50'
                       : 'border-slate-200 bg-white hover:border-slate-300'
@@ -455,13 +455,13 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 >
                   <div className="space-y-0.5">
                     <span
-                      className={`block text-[13px] font-semibold ${
+                      className={`block text-sm md:text-[0.8125rem] font-semibold ${
                         selected ? 'text-[#164e43]' : 'text-slate-900'
                       }`}
                     >
                       {item.label}
                     </span>
-                    <p className="text-[12px] text-slate-500 leading-snug">{item.description}</p>
+                    <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
                   </div>
                   <span
                     className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
@@ -476,10 +476,10 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
           </div>
 
           <div className="pt-1.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
+            <div className="flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
               <Label htmlFor="switch-use-customer-name" className="block cursor-pointer space-y-0.5 flex-1">
-                <p className="text-[13px] font-semibold text-slate-800">Llamar al cliente por su nombre</p>
-                <p className="text-[12px] font-normal text-slate-500">Usa el nombre del perfil de WhatsApp cuando esté disponible.</p>
+                <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">Llamar al cliente por su nombre</p>
+                <p className="text-xs font-normal text-slate-500">Usa el nombre del perfil de WhatsApp cuando esté disponible.</p>
               </Label>
               <Switch
                 id="switch-use-customer-name"
@@ -490,10 +490,10 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
+            <div className="flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
               <Label htmlFor="switch-avoid-robot-phrases" className="block cursor-pointer space-y-0.5 flex-1">
-                <p className="text-[13px] font-semibold text-slate-800">Evitar frases robóticas</p>
-                <p className="text-[12px] font-normal text-slate-500">Evita respuestas de asistente genérico o listas excesivas.</p>
+                <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">Evitar frases robóticas</p>
+                <p className="text-xs font-normal text-slate-500">Evita respuestas de asistente genérico o listas excesivas.</p>
               </Label>
               <Switch
                 id="switch-avoid-robot-phrases"
@@ -509,17 +509,17 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="group w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
+                className="group w-full min-h-11 md:min-h-0 px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-100/60 transition-colors cursor-pointer select-none"
               >
                 <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold text-slate-800">
+                  <div className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">
                     Reglas generales de conversación
                   </div>
-                  <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
+                  <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 truncate">
                     Indicaciones globales sobre cómo presentar productos y evitar preguntas repetidas.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43] shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#164e43] shrink-0">
                   <span>Editar reglas</span>
                   <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
                 </span>
@@ -533,7 +533,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                     onClick={() =>
                       patchConfig({ generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS })
                     }
-                    className="text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    className="min-h-11 md:min-h-0 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
                   >
                     Restaurar predeterminadas
                   </button>
@@ -545,13 +545,13 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 value={config.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS}
                 onChange={(e) => patchConfig({ generalInstructions: e.target.value })}
                 placeholder="Ej: Habla natural, no envíes todo el catálogo si el cliente no lo pidió, muestra un producto por mensaje y no vuelvas a preguntar datos que ya dio."
-                className="px-3 py-2 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
+                className="px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
               />
             </CollapsibleContent>
           </Collapsible>
 
           <div>
-            <Label className="block text-[12px] font-medium text-slate-700 mb-1">
+            <Label className="block text-xs font-medium text-slate-700 mb-1">
               Indicaciones adicionales del estilo de habla (opcional)
             </Label>
             <Textarea
@@ -560,14 +560,14 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               value={config.customInstructions}
               onChange={(e) => patchConfig({ customInstructions: e.target.value })}
               placeholder="Ej: Tutear siempre al cliente, usar modismos locales suaves y ofrecer envíos en el primer contacto."
-              className="px-3 py-2 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
+              className="px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
             />
           </div>
 
           {/* Real AI Tone Preview */}
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 sm:p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#164e43]">
+              <p className="text-xs md:text-[0.71875rem] font-semibold uppercase tracking-wide text-[#164e43]">
                 Prueba con IA real ({config.sellerName || 'Maya'} · {config.tone})
               </p>
               <div className="flex items-center gap-2">
@@ -582,19 +582,19 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                     setPreviewMatchedInfo(null);
                   }}
                 >
-                  <TabsList className="h-7 p-0.5 rounded-full bg-slate-200/70 border border-slate-200">
+                  <TabsList className="h-10 md:h-7 p-1 md:p-0.5 rounded-full bg-slate-200/70 border border-slate-200">
                     {(['borrador', 'publicado'] as const).map((m) => (
                       <TabsTrigger
                         key={m}
                         value={m}
-                        className="h-6 px-2.5 py-0 rounded-full text-[11px] font-semibold capitalize data-[state=active]:bg-[#164e43] data-[state=active]:text-white data-[state=active]:shadow-none"
+                        className="h-8 md:h-6 px-3 md:px-2.5 py-0 rounded-full text-xs md:text-[0.6875rem] font-semibold capitalize data-[state=active]:bg-[#164e43] data-[state=active]:text-white data-[state=active]:shadow-none select-none"
                       >
                         {m}
                       </TabsTrigger>
                     ))}
                   </TabsList>
                 </Tabs>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs md:text-[0.6875rem] text-slate-500">
                   {previewMode === 'publicado' ? 'Igual a WhatsApp' : 'Con tus cambios actuales'}
                 </span>
               </div>
@@ -607,30 +607,30 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   value={previewPrompt}
                   onChange={(e) => setPreviewPrompt(e.target.value)}
                   placeholder="Mensaje de prueba (ej: Hola, ¿qué productos tienes?)"
-                  className="h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800 shadow-none focus-visible:border-[#164e43]"
+                  className="h-11 md:h-9 px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.78125rem] text-slate-800 shadow-none focus-visible:border-[#164e43]"
                 />
                 {previewError ? (
-                  <p className="text-[12.5px] text-red-700 leading-relaxed">{previewError}</p>
+                  <p className="text-sm md:text-[0.78125rem] text-red-700 leading-relaxed">{previewError}</p>
                 ) : previewBubbles.length > 0 ? (
                   <div className="space-y-1.5">
                     {previewBubbles.map((bubble, bIdx) => (
                       <div
                         key={bIdx}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm md:text-[0.8125rem] text-slate-700 leading-relaxed whitespace-pre-line"
                       >
                         {bubble}
                       </div>
                     ))}
                     {previewMatchedInfo && (
-                      <p className="text-[11px] text-slate-500 px-1">{previewMatchedInfo}</p>
+                      <p className="text-xs md:text-[0.6875rem] text-slate-500 px-1">{previewMatchedInfo}</p>
                     )}
                   </div>
                 ) : previewReply ? (
-                  <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
+                  <p className="text-sm md:text-[0.8125rem] text-slate-700 leading-relaxed whitespace-pre-line">
                     {previewReply}
                   </p>
                 ) : (
-                  <p className="text-[12.5px] text-slate-500 leading-relaxed">
+                  <p className="text-sm md:text-[0.78125rem] text-slate-500 leading-relaxed">
                     Pulsa &quot;Probar con IA&quot; para probar el motor real en modo{' '}
                     <span className="font-semibold text-slate-700">
                       {previewMode === 'publicado' ? 'Publicado (WhatsApp)' : 'Borrador'}
@@ -639,7 +639,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button
                   type="button"
                   disabled={isTestingPreview}
@@ -692,7 +692,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                     }
                     setIsTestingPreview(false);
                   }}
-                  className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
+                  className="h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold"
                 >
                   {isTestingPreview ? 'Generando...' : 'Probar con IA'}
                 </Button>
@@ -700,7 +700,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   type="button"
                   variant="outline"
                   onClick={() => onNavigateSubTab('agente-flujos')}
-                  className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] hover:text-[#164e43]"
+                  className="h-11 md:h-9 rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-sm md:text-[0.78125rem] font-semibold text-[#164e43] hover:text-[#164e43]"
                 >
                   Personalizar flujo
                 </Button>
@@ -836,19 +836,19 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       {/* Mensaje inicial */}
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-[13px] font-semibold text-slate-900">Mensaje inicial</h2>
-          <p className="text-[11.5px] text-slate-500 mt-0.5">
+          <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Mensaje inicial</h2>
+          <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
             Define cómo inicia la conversación tu vendedor con el cliente.
           </p>
         </div>
-        <div className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[12.5px] text-slate-600">Se edita en Flujos y Reglas, en Saludo.</p>
+        <div className="px-3.5 py-2.5 md:py-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm md:text-[0.78125rem] text-slate-600">Se edita en Flujos y Reglas, en Saludo.</p>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => onNavigateSubTab('agente-flujos')}
-            className="h-8 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-semibold text-slate-800"
+            className="h-11 md:h-8 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-sm md:text-xs font-semibold text-slate-800"
           >
             Editar saludo
           </Button>
@@ -858,8 +858,8 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       {/* Derivación a atención humana */}
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-[13px] font-semibold text-slate-900">Derivación a atención humana</h2>
-          <p className="text-[11.5px] text-slate-500 mt-0.5">
+          <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Derivación a atención humana</h2>
+          <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
             Cuándo y cómo el vendedor transfiere la conversación a una persona.
           </p>
         </div>
@@ -868,18 +868,18 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           {/* Situaciones para derivar */}
           <div className="space-y-1.5 relative">
             <div className="flex items-center gap-1.5">
-              <Label className="text-[12.5px] font-semibold text-slate-900">Situaciones para derivar</Label>
+              <Label className="text-sm md:text-[0.78125rem] font-semibold text-slate-900">Situaciones para derivar</Label>
               <Popover open={showSituationsTooltip} onOpenChange={setShowSituationsTooltip}>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="relative before:absolute before:-inset-2.5 md:before:hidden text-slate-400 hover:text-slate-600 cursor-pointer inline-flex items-center justify-center"
                     aria-label="Ayuda situaciones para derivar"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
                   </button>
                 </PopoverTrigger>
-                <PopoverContent align="start" className="max-w-xs rounded-xl border-slate-200 p-2.5 text-[12px] text-slate-600 shadow-xl">
+                <PopoverContent align="start" className="max-w-[calc(100vw-1.5rem)] md:max-w-xs rounded-xl border-slate-200 p-2.5 text-xs text-slate-600 shadow-xl">
                   Cuando ocurra cualquiera de estas situaciones, Maya marcará la conversación como pendiente de atención humana.
                 </PopoverContent>
               </Popover>
@@ -889,14 +889,14 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               {config.handoffSituations.map((chip) => (
                 <span
                   key={chip}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-[12px] font-medium"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-xs font-medium"
                 >
                   <span>{chip}</span>
                   {canEdit && (
                     <button
                       type="button"
                       onClick={() => toggleSituation(chip)}
-                      className="hover:text-[#062019] cursor-pointer"
+                      className="relative before:absolute before:-inset-2 md:before:hidden hover:text-[#062019] cursor-pointer inline-flex items-center justify-center"
                       aria-label={`Quitar ${chip}`}
                     >
                       <IoCloseOutline className="w-3.5 h-3.5" />
@@ -916,7 +916,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     }
                   }}
                   placeholder="Agregar otra situación y presiona Enter..."
-                  className="flex-1 min-w-[180px] h-auto border-0 shadow-none text-[12.5px] text-slate-800 py-0.5 px-1 bg-transparent focus-visible:ring-0"
+                  className="flex-1 min-w-[11.25rem] h-11 md:h-auto border-0 shadow-none text-base md:text-[0.78125rem] text-slate-800 py-0.5 px-1 bg-transparent focus-visible:ring-0"
                 />
               )}
             </div>
@@ -929,7 +929,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                       key={sug}
                       type="button"
                       onClick={() => toggleSituation(sug)}
-                      className="px-3 py-1 rounded-full border border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12px] font-medium text-slate-700 transition-colors cursor-pointer"
+                      className="min-h-11 md:min-h-0 px-3 py-1.5 md:py-1 rounded-full border border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-xs font-medium text-slate-700 transition-colors cursor-pointer select-none active:scale-[0.98]"
                     >
                       {sug}
                     </button>
@@ -940,22 +940,22 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           </div>
 
           {/* Pausar al transferir */}
-          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2.5 relative">
+          <div className="pt-2.5 border-t border-slate-100 min-h-11 md:min-h-0 flex items-center justify-between gap-2.5 relative">
             <div className="flex items-center gap-1.5">
-              <Label htmlFor="switch-pause-transfer" className="text-[12.5px] font-semibold text-slate-900 cursor-pointer">
+              <Label htmlFor="switch-pause-transfer" className="text-sm md:text-[0.78125rem] font-semibold text-slate-900 cursor-pointer">
                 Pausar al transferir
               </Label>
               <Popover open={showPauseTooltip} onOpenChange={setShowPauseTooltip}>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="relative before:absolute before:-inset-2.5 md:before:hidden text-slate-400 hover:text-slate-600 cursor-pointer inline-flex items-center justify-center"
                     aria-label="Ayuda pausar al transferir"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
                   </button>
                 </PopoverTrigger>
-                <PopoverContent align="start" className="max-w-xs rounded-xl border-slate-200 p-2.5 text-[12px] text-slate-700 shadow-xl">
+                <PopoverContent align="start" className="max-w-[calc(100vw-1.5rem)] md:max-w-xs rounded-xl border-slate-200 p-2.5 text-xs text-slate-700 shadow-xl">
                   El vendedor se pausa automáticamente cuando transfiere la conversación.
                 </PopoverContent>
               </Popover>
@@ -972,7 +972,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
           {/* Mensaje al derivar */}
           <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-            <Label className="block text-[12.5px] font-semibold text-slate-900">
+            <Label className="block text-sm md:text-[0.78125rem] font-semibold text-slate-900">
               Mensaje al derivar <span className="text-slate-400 font-normal">(Opcional)</span>
             </Label>
             <Textarea
@@ -980,7 +980,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               disabled={!canEdit}
               value={config.transferMessage}
               onChange={(e) => patchConfig({ transferMessage: e.target.value })}
-              className="px-3 py-2 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
+              className="px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
             />
           </div>
         </div>
@@ -990,8 +990,8 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2.5">
           <div>
-            <h2 className="text-[13px] font-semibold text-slate-900">Horario fuera de atención</h2>
-            <p className="text-[11.5px] text-slate-500 mt-0.5">
+            <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Horario fuera de atención</h2>
+            <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
               Define cuándo enviar un aviso automático fuera del horario operativo.
             </p>
           </div>
@@ -1006,7 +1006,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
         <div className="p-3 sm:p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3 py-2">
-            <div className="flex items-center gap-2 text-[12.5px] text-slate-700">
+            <div className="flex items-center gap-2 text-sm md:text-[0.78125rem] text-slate-700">
               <IoTimeOutline className="w-4 h-4 text-[#164e43]" />
               <span>
                 {config.offlineSchedule.filter((d) => d.enabled).length} días con horario activo configurado
@@ -1017,7 +1017,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               variant="outline"
               size="sm"
               onClick={() => setScheduleModalOpen(true)}
-              className="h-8 rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12px] font-semibold text-[#164e43] hover:text-[#164e43]"
+              className="h-11 md:h-8 rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-sm md:text-xs font-semibold text-[#164e43] hover:text-[#164e43]"
             >
               {canEdit ? 'Días y horario' : 'Ver horario'}
             </Button>
@@ -1025,7 +1025,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
           {config.offlineEnabled && (
             <div>
-              <Label className="block text-[12px] font-medium text-slate-700 mb-1">
+              <Label className="block text-xs font-medium text-slate-700 mb-1">
                 Mensaje fuera de horario
               </Label>
               <Textarea
@@ -1033,7 +1033,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                 disabled={!canEdit}
                 value={config.offlineMessage}
                 onChange={(e) => patchConfig({ offlineMessage: e.target.value })}
-                className="px-3 py-2 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
+                className="px-3 py-2 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43]"
               />
             </div>
           )}
@@ -1045,17 +1045,17 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="group w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
+            className="group w-full min-h-11 md:min-h-0 px-3.5 py-2.5 md:py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
           >
             <div className="min-w-0">
-              <h2 className="text-[13.5px] font-bold text-slate-900">
+              <h2 className="text-sm md:text-[0.84375rem] font-bold text-slate-900">
                 Análisis de audios, imágenes y stickers
               </h2>
-              <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
+              <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 truncate">
                 Personaliza qué debe identificar el agente cuando un cliente envía notas de voz, fotos, comprobantes o stickers.
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#164e43] shrink-0">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#164e43] shrink-0">
               <span>Avanzado</span>
               <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
             </span>
@@ -1067,14 +1067,14 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               <button
                 type="button"
                 onClick={() => patchConfig({ mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS } })}
-                className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                className="min-h-11 md:min-h-0 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
               >
                 Restaurar predeterminadas
               </button>
             </div>
           )}
           <div>
-            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+            <Label className="block text-sm md:text-[0.78125rem] font-medium text-slate-700 mb-1.5">
               Instrucción para imágenes y videos
             </Label>
             <Textarea
@@ -1092,11 +1092,11 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   },
                 })
               }
-              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
+              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
             />
           </div>
           <div>
-            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+            <Label className="block text-sm md:text-[0.78125rem] font-medium text-slate-700 mb-1.5">
               Instrucción para stickers
             </Label>
             <Textarea
@@ -1114,12 +1114,12 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   },
                 })
               }
-              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
+              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
             />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
-              <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              <Label className="block text-sm md:text-[0.78125rem] font-medium text-slate-700 mb-1.5">
                 Instrucción de transcripción de audio
               </Label>
               <Textarea
@@ -1137,11 +1137,11 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     },
                   })
                 }
-                className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
+                className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
               />
             </div>
             <div>
-              <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              <Label className="block text-sm md:text-[0.78125rem] font-medium text-slate-700 mb-1.5">
                 Token de silencio
               </Label>
               <Input
@@ -1159,7 +1159,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     },
                   })
                 }
-                className="h-auto px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
+                className="h-11 md:h-auto px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900 shadow-none focus-visible:border-[#164e43]"
               />
             </div>
           </div>
@@ -1168,21 +1168,21 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
       {/* Modal Días y horario */}
       <Dialog open={scheduleModalOpen} onOpenChange={setScheduleModalOpen}>
-        <DialogContent className="sm:max-w-lg rounded-2xl p-0 overflow-hidden gap-0">
-          <DialogHeader className="px-3.5 py-2.5 border-b border-slate-100 text-left space-y-0.5">
-            <DialogTitle className="text-[15px] font-bold text-slate-900">Días y horario</DialogTitle>
-            <DialogDescription className="text-[12px] text-slate-500">
+        <DialogContent className="h-dvh w-full max-w-none rounded-none md:h-auto md:max-w-[32rem] md:rounded-2xl p-0 overflow-hidden gap-0 flex flex-col">
+          <DialogHeader className="px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-3 border-b border-slate-100 text-left space-y-0.5 shrink-0">
+            <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">Días y horario</DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
               Configura el horario en que el vendedor atiende en tiempo real.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-3 sm:p-3.5 space-y-1.5 max-h-[65dvh] overflow-y-auto">
+          <div className="flex-1 p-3 sm:p-3.5 space-y-2 md:space-y-1.5 md:max-h-[65dvh] overflow-y-auto">
             {config.offlineSchedule.map((row, idx) => (
               <div
                 key={row.day}
-                className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border border-slate-200/80 bg-white"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 md:px-2.5 py-2 md:py-1.5 rounded-xl border border-slate-200/80 bg-white"
               >
-                <Label className="flex items-center gap-2 min-w-[115px] cursor-pointer">
+                <Label className="flex items-center gap-2 min-w-[7.1875rem] min-h-11 md:min-h-0 cursor-pointer">
                   <Checkbox
                     disabled={!canEdit}
                     checked={row.enabled}
@@ -1194,11 +1194,11 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     }}
                     className="data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
                   />
-                  <span className="text-[12.5px] font-semibold text-slate-800">{row.day}</span>
+                  <span className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">{row.day}</span>
                 </Label>
 
                 {row.enabled ? (
-                  <div className="flex items-center gap-1.5 text-[12px]">
+                  <div className="flex items-center gap-1.5 text-sm md:text-xs">
                     <Input
                       type="time"
                       disabled={!canEdit}
@@ -1209,7 +1209,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                         );
                         patchConfig({ offlineSchedule: next });
                       }}
-                      className="w-auto h-auto px-2 py-1 rounded-lg border-slate-200 text-slate-800 shadow-none"
+                      className="w-auto h-11 md:h-auto px-2.5 md:px-2 py-1 rounded-xl md:rounded-lg border-slate-200 text-base md:text-xs text-slate-800 shadow-none"
                     />
                     <span className="text-slate-400">a</span>
                     <Input
@@ -1222,21 +1222,21 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                         );
                         patchConfig({ offlineSchedule: next });
                       }}
-                      className="w-auto h-auto px-2 py-1 rounded-lg border-slate-200 text-slate-800 shadow-none"
+                      className="w-auto h-11 md:h-auto px-2.5 md:px-2 py-1 rounded-xl md:rounded-lg border-slate-200 text-base md:text-xs text-slate-800 shadow-none"
                     />
                   </div>
                 ) : (
-                  <span className="text-[11.5px] text-slate-400 italic">Cerrado</span>
+                  <span className="text-xs md:text-[0.71875rem] text-slate-400 italic">Cerrado</span>
                 )}
               </div>
             ))}
           </div>
 
-          <DialogFooter className="px-3.5 py-2.5 border-t border-slate-100 bg-slate-50/50">
+          <DialogFooter className="px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:py-2.5 border-t border-slate-100 bg-slate-50/50 flex-col-reverse sm:flex-row gap-2 shrink-0">
             <Button
               type="button"
               onClick={() => setScheduleModalOpen(false)}
-              className="h-8.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
+              className="w-full sm:w-auto h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold"
             >
               {canEdit ? 'Guardar horario' : 'Cerrar'}
             </Button>
@@ -1582,7 +1582,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.1} color="#cbd5e1" />
 
         <Panel position="top-left" className="!m-3 flex flex-col gap-2">
-          <div className="inline-flex items-center gap-0.5 rounded-2xl bg-white border border-slate-200/90 shadow-md px-2 py-1.5 text-[12.5px]">
+          <div className="inline-flex items-center gap-0.5 rounded-2xl bg-white border border-slate-200/90 shadow-md px-2 py-1.5 text-sm md:text-[0.78125rem]">
             {!isMobile && !readOnly && (
               <>
                 <button
@@ -1627,7 +1627,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               </button>
             )}
 
-            <span className="px-2 text-[12.5px] font-semibold text-slate-800 tabular-nums min-w-[42px] text-center">
+            <span className="px-2 text-xs md:text-[0.78125rem] font-semibold text-slate-800 tabular-nums min-w-[2.625rem] text-center">
               {zoomPct}%
             </span>
 
@@ -1653,7 +1653,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
                 runAutoFit(250);
               }}
               title="Ajustar vista"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              className="h-11 w-11 md:h-auto md:w-auto flex items-center justify-center md:p-1.5 rounded-xl md:rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer select-none"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
@@ -1669,7 +1669,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
                   window.setTimeout(() => runAutoFit(250), 60);
                 }}
                 title="Organizar jerarquía"
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                className="h-11 w-11 md:h-auto md:w-auto flex items-center justify-center md:p-1.5 rounded-xl md:rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer select-none"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="9" y="3" width="6" height="4" rx="1" />
@@ -1686,7 +1686,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
 
                 {clearConfirmInline ? (
                   <div className="inline-flex items-center gap-1.5 pl-1 pr-0.5 animate-fade-in">
-                    <span className="text-[12px] font-semibold text-slate-700 whitespace-nowrap">
+                    <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
                       ¿Borrar todo?
                     </span>
                     <button
@@ -1731,7 +1731,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
           <button
             type="button"
             onClick={onOpenGuide}
-            className="self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-sm text-[12px] font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
+            className="self-start min-h-11 md:min-h-0 inline-flex items-center gap-1.5 px-3.5 md:px-3 py-2 md:py-1.5 rounded-full bg-white border border-slate-200/90 shadow-sm text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer select-none active:scale-[0.98]"
           >
             <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
             <span>Ver la guía</span>
@@ -2934,16 +2934,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col rounded-none md:rounded-2xl border-0 md:border md:border-slate-200/90 bg-white overflow-hidden pb-14 md:pb-0">
+    <div className="flex-1 min-h-0 flex flex-col rounded-none md:rounded-2xl border-0 md:border md:border-slate-200/90 bg-white overflow-hidden pb-[max(3.5rem,calc(3.5rem+env(safe-area-inset-bottom)))] md:pb-0">
       {/* Mobile Top Bar (< lg) matching 163618 / 163628 (Emerald theme, zero purple) */}
       <div className="flex lg:hidden px-2.5 py-1.5 border-b border-slate-200/80 bg-white items-center justify-between gap-2 shrink-0 relative">
         <button
           type="button"
           onClick={() => setTutorialsOpen(true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-semibold text-slate-800 cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer shrink-0 select-none active:scale-[0.98]"
         >
           <span className="w-5 h-5 rounded-full border border-[#bbf7d0] bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-            <svg className="w-2.5 h-2.5 translate-x-[0.5px]" viewBox="0 0 16 16" fill="currentColor">
+            <svg className="w-2.5 h-2.5 translate-x-[0.03125rem]" viewBox="0 0 16 16" fill="currentColor">
               <path d="M4.5 2.8a.6.6 0 0 1 .9-.52l8 4.9a.6.6 0 0 1 0 1.04l-8 4.9a.6.6 0 0 1-.9-.52V2.8Z" />
             </svg>
           </span>
@@ -2955,7 +2955,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             type="button"
             onClick={() => setWorkspacePane('copiloto')}
             aria-label="Modo Copiloto y Chat"
-            className={`w-9 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-11 h-11 md:w-9 md:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer select-none active:scale-[0.98] ${
               workspacePane === 'copiloto' || workspacePane === 'chat'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
@@ -2967,7 +2967,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             type="button"
             onClick={() => setWorkspacePane('flujo')}
             aria-label="Modo Flujo"
-            className={`w-9 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-11 h-11 md:w-9 md:h-8 rounded-full flex items-center justify-center transition-all cursor-pointer select-none active:scale-[0.98] ${
               workspacePane === 'flujo'
                 ? 'bg-white text-[#164e43] shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
@@ -2987,13 +2987,13 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             <button
               type="button"
               onClick={handlePublish}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-11 px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shadow-2xs cursor-pointer select-none active:scale-[0.98]"
             >
-              <IoCloudUploadOutline className="w-3.5 h-3.5" />
+              <IoCloudUploadOutline className="w-4 h-4" />
               <span>Publicar</span>
             </button>
           ) : (
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold">
               Solo lectura
             </span>
           )}
@@ -3002,14 +3002,14 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             type="button"
             onClick={() => setTopMenuOpen((v) => !v)}
             aria-label="Más opciones"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer select-none active:scale-[0.98]"
           >
             <IoEllipsisVerticalOutline className="w-4 h-4" />
           </button>
 
           {topMenuOpen && (
-            <div className="absolute right-0 top-10 z-50 w-60 rounded-2xl border border-slate-200 bg-white shadow-2xl p-1.5 space-y-0.5">
-              <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between text-[11.5px]">
+            <div className="absolute right-0 top-12 z-50 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white shadow-2xl p-1.5 space-y-0.5">
+              <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-600">{relativeSaveLabel}</span>
                 <span className="inline-flex items-center gap-1 text-slate-500">
                   <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
@@ -3023,10 +3023,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   clearOtherDrawers();
                   setAnalysisOpen(true);
                 }}
-                className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 flex items-center justify-between cursor-pointer"
+                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-800 flex items-center justify-between cursor-pointer select-none"
               >
                 <span>Analizar flujo</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
                   {diagnostics.length}
                 </span>
               </button>
@@ -3036,7 +3036,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   setTopMenuOpen(false);
                   setWorkspacePane('chat');
                 }}
-                className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
+                className="w-full min-h-11 flex items-center text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-800 cursor-pointer select-none"
               >
                 Chat de prueba en vivo
               </button>
@@ -3046,7 +3046,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   setTopMenuOpen(false);
                   setTextRulesOpen(true);
                 }}
-                className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
+                className="w-full min-h-11 flex items-center text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-800 cursor-pointer select-none"
               >
                 Tus reglas en texto
               </button>
@@ -3054,10 +3054,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 <button
                   type="button"
                   onClick={handleDiscardToLastPublished}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
+                  className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer select-none"
                 >
-                  <p className="text-[12.5px] font-semibold text-rose-700">Descartar cambios</p>
-                  <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
+                  <p className="text-sm font-semibold text-rose-700">Descartar cambios</p>
+                  <p className="text-xs text-slate-400">Vuelve a la última publicación</p>
                 </button>
               )}
             </div>
@@ -3067,7 +3067,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
       {/* Mobile Read-Only Flujo Notice Banner */}
       {workspacePane === 'flujo' && (
-        <div className="lg:hidden px-3 py-1.5 bg-slate-100/95 border-b border-slate-200/70 text-center text-[11.5px] font-medium text-slate-600 shrink-0">
+        <div className="lg:hidden px-3 py-1.5 bg-slate-100/95 border-b border-slate-200/70 text-center text-xs font-medium text-slate-600 shrink-0">
           El flujo se lee acá; para armarlo, ábrelo desde la computadora.
         </div>
       )}
@@ -3075,7 +3075,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       {/* Desktop Top Bar (lg+) */}
       <div className="hidden lg:flex px-3.5 py-1.5 border-b border-slate-200/80 bg-white flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-medium text-slate-500">Vista</span>
+          <span className="text-xs font-medium text-slate-500">Vista</span>
           <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200/60">
             {(
               [
@@ -3090,7 +3090,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   key={mId}
                   type="button"
                   onClick={() => setWorkspacePane(mId)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[0.78125rem] font-semibold transition-all cursor-pointer select-none ${
                     active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -3106,17 +3106,17 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           <button
             type="button"
             onClick={() => setTutorialsOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-medium text-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[0.78125rem] font-medium text-slate-800 cursor-pointer select-none"
           >
             <IoSchoolOutline className="w-3.5 h-3.5 text-[#164e43]" />
             <span>Tutoriales</span>
-            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">1</span>
+            <span className="text-[0.6875rem] font-semibold text-slate-500 tabular-nums">1</span>
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 relative">
           {!canEdit && (
-            <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[12px] font-semibold">
+            <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold">
               Solo lectura · Rol Usuario
             </span>
           )}
@@ -3126,19 +3126,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               clearOtherDrawers();
               setAnalysisOpen(true);
             }}
-            className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-[12px] font-semibold cursor-pointer tabular-nums hover:bg-amber-100/70 transition-colors"
+            className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-xs font-semibold cursor-pointer tabular-nums hover:bg-amber-100/70 transition-colors select-none"
           >
             {diagnostics.length} {diagnostics.length === 1 ? 'aviso' : 'avisos'}
           </button>
 
           {canEdit && (
             <>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-[12px] font-medium">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-xs font-medium">
                 <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
                 <span>{relativeSaveLabel}</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 px-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 px-1.5">
                 <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                 <span>{hasUnsaved ? 'Cambios sin publicar' : 'Publicado'}</span>
               </span>
@@ -3151,7 +3151,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               clearOtherDrawers();
               setAnalysisOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[0.78125rem] font-semibold text-slate-800 cursor-pointer select-none"
           >
             <IoSparklesOutline className="w-3.5 h-3.5 text-[#164e43]" />
             <span>Analizar</span>
@@ -3161,7 +3161,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             <button
               type="button"
               onClick={handlePublish}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[0.78125rem] font-semibold shadow-2xs cursor-pointer select-none active:scale-[0.98]"
             >
               <IoCloudUploadOutline className="w-3.5 h-3.5" />
               <span>Publicar</span>
@@ -3172,7 +3172,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             <button
               type="button"
               onClick={() => setTopMenuOpen((v) => !v)}
-              className="w-8 h-8 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+              className="w-8 h-8 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer select-none"
             >
               <IoEllipsisVerticalOutline className="w-4 h-4" />
             </button>
@@ -3184,10 +3184,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     setTopMenuOpen(false);
                     setTextRulesOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer select-none"
                 >
-                  <p className="text-[12.5px] font-semibold text-slate-900">Tus reglas en texto</p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[0.78125rem] font-semibold text-slate-900">Tus reglas en texto</p>
+                  <p className="text-[0.6875rem] text-slate-400">
                     {canEdit ? 'Ver, copiar o editar en texto' : 'Ver o copiar reglas en texto'}
                   </p>
                 </button>
@@ -3195,10 +3195,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   <button
                     type="button"
                     onClick={handleDiscardToLastPublished}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer select-none"
                   >
-                    <p className="text-[12.5px] font-semibold text-slate-900">Descartar cambios</p>
-                    <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
+                    <p className="text-[0.78125rem] font-semibold text-slate-900">Descartar cambios</p>
+                    <p className="text-[0.6875rem] text-slate-400">Vuelve a la última publicación</p>
                   </button>
                 )}
               </div>
@@ -3212,19 +3212,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         {/* Left Split Pane for Copiloto (Maya BETA) */}
         {canEdit && workspacePane === 'copiloto' && (
           <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
-            <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] relative shrink-0">
+            <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between gap-2 text-xs relative shrink-0">
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="hidden sm:inline text-[13.5px] font-bold text-slate-900">Maya</span>
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold tracking-wide">
+                <span className="hidden sm:inline text-sm font-bold text-slate-900">Maya</span>
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-xs md:text-[0.625rem] font-bold tracking-wide">
                   BETA
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5 sm:gap-3 text-slate-700 font-medium min-w-0 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1.5 sm:gap-3 text-slate-700 font-medium min-w-0 overflow-x-auto no-scrollbar">
                 <button
                   type="button"
                   onClick={() => void handleNewCopilotConversation()}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-2 md:px-0 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0 select-none"
                 >
                   <IoAddOutline className="w-3.5 h-3.5" />
                   <span>Nueva conversación</span>
@@ -3233,7 +3233,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCopilotHistoryOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-2 md:px-0 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0 select-none"
                 >
                   <IoTimeOutline className="w-3.5 h-3.5" />
                   <span>Historial</span>
@@ -3242,7 +3242,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openGlobalFeedbackModal()}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-2 md:px-0 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0 select-none"
                 >
                   <IoStarOutline className="w-3.5 h-3.5" />
                   <span>Dar mi opinión</span>
@@ -3250,7 +3250,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               </div>
 
               {copilotHistoryOpen && (
-                <div className="absolute right-3 top-10 z-30 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1 text-[12px]">
+                <div className="absolute right-3 top-12 md:top-10 z-30 w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1 text-xs">
                   <p className="px-2 py-1 font-bold text-slate-900">Conversaciones recientes</p>
                   {copilotSessions.map((sess) => (
                     <button
@@ -3260,14 +3260,14 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         setActiveCopilotSessionId(sess.id);
                         setCopilotHistoryOpen(false);
                       }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 cursor-pointer ${
+                      className={`w-full min-h-11 md:min-h-0 text-left px-2.5 py-2 md:py-1.5 rounded-lg flex items-center justify-between gap-2 cursor-pointer select-none ${
                         sess.id === activeCopilotSessionId
                           ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       <span className="truncate">{sess.title}</span>
-                      <span className="text-[10.5px] opacity-70">{sess.messages.length}</span>
+                      <span className="text-xs md:text-[0.65625rem] opacity-70">{sess.messages.length}</span>
                     </button>
                   ))}
                 </div>
@@ -3280,23 +3280,23 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   <div className="w-10 h-10 rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] flex items-center justify-center shadow-xs mb-1.5">
                     <IoSparklesOutline className="w-5 h-5" />
                   </div>
-                  <h3 className="text-[20px] sm:text-[22px] font-extrabold tracking-tight text-slate-900 leading-none">
+                  <h3 className="text-xl sm:text-[1.375rem] font-extrabold tracking-tight text-slate-900 leading-none">
                     Maya
                   </h3>
-                  <p className="mt-1 text-[13.5px] font-semibold text-slate-700">
+                  <p className="mt-1 text-sm md:text-[0.84375rem] font-semibold text-slate-700">
                     ¿Qué cambiamos hoy, {settings.businessName || 'tu tienda'}?
                   </p>
 
-                  <div className="mt-2.5 w-full max-w-[390px] rounded-xl border border-slate-200/90 bg-white divide-y divide-slate-200/80 overflow-hidden shadow-2xs text-left">
+                  <div className="mt-2.5 w-full max-w-[24.375rem] rounded-xl border border-slate-200/90 bg-white divide-y divide-slate-200/80 overflow-hidden shadow-2xs text-left">
                     <button
                       type="button"
                       onClick={() =>
                         void sendCopilotPrompt('Ayúdame a mejorar y configurar mi vendedor')
                       }
-                      className="w-full px-3 py-2 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                      className="w-full min-h-11 px-3 py-2.5 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left select-none active:scale-[0.99]"
                     >
                       <IoSparklesOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span className="text-[12.5px] font-medium text-slate-800 leading-snug">
+                      <span className="text-xs md:text-[0.78125rem] font-medium text-slate-800 leading-snug">
                         Ayúdame a mejorar y configurar mi vendedor
                       </span>
                     </button>
@@ -3305,10 +3305,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                       onClick={() =>
                         void sendCopilotPrompt('Cambia cómo saluda mi vendedor a un cliente nuevo')
                       }
-                      className="w-full px-3 py-2 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                      className="w-full min-h-11 px-3 py-2.5 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left select-none active:scale-[0.99]"
                     >
                       <IoCreateOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span className="text-[12.5px] font-medium text-slate-800 leading-snug">
+                      <span className="text-xs md:text-[0.78125rem] font-medium text-slate-800 leading-snug">
                         Cambia cómo saluda mi vendedor a un cliente nuevo
                       </span>
                     </button>
@@ -3319,10 +3319,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                           'Revisa el chat con un cliente y dime por qué no cerró la venta'
                         )
                       }
-                      className="w-full px-3 py-2 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                      className="w-full min-h-11 px-3 py-2.5 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left select-none active:scale-[0.99]"
                     >
                       <IoEyeOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span className="text-[12.5px] font-medium text-slate-800 leading-snug">
+                      <span className="text-xs md:text-[0.78125rem] font-medium text-slate-800 leading-snug">
                         Revisa el chat con un cliente y dime por qué no cerró la venta
                       </span>
                     </button>
@@ -3331,10 +3331,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                       onClick={() =>
                         void sendCopilotPrompt('Agrega una pregunta frecuente a mi vendedor')
                       }
-                      className="w-full px-3 py-2 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                      className="w-full min-h-11 px-3 py-2.5 flex items-center gap-2 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left select-none active:scale-[0.99]"
                     >
                       <IoChatbubbleEllipsesOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span className="text-[12.5px] font-medium text-slate-800 leading-snug">
+                      <span className="text-xs md:text-[0.78125rem] font-medium text-slate-800 leading-snug">
                         Agrega una pregunta frecuente a mi vendedor
                       </span>
                     </button>
@@ -3347,7 +3347,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   className={`flex ${item.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-[12.5px] leading-snug ${
+                    className={`max-w-[88%] rounded-2xl px-3.5 py-2 text-sm md:text-[0.78125rem] leading-snug ${
                       item.role === 'user'
                         ? 'bg-slate-100 text-slate-900'
                         : item.isError
@@ -3359,7 +3359,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
                     {item.suggestedProducts && item.suggestedProducts.length > 0 && (
                       <div className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
-                        <p className="text-[11.5px] font-medium text-slate-500 px-0.5">
+                        <p className="text-xs md:text-[0.71875rem] font-medium text-slate-500 px-0.5">
                           Productos disponibles
                         </p>
                         <div className="space-y-1.5">
@@ -3370,7 +3370,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                               onClick={() => {
                                 setCopilotInput(`Crea una regla automática para el producto "${p.name}"`);
                               }}
-                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-[12.5px] font-semibold text-slate-900 cursor-pointer transition-colors"
+                              className="w-full min-h-11 px-3 py-2.5 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-sm md:text-[0.78125rem] font-semibold text-slate-900 cursor-pointer transition-colors select-none active:scale-[0.98]"
                             >
                               <span className="truncate">{p.name}</span>
                               <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -3381,7 +3381,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     )}
 
                     {item.appliedSummary && (
-                      <p className="mt-1.5 text-[11.5px] font-semibold text-[#164e43]">
+                      <p className="mt-1.5 text-xs md:text-[0.71875rem] font-semibold text-[#164e43]">
                         ✓ {item.appliedSummary}
                       </p>
                     )}
@@ -3425,20 +3425,20 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                           }
                           notifyAction('Cambio aplicado al borrador del flujo', 'success');
                         }}
-                        className="mt-2 px-3 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold cursor-pointer"
+                        className="mt-2 min-h-11 md:min-h-0 px-3 py-2 md:py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs md:text-[0.71875rem] font-semibold cursor-pointer select-none active:scale-[0.98]"
                       >
                         Aplicar al flujo
                       </button>
                     )}
 
-                    <div className="mt-1.5 flex items-center justify-between gap-3 text-[10.5px] text-slate-400">
+                    <div className="mt-1.5 flex items-center justify-between gap-3 text-xs md:text-[0.65625rem] text-slate-400">
                       <button
                         type="button"
                         onClick={() => {
                           navigator.clipboard?.writeText(item.text).catch(() => {});
                           notifyAction('Mensaje copiado');
                         }}
-                        className="hover:text-slate-600 cursor-pointer"
+                        className="relative before:absolute before:-inset-2.5 md:before:hidden hover:text-slate-600 cursor-pointer"
                       >
                         <IoCopyOutline className="w-3.5 h-3.5" />
                       </button>
@@ -3455,14 +3455,14 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               <div ref={copilotEndRef} />
             </div>
 
-            <div className="p-2.5 border-t border-slate-100 bg-white space-y-1.5 relative shrink-0">
+            <div className="p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:pb-2.5 border-t border-slate-100 bg-white space-y-1.5 relative shrink-0">
               {showTestChip && (
                 <div className="flex items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-[12px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-600">
                     <button
                       type="button"
                       onClick={() => setWorkspacePane('chat')}
-                      className="hover:text-[#164e43] cursor-pointer"
+                      className="relative before:absolute before:-inset-y-2 before:-inset-x-1 md:before:hidden hover:text-[#164e43] cursor-pointer select-none"
                     >
                       + Chat de prueba
                     </button>
@@ -3470,7 +3470,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                       type="button"
                       onClick={() => setShowTestChip(false)}
                       aria-label="Ocultar acceso rápido"
-                      className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="relative before:absolute before:-inset-2.5 md:before:hidden text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
                       <IoCloseOutline className="w-3.5 h-3.5" />
                     </button>
@@ -3486,7 +3486,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                       variant="ghost"
                       size="icon-sm"
                       aria-label="Autorizaciones de Maya"
-                      className={`w-8 h-8 rounded-full shrink-0 ${
+                      className={`w-11 h-11 md:w-8 md:h-8 rounded-full shrink-0 select-none active:scale-[0.98] ${
                         copilotAuthOpen
                           ? 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                           : 'text-slate-500 hover:bg-slate-100'
@@ -3499,9 +3499,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     side="top"
                     align="start"
                     sideOffset={10}
-                    className="w-72 rounded-2xl border-slate-200 shadow-2xl p-4 space-y-2.5"
+                    className="w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border-slate-200 shadow-2xl p-4 space-y-2.5"
                   >
-                    <p className="text-[12.5px] font-semibold text-slate-700">
+                    <p className="text-sm md:text-[0.78125rem] font-semibold text-slate-700">
                       Autorizaciones (24 h)
                     </p>
                     <Label
@@ -3529,10 +3529,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         className="mt-0.5 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
                       />
                       <div>
-                        <p className="text-[13px] font-semibold text-slate-900">
+                        <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                           Aplicar cambios automáticamente
                         </p>
-                        <p className="text-[12px] text-slate-500 leading-snug mt-0.5">
+                        <p className="text-xs text-slate-500 leading-snug mt-0.5">
                           Maya aplica al borrador cada revisión completa que termine
                         </p>
                       </div>
@@ -3540,12 +3540,12 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   </PopoverContent>
                 </Popover>
 
-                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200/90 bg-white focus-within:border-[#164e43]">
+                <div className="flex-1 flex items-center gap-2 px-3 py-1 md:py-1.5 rounded-full border border-slate-200/90 bg-white focus-within:border-[#164e43]">
                   <button
                     type="button"
                     onClick={() => setTextRulesOpen(true)}
                     title="Ver reglas en texto"
-                    className="p-1 rounded-full text-slate-400 hover:text-[#164e43] cursor-pointer shrink-0"
+                    className="h-9 w-9 md:h-auto md:w-auto md:p-1 flex items-center justify-center rounded-full text-slate-400 hover:text-[#164e43] cursor-pointer shrink-0 select-none"
                   >
                     <IoDocumentTextOutline className="w-4 h-4" />
                   </button>
@@ -3554,7 +3554,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     value={copilotInput}
                     onChange={(e) => setCopilotInput(e.target.value)}
                     placeholder="¡Pregúntale algo a Maya!"
-                    className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
+                    className="flex-1 min-w-0 h-10 md:h-auto border-0 shadow-none bg-transparent px-0 py-0 text-base md:text-[0.8125rem] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                   />
                   {sentPromptsHistory.length > 0 && (
                     <div className="flex flex-col -my-1 shrink-0">
@@ -3569,7 +3569,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                           setPromptHistoryCursor(nextIdx);
                           setCopilotInput(sentPromptsHistory[nextIdx] || '');
                         }}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer leading-none"
+                        className="px-1 py-0.5 text-slate-400 hover:text-slate-700 cursor-pointer leading-none"
                       >
                         <IoChevronUpOutline className="w-3 h-3" />
                       </button>
@@ -3587,7 +3587,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                             setCopilotInput(sentPromptsHistory[nextIdx] || '');
                           }
                         }}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer leading-none"
+                        className="px-1 py-0.5 text-slate-400 hover:text-slate-700 cursor-pointer leading-none"
                       >
                         <IoChevronDownOutline className="w-3 h-3" />
                       </button>
@@ -3599,7 +3599,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   type="submit"
                   size="icon"
                   aria-label={copilotInput.trim() ? 'Enviar a Maya' : 'Dictar por voz'}
-                  className={`w-9 h-9 rounded-full text-white shrink-0 ${
+                  className={`w-11 h-11 md:w-9 md:h-9 rounded-full text-white shrink-0 select-none active:scale-[0.98] ${
                     isListeningMic
                       ? 'bg-rose-600 hover:bg-rose-700 animate-pulse'
                       : 'bg-slate-900 hover:bg-[#164e43]'
@@ -3619,12 +3619,12 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         {/* Left Split Pane for Live Chat Mode */}
         {workspacePane === 'chat' && (
           <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
-            <div className="px-3 py-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px] shrink-0">
+            <div className="px-3 py-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setWorkspacePane('copiloto')}
-                  className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                  className="lg:hidden inline-flex items-center gap-1 min-h-11 px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer select-none active:scale-[0.98]"
                 >
                   <IoArrowBackOutline className="w-3.5 h-3.5" />
                   <span>Maya</span>
@@ -3637,7 +3637,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     setSimConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
                     setSimMessages([]);
                   }}
-                  className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-2 md:px-0 font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer select-none"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Nueva</span>
@@ -3655,7 +3655,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         setSimConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
                         setSimMessages([]);
                       }}
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
+                      className={`min-h-10 md:min-h-0 px-3 md:px-2.5 py-1.5 md:py-0.5 rounded-full text-xs md:text-[0.6875rem] font-semibold capitalize cursor-pointer transition-colors select-none ${
                         simTestMode === m
                           ? 'bg-[#164e43] text-white'
                           : 'text-slate-600 hover:text-slate-900'
@@ -3675,10 +3675,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-3.5 space-y-2.5 bg-slate-50/40">
               {simMessages.length === 0 && !isSimTyping && (
                 <div className="py-6 text-center space-y-1.5 px-3">
-                  <p className="text-[13px] font-semibold text-slate-700">
+                  <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-700">
                     Simulador en vivo con tu Agente AI
                   </p>
-                  <p className="text-[12px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     {simTestMode === 'publicado'
                       ? 'Probando la versión Publicada (exactamente igual a WhatsApp).'
                       : 'Probando tu Borrador actual (Personalidad, Mensajes, Flujos y FAQs sin publicar).'}
@@ -3691,7 +3691,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-[12.5px] shadow-2xs whitespace-pre-line ${
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm md:text-[0.78125rem] shadow-2xs whitespace-pre-line ${
                       msg.sender === 'user'
                         ? 'bg-[#164e43] text-white'
                         : 'bg-white border border-slate-200/80 text-slate-800'
@@ -3717,7 +3717,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                     alt={media.title}
                                     className="w-full max-h-44 object-cover"
                                   />
-                                  <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
+                                  <div className="px-2.5 py-1 text-xs md:text-[0.6875rem] font-medium text-slate-700 truncate">
                                     {media.title}
                                   </div>
                                 </a>
@@ -3729,7 +3729,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                   key={`${media.url}-${mIdx}`}
                                   className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2 space-y-1.5"
                                 >
-                                  <div className="text-[11px] font-semibold text-[#164e43] truncate">
+                                  <div className="text-xs md:text-[0.6875rem] font-semibold text-[#164e43] truncate">
                                     {media.title || 'Audio'}
                                   </div>
                                   <AudioPlayerBox src={media.url} />
@@ -3748,7 +3748,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                     className="rounded-none"
                                     mediaClassName="max-h-44"
                                   />
-                                  <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
+                                  <div className="px-2.5 py-1 text-xs md:text-[0.6875rem] font-medium text-slate-700 truncate">
                                     {media.title || 'Video'}
                                   </div>
                                 </div>
@@ -3760,13 +3760,13 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                 href={media.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11.5px] font-semibold text-[#164e43] hover:bg-emerald-50 transition-colors"
+                                className="flex items-center justify-between gap-2 min-h-11 md:min-h-0 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs md:text-[0.71875rem] font-semibold text-[#164e43] hover:bg-emerald-50 transition-colors"
                               >
                                 <span className="truncate">
                                   {media.type === 'pdf' ? '📄 ' : '🔗 '}
                                   {media.title}
                                 </span>
-                                <span className="text-[10px] uppercase tracking-wide shrink-0 opacity-75">
+                                <span className="text-xs md:text-[0.625rem] uppercase tracking-wide shrink-0 opacity-75">
                                   {media.type === 'pdf' ? 'PDF' : 'Abrir'}
                                 </span>
                               </a>
@@ -3778,7 +3778,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                       msg.suggestedProducts &&
                       msg.suggestedProducts.length > 0 && (
                         <div className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
-                          <p className="text-[11.5px] font-medium text-slate-500 px-0.5">
+                          <p className="text-xs md:text-[0.71875rem] font-medium text-slate-500 px-0.5">
                             Productos disponibles
                           </p>
                           <div className="space-y-1.5">
@@ -3789,7 +3789,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                 onClick={() =>
                                   setSimInput(`Quiero saber más sobre ${p.name}`)
                                 }
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-[12.5px] font-semibold text-slate-900 cursor-pointer transition-colors"
+                                className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-sm md:text-[0.78125rem] font-semibold text-slate-900 cursor-pointer transition-colors select-none active:scale-[0.98]"
                               >
                                 <span className="truncate">{p.name}</span>
                                 <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -3799,17 +3799,17 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         </div>
                       )}
                     {msg.sender === 'bot' && msg.sources && msg.sources.length > 0 && (
-                      <p className="mt-1.5 text-[10.5px] text-slate-400">
+                      <p className="mt-1.5 text-xs md:text-[0.65625rem] text-slate-400">
                         Fuentes: {msg.sources.join(' · ')}
                       </p>
                     )}
                     <div
-                      className={`mt-1 flex items-center justify-between gap-3 text-[10.5px] ${
+                      className={`mt-1 flex items-center justify-between gap-3 text-xs md:text-[0.65625rem] ${
                         msg.sender === 'user' ? 'text-emerald-100' : 'text-slate-400'
                       }`}
                     >
                       {msg.stepTitle ? (
-                        <span className="text-[10.5px] text-[#164e43] font-medium">
+                        <span className="text-xs md:text-[0.65625rem] text-[#164e43] font-medium">
                           {msg.stepTitle}
                         </span>
                       ) : (
@@ -3822,7 +3822,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                             navigator.clipboard?.writeText(msg.text).catch(() => {});
                             notifyAction('Mensaje copiado');
                           }}
-                          className="hover:opacity-80 cursor-pointer"
+                          className="relative before:absolute before:-inset-2.5 md:before:hidden hover:opacity-80 cursor-pointer"
                         >
                           <IoCopyOutline className="w-3 h-3" />
                         </button>
@@ -3840,19 +3840,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               <div ref={chatEndRef} />
             </div>
 
-            <form onSubmit={handleSendSimMessage} className="p-2 sm:p-2.5 border-t border-slate-200 bg-white flex gap-2 shrink-0">
+            <form onSubmit={handleSendSimMessage} className="p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:p-2.5 border-t border-slate-200 bg-white flex gap-2 shrink-0">
               <Input
                 type="text"
                 value={simInput}
                 onChange={(e) => setSimInput(e.target.value)}
                 placeholder="Prueba preguntando por productos, pagos o envíos..."
-                className="flex-1 h-auto px-3.5 py-1.5 rounded-full border-slate-200 bg-slate-50 text-[13px] focus-visible:border-[#164e43] focus-visible:bg-white"
+                className="flex-1 h-11 md:h-auto px-3.5 py-2 md:py-1.5 rounded-full border-slate-200 bg-slate-50 text-base md:text-[0.8125rem] focus-visible:border-[#164e43] focus-visible:bg-white"
               />
               <Button
                 type="submit"
                 size="icon"
                 aria-label="Enviar mensaje de simulación"
-                className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shrink-0"
+                className="w-11 h-11 md:w-9 md:h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shrink-0 select-none active:scale-[0.98]"
               >
                 <IoPaperPlaneOutline className="w-4 h-4" />
               </Button>

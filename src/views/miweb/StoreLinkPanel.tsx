@@ -425,7 +425,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       <form onSubmit={handleApplySlug} className="px-3.5 sm:px-4 py-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[14px] font-semibold text-slate-900">Enlace y subdominio</span>
+            <span className="text-sm font-semibold text-slate-900">Enlace y subdominio</span>
             {activePrimaryLink.kind === 'slug' && (
               <Badge variant="success" appearance="light" size="sm">
                 Principal
@@ -434,13 +434,13 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <InputGroup className="flex-1 h-10 rounded-xl overflow-hidden border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-slate-900 has-[[data-slot=input-group-control]:focus-visible]:ring-0 shadow-none">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <InputGroup className="flex-1 h-11 md:h-10 rounded-xl overflow-hidden border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-slate-900 has-[[data-slot=input-group-control]:focus-visible]:ring-0 shadow-none">
             <InputGroupAddon
               align="inline-start"
               className="self-stretch bg-slate-50 px-2.5 border-r border-slate-200"
             >
-              <InputGroupText className="text-slate-500 text-[12px] select-none">
+              <InputGroupText className="text-slate-500 text-xs select-none">
                 {LIDINI_ROOT_DOMAIN}/
               </InputGroupText>
             </InputGroupAddon>
@@ -453,7 +453,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                 setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
               }
               placeholder="mitienda"
-              className="h-full px-2.5 text-[13px] font-medium text-slate-900"
+              className="h-full px-2.5 text-base md:text-[0.8125rem] font-medium text-slate-900"
             />
           </InputGroup>
 
@@ -466,7 +466,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
               !slugValidation.valid ||
               Boolean(slugAvailability && !slugAvailability.available)
             }
-            className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-35"
+            className="w-full sm:w-auto h-11 md:h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm md:text-[0.8125rem] font-semibold shrink-0 disabled:opacity-35 select-none active:scale-[0.98]"
           >
             {savingSlug ? (
               <span className="inline-flex items-center gap-1.5">
@@ -480,7 +480,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
         </div>
 
         {(checkingSlug || slugAvailability) && (
-          <div className="flex items-center gap-1.5 text-[12px]">
+          <div className="flex items-center gap-1.5 text-xs">
             {checkingSlug ? (
               <>
                 <Spinner className="size-3 text-slate-400 shrink-0" />
@@ -497,7 +497,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-0.5 text-[12px]">
+        <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
           <span className="text-slate-500 truncate">
             Subdominio:{' '}
             <span className="font-mono font-medium text-slate-700">
@@ -516,7 +516,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       <div className="px-3.5 sm:px-4 py-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[14px] font-semibold text-slate-900">Dominio propio</span>
+            <span className="text-sm font-semibold text-slate-900">Dominio propio</span>
             {activePrimaryLink.kind === 'custom_domain' && (
               <Badge variant="success" appearance="light" size="sm">
                 Principal
@@ -524,13 +524,13 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             )}
           </div>
           {!hasCustomDomainPlan && (
-            <span className="text-[11px] font-medium text-slate-500">Plan Premium</span>
+            <span className="text-xs md:text-[0.6875rem] font-medium text-slate-500">Plan Premium</span>
           )}
         </div>
 
         {(!hasCustomDomainPlan || customDomains.length < Math.max(1, planAllowance.limit)) && (
           <form onSubmit={(e) => void handleConnectCustomDomain(e)} className="space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               <Input
                 type="text"
                 value={customDomainInput}
@@ -540,7 +540,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                   if (customDomainError) setCustomDomainError(null);
                 }}
                 placeholder="mitienda.com"
-                className={`flex-1 h-10 rounded-xl bg-white text-[13.5px] text-slate-900 focus-visible:ring-0 ${
+                className={`flex-1 h-11 md:h-10 rounded-xl bg-white text-base md:text-[0.84375rem] text-slate-900 focus-visible:ring-0 ${
                   showPlanBlockedError || (customDomainError && customDomainError !== 'plan')
                     ? 'border-rose-300 focus-visible:border-rose-400'
                     : 'border-slate-300 focus-visible:border-slate-900'
@@ -549,20 +549,20 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
               <Button
                 type="submit"
                 disabled={!canEditStoreIdentity || connectingCustomDomain || !customDomainInput.trim()}
-                className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-40"
+                className="w-full sm:w-auto h-11 md:h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm md:text-[0.8125rem] font-semibold shrink-0 disabled:opacity-40 select-none active:scale-[0.98]"
               >
                 {connectingCustomDomain ? 'Conectando...' : 'Conectar'}
               </Button>
             </div>
 
             {showPlanBlockedError ? (
-              <p className="text-[12px] text-slate-500 leading-snug">
+              <p className="text-xs text-slate-500 leading-snug">
                 Tu plan no incluye dominio propio.{' '}
                 {onNavigateToPlans && (
                   <button
                     type="button"
                     onClick={onNavigateToPlans}
-                    className="text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
+                    className="relative before:absolute before:-inset-y-2.5 before:-inset-x-1 md:before:hidden text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
                   >
                     Ver planes
                   </button>
@@ -571,7 +571,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             ) : (
               customDomainError &&
               customDomainError !== 'plan' && (
-                <p className="text-[12px] text-rose-600 leading-snug">{customDomainError}</p>
+                <p className="text-xs text-rose-600 leading-snug">{customDomainError}</p>
               )
             )}
           </form>
@@ -594,9 +594,9 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                     type="button"
                     onClick={() => toggleDomainExpanded(domain)}
                     aria-expanded={expanded}
-                    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                    className="w-full min-h-11 md:min-h-0 flex items-center justify-between gap-2 text-left cursor-pointer select-none"
                   >
-                    <span className="text-[13px] font-semibold font-mono text-slate-900 truncate">
+                    <span className="text-sm md:text-[0.8125rem] font-semibold font-mono text-slate-900 truncate">
                       {domain.hostname}
                     </span>
                     <span className="inline-flex items-center gap-1.5 shrink-0">
@@ -615,7 +615,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                   {expanded && (
                     <div className="space-y-2.5">
                       {domain.estado === 'error' && domain.errorMensaje && (
-                        <p className="text-[11.5px] text-rose-600 leading-snug">
+                        <p className="text-xs md:text-[0.71875rem] text-rose-600 leading-snug">
                           {domain.errorMensaje}
                         </p>
                       )}
@@ -627,16 +627,16 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                           return (
                             <div
                               key={rec.id}
-                              className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 space-y-1 text-[11.5px]"
+                              className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 space-y-1 text-xs md:text-[0.71875rem]"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-mono font-semibold text-slate-800">{rec.type}</span>
                                 <button
                                   type="button"
                                   onClick={() => void handleCopy(rec.host, hostKey)}
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                                  className="relative before:absolute before:-inset-2 md:before:hidden inline-flex items-center gap-1 text-xs md:text-[0.6875rem] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
                                 >
-                                  <code className="font-mono truncate max-w-[160px]">{rec.host}</code>
+                                  <code className="font-mono truncate max-w-[10rem]">{rec.host}</code>
                                   {copiedKey === hostKey ? (
                                     <Check className="w-3 h-3 text-emerald-600 shrink-0" />
                                   ) : (
@@ -652,7 +652,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => void handleCopy(rec.value, valKey)}
-                                  className="h-6 px-2 text-[11px] font-semibold text-slate-700 hover:text-slate-900 shrink-0 gap-1"
+                                  className="h-11 md:h-6 px-3 md:px-2 text-xs md:text-[0.6875rem] font-semibold text-slate-700 hover:text-slate-900 shrink-0 gap-1 select-none"
                                 >
                                   {copiedKey === valKey ? (
                                     <Check className="w-3 h-3 text-emerald-600" />
@@ -674,7 +674,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                           size="sm"
                           disabled={!canEditStoreIdentity || isVerifying}
                           onClick={() => void handleVerifyDomain(domain)}
-                          className="flex-1 h-8 rounded-lg bg-white text-[12px] font-semibold gap-1.5"
+                          className="flex-1 h-11 md:h-8 rounded-lg bg-white text-xs font-semibold gap-1.5 select-none active:scale-[0.98]"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
                           <span>{isVerifying ? 'Verificando' : 'Verificar'}</span>
@@ -685,7 +685,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
                           size="sm"
                           disabled={!canEditStoreIdentity}
                           onClick={() => setDeleteTarget(domain)}
-                          className="h-8 px-3 rounded-lg bg-white text-rose-700 border-rose-200 hover:bg-rose-50 text-[12px] font-semibold gap-1.5 shrink-0"
+                          className="h-11 md:h-8 px-3 rounded-lg bg-white text-rose-700 border-rose-200 hover:bg-rose-50 text-xs font-semibold gap-1.5 shrink-0 select-none active:scale-[0.98]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Eliminar</span>

@@ -261,8 +261,8 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
 
   if (showTransition) {
     return (
-      <main className="min-h-screen flex-1 bg-[#faf9f7] flex flex-col items-center justify-center px-4 text-center">
-        <div className="max-w-[440px] flex flex-col items-center space-y-3.5">
+      <main className="min-h-dvh flex-1 bg-[#faf9f7] flex flex-col items-center justify-center px-4 text-center pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-[27.5rem] flex flex-col items-center space-y-3.5">
           <div className="relative w-32 h-28 flex items-center justify-center" aria-hidden="true">
             <svg viewBox="0 0 140 124" className="w-32 h-28 overflow-visible" fill="none">
               {/* Confetti accents */}
@@ -305,10 +305,10 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
             <LidiniBrandHeader />
           </div>
 
-          <h1 className="text-[24px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl sm:text-[1.625rem] font-bold tracking-tight text-slate-900">
             ¡Casi terminamos!
           </h1>
-          <p className="text-[14px] text-slate-500">
+          <p className="text-sm text-slate-500">
             Te estamos llevando al siguiente paso de tu configuración.
           </p>
 
@@ -324,39 +324,39 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
 
   return (
     <OnboardingCleanStage>
-      <div className="w-full max-w-[490px] mx-auto">
+      <div className="w-full max-w-[30.625rem] mx-auto">
         <div className="text-center mb-3.5">
-          <p className="text-[11px] font-semibold tracking-[0.09em] text-slate-400 uppercase">
+          <p className="text-xs md:text-[0.6875rem] font-semibold tracking-[0.09em] text-slate-400 uppercase">
             ETAPA {step} DE 6
           </p>
 
           {step === 1 && (
             <>
-              <h1 className="text-[23px] sm:text-[25px] font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
+              <h1 className="text-[1.4375rem] sm:text-[1.5625rem] font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
                 ¿Dónde vendes hoy?
               </h1>
-              <p className="text-[13.5px] text-slate-500 mt-1">Puedes marcar varias.</p>
+              <p className="text-sm md:text-[0.84375rem] text-slate-500 mt-1">Puedes marcar varias.</p>
             </>
           )}
 
           {step === 2 && (
-            <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900 mt-1.5 leading-snug text-balance">
+            <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900 mt-1.5 leading-snug text-balance">
               ¿Cuántos pedidos confirmados recibes en un día promedio por tu canal digital?
             </h1>
           )}
 
           {step === 3 && (
-            <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
+            <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
               ¿Cómo describes mejor tu negocio?
             </h1>
           )}
 
           {step === 4 && (
             <>
-              <h1 className="text-[21px] sm:text-[23px] font-bold tracking-tight text-slate-900 mt-1.5 leading-snug text-balance">
+              <h1 className="text-[1.375rem] sm:text-[1.4375rem] font-bold tracking-tight text-slate-900 mt-1.5 leading-snug text-balance">
                 ¿Cuántos productos tienes, contando cada variante o presentación?
               </h1>
-              <p className="text-[13px] text-slate-500 mt-1.5">
+              <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1.5">
                 Un producto en 5 colores y 3 tamaños cuenta como 15.
               </p>
             </>
@@ -364,17 +364,17 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
 
           {step === 5 && (
             <>
-              <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
+              <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
                 ¿Cuánto inviertes en anuncios al mes?
               </h1>
-              <p className="text-[13px] text-slate-500 mt-1">
+              <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
                 Nos dice con qué volumen de conversaciones vas a trabajar.
               </p>
             </>
           )}
 
           {step === 6 && (
-            <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
+            <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
               ¿Cómo llegaste a Lidini?
             </h1>
           )}
@@ -385,7 +385,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
             variant="destructive"
             className="mb-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
-            <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+            <AlertDescription className="col-span-full text-sm md:text-[0.8125rem] font-medium text-rose-700">
               {errorMessage}
             </AlertDescription>
           </Alert>
@@ -397,7 +397,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
               <button
                 type="button"
                 onClick={() => toggleChannel('gamarra_ropa')}
-                className={`relative rounded-xl border bg-white p-3 text-left flex flex-col justify-between min-h-[96px] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                className={`relative rounded-xl border bg-white p-3.5 text-left flex flex-col justify-between min-h-[6rem] transition-all cursor-pointer select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                   salesChannels.includes('gamarra_ropa')
                     ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                     : 'border-slate-200 hover:border-slate-300'
@@ -409,7 +409,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                   </span>
                   <CheckCircleBox selected={salesChannels.includes('gamarra_ropa')} />
                 </div>
-                <span className="text-[13px] font-semibold text-slate-900 leading-snug mt-2">
+                <span className="text-sm md:text-[0.8125rem] font-semibold text-slate-900 leading-snug mt-2">
                   Tengo una tienda de ropa en Gamarra
                 </span>
               </button>
@@ -418,7 +418,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                 type="button"
                 aria-expanded={isOtherChannelsOpen}
                 onClick={() => setIsOtherChannelsOpen((prev) => !prev)}
-                className="relative rounded-xl border border-slate-200 hover:border-slate-300 bg-white p-3 text-left flex flex-col justify-between min-h-[96px] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25"
+                className="relative rounded-xl border border-slate-200 hover:border-slate-300 bg-white p-3.5 text-left flex flex-col justify-between min-h-[6rem] transition-all cursor-pointer select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25"
               >
                 <div className="flex items-start justify-between w-full">
                   <span className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
@@ -432,14 +432,14 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     )}
                   </span>
                 </div>
-                <span className="text-[13px] font-semibold text-slate-900 leading-snug mt-2">
+                <span className="text-sm md:text-[0.8125rem] font-semibold text-slate-900 leading-snug mt-2">
                   Otro
                 </span>
               </button>
             </div>
 
             {isOtherChannelsOpen && (
-              <div className="space-y-1.5 pt-0.5">
+              <div className="space-y-2 md:space-y-1.5 pt-0.5">
                 {STEP1_OTHER_CHANNELS.map((opt) => {
                   const selected = salesChannels.includes(opt.id);
                   return (
@@ -447,13 +447,13 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => toggleChannel(opt.id)}
-                      className={`w-full rounded-xl border px-3 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                      className={`w-full min-h-12 md:min-h-10 rounded-xl border px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                         selected
                           ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <span className="text-[13px] font-medium text-slate-900">{opt.label}</span>
+                      <span className="text-sm md:text-[0.8125rem] font-medium text-slate-900">{opt.label}</span>
                       <CheckCircleBox selected={selected} />
                     </button>
                   );
@@ -464,7 +464,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
         )}
 
         {step === 2 && (
-          <div className="space-y-1.5">
+          <div className="space-y-2 md:space-y-1.5">
             {STEP2_DAILY_ORDERS.map((opt) => {
               const selected = dailyOrdersRange === opt.id;
               return (
@@ -475,13 +475,13 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     setDailyOrdersRange(opt.id);
                     setErrorMessage(null);
                   }}
-                  className={`w-full rounded-xl border px-3 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                  className={`w-full min-h-12 md:min-h-10 rounded-xl border px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <span className="text-[13px] font-medium text-slate-900">{opt.label}</span>
+                  <span className="text-sm md:text-[0.8125rem] font-medium text-slate-900">{opt.label}</span>
                   <RadioCircle selected={selected} />
                 </button>
               );
@@ -490,7 +490,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
         )}
 
         {step === 3 && (
-          <div className="space-y-1.5">
+          <div className="space-y-2 md:space-y-1.5">
             {STEP3_BUSINESS_MODELS.map((opt) => {
               const selected = businessModel === opt.id;
               return (
@@ -501,15 +501,15 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     setBusinessModel(opt.id);
                     setErrorMessage(null);
                   }}
-                  className={`w-full rounded-xl border px-3 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                  className={`w-full min-h-13 md:min-h-11 rounded-xl border px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-[13.5px] font-semibold text-slate-900">{opt.label}</div>
-                    <div className="text-[12px] text-slate-500 mt-0.5 leading-snug">
+                    <div className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">{opt.label}</div>
+                    <div className="text-xs text-slate-500 mt-0.5 leading-snug">
                       {opt.description}
                     </div>
                   </div>
@@ -521,7 +521,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
         )}
 
         {step === 4 && (
-          <div className="space-y-1.5">
+          <div className="space-y-2 md:space-y-1.5">
             {STEP4_CATALOG_SIZES.map((opt) => {
               const selected = catalogSizeRange === opt.id;
               return (
@@ -532,13 +532,13 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     setCatalogSizeRange(opt.id);
                     setErrorMessage(null);
                   }}
-                  className={`w-full rounded-xl border px-3 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                  className={`w-full min-h-12 md:min-h-10 rounded-xl border px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <span className="text-[13px] font-medium text-slate-900">{opt.label}</span>
+                  <span className="text-sm md:text-[0.8125rem] font-medium text-slate-900">{opt.label}</span>
                   <RadioCircle selected={selected} />
                 </button>
               );
@@ -547,7 +547,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
         )}
 
         {step === 5 && (
-          <div className="space-y-1.5">
+          <div className="space-y-2 md:space-y-1.5">
             {STEP5_AD_SPEND.map((opt) => {
               const selected = monthlyAdSpendRange === opt.id;
               return (
@@ -558,18 +558,18 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     setMonthlyAdSpendRange(opt.id);
                     setErrorMessage(null);
                   }}
-                  className={`w-full rounded-xl border px-3 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                  className={`w-full min-h-12 md:min-h-10 rounded-xl border px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-slate-900 tabular-nums">
+                    <div className="text-sm md:text-[0.8125rem] font-semibold text-slate-900 tabular-nums">
                       {opt.label}
                     </div>
                     {opt.sublabel && (
-                      <div className="text-[11.5px] text-slate-500 mt-0.5 tabular-nums">
+                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 tabular-nums">
                         {opt.sublabel}
                       </div>
                     )}
@@ -582,7 +582,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
         )}
 
         {step === 6 && (
-          <div className="space-y-1.5">
+          <div className="space-y-2 md:space-y-1.5">
             {STEP6_ACQUISITION_SOURCES.map((opt) => {
               const selected = acquisitionSource === opt.id;
               return (
@@ -593,13 +593,13 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     setAcquisitionSource(opt.id);
                     setErrorMessage(null);
                   }}
-                  className={`w-full rounded-xl border px-3 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
+                  className={`w-full min-h-12 md:min-h-10 rounded-xl border px-3.5 py-2.5 bg-white flex items-center justify-between gap-3 text-left transition-all cursor-pointer select-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <span className="text-[13px] font-medium text-slate-900">{opt.label}</span>
+                  <span className="text-sm md:text-[0.8125rem] font-medium text-slate-900">{opt.label}</span>
                   <RadioCircle selected={selected} />
                 </button>
               );
@@ -609,7 +609,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
               <div className="pt-1.5 space-y-1.5">
                 <label
                   htmlFor="acquisition-other-detail"
-                  className="block text-[12.5px] font-semibold text-slate-800"
+                  className="block text-sm md:text-[0.78125rem] font-semibold text-slate-800"
                 >
                   ¿Cuál?
                 </label>
@@ -623,19 +623,19 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder="Escribe aquí.."
-                  className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
+                  className="h-11 md:h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-base md:text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
                 />
               </div>
             )}
           </div>
         )}
 
-        <div className="mt-3.5 space-y-2">
+        <div className="mt-4 space-y-2">
           <Button
             type="button"
             disabled={!canContinue || isSubmitting}
             onClick={() => void handleNext()}
-            className={`w-full h-10 rounded-xl text-[13.5px] font-semibold shadow-none transition-colors ${
+            className={`w-full h-11 md:h-10 rounded-xl text-sm font-semibold shadow-none transition-colors ${
               canContinue
                 ? 'bg-[#164e43] hover:bg-[#123e35] text-white'
                 : 'bg-slate-200 text-slate-500 hover:bg-slate-200 cursor-not-allowed'
@@ -659,7 +659,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleBack}
-                className="text-[12.5px] font-semibold text-slate-700 hover:text-slate-900 py-1 px-3 cursor-pointer disabled:opacity-50"
+                className="min-h-11 md:min-h-8 inline-flex items-center text-sm md:text-[0.78125rem] font-semibold text-slate-700 hover:text-slate-900 py-1 px-4 cursor-pointer select-none disabled:opacity-50"
               >
                 Volver
               </button>

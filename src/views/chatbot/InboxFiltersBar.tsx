@@ -473,7 +473,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
     {
       id: 'whatsapp',
       label: 'WhatsApp',
-      icon: <IoLogoWhatsapp className="w-[17px] h-[17px] text-[#16a34a]" />,
+      icon: <IoLogoWhatsapp className="w-5 h-5 md:w-[1.0625rem] md:h-[1.0625rem] text-[#16a34a]" />,
     },
   ];
 
@@ -511,7 +511,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             placeholder="Nombre de la etiqueta"
             autoFocus
             maxLength={60}
-            className={isMobileVariant ? 'h-10 text-sm' : 'h-8 text-xs'}
+            className={isMobileVariant ? 'h-11 text-base' : 'h-8 text-xs'}
           />
 
           {/* 8 circular pastel color swatches */}
@@ -526,7 +526,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                   aria-label={`Color ${swatch.label}`}
                   aria-pressed={selected}
                   className={`${
-                    isMobileVariant ? 'w-8 h-8' : 'w-6 h-6'
+                    isMobileVariant ? 'w-9 h-9 relative before:content-[""] before:absolute before:-inset-1' : 'w-6 h-6'
                   } rounded-full ${swatch.swatchClass} cursor-pointer transition-all shrink-0 ${
                     selected
                       ? 'ring-2 ring-[#164e43] ring-offset-2 scale-105'
@@ -552,7 +552,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
     return (
       <>
         <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className={`${isMobileVariant ? 'text-[15px]' : 'text-sm'} font-bold text-slate-900`}>
+          <h3 className={`${isMobileVariant ? 'text-base' : 'text-sm'} font-bold text-slate-900`}>
             Etiquetas
           </h3>
           <div className="flex items-center gap-1.5 relative">
@@ -576,7 +576,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                 <IoRefreshOutline className={`w-4 h-4 ${syncSpinning ? 'animate-spin' : ''}`} />
               </Button>
               {showSyncTooltip && !isMobileVariant && (
-                <span className="absolute right-0 top-full mt-1.5 z-20 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-md text-[11px] font-medium text-slate-700 whitespace-nowrap pointer-events-none">
+                <span className="absolute right-0 top-full mt-1.5 z-20 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-md text-[0.6875rem] font-medium text-slate-700 whitespace-nowrap pointer-events-none">
                   Sincronizar etiquetas
                 </span>
               )}
@@ -602,17 +602,17 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             value={tagSearch}
             onChange={(e) => setTagSearch(e.target.value)}
             placeholder="Buscar etiqueta"
-            className={isMobileVariant ? 'h-10 text-sm' : 'h-8 text-xs'}
+            className={isMobileVariant ? 'h-11 text-base' : 'h-8 text-xs'}
           />
         </div>
 
         <div
           className={`${
-            isMobileVariant ? 'min-h-[120px] max-h-[40dvh]' : 'min-h-[110px] max-h-[210px]'
+            isMobileVariant ? 'min-h-[7.5rem] max-h-[40dvh]' : 'min-h-[6.875rem] max-h-[13.125rem]'
           } overflow-y-auto mb-3`}
         >
           {filteredTags.length === 0 ? (
-            <div className="py-4 text-xs sm:text-[13px] text-slate-500">
+            <div className="py-4 text-sm md:text-[0.8125rem] text-slate-500">
               No hay etiquetas registradas
             </div>
           ) : (
@@ -624,7 +624,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                   <div
                     key={tag.id}
                     className={`flex items-center justify-between gap-2 px-1.5 ${
-                      isMobileVariant ? 'py-2' : 'py-1.5'
+                      isMobileVariant ? 'py-2 min-h-11' : 'py-1.5'
                     } rounded-xl hover:bg-slate-50 transition-colors`}
                   >
                     <label className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer">
@@ -650,7 +650,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                           title="Editar etiqueta"
                           className="text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5]"
                         >
-                          <IoPencilOutline className="w-3.5 h-3.5" />
+                          <IoPencilOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -661,7 +661,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                           title="Eliminar etiqueta"
                           className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                         >
-                          <IoTrashOutline className="w-3.5 h-3.5" />
+                          <IoTrashOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
                         </Button>
                       </div>
                     )}
@@ -697,7 +697,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
         {/* Fila 1: Conversaciones + badge verde + botón engranaje circular */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-[19px] font-bold text-slate-900 tracking-tight truncate">
+            <h2 className="text-[1.25rem] font-bold text-slate-900 tracking-tight truncate">
               Conversaciones
             </h2>
             <Badge variant="primary" appearance="solid" size="md" className="tabular-nums shrink-0">
@@ -712,9 +712,9 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             onClick={onOpenSellerConfig}
             title="Configuración del vendedor"
             aria-label="Configuración del vendedor"
-            className="w-9 h-9 rounded-full hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] shrink-0"
+            className="w-11 h-11 rounded-full hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] shrink-0"
           >
-            <IoSettingsOutline className="w-4.5 h-4.5" />
+            <IoSettingsOutline className="w-5 h-5" />
           </Button>
         </div>
 
@@ -727,14 +727,14 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Buscar conversaciones..."
-              className="w-full h-9 pl-9 pr-8 rounded-full bg-slate-100/80 focus-visible:bg-white text-sm"
+              className="w-full h-11 pl-9 pr-9 rounded-full bg-slate-100/80 focus-visible:bg-white text-base"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-2.5 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-1 w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <IoCloseOutline className="w-4 h-4" />
               </button>
@@ -746,15 +746,15 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             onClick={openMobileFiltersSheet}
             aria-label="Filtros"
             title="Filtros"
-            className={`relative w-9 h-9 rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`relative w-11 h-11 rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer select-none active:scale-[0.98] shrink-0 ${
               hasDateFilter || hasPriorityFilter
                 ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43]'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <IoFunnelOutline className="w-[17px] h-[17px]" />
+            <IoFunnelOutline className="w-5 h-5" />
             {(hasDateFilter || hasPriorityFilter) && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#164e43]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#164e43]" />
             )}
           </button>
 
@@ -763,15 +763,15 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             onClick={openMobileTagsSheet}
             aria-label="Etiquetas"
             title="Etiquetas"
-            className={`relative w-9 h-9 rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`relative w-11 h-11 rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer select-none active:scale-[0.98] shrink-0 ${
               hasTagFilter
                 ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43]'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <IoPricetagOutline className="w-[17px] h-[17px]" />
+            <IoPricetagOutline className="w-5 h-5" />
             {hasTagFilter && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#164e43]" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#164e43]" />
             )}
           </button>
         </div>
@@ -783,7 +783,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             size="sm"
             variant={inboxFilter === 'all' ? 'default' : 'outline'}
             onClick={() => onInboxFilterChange?.('all')}
-            className="h-8 px-3 rounded-full shrink-0"
+            className="h-11 px-4 rounded-full shrink-0"
           >
             Todas
           </Button>
@@ -792,7 +792,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             size="sm"
             variant={inboxFilter === 'sales' ? 'default' : 'outline'}
             onClick={() => onInboxFilterChange?.(inboxFilter === 'sales' ? 'all' : 'sales')}
-            className="h-8 px-3 rounded-full shrink-0"
+            className="h-11 px-4 rounded-full shrink-0"
           >
             Ventas
           </Button>
@@ -801,12 +801,12 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             size="sm"
             variant={inboxFilter === 'unattended' ? 'default' : 'outline'}
             onClick={() => onInboxFilterChange?.(inboxFilter === 'unattended' ? 'all' : 'unattended')}
-            className="h-8 px-3 rounded-full shrink-0 gap-1.5"
+            className="h-11 px-4 rounded-full shrink-0 gap-1.5"
           >
             <span>No atendidas</span>
             {(unattendedCount ?? 0) > 0 && (
               <span
-                className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums ${
+                className={`min-w-5 h-5 px-1.5 rounded-full text-xs font-bold inline-flex items-center justify-center tabular-nums ${
                   inboxFilter === 'unattended'
                     ? 'bg-white/20 text-white'
                     : 'bg-rose-700 text-white'
@@ -842,8 +842,8 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                     notifyAction(`"${ch.label}" estará disponible pronto`, 'pronto');
                   }
                 }}
-                className={`h-10 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer shadow-none data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-2xs data-[state=active]:ring-1 data-[state=active]:ring-slate-200/70 ${
-                  ch.id === 'all' ? 'px-3 text-xs font-semibold flex-none' : 'flex-1 min-w-0 px-0.5'
+                className={`h-11 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer shadow-none data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-2xs data-[state=active]:ring-1 data-[state=active]:ring-slate-200/70 ${
+                  ch.id === 'all' ? 'px-3.5 text-sm font-semibold flex-none' : 'flex-1 min-w-0 px-0.5'
                 } ${
                   ch.comingSoon
                     ? 'text-slate-400 hover:bg-white/50'
@@ -852,7 +852,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               >
                 {ch.icon ? ch.icon : <span>{ch.label}</span>}
                 {ch.comingSoon && (
-                  <span className="text-[8px] font-semibold leading-none text-slate-400 mt-0.5">
+                  <span className="text-xs font-semibold leading-none text-slate-400 mt-0.5">
                     Pronto
                   </span>
                 )}
@@ -878,12 +878,12 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               aria-label="Panel de conversaciones"
               className="-ml-1 text-slate-500 hover:text-slate-800 shrink-0"
             >
-              <svg viewBox="0 0 24 24" className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <svg viewBox="0 0 24 24" className="w-[1.0625rem] h-[1.0625rem]" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <rect x="3" y="4" width="18" height="16" rx="3" />
                 <line x1="9" y1="4" x2="9" y2="20" />
               </svg>
             </Button>
-            <h2 className="text-[17px] font-bold text-slate-900 tracking-tight truncate">
+            <h2 className="text-[1.0625rem] font-bold text-slate-900 tracking-tight truncate">
               Conversaciones
             </h2>
           </div>
@@ -932,7 +932,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                   }
                 }}
                 className={`h-8 flex flex-col items-center justify-center rounded-lg transition-all cursor-pointer shadow-none data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-2xs data-[state=active]:ring-1 data-[state=active]:ring-slate-200/70 ${
-                  ch.id === 'all' ? 'px-2.5 text-[11.5px] font-semibold flex-none' : 'flex-1 min-w-0 px-0.5'
+                  ch.id === 'all' ? 'px-2.5 text-[0.71875rem] font-semibold flex-none' : 'flex-1 min-w-0 px-0.5'
                 } ${
                   ch.comingSoon
                     ? 'text-slate-400 hover:bg-white/50'
@@ -941,7 +941,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               >
                 {ch.icon ? ch.icon : <span>{ch.label}</span>}
                 {ch.comingSoon && (
-                  <span className="text-[7.5px] font-semibold leading-none text-slate-400 mt-0.5">
+                  <span className="text-[0.625rem] font-semibold leading-none text-slate-400 mt-0.5">
                     Pronto
                   </span>
                 )}
@@ -966,7 +966,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
+                className={`h-8 px-2 rounded-xl border text-[0.71875rem] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
                   openPopover === 'tags' || hasTagFilter
                     ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -981,7 +981,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                 <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[292px] sm:w-[300px] p-3.5">
+            <PopoverContent align="start" className="w-[18.25rem] sm:w-[18.75rem] p-3.5">
               {renderTagsPanelContent(false)}
             </PopoverContent>
           </Popover>
@@ -997,7 +997,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
+                className={`h-8 px-2 rounded-xl border text-[0.71875rem] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
                   openPopover === 'calendar' || hasDateFilter
                     ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -1010,9 +1010,9 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                 <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[284px] sm:w-[292px] p-3">
+            <PopoverContent align="start" className="w-[17.75rem] sm:w-[18.25rem] p-3">
               <h3 className="text-sm font-bold text-slate-900">Seleccionar fechas</h3>
-              <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
+              <p className="text-[0.6875rem] text-slate-500 mt-0.5 mb-3">
                 Puedes seleccionar desde hace 2 años hasta hoy
               </p>
 
@@ -1046,7 +1046,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               {/* Cabecera días de la semana */}
               <div className="grid grid-cols-7 gap-1 text-center mb-1">
                 {WEEKDAYS_ES.map((wd) => (
-                  <span key={wd} className="text-[11px] font-bold text-slate-700 py-1">
+                  <span key={wd} className="text-[0.6875rem] font-bold text-slate-700 py-1">
                     {wd}
                   </span>
                 ))}
@@ -1092,7 +1092,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               </div>
 
               {/* Leyenda en verde */}
-              <div className="flex items-center gap-4 text-[11px] text-slate-600 mb-3.5 px-0.5">
+              <div className="flex items-center gap-4 text-[0.6875rem] text-slate-600 mb-3.5 px-0.5">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
                   <span>Seleccionado</span>
@@ -1141,7 +1141,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
+                className={`h-8 px-2 rounded-xl border text-[0.71875rem] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
                   openPopover === 'filters' || hasPriorityFilter
                     ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -1156,7 +1156,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                 <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[285px] sm:w-[300px] p-3">
+            <PopoverContent align="start" className="w-[17.8125rem] sm:w-[18.75rem] p-3">
               <h3 className="text-xs font-bold text-slate-900 mb-2">Prioridad</h3>
 
               <div className="space-y-2 mb-3">
@@ -1174,7 +1174,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                         checked={isChecked}
                         onCheckedChange={() => onTogglePriority(item.id)}
                       />
-                      <span className="text-xs sm:text-[13px] text-slate-800 font-medium">
+                      <span className="text-[0.8125rem] text-slate-800 font-medium">
                         {item.label}
                       </span>
                     </label>
@@ -1207,7 +1207,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Buscar conversaciones..."
-            className="pl-9 pr-8 text-xs sm:text-[13px]"
+            className="pl-9 pr-8 text-[0.8125rem]"
           />
           {searchQuery && (
             <button
@@ -1235,15 +1235,15 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           side="bottom"
           className="md:hidden max-h-[94dvh] p-0 gap-0 flex flex-col overflow-hidden"
         >
-          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+          <div className="w-9 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
 
-          <div className="px-3.5 py-2.5 pr-12 flex items-center gap-3 shrink-0">
+          <div className="px-4 py-2.5 pr-12 flex items-center gap-3 shrink-0">
             <SheetTitle className="text-base font-bold text-slate-900">
               Filtros
             </SheetTitle>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pb-4 space-y-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3.5">
             {/* Calendario */}
             <section>
               <h4 className="text-xs font-bold text-slate-500 mb-2">Calendario</h4>
@@ -1265,7 +1265,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                       type="button"
                       variant={active ? 'soft' : 'outline'}
                       onClick={() => handleSelectMobilePreset(preset.id)}
-                      className={`min-h-[40px] text-[13px] ${
+                      className={`min-h-11 text-sm ${
                         active ? 'border-[#164e43]' : ''
                       }`}
                     >
@@ -1281,7 +1281,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon"
                       onClick={handlePrevMonth}
                       disabled={currentYearMonth <= minYearMonth}
                       aria-label="Mes anterior"
@@ -1294,7 +1294,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon"
                       onClick={handleNextMonth}
                       disabled={currentYearMonth >= maxYearMonth}
                       aria-label="Mes siguiente"
@@ -1305,7 +1305,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
 
                   <div className="grid grid-cols-7 gap-1 text-center mb-1">
                     {WEEKDAYS_ES.map((wd) => (
-                      <span key={wd} className="text-[11px] font-bold text-slate-600 py-1">
+                      <span key={wd} className="text-xs font-bold text-slate-600 py-1">
                         {wd}
                       </span>
                     ))}
@@ -1332,7 +1332,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                             setMobileDraftPreset('personalizado');
                             handleSelectDay(cell.dateIso);
                           }}
-                          className={`h-9 w-9 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
+                          className={`h-11 w-11 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
                             isDisabled
                               ? 'text-slate-300 cursor-not-allowed'
                               : isSelectedEdge
@@ -1352,7 +1352,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                     })}
                   </div>
 
-                  <div className="flex items-center gap-4 text-[11px] text-slate-600 pt-1">
+                  <div className="flex items-center gap-4 text-xs text-slate-600 pt-1">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
                       <span>Seleccionado</span>
@@ -1378,7 +1378,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                   return (
                     <label
                       key={item.id}
-                      className="w-full min-h-[42px] px-3.5 flex items-center gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                      className="w-full min-h-12 px-3.5 flex items-center gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <Checkbox
                         checked={isChecked}
@@ -1393,21 +1393,21 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             </section>
           </div>
 
-          <div className="px-3.5 py-2.5 border-t border-slate-100 bg-white grid grid-cols-2 gap-2.5 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="px-4 py-2.5 border-t border-slate-100 bg-white grid grid-cols-2 gap-2.5 shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <Button
               type="button"
               variant="outline"
-              size="default"
+              size="lg"
               onClick={resetMobileFilters}
-              className="min-h-[42px]"
+              className="h-12"
             >
               Reiniciar filtros
             </Button>
             <Button
               type="button"
-              size="default"
+              size="lg"
               onClick={applyMobileFilters}
-              className="min-h-[42px]"
+              className="h-12"
             >
               Aplicar
             </Button>
@@ -1426,9 +1426,9 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
       >
         <SheetContent
           side="bottom"
-          className="md:hidden min-h-[70dvh] max-h-[90dvh] p-0 gap-0 flex flex-col overflow-hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="md:hidden min-h-[70dvh] max-h-[90dvh] p-0 gap-0 flex flex-col overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
-          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2 shrink-0" />
+          <div className="w-9 h-1 rounded-full bg-slate-200 mx-auto mt-2 shrink-0" />
 
           <div className="px-3.5 pt-2 pb-2.5 flex items-center justify-center shrink-0">
             <SheetTitle className="text-base font-bold text-slate-900">

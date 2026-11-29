@@ -746,8 +746,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         activeSubTab === 'agente-flujos'
           ? 'w-full flex-1 flex flex-col min-h-0 px-0 md:px-3.5 lg:px-4 pt-0 md:pt-1.5 pb-0 md:pb-2 overflow-hidden'
           : isModernSellerPage
-            ? 'w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-12 md:pb-4'
-            : 'w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-4 space-y-2.5'
+            ? 'w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-12 md:pb-4'
+            : 'w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-4 space-y-2.5'
       }
     >
       {/* Horizontal Subtabs Scrollbar */}
@@ -756,7 +756,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           activeTab={activeSubTab}
           onChange={handleSubTabChange}
           getTabHref={(id) => pathFromState({ tab: 'configuracion', subtab: id })}
-          labelClassName="text-[14px] sm:text-[15px]"
+          labelClassName="text-base md:text-[0.9375rem]"
           tabs={[
             { id: 'informacion-general', label: 'Tu negocio' },
             { id: 'envios-plazos', label: 'Envíos y plazos' },

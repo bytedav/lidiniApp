@@ -78,7 +78,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       return (
         <Badge
           variant="secondary"
-          className="inline-flex items-center gap-1.5 px-3 py-1 min-h-[30px] md:min-h-[34px] rounded-full bg-slate-100 text-slate-600 text-[12px] font-medium border-transparent"
+          className="inline-flex items-center gap-1.5 px-3 py-1 min-h-[1.875rem] md:min-h-[2.125rem] rounded-full bg-slate-100 text-slate-600 text-xs font-medium border-transparent"
         >
           <Spinner className="size-3 text-[#164e43]" />
           <span>Guardando...</span>
@@ -89,7 +89,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       return (
         <Badge
           variant="outline"
-          className="inline-flex items-center gap-1.5 px-3 py-1 min-h-[30px] md:min-h-[34px] rounded-full bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/80 text-[12px] font-medium"
+          className="inline-flex items-center gap-1.5 px-3 py-1 min-h-[1.875rem] md:min-h-[2.125rem] rounded-full bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/80 text-xs font-medium"
         >
           <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
           <span>Guardado ahora</span>
@@ -100,7 +100,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       return (
         <Badge
           variant="outline"
-          className="inline-flex items-center gap-1.5 px-3 py-1 min-h-[30px] md:min-h-[34px] rounded-full bg-amber-50 text-amber-800 border-amber-200 text-[12px] font-medium"
+          className="inline-flex items-center gap-1.5 px-3 py-1 min-h-[1.875rem] md:min-h-[2.125rem] rounded-full bg-amber-50 text-amber-800 border-amber-200 text-xs font-medium"
         >
           <span>Cambios pendientes</span>
         </Badge>
@@ -109,7 +109,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
     return (
       <Badge
         variant="secondary"
-        className="inline-flex items-center px-3 py-1 min-h-[30px] md:min-h-[34px] rounded-full bg-slate-100 text-slate-500 text-[12px] font-medium border-transparent"
+        className="inline-flex items-center px-3 py-1 min-h-[1.875rem] md:min-h-[2.125rem] rounded-full bg-slate-100 text-slate-500 text-xs font-medium border-transparent"
       >
         Al día
       </Badge>
@@ -119,9 +119,9 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
   const renderOptionsMenu = (trigger: React.ReactNode) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60 rounded-xl p-1.5 text-[13px]">
+      <DropdownMenuContent align="end" className="w-60 rounded-xl p-1.5 text-sm md:text-[0.8125rem]">
         {settings.username && (
-          <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2 cursor-pointer">
+          <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2.5 md:py-2 min-h-11 md:min-h-0 cursor-pointer">
             <a
               href={primaryStoreLink.url}
               target="_blank"
@@ -140,7 +140,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
         {onNavigateSubTab && (
           <>
             {settings.username && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <DropdownMenuLabel className="px-2.5 py-1 text-xs md:text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
               Ajustes de tienda
             </DropdownMenuLabel>
             {(
@@ -154,7 +154,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
               <DropdownMenuItem
                 key={tabId}
                 onSelect={() => onNavigateSubTab(tabId)}
-                className="rounded-lg px-2.5 py-2 text-[13px] text-slate-700 cursor-pointer"
+                className="rounded-lg px-2.5 py-2.5 md:py-2 min-h-11 md:min-h-0 text-sm md:text-[0.8125rem] text-slate-700 cursor-pointer"
               >
                 {label}
               </DropdownMenuItem>
@@ -169,7 +169,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
               <DropdownMenuItem
                 key={idx}
                 onSelect={() => item.onClick()}
-                className={`rounded-lg px-2.5 py-2 text-[13px] cursor-pointer ${
+                className={`rounded-lg px-2.5 py-2.5 md:py-2 min-h-11 md:min-h-0 text-sm md:text-[0.8125rem] cursor-pointer ${
                   item.danger ? 'text-rose-600 focus:text-rose-600 focus:bg-rose-50' : 'text-slate-700'
                 }`}
               >
@@ -188,14 +188,14 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
         <div className="min-w-0">
           {/* Meta row on mobile (< md) */}
           <div className="md:hidden flex flex-wrap items-center gap-1.5 mb-1">
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-xs text-slate-400">
               Última publicación: {formatPublishedLabel(lastPublishedAt)}
             </p>
             {renderStatusBadge()}
           </div>
 
           <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[20px] sm:text-[23px] font-bold tracking-tight text-slate-900 leading-tight">
+            <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-tight">
               {title}
             </h1>
 
@@ -205,14 +205,14 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Más opciones de configuración"
-                className="md:hidden h-8 w-8 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 shrink-0"
+                className="md:hidden h-11 w-11 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 shrink-0"
               >
-                <IoEllipsisVerticalOutline className="w-4 h-4" />
+                <IoEllipsisVerticalOutline className="w-5 h-5" />
               </Button>
             )}
           </div>
 
-          <p className="mt-1 text-[12.5px] sm:text-[13px] text-slate-500 leading-snug">
+          <p className="mt-1 text-sm md:text-[0.8125rem] text-slate-500 leading-snug">
             {subtitle}
           </p>
         </div>
@@ -228,7 +228,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
                   type="button"
                   onClick={() => void onPublish()}
                   disabled={saveStatus === 'saving'}
-                  className={`px-3.5 py-1.5 min-h-[34px] rounded-xl text-[12.5px] font-semibold gap-1.5 ${
+                  className={`px-3.5 py-1.5 min-h-[2.125rem] rounded-xl text-[0.78125rem] font-semibold gap-1.5 ${
                     hasPendingChanges || saveStatus === 'saved-now'
                       ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
                       : 'bg-[#164e43] hover:bg-[#123e35] text-white opacity-85 hover:opacity-100'
@@ -241,7 +241,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
             ) : (
               <Badge
                 variant="outline"
-                className="inline-flex items-center px-2.5 py-0.5 min-h-[28px] rounded-full bg-amber-50 text-amber-800 border-amber-200 text-[11.5px] font-medium"
+                className="inline-flex items-center px-2.5 py-0.5 min-h-7 rounded-full bg-amber-50 text-amber-800 border-amber-200 text-[0.71875rem] font-medium"
               >
                 Solo lectura · Rol Usuario
               </Badge>
@@ -253,21 +253,21 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Más opciones de configuración"
-                className="h-8 w-8 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                className="h-11 w-11 md:h-8 md:w-8 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
               >
                 <IoEllipsisVerticalOutline className="w-4 h-4" />
               </Button>
             )}
           </div>
 
-          <p className="text-[11px] text-slate-400 lg:text-right">
+          <p className="text-[0.6875rem] text-slate-400 lg:text-right">
             Última publicación: {formatPublishedLabel(lastPublishedAt)}
           </p>
         </div>
       </div>
 
       {!canEdit && (
-        <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-900">
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
           Tienes rol <strong>Usuario</strong>. Puedes revisar esta configuración en modo solo lectura; solo propietarios o administradores pueden editar o publicar cambios.
         </div>
       )}
@@ -279,7 +279,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
             type="button"
             onClick={() => void onPublish()}
             disabled={saveStatus === 'saving'}
-            className={`w-full py-2.5 h-auto rounded-xl text-[13.5px] font-semibold gap-1.5 ${
+            className={`w-full h-12 rounded-xl text-sm font-semibold gap-1.5 ${
               hasPendingChanges || saveStatus === 'saved-now'
                 ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
                 : 'bg-[#164e43]/85 hover:bg-[#164e43] text-white'

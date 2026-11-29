@@ -75,7 +75,7 @@ export interface ConditionEdgeData extends Record<string, unknown> {
 }
 
 export const StartPillNode: React.FC<NodeProps> = () => (
-  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-[12.5px] font-semibold text-slate-800 select-none">
+  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-[0.78125rem] font-semibold text-slate-800 select-none">
     <svg className="w-3 h-3 text-[#164e43]" viewBox="0 0 16 16" fill="currentColor">
       <path d="M4.5 2.8a.6.6 0 0 1 .9-.52l8 4.9a.6.6 0 0 1 0 1.04l-8 4.9a.6.6 0 0 1-.9-.52V2.8Z" />
     </svg>
@@ -89,7 +89,7 @@ export const StartPillNode: React.FC<NodeProps> = () => (
 );
 
 export const EndTerminalPillNode: React.FC<NodeProps> = () => (
-  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-[12px] font-semibold text-slate-700 select-none">
+  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-xs font-semibold text-slate-700 select-none">
     <Handle
       type="target"
       position={Position.Top}
@@ -229,7 +229,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
   return (
     <div
       onClick={() => onSelect(flowNode.id)}
-      className={`relative w-[276px] rounded-2xl bg-white border p-3.5 pb-4 shadow-xs transition-all cursor-pointer select-none ${
+      className={`relative w-[17.25rem] rounded-2xl bg-white border p-3.5 pb-4 shadow-xs transition-all cursor-pointer select-none ${
         isSelected
           ? 'border-[#164e43] ring-2 ring-[#164e43]/20 shadow-md'
           : isHighlighted
@@ -266,8 +266,8 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
         <div className="flex items-center gap-2.5 min-w-0">
           {renderNodeIconBadge(flowNode)}
           <div className="min-w-0">
-            <p className="text-[13.5px] font-bold text-slate-900 truncate">{flowNode.title}</p>
-            <p className="text-[11.5px] text-slate-500 truncate">{subtitleFull}</p>
+            <p className="text-[0.84375rem] font-bold text-slate-900 truncate">{flowNode.title}</p>
+            <p className="text-xs md:text-[0.71875rem] text-slate-500 truncate">{subtitleFull}</p>
           </div>
         </div>
         <button
@@ -277,7 +277,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
             onSelect(flowNode.id);
           }}
           aria-label={`Editar ${flowNode.title}`}
-          className="p-1 rounded-lg text-slate-400 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0 cursor-pointer transition-colors"
+          className="p-2 md:p-1 rounded-lg text-slate-400 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0 cursor-pointer transition-colors"
         >
           <IoCreateOutline className="w-4 h-4" />
         </button>
@@ -285,7 +285,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
 
       {showPromptBox && (
         <div
-          className={`mt-3 rounded-xl px-3 py-2 text-[11.5px] leading-relaxed line-clamp-4 border ${
+          className={`mt-3 rounded-xl px-3 py-2 text-xs md:text-[0.71875rem] leading-relaxed line-clamp-4 border ${
             hasPrompt
               ? 'bg-slate-50/90 border-slate-100 text-slate-600'
               : 'bg-slate-50/70 border-slate-100 text-slate-400'
@@ -350,23 +350,23 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
       {!isReadOnly && isAddMenuOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="nodrag nopan nowheel absolute left-1/2 top-full mt-4 -translate-x-1/2 z-50 w-[244px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-left animate-scale-in"
+          className="nodrag nopan nowheel absolute left-1/2 top-full mt-4 -translate-x-1/2 z-50 w-[15.25rem] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-left animate-scale-in"
         >
           <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
-            <span className="text-[10.5px] font-bold tracking-wider uppercase text-slate-400">
+            <span className="text-xs md:text-[0.65625rem] font-bold tracking-wider uppercase text-slate-400">
               Prearmado
             </span>
             <button
               type="button"
               onClick={onCloseAddMenu}
-              className="p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="p-1.5 md:p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
             >
               <IoCloseOutline className="w-3.5 h-3.5" />
             </button>
           </div>
           <div className="px-2 pb-2 space-y-0.5 max-h-52 overflow-y-auto">
             {availablePresets.length === 0 ? (
-              <p className="px-2 py-2 text-[12px] text-slate-400 leading-snug">
+              <p className="px-2 py-2 text-xs text-slate-400 leading-snug">
                 Todos los flujos prearmados ya están en el canvas.
               </p>
             ) : (
@@ -375,7 +375,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
                   key={preset.key}
                   type="button"
                   onClick={() => onCreatePrearmadoChild(flowNode.id, preset.key)}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[#ecfdf5]/70 text-[13px] font-medium text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer text-left"
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2.5 md:py-2 rounded-xl hover:bg-[#ecfdf5]/70 text-sm md:text-[0.8125rem] font-medium text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer text-left"
                 >
                   {renderPresetMenuIcon(preset.iconKind)}
                   <span className="truncate">{preset.title}</span>
@@ -385,14 +385,14 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
           </div>
 
           <div className="border-t border-slate-100 px-3.5 pt-2.5 pb-3 space-y-2">
-            <div className="text-[10.5px] font-bold tracking-wider uppercase text-slate-400">
+            <div className="text-xs md:text-[0.65625rem] font-bold tracking-wider uppercase text-slate-400">
               Custom
             </div>
             {!customInputMode ? (
               <button
                 type="button"
                 onClick={() => setCustomInputMode(true)}
-                className="w-full flex items-center gap-2.5 px-2 py-1.5 -mx-1 rounded-xl hover:bg-[#ecfdf5]/70 text-[13px] font-medium text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer text-left"
+                className="w-full flex items-center gap-2.5 px-2 py-2 md:py-1.5 -mx-1 rounded-xl hover:bg-[#ecfdf5]/70 text-sm md:text-[0.8125rem] font-medium text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer text-left"
               >
                 <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>Flujo custom</span>
@@ -413,15 +413,15 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
                     }
                   }}
                   placeholder="Nombre del flujo"
-                  className="flex-1 min-w-0 h-auto px-3 py-1.5 rounded-xl border-2 border-[#164e43] bg-white text-[13px] text-slate-900"
+                  className="flex-1 min-w-0 h-11 md:h-auto px-3 py-1.5 rounded-xl border-2 border-[#164e43] bg-white text-base md:text-[0.8125rem] text-slate-900"
                 />
                 <Button
                   type="button"
-                  size="icon-sm"
+                  size="icon"
                   onClick={submitCustomChild}
                   disabled={!customTitle.trim()}
                   aria-label="Crear flujo custom"
-                  className={`w-8 h-8 rounded-xl shrink-0 ${
+                  className={`w-11 h-11 md:w-8 md:h-8 rounded-xl shrink-0 ${
                     customTitle.trim()
                       ? 'bg-[#164e43] hover:bg-[#123e35] text-white'
                       : 'bg-[#ecfdf5] text-[#164e43]/40'
@@ -447,7 +447,7 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
   return (
     <div
       onClick={() => onSelectOrderCreation(parentNodeId)}
-      className={`relative w-[290px] rounded-2xl bg-white border p-4 shadow-none transition-all cursor-pointer select-none ${
+      className={`relative w-[18.125rem] rounded-2xl bg-white border p-4 shadow-none transition-all cursor-pointer select-none ${
         isSelected
           ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-sm'
           : 'border-slate-200/90 hover:border-slate-300'
@@ -472,21 +472,21 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
           >
             <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
           </svg>
-          <p className="text-[13.5px] font-bold text-slate-900 truncate">Creación del pedido</p>
+          <p className="text-[0.84375rem] font-bold text-slate-900 truncate">Creación del pedido</p>
         </div>
         <IoInformationCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
       </div>
 
-      <div className="py-2.5 space-y-1.5 text-[11.5px] text-slate-500 border-b border-slate-200/70">
+      <div className="py-2.5 space-y-1.5 text-xs md:text-[0.71875rem] text-slate-500 border-b border-slate-200/70">
         <p>Guarda los productos y los datos confirmados del cliente.</p>
         <p>Disponible en la pantalla de Pedidos.</p>
       </div>
 
       <div className="py-2.5 space-y-2 border-b border-slate-200/70">
-        <p className="text-[11px] font-semibold text-slate-700">Datos obligatorios</p>
+        <p className="text-xs md:text-[0.6875rem] font-semibold text-slate-700">Datos obligatorios</p>
         <div className="space-y-2">
           {requirements.map((req) => (
-            <div key={req.key} className="text-[11.5px] leading-snug">
+            <div key={req.key} className="text-xs md:text-[0.71875rem] leading-snug">
               <p className="font-semibold text-slate-800">{req.label}</p>
               {!req.universal && (
                 <p className="text-slate-400 truncate">
@@ -498,7 +498,7 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
         </div>
       </div>
 
-      <p className="pt-2.5 text-[11px] text-slate-400 leading-snug">
+      <p className="pt-2.5 text-xs md:text-[0.6875rem] text-slate-400 leading-snug">
         Recoge una vez; reutiliza el código postal, la dirección y las respuestas confirmadas.
       </p>
     </div>
@@ -541,7 +541,7 @@ export const SystemDashedEdge: React.FC<EdgeProps> = ({
             transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             pointerEvents: 'none',
           }}
-          className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-600 shadow-2xs whitespace-nowrap"
+          className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs md:text-[0.6875rem] font-medium text-slate-600 shadow-2xs whitespace-nowrap"
         >
           Al confirmar pedido
         </div>
@@ -654,7 +654,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
                   data?.onEdit(id);
                 }}
                 title="falta definir cuándo"
-                className={`px-3 py-1 rounded-full bg-[#fde68a] border text-[#92400e] text-[11.5px] font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${
+                className={`px-3 py-1 rounded-full bg-[#fde68a] border text-[#92400e] text-xs md:text-[0.71875rem] font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${
                   data?.isSelected
                     ? 'border-[#164e43] ring-2 ring-[#164e43]/20'
                     : 'border-amber-300/90 hover:border-amber-500'
@@ -671,7 +671,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
                   data?.onEdit(id);
                 }}
                 title="Clic para editar ruta y condición"
-                className={`max-w-[245px] px-3 py-1.5 rounded-full bg-white border shadow-xs text-[11.5px] text-slate-600 flex items-center gap-1.5 cursor-pointer transition-all ${
+                className={`max-w-[15.3125rem] px-3 py-1.5 rounded-full bg-white border shadow-xs text-xs md:text-[0.71875rem] text-slate-600 flex items-center gap-1.5 cursor-pointer transition-all ${
                   data?.isSelected
                     ? 'border-[#164e43] ring-2 ring-[#164e43]/20'
                     : 'border-slate-200/90 hover:border-[#164e43]'
@@ -692,7 +692,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
                       data?.onEdit(id);
                     }}
                     title="Editar condición"
-                    className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
+                    className="p-2 md:p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
                   >
                     <IoPencilOutline className="w-3.5 h-3.5" />
                   </button>
@@ -705,12 +705,12 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
                           data?.onInsertMiddle(id);
                         }}
                         aria-label="Insertar flujo aquí"
-                        className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
+                        className="p-2 md:p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
                       >
                         <IoAddOutline className="w-3.5 h-3.5" />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom" className="text-[11px] font-medium">
+                    <TooltipContent side="bottom" className="text-xs md:text-[0.6875rem] font-medium">
                       Insertar flujo aquí
                     </TooltipContent>
                   </Tooltip>
