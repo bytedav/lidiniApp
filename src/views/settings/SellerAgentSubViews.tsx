@@ -99,12 +99,10 @@ import {
   OrderCreationReadOnlyDrawer,
 } from './FlowInspectors';
 import {
-  FlowAnalysisDrawer,
   GuideAndTutorialsModals,
   TextRulesModal,
 } from './FlowModalsAndAnalysis';
 import {
-  analyzeFlowDiagnostics,
   extractOrderCreationRequirements,
   generatePlainTextRules,
   isCheckoutNode,
@@ -2226,7 +2224,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
-  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [textRulesOpen, setTextRulesOpen] = useState(false);
   const [isNodeDrawerWide, setIsNodeDrawerWide] = useState(false);
   const [topMenuOpen, setTopMenuOpen] = useState(false);
@@ -2498,17 +2495,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     [config.nodes, editingEdge]
   );
 
-  const diagnostics = useMemo(
-    () =>
-      analyzeFlowDiagnostics({
-        nodes: config.nodes,
-        edges: config.edges,
-        settings,
-        products,
-      }),
-    [config.nodes, config.edges, settings, products]
-  );
-
   const plainTextRules = useMemo(() => {
     const bundle = loadWorkspaceConfig(settings.username, {
       storeName: settings.businessName,
@@ -2625,13 +2611,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setSelectedOrderCreationParentId(null);
-    setAnalysisOpen(false);
   };
 
   const handleSelectNode = useCallback((id: string) => {
     setSelectedEdgeId(null);
     setSelectedOrderCreationParentId(null);
-    setAnalysisOpen(false);
     setAddMenuNodeId(null);
     setSelectedNodeId(id);
   }, []);
@@ -2639,7 +2623,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const handleSelectOrderCreation = useCallback((parentNodeId: string) => {
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
-    setAnalysisOpen(false);
     setAddMenuNodeId(null);
     setSelectedOrderCreationParentId(parentNodeId);
   }, []);
@@ -2647,7 +2630,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const handleEditEdge = useCallback((edgeId: string) => {
     setSelectedNodeId(null);
     setSelectedOrderCreationParentId(null);
-    setAnalysisOpen(false);
     setAddMenuNodeId(null);
     setSelectedEdgeId(edgeId);
   }, []);
@@ -3645,20 +3627,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 type="button"
                 onClick={() => {
                   setTopMenuOpen(false);
-                  clearOtherDrawers();
-                  setAnalysisOpen(true);
-                }}
-                className="w-full min-h-11 text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-800 flex items-center justify-between cursor-pointer select-none"
-              >
-                <span>Analizar flujo</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
-                  {diagnostics.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTopMenuOpen(false);
                   setWorkspacePane('chat');
                 }}
                 className="w-full min-h-11 flex items-center text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-800 cursor-pointer select-none"
@@ -3745,16 +3713,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               Solo lectura · Rol Usuario
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              clearOtherDrawers();
-              setAnalysisOpen(true);
-            }}
-            className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-xs font-semibold cursor-pointer tabular-nums hover:bg-amber-100/70 transition-colors select-none"
-          >
-            {diagnostics.length} {diagnostics.length === 1 ? 'aviso' : 'avisos'}
-          </button>
 
           {canEdit && (
             <>
@@ -3769,18 +3727,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               </span>
             </>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              clearOtherDrawers();
-              setAnalysisOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[0.78125rem] font-semibold text-slate-800 cursor-pointer select-none"
-          >
-            <IoSparklesOutline className="w-3.5 h-3.5 text-[#164e43]" />
-            <span>Analizar</span>
-          </button>
 
           {canEdit && (
             <button
@@ -4622,14 +4568,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             />
           )}
 
-          <FlowAnalysisDrawer
-            open={analysisOpen}
-            diagnostics={diagnostics}
-            onClose={() => setAnalysisOpen(false)}
-            onSelectNode={handleSelectNode}
-            onSelectEdge={handleEditEdge}
-            onNavigateSubTab={onNavigateSubTab}
-          />
       </div>
 
       <TextRulesModal
