@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { flexRender, useTable } from '@tanstack/react-table';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
@@ -9,7 +9,6 @@ import { getActiveSession } from '../services/storeService';
 import { usePrimaryStoreLink } from '../services/domainService';
 import { notifyAction } from '../components/ActionToast';
 import { ProductsTableSkeleton } from '../components/Skeleton';
-import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import { resolveStorePermissions, type StoreAccessRole } from '../utils/rolePermissions';
 import { getCanonicalPlanMeta } from '../utils/planMeta';
@@ -101,7 +100,6 @@ import {
   IoPencilOutline, 
   IoDocumentTextOutline, 
   IoSwapVerticalOutline, 
-  IoReorderTwoOutline, 
   IoChevronDownOutline, 
   IoChevronUpOutline,
   IoChevronBackOutline,
@@ -193,17 +191,6 @@ export const BoldPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-
   </svg>
 );
 
-export const GripDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
-    <circle cx="5.5" cy="3.5" r="1.2" />
-    <circle cx="10.5" cy="3.5" r="1.2" />
-    <circle cx="5.5" cy="8" r="1.2" />
-    <circle cx="10.5" cy="8" r="1.2" />
-    <circle cx="5.5" cy="12.5" r="1.2" />
-    <circle cx="10.5" cy="12.5" r="1.2" />
-  </svg>
-);
-
 const MoreDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <circle cx="5" cy="12" r="1.8" />
@@ -290,7 +277,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [duplicatingProduct, setDuplicatingProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Categorías');
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Cálculo de límite de productos según el plan activo en base de datos
@@ -358,8 +344,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     | 'name_asc'
     | 'name_desc'
     | 'stock_asc'
-    | 'stock_desc'
-    | 'manual';
+    | 'stock_desc';
   type StockFilter = 'all' | 'unlimited' | 'in_stock' | 'out_of_stock';
   type AvailabilityFilter = 'all' | 'Disponible:' | 'Promocional:' | 'A consultar:' | 'Sin stock:' | 'Oculto:';
 
@@ -372,7 +357,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     'name_desc',
     'stock_asc',
     'stock_desc',
-    'manual',
   ];
   const sortStorageKey = `lidini_products_sort_${
     (storeSlug || getActiveSession()?.slug || 'default').trim() || 'default'
@@ -407,13 +391,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   }, [sortBy, sortStorageKey]);
 
   useEffect(() => {
-    if (!canManageCatalog && sortBy === 'manual') {
-      setSortBy('recent');
-    }
     if (!canManageCatalog) {
       setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev));
     }
-  }, [canManageCatalog, sortBy]);
+  }, [canManageCatalog]);
   const [showFiltersRow, setShowFiltersRow] = useState(false);
   const [activeFilterMenu, setActiveFilterMenu] = useState<
     'categories' | 'price' | 'stock' | 'availability' | 'more' | null
@@ -478,470 +459,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [massWidth, setMassWidth] = useState('');
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
-  // Estado de borrador para reordenamiento por arrastre / deslizamiento
-  const [hasOrderChanges, setHasOrderChanges] = useState(false);
-  const [isSavingOrder, setIsSavingOrder] = useState(false);
-  const [draftProducts, setDraftProducts] = useState<Product[] | null>(null);
-  const [draftCategories, setDraftCategories] = useState<string[] | null>(null);
-  const [activeDrag, setActiveDrag] = useState<
-    { type: 'category'; cat: string } | { type: 'product'; productId: string } | null
-  >(null);
-  const [dragOverCat, setDragOverCat] = useState<string | null>(null);
-  const [dragGhostMeta, setDragGhostMeta] = useState<
-    | { type: 'category'; cat: string; count: number; left: number; width: number; offsetY: number; initialTop: number }
-    | { type: 'product'; prod: Product; left: number; width: number; offsetY: number; initialTop: number }
-    | null
-  >(null);
-  const listContainerRef = useRef<HTMLDivElement>(null);
-  const dragGhostRef = useRef<HTMLDivElement>(null);
-  const flipPrevRectsRef = useRef<Map<string, number>>(new Map());
-
-  const displayedProducts = (hasOrderChanges || activeDrag) && draftProducts ? draftProducts : products;
-
-  // Group products by category (solo categorías con al menos un producto, o temporales durante borrador)
+  // Group products by category (solo categorías con al menos un producto)
   const usedCategoryKeys = new Set(
-    displayedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+    products.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
   );
   const baseRawCategories = Array.from(new Set([
     ...(categoriesProp || [])
       .map((c) => (c || '').trim())
       .filter((c) => c && usedCategoryKeys.has(c.toLowerCase())),
-    ...displayedProducts.map((p) => (p.category || 'General').trim()).filter(Boolean)
+    ...products.map((p) => (p.category || 'General').trim()).filter(Boolean)
   ]));
-  const baseCategories = baseRawCategories.length > 0 ? baseRawCategories : (displayedProducts.length > 0 ? ['General'] : []);
-  const categories = (hasOrderChanges || activeDrag) && draftCategories ? draftCategories : baseCategories;
-
-  const draftCatsRef = useRef<string[]>(categories);
-  const draftProdsRef = useRef<Product[]>(displayedProducts);
-  draftCatsRef.current = categories;
-  draftProdsRef.current = displayedProducts;
-
-  const dragSessionRef = useRef<{
-    type: 'category' | 'product';
-    cat?: string;
-    productId?: string;
-    lastPointerY: number;
-    prevPointerY: number;
-    lastSwapAt: number;
-    lastSwapY: number;
-    lockedDir: -1 | 0 | 1;
-    ghostLeft: number;
-    ghostOffsetY: number;
-  } | null>(null);
-
-  const snapshotFlipRects = () => {
-    const container = listContainerRef.current;
-    if (!container) return;
-    const map = new Map<string, number>();
-    const items = container.querySelectorAll<HTMLElement>('[data-flip-key]');
-    items.forEach((el) => {
-      const key = el.dataset.flipKey;
-      if (!key) return;
-      el.style.transition = 'none';
-      el.style.transform = '';
-      map.set(key, el.getBoundingClientRect().top);
-    });
-    flipPrevRectsRef.current = map;
-  };
-
-  useLayoutEffect(() => {
-    const prevMap = flipPrevRectsRef.current;
-    if (prevMap.size === 0) return;
-    flipPrevRectsRef.current = new Map();
-
-    const container = listContainerRef.current;
-    if (!container) return;
-
-    const activeKey = activeDrag
-      ? activeDrag.type === 'category'
-        ? `cat-${activeDrag.cat}`
-        : `prod-${activeDrag.productId}`
-      : null;
-
-    const movedElements: HTMLElement[] = [];
-    const items = container.querySelectorAll<HTMLElement>('[data-flip-key]');
-    items.forEach((el) => {
-      const key = el.dataset.flipKey;
-      if (!key || key === activeKey) return;
-      const prevTop = prevMap.get(key);
-      if (prevTop === undefined) return;
-      const nextTop = el.getBoundingClientRect().top;
-      const deltaY = prevTop - nextTop;
-      if (Math.abs(deltaY) < 0.5) return;
-      el.style.transition = 'none';
-      el.style.transform = `translate3d(0, ${deltaY}px, 0)`;
-      movedElements.push(el);
-    });
-
-    if (movedElements.length === 0) return;
-    // Force reflow so starting transform applies before transition
-    void container.offsetHeight;
-
-    movedElements.forEach((el) => {
-      el.style.transition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
-      el.style.transform = 'translate3d(0, 0, 0)';
-    });
-  }, [draftCategories, draftProducts, activeDrag]);
-
-  const serializeOrder = (catsList: string[], prodsList: Product[]) =>
-    JSON.stringify({
-      cats: catsList.map((c) => c.trim().toLowerCase()),
-      prods: prodsList.map((p) => [p.id, (p.category || 'General').trim().toLowerCase()]),
-    });
-
-  const handleDiscardOrder = () => {
-    flipPrevRectsRef.current.clear();
-    setHasOrderChanges(false);
-    setDraftCategories(null);
-    setDraftProducts(null);
-    setActiveDrag(null);
-    setDragGhostMeta(null);
-    setDragOverCat(null);
-  };
-
-  const handleSaveOrder = async () => {
-    if (isSavingOrder) return;
-    const activeLower = new Set(
-      displayedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
-    );
-    const cleanedCats = categories.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
-    const orderedProds = displayedProducts.map((p, idx) => ({ ...p, sortOrder: idx }));
-
-    setIsSavingOrder(true);
-    try {
-      if (onSaveCatalogOrder) {
-        await onSaveCatalogOrder(cleanedCats, orderedProds);
-      } else if (onUpdateProducts) {
-        await onUpdateProducts(orderedProds);
-      }
-      setHasOrderChanges(false);
-      setDraftCategories(null);
-      setDraftProducts(null);
-      notifyAction('¡Orden guardado con éxito!', 'success');
-    } finally {
-      setIsSavingOrder(false);
-    }
-  };
-
-  useUnsavedGuard({
-    isDirty: hasOrderChanges,
-    save: async () => {
-      await handleSaveOrder();
-      return true;
-    },
-    discard: handleDiscardOrder,
-  });
-
-  useEffect(() => {
-    if (!activeDrag) return;
-
-    const prevUserSelect = document.body.style.userSelect;
-    const prevCursor = document.body.style.cursor;
-    document.body.style.userSelect = 'none';
-    document.body.style.cursor = 'grabbing';
-
-    const updateGhostPosition = (clientY: number) => {
-      const sess = dragSessionRef.current;
-      const ghostEl = dragGhostRef.current;
-      if (!sess || !ghostEl) return;
-      const top = Math.max(8, Math.min(window.innerHeight - 48, clientY - sess.ghostOffsetY));
-      ghostEl.style.transform = `translate3d(${sess.ghostLeft}px, ${top}px, 0) scale(1.015)`;
-    };
-
-    const evaluateSwapAt = (y: number, forceDirectionNeutral = false) => {
-      const sess = dragSessionRef.current;
-      const container = listContainerRef.current;
-      if (!sess || !container) return;
-
-      const dy = y - sess.prevPointerY;
-      sess.prevPointerY = y;
-
-      // Unlock reversal hysteresis once pointer moves clearly (>=10px) in opposite direction
-      if (sess.lockedDir === 1 && y - sess.lastSwapY < -10) {
-        sess.lockedDir = 0;
-      } else if (sess.lockedDir === -1 && y - sess.lastSwapY > 10) {
-        sess.lockedDir = 0;
-      }
-
-      const now = performance.now();
-      if (now - sess.lastSwapAt < 75) return;
-
-      if (sess.type === 'category' && sess.cat) {
-        const dragCat = sess.cat;
-        const blocks = Array.from(container.querySelectorAll<HTMLElement>('[data-cat-block]'));
-        for (const el of blocks) {
-          const targetCat = el.dataset.catBlock;
-          if (!targetCat || targetCat === dragCat) continue;
-          const rect = el.getBoundingClientRect();
-          if (y >= rect.top - 4 && y <= rect.bottom + 4) {
-            const curCats = [...draftCatsRef.current];
-            const fromIdx = curCats.indexOf(dragCat);
-            const toIdx = curCats.indexOf(targetCat);
-            if (fromIdx === -1 || toIdx === -1) continue;
-
-            const movingDown = fromIdx < toIdx;
-            const movingUp = fromIdx > toIdx;
-            if (movingDown && sess.lockedDir === -1 && !forceDirectionNeutral) continue;
-            if (movingUp && sess.lockedDir === 1 && !forceDirectionNeutral) continue;
-            if (!forceDirectionNeutral && dy !== 0) {
-              if (movingDown && dy < -1.5) continue;
-              if (movingUp && dy > 1.5) continue;
-            }
-
-            const downThreshold = rect.top + Math.min(rect.height * 0.42, 48);
-            const upThreshold = rect.bottom - Math.min(rect.height * 0.42, 48);
-            const shouldMove = (movingDown && y >= downThreshold) || (movingUp && y <= upThreshold);
-
-            if (shouldMove) {
-              snapshotFlipRects();
-              curCats.splice(fromIdx, 1);
-              curCats.splice(toIdx, 0, dragCat);
-              draftCatsRef.current = curCats;
-              setDraftCategories(curCats);
-              setHasOrderChanges(true);
-              sess.lastSwapAt = now;
-              sess.lastSwapY = y;
-              sess.lockedDir = movingDown ? 1 : -1;
-            }
-            break;
-          }
-        }
-      } else if (sess.type === 'product' && sess.productId) {
-        const dragProdId = sess.productId;
-        const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-prod-row]'));
-        for (const el of rows) {
-          const targetId = el.dataset.prodId;
-          const targetCat = el.dataset.prodCat || 'General';
-          if (!targetId || targetId === dragProdId) continue;
-          const rect = el.getBoundingClientRect();
-          if (y >= rect.top - 3 && y <= rect.bottom + 3) {
-            const mid = rect.top + rect.height / 2;
-            const placeAfter = y > mid;
-            const curProds = [...draftProdsRef.current];
-            const fromIdx = curProds.findIndex((p) => p.id === dragProdId);
-            const targetIdx = curProds.findIndex((p) => p.id === targetId);
-            if (fromIdx === -1 || targetIdx === -1) continue;
-
-            const dragProd = curProds[fromIdx];
-            const curCat = (dragProd.category || 'General').trim();
-            const sameCat = curCat.toLowerCase() === targetCat.trim().toLowerCase();
-
-            if (sameCat) {
-              const movingDown = fromIdx < targetIdx && placeAfter;
-              const movingUp = fromIdx > targetIdx && !placeAfter;
-              if (!movingDown && !movingUp) break;
-              if (movingDown && sess.lockedDir === -1 && !forceDirectionNeutral) break;
-              if (movingUp && sess.lockedDir === 1 && !forceDirectionNeutral) break;
-            }
-
-            snapshotFlipRects();
-            const without = curProds.filter((_, i) => i !== fromIdx);
-            const newTargetIdx = without.findIndex((p) => p.id === targetId);
-            if (newTargetIdx === -1) break;
-            const insertAt = placeAfter ? newTargetIdx + 1 : newTargetIdx;
-            without.splice(insertAt, 0, { ...dragProd, category: targetCat });
-
-            draftProdsRef.current = without;
-            setDraftProducts(without);
-            setDragOverCat(targetCat);
-            setHasOrderChanges(true);
-            sess.lastSwapAt = now;
-            sess.lastSwapY = y;
-            sess.lockedDir = fromIdx < targetIdx ? 1 : -1;
-            return;
-          }
-        }
-
-        // Si el puntero está sobre la cabecera o bloque de otra categoría (incluidas colapsadas o vacías)
-        const catBlocks = Array.from(container.querySelectorAll<HTMLElement>('[data-cat-block]'));
-        for (const block of catBlocks) {
-          const targetCat = block.dataset.catBlock;
-          if (!targetCat) continue;
-          const rect = block.getBoundingClientRect();
-          if (y >= rect.top && y <= rect.bottom) {
-            const curProds = [...draftProdsRef.current];
-            const fromIdx = curProds.findIndex((p) => p.id === dragProdId);
-            if (fromIdx === -1) break;
-            const dragProd = curProds[fromIdx];
-            const curCat = (dragProd.category || 'General').trim();
-            if (curCat.toLowerCase() === targetCat.trim().toLowerCase()) {
-              setDragOverCat(targetCat);
-              break;
-            }
-
-            snapshotFlipRects();
-            setExpandedCategories((prev) => (prev[targetCat] === false ? { ...prev, [targetCat]: true } : prev));
-            const without = curProds.filter((_, i) => i !== fromIdx);
-            const firstInTarget = without.findIndex(
-              (p) => (p.category || 'General').trim().toLowerCase() === targetCat.trim().toLowerCase()
-            );
-            const insertAt = firstInTarget !== -1 ? firstInTarget : without.length;
-            without.splice(insertAt, 0, { ...dragProd, category: targetCat });
-
-            draftProdsRef.current = without;
-            setDraftProducts(without);
-            setDragOverCat(targetCat);
-            setHasOrderChanges(true);
-            sess.lastSwapAt = now;
-            sess.lastSwapY = y;
-            sess.lockedDir = 0;
-            break;
-          }
-        }
-      }
-    };
-
-    let rafId = 0;
-    const autoScroll = () => {
-      const sess = dragSessionRef.current;
-      if (sess) {
-        const y = sess.lastPointerY;
-        const margin = 84;
-        let scrollDelta = 0;
-        if (y < margin) {
-          scrollDelta = -Math.max(4, Math.round((margin - y) / 5));
-        } else if (y > window.innerHeight - margin) {
-          scrollDelta = Math.max(4, Math.round((y - (window.innerHeight - margin)) / 5));
-        }
-        if (scrollDelta !== 0) {
-          window.scrollBy(0, scrollDelta);
-          evaluateSwapAt(y, true);
-        }
-      }
-      rafId = window.requestAnimationFrame(autoScroll);
-    };
-    rafId = window.requestAnimationFrame(autoScroll);
-
-    const onPointerMove = (ev: PointerEvent) => {
-      const sess = dragSessionRef.current;
-      if (!sess) return;
-      const y = ev.clientY;
-      sess.lastPointerY = y;
-      updateGhostPosition(y);
-      evaluateSwapAt(y);
-    };
-
-    const preventTouchScroll = (ev: TouchEvent) => {
-      if (ev.cancelable) ev.preventDefault();
-    };
-
-    const finishDrag = () => {
-      const sess = dragSessionRef.current;
-      if (sess) {
-        const currentKey = serializeOrder(draftCatsRef.current, draftProdsRef.current);
-        if (currentKey === serializeOrder(
-          categoriesProp && categoriesProp.length > 0 ? categoriesProp : baseCategories,
-          products
-        ) && !hasOrderChanges) {
-          setDraftCategories(null);
-          setDraftProducts(null);
-          setHasOrderChanges(false);
-        }
-      }
-      flipPrevRectsRef.current.clear();
-      dragSessionRef.current = null;
-      setActiveDrag(null);
-      setDragGhostMeta(null);
-      setDragOverCat(null);
-    };
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('touchmove', preventTouchScroll, { passive: false });
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      document.body.style.userSelect = prevUserSelect;
-      document.body.style.cursor = prevCursor;
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('touchmove', preventTouchScroll);
-      window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('pointercancel', finishDrag);
-    };
-  }, [activeDrag]);
-
-  const startCategoryDrag = (e: React.PointerEvent, cat: string, catCount: number) => {
-    if (!canManageCatalog) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const headerEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-cat-header]');
-    const rect = headerEl?.getBoundingClientRect();
-    const ghostLeft = rect ? rect.left : 16;
-    const ghostWidth = rect ? rect.width : Math.min(window.innerWidth - 32, 680);
-    const ghostOffsetY = rect ? Math.max(10, Math.min(rect.height - 10, e.clientY - rect.top)) : 20;
-    const initialTop = rect ? rect.top : e.clientY - 20;
-
-    const initCats = [...categories];
-    const initProds = [...displayedProducts];
-    if (!draftCategories) setDraftCategories(initCats);
-    if (!draftProducts) setDraftProducts(initProds);
-    draftCatsRef.current = initCats;
-    draftProdsRef.current = initProds;
-    dragSessionRef.current = {
-      type: 'category',
-      cat,
-      lastPointerY: e.clientY,
-      prevPointerY: e.clientY,
-      lastSwapAt: 0,
-      lastSwapY: e.clientY,
-      lockedDir: 0,
-      ghostLeft,
-      ghostOffsetY,
-    };
-    setDragGhostMeta({
-      type: 'category',
-      cat,
-      count: catCount,
-      left: ghostLeft,
-      width: ghostWidth,
-      offsetY: ghostOffsetY,
-      initialTop,
-    });
-    setActiveDrag({ type: 'category', cat });
-  };
-
-  const startProductDrag = (e: React.PointerEvent, prod: Product, cat: string) => {
-    if (!canManageCatalog) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const rowEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-prod-row]');
-    const rect = rowEl?.getBoundingClientRect();
-    const ghostLeft = rect ? rect.left : 16;
-    const ghostWidth = rect ? rect.width : Math.min(window.innerWidth - 32, 680);
-    const ghostOffsetY = rect ? Math.max(12, Math.min(rect.height - 12, e.clientY - rect.top)) : 28;
-    const initialTop = rect ? rect.top : e.clientY - 28;
-
-    const initCats = [...categories];
-    const initProds = [...displayedProducts];
-    if (!draftCategories) setDraftCategories(initCats);
-    if (!draftProducts) setDraftProducts(initProds);
-    draftCatsRef.current = initCats;
-    draftProdsRef.current = initProds;
-    dragSessionRef.current = {
-      type: 'product',
-      productId: prod.id,
-      lastPointerY: e.clientY,
-      prevPointerY: e.clientY,
-      lastSwapAt: 0,
-      lastSwapY: e.clientY,
-      lockedDir: 0,
-      ghostLeft,
-      ghostOffsetY,
-    };
-    setDragGhostMeta({
-      type: 'product',
-      prod,
-      left: ghostLeft,
-      width: ghostWidth,
-      offsetY: ghostOffsetY,
-      initialTop,
-    });
-    setDragOverCat(cat);
-    setActiveDrag({ type: 'product', productId: prod.id });
-  };
+  const categories = baseRawCategories.length > 0 ? baseRawCategories : (products.length > 0 ? ['General'] : []);
 
   // Filtered products for mass stock update modal
-  const filteredStockProducts = displayedProducts.filter((p) =>
+  const filteredStockProducts = products.filter((p) =>
     matchesProductSearch(p, stockSearchTerm)
   );
 
@@ -950,13 +481,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const filteredEditCategories = categories.filter(
     (cat) => !normalizedCatQuery || normalizeSearchText(cat).includes(normalizedCatQuery)
   );
-
-  const toggleCategory = (cat: string) => {
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [cat]: !prev[cat],
-    }));
-  };
 
   const copyTextToClipboard = async (text: string) => {
     try {
@@ -1008,7 +532,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   // Sort alphabetically
   const handleSortAlphabetically = () => {
     if (!canManageCatalog) return;
-    const sorted = [...displayedProducts]
+    const sorted = [...products]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((p, idx) => ({ ...p, sortOrder: idx }));
     if (onSaveCatalogOrder) {
@@ -1028,7 +552,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     name_desc: 'Nombre: Z-A',
     stock_asc: 'Stock: menor a mayor',
     stock_desc: 'Stock: mayor a menor',
-    manual: 'Orden manual',
   };
 
   const getProductStatusInfo = (prod: Product) => {
@@ -1731,24 +1254,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       }
       return p;
     });
-    if (hasOrderChanges && draftProducts) {
-      setDraftProducts((prev) =>
-        prev
-          ? prev.map((p) =>
-              (p.category || 'General').trim().toLowerCase() === targetLower
-                ? { ...p, category: cleanNewName }
-                : p
-            )
-          : prev
-      );
-      setDraftCategories((prev) =>
-        prev
-          ? Array.from(
-              new Set(prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c)))
-            )
-          : prev
-      );
-    }
     setSelectedFilterCategories((prev) =>
       prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c))
     );
@@ -3022,7 +2527,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const mobileProductsListRef = useRef<HTMLDivElement | null>(null);
   const [mobileProductsOffsetTop, setMobileProductsOffsetTop] = useState(0);
   const shouldVirtualizeMobileProducts =
-    !isDrawerOpen && sortBy !== 'manual' && filteredAndSortedProducts.length > 25;
+    !isDrawerOpen && filteredAndSortedProducts.length > 25;
   const mobileProductsVirtualizer = useWindowVirtualizer({
     count: shouldVirtualizeMobileProducts ? filteredAndSortedProducts.length : 0,
     estimateSize: () => 114,
@@ -3052,7 +2557,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       {!isDrawerOpen && (
         <>
           {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
-          <div className={`sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 pt-1.5 pb-1.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-1.5 md:mb-2' : 'mb-1.5 md:mb-2'} space-y-1.5 md:space-y-2 shrink-0`}>
+          <div className="sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 pt-1.5 pb-1.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 mb-1.5 md:mb-2 space-y-1.5 md:space-y-2 shrink-0">
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -3210,13 +2715,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
                           <span>Ordenar alfabéticamente</span>
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'))}
-                          className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                        >
-                          <IoReorderTwoOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span>{sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}</span>
-                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
 
@@ -3283,11 +2781,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     variant="outline"
                     aria-label="Ordenar productos"
                     title={`Ordenar: ${sortLabels[sortBy]}`}
-                    className={`h-11 md:h-[2.375rem] px-3 md:px-3.5 rounded-xl shrink-0 ${
-                      sortBy === 'manual'
-                        ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
-                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
+                    className="h-11 md:h-[2.375rem] px-3 md:px-3.5 rounded-xl shrink-0 bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
                   >
                     <IoSwapVerticalOutline className="w-4 h-4 md:hidden text-slate-600" />
                     <span className="hidden md:inline text-slate-500 font-normal">Ordenar:</span>
@@ -3323,28 +2817,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <span>{sortLabels[option]}</span>
                     </DropdownMenuItem>
                   ))}
-                  {canManageCatalog && (
-                    <>
-                      <DropdownMenuSeparator className="my-1" />
-                      <DropdownMenuItem
-                        onSelect={() => setSortBy('manual')}
-                        className={`rounded-xl px-3 py-2 text-sm cursor-pointer ${
-                          sortBy === 'manual'
-                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
-                            : 'text-slate-700 font-medium'
-                        }`}
-                      >
-                        <span className="w-4 h-4 flex items-center justify-center shrink-0">
-                          {sortBy === 'manual' ? (
-                            <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
-                          ) : (
-                            <IoReorderTwoOutline className="w-4 h-4 text-slate-400" />
-                          )}
-                        </span>
-                        <span>Orden manual por categorías</span>
-                      </DropdownMenuItem>
-                    </>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -3771,7 +3243,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             )}
 
             {/* Mobile Sticky Bulk Selection Bar (remains pinned below search when products are selected) */}
-            {canManageCatalog && selectedIds.size > 0 && sortBy !== 'manual' && filteredAndSortedProducts.length > 0 && (
+            {canManageCatalog && selectedIds.size > 0 && filteredAndSortedProducts.length > 0 && (
               <div className="flex md:hidden items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/85 px-3 py-1.5 text-slate-700 animate-fade-in">
                 <span className="text-xs font-medium text-slate-700 truncate">
                   <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
@@ -3819,43 +3291,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <span>Mi catálogo</span>
             </Button>
           </Card>
-
-          {/* Barra oscura para guardar o descartar cambios de orden manual */}
-          {hasOrderChanges && (
-            <div className="shrink-0 mb-3 w-fit ml-auto sm:w-full sm:ml-0 rounded-2xl bg-[#263238] text-white px-3 py-2 sm:px-4 sm:py-2.5 shadow-lg animate-fade-in">
-              <div className="flex items-center justify-end sm:justify-between gap-3">
-                <span className="hidden sm:inline text-sm font-semibold leading-snug">
-                  Tenés cambios de orden sin guardar
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={isSavingOrder}
-                    onClick={handleDiscardOrder}
-                    className="h-auto px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white hover:text-white text-sm font-semibold"
-                  >
-                    Descartar
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={isSavingOrder}
-                    onClick={handleSaveOrder}
-                    className="h-auto px-3.5 py-1.5 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-white text-sm font-bold inline-flex items-center gap-1.5"
-                  >
-                    {isSavingOrder ? (
-                      <>
-                        <Spinner className="size-3.5 text-white" />
-                        <span>Guardando...</span>
-                      </>
-                    ) : (
-                      'Guardar orden'
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* Main Product Listing or Empty State */}
           {products.length === 0 && !catalogReady ? (
@@ -3905,303 +3340,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </EmptyContent>
               )}
             </Empty>
-          ) : sortBy === 'manual' ? (
-            /* Manual Category Drag & Drop Mode */
-            <div className="flex-1 min-h-0 flex flex-col gap-3 md:overflow-hidden">
-              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white border border-slate-200/90 px-4 py-2.5">
-                <div className="flex items-center gap-2 text-xs sm:text-sm text-[#164e43] font-medium">
-                  <GripDotsIcon className="w-4 h-4 shrink-0" />
-                  <span>
-                    Modo orden manual: arrastra categorías o productos para organizar tu catálogo público.
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSortBy('recent')}
-                  className="bg-slate-50 border-slate-200 text-[#1b4d3e] hover:bg-slate-100"
-                >
-                  Volver a vista tabla
-                </Button>
-              </div>
-
-              {(() => {
-                const isSearching = normalizeSearchText(searchTerm).length > 0;
-                const visibleGroups = categories
-                  .filter(
-                    (c) =>
-                      selectedFilterCategories.length === 0 ||
-                      selectedFilterCategories.some(
-                        (fc) => fc.toLowerCase().trim() === c.toLowerCase().trim()
-                      )
-                  )
-                  .map((cat) => {
-                    const catProducts = displayedProducts.filter(
-                      (p) =>
-                        ((p.category || 'General').trim().toLowerCase() === cat.toLowerCase().trim() ||
-                          p.category === cat) &&
-                        (!isSearching || matchesProductSearch(p, searchTerm))
-                    );
-                    return { cat, catProducts };
-                  })
-                  .filter(({ catProducts }) => !isSearching || catProducts.length > 0);
-
-                if (visibleGroups.length === 0) {
-                  return (
-                    <Empty className="my-4 py-7 px-4 bg-white border border-solid border-slate-200 rounded-2xl">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <IoSearchOutline className="size-5 text-slate-400" />
-                        </EmptyMedia>
-                        <EmptyTitle className="text-sm font-medium text-slate-700">
-                          No se encontraron productos con los filtros actuales
-                        </EmptyTitle>
-                      </EmptyHeader>
-                      <EmptyContent>
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="xs"
-                          onClick={() => {
-                            setSearchTerm('');
-                            clearAllFilters();
-                          }}
-                          className="text-xs font-semibold text-[#1b4d3e]"
-                        >
-                          Limpiar búsqueda y filtros
-                        </Button>
-                      </EmptyContent>
-                    </Empty>
-                  );
-                }
-
-                return (
-                  <div
-                    ref={listContainerRef}
-                    className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-3 pr-0.5 pb-2 select-none sm:select-auto"
-                  >
-                    {visibleGroups.map(({ cat, catProducts }) => {
-                      const isExpanded = isSearching || expandedCategories[cat] !== false;
-                      const isDraggingThisCat =
-                        activeDrag?.type === 'category' && activeDrag.cat === cat;
-                      const isDropTargetCat =
-                        activeDrag?.type === 'product' && dragOverCat === cat;
-
-                      return (
-                        <div
-                          key={cat}
-                          data-cat-block={cat}
-                          data-flip-key={`cat-${cat}`}
-                          className={`rounded-2xl overflow-hidden ${activeDrag ? 'will-change-transform ' : ''}${
-                            isDraggingThisCat
-                              ? 'border-2 border-dashed border-emerald-400 bg-emerald-50/35 opacity-45'
-                              : isDropTargetCat
-                                ? 'border border-emerald-400 ring-2 ring-emerald-400/25 bg-emerald-50/20 transition-colors'
-                                : 'border border-slate-200/90 bg-white'
-                          }`}
-                        >
-                          <div
-                            data-cat-header={cat}
-                            className={`flex items-center justify-between px-3.5 sm:px-4 py-2.5 bg-slate-50/90 text-sm sm:text-base font-bold text-slate-800 ${
-                              isExpanded ? 'border-b border-slate-100' : ''
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5 sm:gap-2">
-                              <button
-                                type="button"
-                                onPointerDown={(e) => startCategoryDrag(e, cat, catProducts.length)}
-                                className="icon-btn touch-none select-none text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing p-1.5 -ml-1 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0"
-                                aria-label="Deslizar para ordenar categoría"
-                              >
-                                <GripDotsIcon className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => toggleCategory(cat)}
-                                className="flex items-center gap-2 hover:text-slate-900 cursor-pointer text-sm sm:text-base font-bold"
-                              >
-                                <span>{cat}</span>
-                                <Badge variant="outline" size="xs" className="bg-white text-slate-600 tabular-nums">
-                                  {catProducts.length}
-                                </Badge>
-                                {isExpanded ? (
-                                  <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
-                                ) : (
-                                  <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
-                                )}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRenameCategoryTarget(cat);
-                                  setNewCategoryName(cat);
-                                }}
-                                className="icon-btn text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded-lg ml-0.5 cursor-pointer p-1.5 transition-colors"
-                                title="Cambiar nombre de categoría"
-                              >
-                                <SquarePenIcon className="w-3.5 h-3.5" />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleCopyCategoryLink(cat)}
-                                className="icon-btn text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded-lg cursor-pointer p-1.5 transition-colors"
-                                title="Copiar link de categoría"
-                              >
-                                {copiedId === `cat-${cat}` ? (
-                                  <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" />
-                                ) : (
-                                  <IoLinkOutline className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-
-                          {isExpanded && (
-                            <div className="divide-y divide-slate-100">
-                              {catProducts.length === 0 ? (
-                                activeDrag?.type === 'product' ? (
-                                  <div className="m-3 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 py-3 px-4 text-center text-sm text-emerald-800 font-medium">
-                                    Suelta aquí para mover a {cat}
-                                  </div>
-                                ) : (
-                                  <div className="py-4 px-4 text-xs text-slate-400">Sin productos</div>
-                                )
-                              ) : (
-                                catProducts.map((prod) => {
-                                  const isArchived = Boolean(prod.isArchived);
-                                  const isDraggingThisProd =
-                                    activeDrag?.type === 'product' && activeDrag.productId === prod.id;
-                                  return (
-                                    <div
-                                      key={prod.id}
-                                      data-prod-row="true"
-                                      data-prod-id={prod.id}
-                                      data-prod-cat={cat}
-                                      data-flip-key={`prod-${prod.id}`}
-                                      className={`px-3.5 sm:px-4 py-2 flex items-center justify-between ${activeDrag ? 'will-change-transform ' : ''}transition-colors ${
-                                        isDraggingThisProd
-                                          ? 'bg-emerald-50/45 border-2 border-dashed border-emerald-400 opacity-40 rounded-xl'
-                                          : isArchived
-                                            ? 'bg-amber-50/35 hover:bg-amber-50/60'
-                                            : 'bg-white hover:bg-slate-50/80'
-                                      }`}
-                                    >
-                                      <div
-                                        className="flex items-center gap-2.5 sm:gap-3 cursor-pointer flex-1 min-w-0"
-                                        onClick={() => {
-                                          if (activeDrag) return;
-                                          if (isArchived) {
-                                            setLockedArchivedProduct(prod);
-                                            return;
-                                          }
-                                          setDuplicatingProduct(null);
-                                          setEditingProduct(prod);
-                                          setIsDrawerOpen(true);
-                                        }}
-                                      >
-                                        <button
-                                          type="button"
-                                          onPointerDown={(e) => startProductDrag(e, prod, cat)}
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="icon-btn touch-none select-none text-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing p-1.5 -ml-1 rounded-lg hover:bg-slate-100 transition-colors shrink-0"
-                                          aria-label="Deslizar para ordenar o mover de categoría"
-                                        >
-                                          <GripDotsIcon className="w-4 h-4" />
-                                        </button>
-                                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden relative">
-                                          {prod.images?.[0] || prod.imageUrl ? (
-                                            <img
-                                              src={prod.images?.[0] || prod.imageUrl}
-                                              alt={prod.name}
-                                              loading="lazy"
-                                              decoding="async"
-                                              className="w-full h-full object-cover"
-                                            />
-                                          ) : (
-                                            <IoCubeOutline className="w-5 h-5 text-slate-400" />
-                                          )}
-                                          {isArchived && (
-                                            <div
-                                              className="absolute inset-0 bg-black/35 flex items-center justify-center text-amber-300"
-                                              title="Archivado"
-                                            >
-                                              <IoLockClosedOutline className="w-4 h-4" />
-                                            </div>
-                                          )}
-                                        </div>
-                                        <div className="space-y-0.5 min-w-0">
-                                          <span
-                                            className={`text-sm sm:text-base font-medium truncate block ${
-                                              isArchived ? 'text-slate-600' : 'text-slate-800'
-                                            }`}
-                                          >
-                                            {prod.name}
-                                          </span>
-                                        </div>
-                                      </div>
-
-                                      <div className="flex items-center gap-2 sm:gap-5">
-                                        <span
-                                          className={`hidden sm:inline text-sm sm:text-base font-semibold tabular-nums ${
-                                            isArchived ? 'text-slate-400 line-through' : 'text-slate-800'
-                                          }`}
-                                        >
-                                          S/ {prod.price.toFixed(2)}
-                                        </span>
-
-                                        <div className="flex items-center gap-1 text-slate-400">
-                                          <button
-                                            type="button"
-                                            onClick={() => handleCopyProductLink(prod.id)}
-                                            className="hover:text-slate-700 hover:bg-slate-100 rounded-lg p-1.5 cursor-pointer transition-colors"
-                                            title="Copiar link del producto"
-                                          >
-                                            {copiedId === prod.id ? (
-                                              <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
-                                            ) : (
-                                              <IoLinkOutline className="w-4 h-4" />
-                                            )}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleDuplicateProduct(prod)}
-                                            className="hover:text-slate-700 hover:bg-slate-100 rounded-lg p-1.5 cursor-pointer transition-colors"
-                                            title="Duplicar producto"
-                                          >
-                                            <IoCopyOutline className="w-4 h-4" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              if (isArchived) {
-                                                setLockedArchivedProduct(prod);
-                                                return;
-                                              }
-                                              setProductToDelete(prod);
-                                            }}
-                                            className="hover:text-red-600 hover:bg-red-50/70 rounded-lg p-1.5 cursor-pointer transition-colors"
-                                            title="Eliminar producto"
-                                          >
-                                            <IoTrashOutline className="w-4 h-4" />
-                                          </button>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                })
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-            </div>
           ) : filteredAndSortedProducts.length === 0 ? (
             <Empty className="my-4 py-7 px-4 bg-white border border-solid border-slate-200 rounded-2xl">
               <EmptyHeader>
@@ -4790,54 +3928,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           )}
 
-          {/* Floating 60fps Drag Ghost Preview (manual sort mode) */}
-          {dragGhostMeta && (
-            <div
-              ref={dragGhostRef}
-              className="fixed top-0 left-0 z-50 pointer-events-none will-change-transform"
-              style={{
-                width: `${dragGhostMeta.width}px`,
-                transform: `translate3d(${dragGhostMeta.left}px, ${dragGhostMeta.initialTop}px, 0) scale(1.015)`,
-              }}
-            >
-              {dragGhostMeta.type === 'category' ? (
-                <div className="bg-white/95 backdrop-blur-xs border-2 border-emerald-500 rounded-xl py-2.5 px-3 shadow-2xl flex items-center gap-2 text-slate-900">
-                  <span className="text-emerald-600 p-1">
-                    <GripDotsIcon className="w-4 h-4" />
-                  </span>
-                  <span className="text-base sm:text-lg font-bold truncate">{dragGhostMeta.cat}</span>
-                  <span className="text-sm text-slate-500 font-semibold tabular-nums">
-                    ({dragGhostMeta.count})
-                  </span>
-                </div>
-              ) : (
-                <div className="bg-white/95 backdrop-blur-xs border-2 border-emerald-500 rounded-xl p-3 shadow-2xl flex items-center justify-between">
-                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                    <span className="text-emerald-600 p-1 shrink-0">
-                      <GripDotsIcon className="w-4 h-4" />
-                    </span>
-                    <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
-                      {dragGhostMeta.prod.images?.[0] || dragGhostMeta.prod.imageUrl ? (
-                        <img
-                          src={dragGhostMeta.prod.images?.[0] || dragGhostMeta.prod.imageUrl}
-                          alt={dragGhostMeta.prod.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <IoCubeOutline className="w-5 h-5 text-slate-400" />
-                      )}
-                    </div>
-                    <span className="text-base font-medium text-slate-900 truncate">
-                      {dragGhostMeta.prod.name}
-                    </span>
-                  </div>
-                  <span className="hidden sm:inline text-base font-bold tabular-nums text-slate-800 ml-3 shrink-0">
-                    S/ {dragGhostMeta.prod.price.toFixed(2)}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
         </>
       )}
 
@@ -5721,7 +4811,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </div>
             ) : (
               filteredEditCategories.map((cat) => {
-                const catCount = displayedProducts.filter(
+                const catCount = products.filter(
                   (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
                 ).length;
                 return (
@@ -6237,24 +5327,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </span>
                   <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
                 </Button>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setShowMobileActionsSheet(false);
-                    setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'));
-                  }}
-                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoReorderTwoOutline className="w-4 h-4 text-slate-500" />
-                    <span>
-                      {sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}
-                    </span>
-                  </span>
-                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                </Button>
               </>
             )}
 
@@ -6307,7 +5379,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <li className="flex gap-2">
               <span className="font-bold text-[#1b4d3e]">3.</span>
               <span>
-                Usa el menú <strong className="text-slate-800">...</strong> para importar CSV, actualizar por planilla Excel o activar el <strong className="text-slate-800">Orden manual por categorías</strong>.
+                Usa el menú <strong className="text-slate-800">...</strong> para importar CSV, actualizar por planilla Excel o <strong className="text-slate-800">editar tus categorías</strong>.
               </span>
             </li>
           </ul>
@@ -7035,21 +6107,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
               await onUpdateProducts(updated);
             }
-            if (hasOrderChanges && draftProducts) {
-              setDraftProducts((prev) => (prev ? prev.map((p) => (p.id === savedProduct.id ? savedProduct : p)) : prev));
-            }
           } else {
             await onAddProduct(savedProduct);
-            if (hasOrderChanges && draftProducts) {
-              setDraftProducts((prev) => (prev ? [...prev, savedProduct] : prev));
-              const savedCat = (savedProduct.category || 'General').trim() || 'General';
-              if (draftCategories && !draftCategories.some((c) => c.trim().toLowerCase() === savedCat.toLowerCase())) {
-                setDraftCategories((prev) => (prev ? [...prev, savedCat] : prev));
-              }
-            }
           }
           const savedCategory = (savedProduct.category || 'General').trim() || 'General';
-          setExpandedCategories((prev) => ({ ...prev, [savedCategory]: true }));
           if (
             selectedCategoryFilter !== 'Categorías' &&
             selectedCategoryFilter.trim().toLowerCase() !== savedCategory.toLowerCase()
