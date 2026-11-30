@@ -35,6 +35,7 @@ import {
   createDefaultPaymentPageConfig,
   derivePickupDaysMode,
   normalizeDeliveryTypeForClient,
+  sanitizeProductBadges,
 } from '../mockData';
 
 // Limpieza absoluta de todo rastro histórico de localStorage
@@ -1434,7 +1435,7 @@ function mapRawProducts(rawProducts: any[]): Product[] {
     previousPrice:
       p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : undefined,
     isFeatured: p.isFeatured ?? false,
-    badges: p.badges || [],
+    badges: sanitizeProductBadges(p.badges),
     isArchived: p.isArchived ?? false,
     variants: (p.variants || []).map((v: any) => ({
       id: v.id,
@@ -2101,7 +2102,7 @@ async function internalLoadStoreData(
           manageStock: p.manageStock ?? false,
           previousPrice: p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : undefined,
           isFeatured: p.isFeatured ?? false,
-          badges: p.badges || [],
+          badges: sanitizeProductBadges(p.badges),
           isArchived: p.isArchived ?? false,
           variants: (p.product_variants || []).map((v: any) => ({
             id: v.id,
@@ -2895,7 +2896,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
         ? Number(product.previousPrice)
         : null,
     isFeatured: Boolean(product.isFeatured),
-    badges: product.badges || [],
+    badges: sanitizeProductBadges(product.badges),
     isArchived: product.isArchived ?? false,
     weight: product.weight || null,
     depth: product.depth || null,

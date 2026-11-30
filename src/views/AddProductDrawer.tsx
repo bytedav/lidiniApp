@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Product, ProductVariant, ProductWholesaleTier } from '../types';
-import { availableBadges } from '../mockData';
+import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
   IoCloseOutline,
   IoAddOutline,
@@ -130,7 +130,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [stockQuantity, setStockQuantity] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [selectedBadges, setSelectedBadges] = useState<string[]>(
-    initialProduct ? initialProduct.badges || [] : ['Nuevo']
+    initialProduct ? sanitizeProductBadges(initialProduct.badges) : ['Nuevo']
   );
 
   // Dimensions state
@@ -257,7 +257,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           : ''
       );
       setIsFeatured(initialProduct.isFeatured || false);
-      setSelectedBadges(initialProduct.badges || []);
+      setSelectedBadges(sanitizeProductBadges(initialProduct.badges));
       setWeight(initialProduct.weight || '');
       setDepth(initialProduct.depth || '');
       setHeight(initialProduct.height || '');
@@ -866,7 +866,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         ? false
         : hasStock && stockQuantity !== '' && !isNaN(parseInt(stockQuantity, 10)),
       isFeatured,
-      badges: selectedBadges,
+      badges: sanitizeProductBadges(selectedBadges),
       variants: cleanedVariants,
       wholesaleMinQuantity: moduleMayoristas
         ? Math.max(1, Math.trunc(Number(wholesaleMinQuantity) || 1))
@@ -1067,7 +1067,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             {/* 2-Column Split on Desktop, 1-Column Stack on Mobile */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-start">
               {/* Left Column: Photo Uploader (aligned with Fotos / Portada / Usar de portada design) */}
-              <div className="md:col-span-5 space-y-3">
+              <div className="min-w-0 md:col-span-5 space-y-3">
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -1180,7 +1180,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </div>
 
                     {/* Multi-image Thumbnail Strip: + Agregar fotos first, then thumbnails */}
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-2.5 flex-nowrap overflow-x-auto no-scrollbar px-0.5 py-1 -mx-0.5 -my-1 md:p-0 md:m-0 md:flex-wrap md:overflow-visible">
                       {!readOnly && (
                         <button
                           type="button"

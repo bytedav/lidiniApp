@@ -425,18 +425,40 @@ export const availableBadges = [
   { id: 'nuevo', label: 'Nuevo', emoji: '🆕' },
   { id: 'mas-vendido', label: 'Más vendido', emoji: '🔥' },
   { id: 'recomendado', label: 'Recomendado', emoji: '⭐' },
-  { id: 'vegano', label: 'Vegano', emoji: '🌱' },
-  { id: 'vegetariano', label: 'Vegetariano', emoji: '🥗' },
-  { id: 'sin-gluten', label: 'Sin gluten', emoji: '🌾' },
-  { id: 'sin-lactosa', label: 'Sin lactosa', emoji: '🥛' },
-  { id: 'sin-azucar', label: 'Sin azúcar', emoji: '🍓' },
-  { id: 'picante', label: 'Picante', emoji: '🌶' },
-  { id: 'organico', label: 'Orgánico', emoji: '🍃' },
-  { id: 'artesanal', label: 'Artesanal', emoji: '🤲' },
   { id: 'edicion-limitada', label: 'Edición limitada', emoji: '⏳' },
-  { id: 'congelado', label: 'Congelado', emoji: '❄️' },
   { id: 'combo', label: 'Combo', emoji: '📦' },
 ];
+
+const REMOVED_PRODUCT_BADGES = new Set([
+  'vegano',
+  'vegana',
+  'vegetariano',
+  'vegetariana',
+  'sin gluten',
+  'sin lactosa',
+  'sin azucar',
+  'picante',
+  'organico',
+  'organica',
+  'artesanal',
+  'congelado',
+  'congelada',
+]);
+
+function normalizeBadgeKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function sanitizeProductBadges(badges?: string[] | null): string[] {
+  if (!Array.isArray(badges)) return [];
+  return badges
+    .map((b) => String(b || '').trim())
+    .filter((b) => b.length > 0 && !REMOVED_PRODUCT_BADGES.has(normalizeBadgeKey(b)));
+}
 
 export interface StoreProfile {
   slug: string;

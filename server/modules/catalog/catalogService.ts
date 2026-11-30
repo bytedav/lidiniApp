@@ -31,6 +31,37 @@ export interface CatalogServiceDeps {
   deleteUnreferencedMediaUrls: (candidateUrls: Array<string | null | undefined>) => Promise<number>;
 }
 
+const REMOVED_PRODUCT_BADGES = new Set([
+  'vegano',
+  'vegana',
+  'vegetariano',
+  'vegetariana',
+  'sin gluten',
+  'sin lactosa',
+  'sin azucar',
+  'picante',
+  'organico',
+  'organica',
+  'artesanal',
+  'congelado',
+  'congelada',
+]);
+
+function normalizeBadgeKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function sanitizeProductBadges(badges: unknown): string[] {
+  if (!Array.isArray(badges)) return [];
+  return badges
+    .map((b) => String(b || '').trim())
+    .filter((b) => b.length > 0 && !REMOVED_PRODUCT_BADGES.has(normalizeBadgeKey(b)));
+}
+
 export const sanitizeProductImageUrl = (url: any): string | null => {
   if (!url || typeof url !== 'string') return null;
   const clean = url.trim();
@@ -177,7 +208,7 @@ export async function syncCatalogProduct(
           ? Number(product.previousPrice)
           : null,
       isFeatured: Boolean(product.isFeatured),
-      badges: product.badges || [],
+      badges: sanitizeProductBadges(product.badges),
       isArchived: product.isArchived ?? false,
       weight: product.weight || null,
       depth: product.depth || null,
@@ -549,7 +580,7 @@ function buildBulkProductArrays(
         : null
     );
     featFlags.push(Boolean(p.isFeatured));
-    badgesJson.push(JSON.stringify(Array.isArray(p.badges) ? p.badges : []));
+    badgesJson.push(JSON.stringify(sanitizeProductBadges(p.badges)));
     archFlags.push(p.isArchived ?? false);
     weights.push(p.weight || null);
     depths.push(p.depth || null);
