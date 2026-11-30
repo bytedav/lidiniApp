@@ -6,6 +6,7 @@ import {
   enableStorePushNotifications,
   getBrowserNotificationPermission,
   getPushStatusSnapshot,
+  isPushManuallyDisabled,
   isPushNotificationSupported,
   sendTestPushNotification,
   showOrderNotificationViaSW,
@@ -65,6 +66,7 @@ import {
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { MobileTopHeader } from './MobileTopHeader';
 import { MobileNavigationDrawer } from './MobileNavigationDrawer';
+import { PushNotificationsModal } from './PushNotificationsModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { notifyAction } from './ActionToast';
@@ -514,8 +516,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   >(() => getBrowserNotificationPermission());
   const [pushSupported] = useState<boolean>(() => isPushNotificationSupported());
   const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
+  const [pushStatusLoaded, setPushStatusLoaded] = useState<boolean>(false);
   const [pushBusy, setPushBusy] = useState<boolean>(false);
   const [pushTestBusy, setPushTestBusy] = useState<boolean>(false);
+  const [isPushModalOpen, setIsPushModalOpen] = useState<boolean>(false);
+  const hasAutoPromptedPushRef = useRef<boolean>(false);
   const lastSwPushReceivedAtRef = useRef<number>(0);
 
   const {
@@ -1227,9 +1232,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const snap = await getPushStatusSnapshot(accountId);
     setBrowserNotifPermission(snap.permission);
     setPushSubscribed(snap.subscribed);
+    setPushStatusLoaded(true);
   };
 
   useEffect(() => {
+    hasAutoPromptedPushRef.current = false;
+    setPushStatusLoaded(false);
     void refreshPushState();
     const onPushChanged = () => {
       void refreshPushState();
@@ -1265,6 +1273,61 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNotificationsOpen]);
+
+  useEffect(() => {
+    if (
+      isAdminMode ||
+      !accountId ||
+      !pushStatusLoaded ||
+      !pushSupported ||
+      pushSubscribed ||
+      isPushManuallyDisabled() ||
+      hasAutoPromptedPushRef.current
+    ) {
+      return;
+    }
+    if (browserNotifPermission !== 'default' && browserNotifPermission !== 'granted') {
+      return;
+    }
+    try {
+      const dismissedAt = Number(localStorage.getItem('lidini_push_prompt_dismissed_at') || 0);
+      if (dismissedAt && Date.now() - dismissedAt < 7 * 24 * 60 * 60 * 1000) {
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const timer = window.setTimeout(() => {
+      if (hasAutoPromptedPushRef.current) return;
+      if (
+        isNotificationsOpen ||
+        isSearchOpen ||
+        isMobileSheetOpen ||
+        isBusinessMenuOpen ||
+        isAccountMenuOpen ||
+        document.querySelector('[role="dialog"], [role="alertdialog"]')
+      ) {
+        return;
+      }
+      hasAutoPromptedPushRef.current = true;
+      setIsPushModalOpen(true);
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isAdminMode,
+    accountId,
+    pushStatusLoaded,
+    pushSupported,
+    pushSubscribed,
+    browserNotifPermission,
+    isNotificationsOpen,
+    isSearchOpen,
+    isMobileSheetOpen,
+    isBusinessMenuOpen,
+    isAccountMenuOpen,
+  ]);
 
   const prevOrdersCountRef = useRef<number | null>(null);
   const prevValidationCountRef = useRef<number | null>(null);
@@ -1335,25 +1398,25 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     accountId,
   ]);
 
-  const handleToggleBrowserPush = async () => {
-    if (pushBusy) return;
+  const handleActivateBrowserPush = async (): Promise<boolean> => {
+    if (pushBusy) return false;
     if (!pushSupported) {
       setBrowserNotifPermission('unsupported');
-      return;
+      return false;
     }
     setPushBusy(true);
     try {
-      if (browserNotifPermission === 'granted' && pushSubscribed) {
-        await disableStorePushNotifications(accountId);
-        setPushSubscribed(false);
-        notifyAction('Notificaciones push desactivadas en este dispositivo', 'info');
-        return;
-      }
-
       if (!accountId) {
         const result = await Notification.requestPermission();
         setBrowserNotifPermission(result);
-        return;
+        if (result === 'granted') {
+          notifyAction('Notificaciones activadas en este dispositivo', 'success');
+          return true;
+        }
+        if (result === 'denied') {
+          notifyAction('Permiso de notificaciones bloqueado en el navegador', 'error');
+        }
+        return false;
       }
 
       const snap = await enableStorePushNotifications(accountId);
@@ -1361,14 +1424,40 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       setPushSubscribed(snap.subscribed);
       if (snap.permission === 'granted' && snap.subscribed) {
         notifyAction('Alertas push de nuevos pedidos activadas', 'success');
-      } else if (snap.permission === 'denied') {
+        return true;
+      }
+      if (snap.permission === 'denied') {
         notifyAction('Permiso de notificaciones bloqueado en el navegador', 'error');
       }
+      return false;
     } catch (err: any) {
       notifyAction(err?.message || 'No se pudieron activar las notificaciones push', 'error');
+      return false;
     } finally {
       setPushBusy(false);
     }
+  };
+
+  const handleToggleBrowserPush = async () => {
+    if (pushBusy) return;
+    if (!pushSupported) {
+      setBrowserNotifPermission('unsupported');
+      return;
+    }
+    if (browserNotifPermission === 'granted' && pushSubscribed) {
+      setPushBusy(true);
+      try {
+        await disableStorePushNotifications(accountId);
+        setPushSubscribed(false);
+        notifyAction('Notificaciones push desactivadas en este dispositivo', 'info');
+      } catch (err: any) {
+        notifyAction(err?.message || 'No se pudieron desactivar las notificaciones push', 'error');
+      } finally {
+        setPushBusy(false);
+      }
+      return;
+    }
+    await handleActivateBrowserPush();
   };
 
   const handleSendTestPush = async () => {
@@ -2993,9 +3082,31 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <span>Notificaciones push</span>
               </span>
               {!pushSupported || browserNotifPermission === 'unsupported' ? (
-                <span className="text-xs font-medium text-slate-400">No disponible</span>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => {
+                    setIsNotificationsOpen(false);
+                    setIsPushModalOpen(true);
+                  }}
+                  className="h-auto p-0 text-xs font-medium text-slate-500 hover:text-slate-700"
+                >
+                  No disponible
+                </Button>
               ) : browserNotifPermission === 'denied' ? (
-                <span className="text-xs font-medium text-slate-400">Bloqueado</span>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => {
+                    setIsNotificationsOpen(false);
+                    setIsPushModalOpen(true);
+                  }}
+                  className="h-auto p-0 text-xs font-semibold text-amber-600 hover:text-amber-700"
+                >
+                  Bloqueado
+                </Button>
               ) : browserNotifPermission === 'granted' && (pushSubscribed || !accountId) ? (
                 <div className="flex items-center gap-2 shrink-0">
                   {accountId && (
@@ -3023,7 +3134,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   variant="link"
                   size="xs"
                   disabled={pushBusy}
-                  onClick={handleToggleBrowserPush}
+                  onClick={() => {
+                    setIsNotificationsOpen(false);
+                    setIsPushModalOpen(true);
+                  }}
                   className="h-auto p-0 text-xs font-semibold text-[#164e43] hover:text-[#10b981]"
                 >
                   {pushBusy ? 'Activando...' : 'Activar'}
@@ -3720,6 +3834,30 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <PushNotificationsModal
+        open={isPushModalOpen}
+        onOpenChange={(nextOpen) => {
+          setIsPushModalOpen(nextOpen);
+          if (!nextOpen && !pushSubscribed) {
+            try {
+              localStorage.setItem('lidini_push_prompt_dismissed_at', String(Date.now()));
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }}
+        pushSupported={pushSupported}
+        permission={browserNotifPermission}
+        subscribed={pushSubscribed}
+        hasAccount={Boolean(accountId)}
+        busy={pushBusy}
+        onActivate={handleActivateBrowserPush}
+        onRefreshStatus={refreshPushState}
+        onSendTest={accountId ? handleSendTestPush : undefined}
+        testBusy={pushTestBusy}
+        isIOS={isIOS}
+      />
     </div>
   );
 };
