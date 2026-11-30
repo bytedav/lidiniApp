@@ -193,7 +193,7 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
           <DialogTitle className="text-base md:text-[0.9375rem] font-bold text-slate-900">
             Editar resumen del pedido
           </DialogTitle>
-          <DialogDescription className="text-xs text-slate-600">
+          <DialogDescription className="hidden md:block text-xs text-slate-600">
             Personaliza cómo se presenta el resumen de la orden en WhatsApp. Puedes insertar variables dinámicas:
           </DialogDescription>
         </DialogHeader>

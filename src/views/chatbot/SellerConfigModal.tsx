@@ -166,7 +166,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Badge>
             )}
           </div>
-          <DialogDescription className="text-sm md:text-[0.8125rem]">
+          <DialogDescription className="sr-only">
             Elige dónde puede responder tu vendedor y cuándo se pausa en una conversación.
           </DialogDescription>
         </DialogHeader>
@@ -211,7 +211,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   </Badge>
                 </div>
 
-                <p className="text-sm md:text-[0.8125rem] text-slate-500 leading-relaxed">
+                <p className="hidden md:block text-[0.8125rem] text-slate-500 leading-relaxed">
                   {configState.sellerActive
                     ? 'Tu vendedor puede responder en los canales habilitados, excepto en las conversaciones que estén pausadas.'
                     : 'Tu vendedor está pausado globalmente y no enviará respuestas automáticas hasta que lo actives.'}
@@ -266,7 +266,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           <div className="text-xs sm:text-sm font-bold text-slate-900">
                             {ch.name}
                           </div>
-                          <div className="text-xs text-slate-500 mt-0.5">
+                          <div className="hidden md:block text-xs text-slate-500 mt-0.5">
                             {enabled ? ch.activeDesc : ch.pausedDesc}
                           </div>
                         </div>
@@ -289,9 +289,6 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   <div className="space-y-2.5">
                     <div>
                       <h3 className="text-sm font-bold text-slate-900">Agente AI y conocimiento</h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Configura cómo habla y vende tu agente junto con toda la base de datos de tu tienda.
-                      </p>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {(
@@ -327,7 +324,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">Pausa manual</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                       Cuando pausas al vendedor desde una conversación.
                     </p>
                   </div>
@@ -387,7 +384,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                       Cuando el vendedor deriva una conversación a tu equipo
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                       Tu vendedor deja que una persona de tu equipo atienda la consulta.
                     </p>
                   </div>
@@ -492,7 +489,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                       Cuando se registra una venta
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                       Tu vendedor deja que tu equipo continúe la atención después de la venta.
                     </p>
                   </div>
@@ -552,7 +549,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                       Cuando respondes desde tu celular
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                       Tu vendedor deja que tu equipo responda desde WhatsApp Business.
                     </p>
                   </div>
@@ -657,7 +654,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                       Cuando llegan conversaciones de tu historial de WhatsApp
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                       Clientes de tus chats anteriores que aún no tenían conversación en LIDINI.
                     </p>
                   </div>

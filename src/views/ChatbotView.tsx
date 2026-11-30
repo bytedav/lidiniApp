@@ -3949,7 +3949,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     ¿Qué tipo de conexión harás?
                   </h2>
 
-                  <p className="hidden sm:block text-[0.8125rem] text-slate-500 text-center mt-1 leading-normal">
+                  <p className="hidden md:block text-[0.8125rem] text-slate-500 text-center mt-1 leading-normal">
                     Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
                   </p>
 
@@ -4028,7 +4028,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         connectingNow ? 'opacity-80' : ''
                       }`}
                     >
-                      <p className="text-xs sm:text-[0.78125rem] text-slate-500 leading-snug">
+                      <p className="hidden md:block text-[0.78125rem] text-slate-500 leading-snug">
                         ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
                       </p>
 

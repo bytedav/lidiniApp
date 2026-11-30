@@ -614,7 +614,7 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
       <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-[30rem] sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
         <DialogHeader className="px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-5 pb-2.5 pr-12 border-b border-slate-100 sm:border-0">
           <DialogTitle className="text-base font-bold text-slate-900">Crear contacto</DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 mt-0.5 leading-snug">
+          <DialogDescription className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
             Pasa por la misma validación que la importación: teléfono con código de país.
           </DialogDescription>
         </DialogHeader>
@@ -762,7 +762,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
           <DialogTitle className="text-base font-bold text-slate-900">
             Importar contactos desde CSV
           </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 mt-0.5">
+          <DialogDescription className="hidden md:block text-xs text-slate-500 mt-0.5">
             Usa teléfono en formato internacional (+51987654321). Etiquetas separadas por |
           </DialogDescription>
         </DialogHeader>
@@ -938,7 +938,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
           <DialogTitle className="text-base font-bold text-slate-900">
             Campos y columnas
           </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 mt-0.5">
+          <DialogDescription className="hidden md:block text-xs text-slate-500 mt-0.5">
             Personaliza las columnas visibles o agrega campos propios por contacto.
           </DialogDescription>
         </DialogHeader>

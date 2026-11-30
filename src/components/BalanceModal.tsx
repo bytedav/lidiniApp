@@ -792,7 +792,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     className="px-3 h-11 md:h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-mono font-bold text-slate-900"
                   />
                 </div>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="hidden md:block mt-1 text-xs text-slate-500">
                   Indica el número de operación que aparece en tu voucher de Yape o banca móvil.
                 </p>
               </div>

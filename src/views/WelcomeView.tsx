@@ -467,9 +467,6 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Estructura
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Elige la mejor forma de mostrar tus productos.
-              </p>
             </div>
 
             {/* Agrupación */}
@@ -527,7 +524,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+              <p className="hidden md:block mt-2 text-xs text-slate-500 leading-relaxed">
                 La agrupación fluída muestra todas las categorías con sus productos, una debajo de otra. La colapsada sólo enseña la lista de categorías y es ideal si tienes más de 50 productos.
               </p>
             </div>
@@ -587,7 +584,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+              <p className="hidden md:block mt-2 text-xs text-slate-500 leading-relaxed">
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
             </div>

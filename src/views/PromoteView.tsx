@@ -295,10 +295,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 </h3>
               </div>
 
-              <p className="text-xs text-slate-600 leading-snug">
-                Compartir el link de tu sitio en tus redes sociales te ayudará a recibir más pedidos y potenciar tu canal de ventas.
-              </p>
-
               <div className="flex items-center justify-between px-3 py-2 bg-white rounded-lg border border-slate-200">
                 <span className="font-bold text-slate-800 text-xs truncate">
                   {storeUrl}
@@ -321,9 +317,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               <h3 className="font-bold text-sm sm:text-base text-slate-900">
                 Compartir en Whatsapp y Facebook
               </h3>
-              <p className="text-xs text-slate-600 leading-snug">
-                Envía el link de tu tienda a tus contactos para promocionar tu sitio y conseguir más ventas.
-              </p>
 
               <div className="flex gap-2.5 pt-1">
                 <Button
@@ -360,9 +353,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               <h3 className="font-bold text-sm sm:text-base text-slate-900">
                 Agrega tu link a tu biografía de Instagram
               </h3>
-              <p className="text-xs text-slate-600">
-                Comparte el link de tu sitio en el Instagram de tu comercio para que tus seguidores puedan visitarlo y pedir.
-              </p>
 
               <ul className="space-y-1 text-xs text-slate-700 list-disc list-inside">
                 <li>Ve a tu perfil de Instagram</li>
@@ -404,9 +394,6 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900">Diseños impresos</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Imprime los diseños y colócalos en tu comercio para que tus clientes pidan al instante.
-              </p>
             </div>
 
             <Tabs

@@ -1098,7 +1098,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                             </div>
 
                             {editItems.length <= 1 && (
-                              <p className="text-xs sm:text-[0.6875rem] text-slate-500 leading-snug pt-1 border-t border-slate-100">
+                              <p className="hidden md:block text-[0.6875rem] text-slate-500 leading-snug pt-1 border-t border-slate-100">
                                 Un pedido necesita al menos un producto. Si el cliente ya no quiere nada, rechaza el pedido.
                               </p>
                             )}
@@ -1128,7 +1128,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         onChange={(e) => setEditShippingCostStr(e.target.value)}
                         className="h-11 sm:h-10 text-base sm:text-sm rounded-xl border-slate-200 bg-white tabular-nums"
                       />
-                      <p className="text-xs sm:text-[0.6875rem] text-slate-500 leading-snug">
+                      <p className="hidden md:block text-[0.6875rem] text-slate-500 leading-snug">
                         Importe cobrado en este pedido. Cambiarlo no vuelve a cotizar ni modifica una etiqueta de envío.
                       </p>
                     </div>
@@ -1136,7 +1136,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-3">
                       <div>
                         <div className="text-xs font-bold text-slate-900">Total estimado</div>
-                        <div className="text-xs sm:text-[0.6875rem] text-slate-500">
+                        <div className="hidden md:block text-[0.6875rem] text-slate-500">
                           Vista previa. El total definitivo lo calcula el servidor al guardar.
                         </div>
                       </div>

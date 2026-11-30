@@ -239,9 +239,6 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
               <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-950 tracking-tight leading-snug mt-1">
                 ¡Perfecto! Tu canal está listo
               </h1>
-              <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1 leading-snug max-w-xl">
-                Ahora tu vendedor responderá automáticamente las conversaciones de tus clientes
-              </p>
 
               <div className="mt-3">
                 {testWhatsAppHref ? (
@@ -280,9 +277,6 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900 leading-snug">
                     Conversaciones
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                    Revisa los mensajes de tus clientes y gestiona sus consultas en tiempo real.
-                  </p>
                 </div>
               </div>
               <div className="pl-12 sm:pl-0 shrink-0">
@@ -311,7 +305,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                       {sellerActive ? 'Activo' : 'Pausado'}
                     </Badge>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                  <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                     {sellerActive
                       ? 'Tu vendedor está respondiendo automáticamente a los clientes.'
                       : 'Tu vendedor está pausado. No responderá mensajes automáticamente hasta reactivarlo.'}
@@ -353,7 +347,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900 leading-snug">
                     Horario de atención
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                  <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                     Define en qué horas del día tu vendedor responde automáticamente.
                   </p>
                 </div>
@@ -377,7 +371,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900 leading-snug">
                     Cobertura de respuesta
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                  <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                     Elige qué porcentaje de chats nuevos atiende el vendedor automáticamente.
                   </p>
                 </div>
@@ -402,7 +396,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                     <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900 leading-snug">
                       Desconectar WhatsApp
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                    <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                       Se eliminará la conexión con tu número de WhatsApp. Deberás volver a conectarlo para que el vendedor pueda responder mensajes.
                     </p>
                   </div>
@@ -516,7 +510,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
             <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-950 tracking-tight text-center leading-tight">
               ¿Qué tipo de conexión harás?
             </h1>
-            <p className="text-sm md:text-[0.8125rem] text-slate-500 text-center mt-1 leading-snug max-w-md">
+            <p className="hidden md:block text-[0.8125rem] text-slate-500 text-center mt-1 leading-snug max-w-md">
               Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
             </p>
 
@@ -578,7 +572,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
 
               {/* Card informativa de guía de desconexión */}
               <Card className="p-3.5 text-left space-y-1.5 shadow-none">
-                <p className="text-xs text-slate-500 leading-snug">
+                <p className="hidden md:block text-xs text-slate-500 leading-snug">
                   ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
                 </p>
                 <Button

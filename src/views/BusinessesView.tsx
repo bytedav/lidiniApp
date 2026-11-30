@@ -175,9 +175,6 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
           <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2]">
             Selecciona una cuenta
           </h1>
-          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
-            Elige el negocio al que deseas acceder.
-          </p>
         </div>
 
         {errorMessage && (

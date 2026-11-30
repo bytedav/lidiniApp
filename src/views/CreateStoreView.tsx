@@ -229,9 +229,11 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2]">
             Crea tu tienda
           </h1>
-          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
-            Configura los datos de tu comercio{accountEmail ? ` en ${accountEmail}` : ''}.
-          </p>
+          {accountEmail && (
+            <p className="hidden md:block text-[0.8125rem] text-slate-500 mt-1">
+              Cuenta: {accountEmail}
+            </p>
+          )}
         </div>
 
         {errorMessage && (

@@ -1,4 +1,5 @@
 import { resolvePrimaryStoreLinkFromDomainRows } from '../../lib/reserved';
+import { sanitizeProductBadges } from '../modules/catalog/catalogRepo';
 import { derivePickupDaysMode } from '../modules/shipping_payments/shippingPaymentsService';
 import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
 
@@ -698,7 +699,7 @@ export function buildStoreContextFromFullStore(
       productType: String(p.productType || 'Disponible:'),
       isAvailable: p.isAvailable !== false,
       isFeatured: Boolean(p.isFeatured),
-      badges: Array.isArray(p.badges) ? p.badges.map(String) : [],
+      badges: sanitizeProductBadges(p.badges),
       sku: p.sku ? String(p.sku) : null,
       barcode: p.barcode ? String(p.barcode) : null,
       weight: p.weight !== null && p.weight !== undefined ? Number(p.weight) : null,

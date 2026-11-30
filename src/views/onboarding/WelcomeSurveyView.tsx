@@ -335,7 +335,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
               <h1 className="text-[1.4375rem] sm:text-[1.5625rem] font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
                 ¿Dónde vendes hoy?
               </h1>
-              <p className="text-sm md:text-[0.84375rem] text-slate-500 mt-1">Puedes marcar varias.</p>
+              <p className="hidden md:block text-sm md:text-[0.84375rem] text-slate-500 mt-1">Puedes marcar varias.</p>
             </>
           )}
 
@@ -367,7 +367,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
               <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900 mt-1.5 text-balance">
                 ¿Cuánto inviertes en anuncios al mes?
               </h1>
-              <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
+              <p className="hidden md:block text-sm md:text-[0.8125rem] text-slate-500 mt-1">
                 Nos dice con qué volumen de conversaciones vas a trabajar.
               </p>
             </>
@@ -509,7 +509,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">{opt.label}</div>
-                    <div className="text-xs text-slate-500 mt-0.5 leading-snug">
+                    <div className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                       {opt.description}
                     </div>
                   </div>

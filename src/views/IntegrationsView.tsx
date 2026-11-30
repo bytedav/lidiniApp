@@ -278,7 +278,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 </Badge>
               )}
             </div>
-            <p className="text-[0.875rem] md:text-[0.8125rem] text-slate-500 leading-snug">
+            <p className="hidden md:block text-[0.875rem] md:text-[0.8125rem] text-slate-500 leading-snug">
               {HERO_SLIDES[heroSlide].subtitle}
             </p>
           </div>
@@ -431,7 +431,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     </Badge>
                   </div>
 
-                  <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-snug">{item.description}</p>
+                  <p className="hidden md:block text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-snug">{item.description}</p>
                 </div>
               </div>
 

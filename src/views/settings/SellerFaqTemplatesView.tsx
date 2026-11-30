@@ -948,9 +948,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-tight">
             Preguntas frecuentes
           </h1>
-          <p className="text-sm md:text-[0.78125rem] text-slate-500 mt-0.5">
-            Preguntas y respuestas que el vendedor usa para responder con precisión.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1517,9 +1514,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           <h3 className="text-base md:text-[0.96875rem] font-bold text-slate-900 mt-0.5">
             Saca el máximo de tu vendedor
           </h3>
-          <p className="text-xs text-slate-500">
-            Guías rápidas de esta sección para mejorar respuestas y cierres por chat.
-          </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-2.5">
           {[
@@ -1551,7 +1545,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                 Guía práctica
               </span>
               <p className="text-sm md:text-[0.8125rem] font-bold text-slate-900">{card.title}</p>
-              <p className="text-xs text-slate-500 leading-snug">{card.desc}</p>
+              <p className="hidden md:block text-xs text-slate-500 leading-snug">{card.desc}</p>
             </button>
           ))}
         </div>
@@ -1584,7 +1578,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                 <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                   Tu vendedor escribe esta respuesta solo
                 </p>
-                <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-600 mt-0.5 leading-snug">
+                <p className="hidden md:block text-[0.78125rem] text-slate-600 mt-0.5 leading-snug">
                   La arma con lo que tienes configurado en Envíos y plazos. Cambia el dato ahí y la respuesta se actualiza al publicar.
                 </p>
                 <Button

@@ -26,6 +26,38 @@ function hasDatabaseUrl(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
 
+const REMOVED_PRODUCT_BADGES = new Set([
+  'combo',
+  'vegano',
+  'vegana',
+  'vegetariano',
+  'vegetariana',
+  'sin gluten',
+  'sin lactosa',
+  'sin azucar',
+  'picante',
+  'organico',
+  'organica',
+  'artesanal',
+  'congelado',
+  'congelada',
+]);
+
+function normalizeBadgeKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function sanitizeProductBadges(badges: unknown): string[] {
+  if (!Array.isArray(badges)) return [];
+  return badges
+    .map((b) => String(b || '').trim())
+    .filter((b) => b.length > 0 && !REMOVED_PRODUCT_BADGES.has(normalizeBadgeKey(b)));
+}
+
 export async function findProductForDeleteInRepo(prisma: PrismaClient, productId: string) {
   return prisma.product.findUnique({
     where: { id: productId },
@@ -1111,7 +1143,7 @@ export async function findPaginatedCatalogProductsInRepo(
         manageStock: pr.manageStock ?? false,
         previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
         isFeatured: Boolean(pr.isFeatured),
-        badges: Array.isArray(pr.badges) ? pr.badges : [],
+        badges: sanitizeProductBadges(pr.badges),
         isArchived: Boolean(pr.isArchived),
         weight: pr.weight || null,
         depth: pr.depth || null,

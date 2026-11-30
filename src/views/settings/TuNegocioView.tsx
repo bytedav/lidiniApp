@@ -209,7 +209,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
     <div className="w-full space-y-2.5">
       <SellerPageHeader
         title="Mi negocio"
-        subtitle="Configura la identidad y las redes sociales de tu tienda."
         saveStatus={saveStatus}
         lastPublishedAt={lastPublishedAt}
         hasPendingChanges={hasPendingChanges}
@@ -508,9 +507,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
       <section className="rounded-2xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
         <div className="px-4 py-2.5 md:py-2 border-b border-slate-100">
           <h2 className="text-base md:text-sm font-semibold text-slate-900">Horario de atención</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Activa los horarios para definir cuándo tu tienda atiende pedidos.
-          </p>
         </div>
 
         <div className="p-3 sm:p-3.5 space-y-2.5">
@@ -535,7 +531,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
           </div>
 
           {!hasBusinessHours ? (
-            <p className="text-xs text-slate-500 leading-relaxed px-1">
+            <p className="hidden md:block text-xs text-slate-500 leading-relaxed px-1">
               Tu tienda se muestra abierta las 24 horas todos los días. Activa el interruptor para configurar horarios específicos por día.
             </p>
           ) : (
@@ -588,7 +584,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
 
                 <CollapsibleContent className="px-3 pb-3 pt-2 border-t border-slate-200/70 bg-white space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-slate-500">
+                    <p className="hidden md:block text-xs font-medium text-slate-500">
                       Ajusta cada día o replica el lunes a toda la semana laboral.
                     </p>
                     {canEdit && (
@@ -746,9 +742,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             <h3 className="mt-0.5 text-base sm:text-[1.0625rem] font-bold text-slate-900">
               Saca el máximo de tu vendedor
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Videos cortos de esta sección. Se abren aquí mismo, sin salir de la página.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">

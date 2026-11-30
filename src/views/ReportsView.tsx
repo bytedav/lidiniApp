@@ -700,9 +700,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                <p className="text-[0.8125rem] text-slate-600 mt-0.5">
-                  Tu panel de métricas, a tu medida.
-                </p>
                 <p className="text-xs md:text-[0.71875rem] text-slate-400">
                   Del {formatShortDateEs(dateBounds.from)} al {formatShortDateEs(dateBounds.to)} · hoy sigue en curso
                 </p>
@@ -1201,7 +1198,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 )}
                 <div>
                   <h3 className="text-[0.9375rem] font-bold text-slate-900">Funnel de conversión</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                     De cada 100 mensajes que entran, así se distribuyen hasta la venta
                   </p>
                 </div>
@@ -1705,7 +1702,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <DialogContent className="max-w-xl max-h-[85dvh] p-0 flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl">
           <DialogHeader className="px-4 sm:px-5 pt-4 pb-2.5 border-b border-slate-100 shrink-0 pr-11">
             <DialogTitle className="text-[1.0625rem]">Agregar widget</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="hidden md:block text-xs">
               Elige una métrica para sumarla o quitarla de tu panel.
             </DialogDescription>
           </DialogHeader>
@@ -1731,7 +1728,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </div>
                     <div className="min-w-0">
                       <p className="text-[0.8125rem] font-bold text-slate-900">{w.title}</p>
-                      <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
+                      <p className="hidden md:block text-xs text-slate-500 line-clamp-2 mt-0.5">
                         {w.description}
                       </p>
                     </div>

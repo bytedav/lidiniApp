@@ -319,10 +319,6 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
               </PopoverContent>
             </Popover>
           </div>
-
-          <p className="text-[0.875rem] md:text-[0.84375rem] text-slate-500">
-            Tu vendedor IA envía estos archivos, en este orden, cuando un cliente pide tu catálogo.
-          </p>
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-center shrink-0">

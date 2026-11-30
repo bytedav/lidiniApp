@@ -292,7 +292,6 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
     <div className="w-full space-y-2.5 animate-fade-in">
       <SellerPageHeader
         title="Personalidad"
-        subtitle="Cómo conversa tu vendedor, ofrece productos y cierra ventas."
         saveStatus={saveStatus}
         lastPublishedAt={config.lastPublishedAt || settings.lastPublishedAt}
         hasPendingChanges={hasPendingChanges}
@@ -389,7 +388,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                       {item.label}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
+                  <p className="hidden md:block text-xs text-slate-500 leading-snug">{item.description}</p>
                 </div>
                 <span
                   className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
@@ -435,7 +434,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                       {item.label}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
+                  <p className="hidden md:block text-xs text-slate-500 leading-snug">{item.description}</p>
                 </div>
                 <span
                   className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
@@ -479,7 +478,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                     >
                       {item.label}
                     </span>
-                    <p className="text-xs text-slate-500 leading-snug">{item.description}</p>
+                    <p className="hidden md:block text-xs text-slate-500 leading-snug">{item.description}</p>
                   </div>
                   <span
                     className={`w-4 h-4 rounded-full border shrink-0 mt-0.5 flex items-center justify-center ${
@@ -497,7 +496,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             <div className="flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
               <Label htmlFor="switch-use-customer-name" className="block cursor-pointer space-y-0.5 flex-1">
                 <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">Llamar al cliente por su nombre</p>
-                <p className="text-xs font-normal text-slate-500">Usa el nombre del perfil de WhatsApp cuando esté disponible.</p>
+                <p className="hidden md:block text-xs font-normal text-slate-500">Usa el nombre del perfil de WhatsApp cuando esté disponible.</p>
               </Label>
               <Switch
                 id="switch-use-customer-name"
@@ -511,7 +510,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             <div className="flex items-center justify-between gap-2.5 p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
               <Label htmlFor="switch-avoid-robot-phrases" className="block cursor-pointer space-y-0.5 flex-1">
                 <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-800">Evitar frases robóticas</p>
-                <p className="text-xs font-normal text-slate-500">Evita respuestas de asistente genérico o listas excesivas.</p>
+                <p className="hidden md:block text-xs font-normal text-slate-500">Evita respuestas de asistente genérico o listas excesivas.</p>
               </Label>
               <Switch
                 id="switch-avoid-robot-phrases"
@@ -533,7 +532,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   <div className="text-sm md:text-[0.78125rem] font-semibold text-slate-800">
                     Reglas generales de conversación
                   </div>
-                  <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 truncate">
+                  <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5 truncate">
                     Indicaciones globales sobre cómo presentar productos y evitar preguntas repetidas.
                   </p>
                 </div>
@@ -861,7 +860,6 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
     <div className="w-full space-y-2.5 animate-fade-in">
       <SellerPageHeader
         title="Mensajes"
-        subtitle="Define las reglas o mensajes que guían a tu vendedor."
         saveStatus={saveStatus}
         lastPublishedAt={config.lastPublishedAt || settings.lastPublishedAt}
         hasPendingChanges={hasPendingChanges}
@@ -874,9 +872,6 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
           <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Mensaje inicial</h2>
-          <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
-            Define cómo inicia la conversación tu vendedor con el cliente.
-          </p>
         </div>
         <div className="px-3.5 py-2.5 md:py-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm md:text-[0.78125rem] text-slate-600">Se edita en Flujos y Reglas, en Saludo.</p>
@@ -896,7 +891,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50">
           <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Derivación a atención humana</h2>
-          <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
+          <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5">
             Cuándo y cómo el vendedor transfiere la conversación a una persona.
           </p>
         </div>
@@ -1028,7 +1023,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
         <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2.5">
           <div>
             <h2 className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">Horario fuera de atención</h2>
-            <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
+            <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5">
               Define cuándo enviar un aviso automático fuera del horario operativo.
             </p>
           </div>
@@ -1088,7 +1083,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               <h2 className="text-sm md:text-[0.84375rem] font-bold text-slate-900">
                 Análisis de audios, imágenes y stickers
               </h2>
-              <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 truncate">
+              <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5 truncate">
                 Personaliza qué debe identificar el agente cuando un cliente envía notas de voz, fotos, comprobantes o stickers.
               </p>
             </div>
@@ -4096,7 +4091,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                           Aplicar cambios automáticamente
                         </p>
-                        <p className="text-xs text-slate-500 leading-snug mt-0.5">
+                        <p className="hidden md:block text-xs text-slate-500 leading-snug mt-0.5">
                           Maya aplica al borrador cada revisión completa que termine
                         </p>
                       </div>

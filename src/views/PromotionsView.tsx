@@ -1508,7 +1508,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="text-sm font-semibold text-slate-900">
                     Solo para la primera compra
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="hidden md:block text-xs text-slate-400 mt-0.5">
                     Solo la ve y la usa quien nunca te compró.
                   </p>
                 </div>
@@ -1532,7 +1532,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   placeholder="Ej: VERANO20"
                   className="w-full sm:w-64 bg-white uppercase"
                 />
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="hidden md:block text-xs text-slate-400 mt-1">
                   Aplica solo cuando el cliente ingresa o menciona el código.
                 </p>
               </div>
@@ -1571,7 +1571,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     </div>
                   </div>
                 </div>
-                <p className="text-xs text-slate-400 mt-1.5">
+                <p className="hidden md:block text-xs text-slate-400 mt-1.5">
                   Al elegir fechas, el inicio es a las 00:00 y el fin a las 23:59, según la zona horaria de tu dispositivo.
                 </p>
               </div>
@@ -1859,9 +1859,6 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-900 tracking-tight leading-[1.25]">
             Promociones
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 max-w-xl">
-            Define las promociones que tu negocio ofrece para cerrar más ventas y lograr pedidos más grandes.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -1903,11 +1900,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <h2 className="text-base sm:text-lg font-semibold text-slate-900">
             {canManagePromotions ? 'Empieza con una que ya funciona' : 'No hay promociones activas'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            {canManagePromotions
-              ? 'Elige una plantilla y ajústala, o crea la tuya desde cero.'
-              : 'Solo un administrador o propietario puede crear o modificar promociones.'}
-          </p>
+          {!canManagePromotions && (
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Solo un administrador o propietario puede crear o modificar promociones.
+            </p>
+          )}
 
           {canManagePromotions && (
             <>
@@ -1920,7 +1917,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="font-bold text-sm text-slate-900 leading-snug">
                     10% de descuento una vez por cliente
                   </div>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-snug">
+                  <p className="hidden md:block text-xs text-slate-500 mt-1.5 leading-snug">
                     Un descuento que cada cliente usa una sola vez.
                   </p>
                 </button>
@@ -1933,7 +1930,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="font-bold text-sm text-slate-900 leading-snug">
                     2x1 en un producto
                   </div>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-snug">
+                  <p className="hidden md:block text-xs text-slate-500 mt-1.5 leading-snug">
                     Lleva dos, paga uno. Eliges a qué productos aplica.
                   </p>
                 </button>
@@ -1946,7 +1943,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="font-bold text-sm text-slate-900 leading-snug">
                     Regalo en pedidos desde S/ 150
                   </div>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-snug">
+                  <p className="hidden md:block text-xs text-slate-500 mt-1.5 leading-snug">
                     Suma un regalo en pedidos desde ese monto.
                   </p>
                 </button>
@@ -2291,7 +2288,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 <DialogTitle className="text-base font-bold text-slate-900">
                   Guía rápida de Promociones
                 </DialogTitle>
-                <DialogDescription className="text-xs text-slate-500 mt-0.5">
+                <DialogDescription className="sr-only">
                   Elige el formato ideal para aumentar tu ticket promedio
                 </DialogDescription>
               </div>
@@ -2301,19 +2298,19 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <div className="space-y-2 text-xs">
             <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="font-bold text-slate-900">Descuento (% o monto fijo)</div>
-              <p className="text-slate-600 mt-0.5">
+              <p className="hidden md:block text-slate-600 mt-0.5">
                 Ideal para campañas rápidas, liquidaciones o primera compra con código promocional.
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="font-bold text-slate-900">Por cantidad (2x1, 3x2)</div>
-              <p className="text-slate-600 mt-0.5">
+              <p className="hidden md:block text-slate-600 mt-0.5">
                 Incentiva a que tus clientes lleven más unidades de tus productos clave.
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="font-bold text-slate-900">Regalo con compra</div>
-              <p className="text-slate-600 mt-0.5">
+              <p className="hidden md:block text-slate-600 mt-0.5">
                 Premia los pedidos que superan un monto mínimo para elevar el valor por compra.
               </p>
             </div>

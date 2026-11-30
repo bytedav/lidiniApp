@@ -81,7 +81,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
         </h1>
 
         {/* Subtitle */}
-        <p className="mt-2 text-sm sm:text-base text-slate-600 max-w-2xl leading-normal">
+        <p className="hidden md:block mt-2 text-sm sm:text-base text-slate-600 max-w-2xl leading-normal">
           Crea tu catálogo interactivo, organiza productos con fotos y variantes, define métodos de pago y recibe órdenes formateadas con un solo clic.
         </p>
 
@@ -98,7 +98,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">
                   ¿Eres nuevo aquí?
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">
+                <p className="hidden md:block text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">
                   Crea tu tienda gratis ahora mismo. No necesitas tarjeta de crédito ni conocimientos técnicos.
                 </p>
               </div>
@@ -141,7 +141,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">
                   ¿Ya tienes cuenta?
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">
+                <p className="hidden md:block text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">
                   Ingresa al panel de administración de tu tienda para gestionar productos, órdenes, horarios y reportes.
                 </p>
               </div>
@@ -186,7 +186,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <div className="font-bold text-xs sm:text-sm text-slate-900">
                 Explora la tienda demo activa: <span className="text-[#1b4d3e]">DEMON1</span>
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="hidden md:block text-xs text-slate-500">
                 Acceso directo al panel completo con 4 productos y órdenes de prueba.
               </div>
             </div>
@@ -210,7 +210,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <IoLogoWhatsapp />
             </div>
             <h4 className="font-bold text-sm text-slate-900">Pedidos automáticos</h4>
-            <p className="text-xs text-slate-600 leading-normal">
+            <p className="hidden md:block text-xs text-slate-600 leading-normal">
               Tus clientes arman su carrito y al presionar enviar, el mensaje llega redactado a tu WhatsApp listo para cobrar.
             </p>
           </Card>
@@ -220,7 +220,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <IoCardOutline />
             </div>
             <h4 className="font-bold text-sm text-slate-900">Métodos de pago flexibles</h4>
-            <p className="text-xs text-slate-600 leading-normal">
+            <p className="hidden md:block text-xs text-slate-600 leading-normal">
               Configura Efectivo con descuento, Yape/Plin, transferencias bancarias o A coordinar con recargos o notas al cliente.
             </p>
           </Card>
@@ -230,7 +230,7 @@ export const HomePortalView: React.FC<HomePortalViewProps> = ({
               <IoDocumentTextOutline />
             </div>
             <h4 className="font-bold text-sm text-slate-900">Impresión de comandas</h4>
-            <p className="text-xs text-slate-600 leading-normal">
+            <p className="hidden md:block text-xs text-slate-600 leading-normal">
               Genera tickets de comanda en 80mm o formato A4 para tu cocina o empaquetado al instante.
             </p>
           </Card>

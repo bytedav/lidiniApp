@@ -2022,7 +2022,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-xs md:text-[0.71875rem] text-slate-500 leading-snug">
+              <p className="hidden md:block text-[0.71875rem] text-slate-500 leading-snug">
                 Durante este tiempo guardamos el precio y el stock para el cliente. Los cambios aplican solo a pedidos nuevos.
               </p>
             </div>
@@ -2273,7 +2273,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   <p className="text-sm md:text-[0.78125rem] font-bold text-slate-900">
                     Escribe una respuesta de ejemplo
                   </p>
-                  <p className="text-xs md:text-[0.71875rem] text-slate-500 leading-snug mt-0.5 max-w-[18.125rem] mx-auto">
+                  <p className="hidden md:block text-[0.71875rem] text-slate-500 leading-snug mt-0.5 max-w-[18.125rem] mx-auto">
                     Muestra cómo debería responder tu vendedor en esta etapa. Escribe un mensaje real, con el tono y el largo que usarías tú.
                   </p>
                 </button>

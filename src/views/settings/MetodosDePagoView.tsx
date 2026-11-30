@@ -749,7 +749,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
     <div className="w-full space-y-2.5 animate-fade-in">
       <SellerPageHeader
         title="Métodos de pago"
-        subtitle="Configura cómo cobra tu vendedor y qué instrucciones comparte con el cliente."
         saveStatus={saveStatus}
         lastPublishedAt={lastPublishedAt}
         hasPendingChanges={hasPendingChanges}
@@ -764,7 +763,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       <section className="space-y-2.5 md:space-y-2">
         <div>
           <h2 className="text-lg md:text-[0.9375rem] font-bold text-slate-900">Pagos en línea</h2>
-          <p className="mt-0.5 text-xs text-slate-500 leading-snug">
+          <p className="hidden md:block mt-0.5 text-xs text-slate-500 leading-snug">
             Tu cliente paga con un enlace y el proveedor confirma el pago.
           </p>
         </div>
@@ -773,9 +772,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
           <div className="bg-slate-50/80 px-4 md:px-3.5 py-2.5 md:py-2 border-b border-slate-200/80">
             <h3 className="text-sm md:text-[0.78125rem] font-bold text-slate-900">Integraciones</h3>
-            <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
-              Métodos de pago que se gestionan a través de integraciones externas.
-            </p>
           </div>
 
           <div className="p-3 sm:p-3.5 space-y-2">
@@ -886,7 +882,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                         <div className="text-sm md:text-[0.8125rem] font-bold tracking-tight text-slate-900">
                           MERCADO PAGO
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                        <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                           Tu vendedor genera links de pago para tarjeta automáticamente.
                         </p>
                       </div>
@@ -949,7 +945,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                           placeholder={DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS}
                           className="rounded-xl border-slate-200 bg-white text-base md:text-[0.84375rem] text-slate-800 resize-y disabled:opacity-65"
                         />
-                        <p className="text-xs text-slate-500 leading-snug">
+                        <p className="hidden md:block text-xs text-slate-500 leading-snug">
                           Tu vendedor reemplaza{' '}
                           <code className="font-mono text-xs md:text-[0.71875rem] text-slate-600">{'{{link_pago}}'}</code>{' '}
                           por el link de pago de Mercado Pago automáticamente.
@@ -1035,7 +1031,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                             MERCADO PAGO
                           </span>
                         </div>
-                        <p className="text-xs md:text-[0.78125rem] text-slate-500 mt-0.5 leading-snug">
+                        <p className="hidden md:block text-[0.78125rem] text-slate-500 mt-0.5 leading-snug">
                           Conecta tu cuenta de Mercado Pago Perú con un clic para generar links de pago.
                         </p>
                       </div>
@@ -1097,7 +1093,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       <section className="space-y-2.5 md:space-y-2">
         <div>
           <h2 className="text-lg md:text-[0.9375rem] font-bold text-slate-900">Pagos con revisión manual</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="hidden md:block mt-0.5 text-xs text-slate-500">
             Yape, Plin, transferencias y efectivo. Tú revisas cada comprobante.
           </p>
         </div>
@@ -1213,9 +1209,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       <FieldLabel className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                         Instrucciones
                       </FieldLabel>
-                      <p className="text-xs md:text-[0.78125rem] text-slate-500">
-                        Instrucciones que el asistente dará al cliente para completar el pago.
-                      </p>
                       <Textarea
                         value={method.instructions}
                         disabled={!canEdit}
@@ -1270,7 +1263,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
                           {methodQrEnabled && (
                             <div className="space-y-3 pt-0.5">
-                              <p className="text-xs md:text-[0.78125rem] text-slate-500">
+                              <p className="hidden md:block text-[0.78125rem] text-slate-500">
                                 Sube fotos de tu QR, número de cuenta o cualquier dato útil para{' '}
                                 <span className="font-medium text-slate-700">
                                   {methodDisplayName || 'esta forma de pago'}
@@ -1419,7 +1412,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
               <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                 Avisarme de comprobantes
               </p>
-              <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
+              <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5">
                 En la app y en Pagos por validar.
               </p>
             </div>
@@ -1440,7 +1433,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
               <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                 Avisar rechazo al comprador
               </p>
-              <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
+              <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5">
                 Recibe el motivo por WhatsApp.
               </p>
             </div>

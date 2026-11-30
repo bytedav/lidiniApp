@@ -560,9 +560,6 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
           <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
             Primero, sobre tu negocio
           </h1>
-          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
-            Implementa tu nuevo proyecto con un solo clic.
-          </p>
         </div>
 
         {errorMessage && (
@@ -739,9 +736,6 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
             <span className="text-sm md:text-[0.78125rem] leading-snug text-slate-800">
               Quiero recibir por WhatsApp ayuda para configurar mi cuenta y la invitación a la
               comunidad de Lidini.
-              <span className="block text-xs md:text-[0.71875rem] text-slate-400 mt-0.5">
-                Desmarca si no quieres recibirlo.
-              </span>
             </span>
           </label>
 

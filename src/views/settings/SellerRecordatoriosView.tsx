@@ -444,7 +444,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     </div>
                   )}
 
-                  <p className="text-xs md:text-[0.6875rem] text-slate-400">ⓘ Texto estándar · puedes cambiarlo</p>
+                  <p className="hidden md:block text-[0.6875rem] text-slate-400">ⓘ Texto estándar · puedes cambiarlo</p>
                 </div>
 
                 {/* Ver ejemplo */}
@@ -684,7 +684,6 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
     <div className="w-full space-y-2.5 animate-fade-in">
       <SellerPageHeader
         title="Recordatorios"
-        subtitle="Seguimiento automático según la intención de compra de cada conversación."
         saveStatus={saveStatus}
         lastPublishedAt={config.lastPublishedAt || settings.lastPublishedAt}
         hasPendingChanges={hasPendingChanges}
@@ -1081,7 +1080,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
               />
             </div>
 
-            <p className="text-xs md:text-[0.71875rem] text-slate-400 flex items-center gap-1.5">
+            <p className="hidden md:flex items-center gap-1.5 text-[0.71875rem] text-slate-400">
               <IoLockClosedOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
               <span>Las reglas fijas ganan a las tuyas</span>
             </p>

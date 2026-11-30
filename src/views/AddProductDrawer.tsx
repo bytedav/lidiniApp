@@ -1307,7 +1307,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
                 )}
 
-                <p className="text-xs text-slate-400">
+                <p className="hidden md:block text-xs text-slate-400">
                   Tamaño recomendado 600x600 · Arrastra o sube varias fotos
                 </p>
               </div>
@@ -1828,7 +1828,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       <div className="text-sm font-semibold text-slate-900">
                         Activar variantes
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="hidden md:block text-xs text-slate-500">
                         Agrega tallas, colores, sabores u opciones personalizables
                       </div>
                     </div>
@@ -1884,7 +1884,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <div className="flex items-center justify-between gap-4 py-1 border-t border-slate-200/80 pt-3">
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">Destacar producto</div>
-                    <div className="text-xs text-slate-500">
+                    <div className="hidden md:block text-xs text-slate-500">
                       Aparecerá primero en tu tienda pública
                     </div>
                   </div>
@@ -1975,7 +1975,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       <div className="flex items-center justify-between gap-4 pt-1 animate-fade-in">
                         <div>
                           <div className="text-sm font-semibold text-slate-900">Cantidad</div>
-                          <div className="text-xs text-slate-400">
+                          <div className="hidden md:block text-xs text-slate-400">
                             Se descuenta luego de cada pedido
                           </div>
                         </div>
@@ -2184,7 +2184,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
             {moreOptionsPage === 'minOrder' && (
               <div className="space-y-4">
-                <p className="text-xs text-slate-500 leading-relaxed">
+                <p className="hidden md:block text-xs text-slate-500 leading-relaxed">
                   Define la cantidad mínima de compra para este producto y el mensaje que verá tu cliente si intenta pedir menos.
                 </p>
 
@@ -2278,7 +2278,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <div className="text-sm font-semibold text-slate-900">
                       Activar variantes
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="hidden md:block text-xs text-slate-500">
                       Agrega tallas, colores, sabores u opciones personalizables
                     </div>
                   </div>
@@ -2297,7 +2297,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         <div className="text-xs font-semibold text-slate-900">
                           Precio por variante
                         </div>
-                        <div className="text-xs md:text-[0.6875rem] text-slate-500">
+                        <div className="hidden md:block text-xs md:text-[0.6875rem] text-slate-500">
                           Permite agregar precio adicional por cada opción
                         </div>
                       </div>
@@ -2782,7 +2782,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
             {moreOptionsPage === 'dimensions' && (
               <div className="space-y-4">
-                <p className="text-xs text-slate-500 leading-relaxed">
+                <p className="hidden md:block text-xs text-slate-500 leading-relaxed">
                   Las dimensiones y el peso permiten calcular el costo y la disponibilidad para envíos por terceros.
                 </p>
 
@@ -2918,7 +2918,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
             {moreOptionsPage === 'codes' && (
               <div className="space-y-4">
-                <p className="text-xs text-slate-500">
+                <p className="hidden md:block text-xs text-slate-500">
                   El código de barras se genera automáticamente para que puedas escanear o buscar productos rápido en Caja POS.
                 </p>
                 <div className="space-y-3">

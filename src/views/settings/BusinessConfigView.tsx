@@ -693,7 +693,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               >
                 <div>
                   <h3 className="text-base md:text-sm font-bold text-slate-900">Zona de peligro</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                     {isAccountDisabled
                       ? 'Tu tienda web se encuentra pausada y no es visible para tus clientes.'
                       : 'Pausa temporalmente tu catálogo público o solicita la baja permanente.'}
@@ -736,7 +736,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/85 p-3.5 space-y-2.5">
             <div>
               <h3 className="text-base md:text-sm font-bold text-slate-900">Sesiones de tu cuenta</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                 Cierra las sesiones de tu cuenta en todos tus dispositivos y negocios.
               </p>
             </div>
@@ -842,7 +842,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </div>
               </div>
             )}
-            <p className="text-xs text-slate-400">
+            <p className="hidden md:block text-xs text-slate-400">
               Puedes invitar a {Math.max(0, 15 - totalTeamCount)} personas más. Tu plan permite 15 en total.
             </p>
           </div>
@@ -933,7 +933,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/85 p-3.5 space-y-2.5">
             <h2 className="text-base md:text-sm font-bold text-slate-900">Invitaciones pendientes</h2>
             {biz.pendingInvites.length === 0 ? (
-              <p className="text-xs text-slate-500 leading-normal">
+              <p className="hidden md:block text-xs text-slate-500 leading-normal">
                 Cuando invites a alguien, aparecerá aquí con su enlace único para copiar o enviar por WhatsApp.
               </p>
             ) : (
@@ -1018,9 +1018,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         <div className="space-y-3 md:space-y-2.5 animate-fade-in">
           <div>
             <h2 className="text-base md:text-[0.9375rem] font-bold text-slate-900">Módulos de tu comercio</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Activa las herramientas que necesitas para vender.
-            </p>
           </div>
 
           {isReadOnlyMember && (
@@ -1036,7 +1033,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <IoCubeOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
                   <div className="space-y-0.5">
                     <h3 className="text-base md:text-sm font-bold text-slate-900">Mayoristas</h3>
-                    <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500">
+                    <p className="hidden md:block text-[0.78125rem] text-slate-500">
                       Define precios por cantidad y pedidos mínimos.
                     </p>
                     <Button
@@ -1049,7 +1046,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       Ver cómo funciona
                     </Button>
                     {!biz.modules.mayoristas && (
-                      <p className="text-xs md:text-[0.71875rem] text-slate-400 pt-1">
+                      <p className="hidden md:block text-[0.71875rem] text-slate-400 pt-1">
                         Al desactivar, tus productos conservan los precios ya configurados.
                       </p>
                     )}
@@ -1074,22 +1071,17 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </div>
               </div>
 
-              {biz.modules.mayoristas && (
-                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">
-                    Configura los precios y cantidades de tus productos.
-                  </p>
-                  {onNavigateToProducts && perms.canManageCatalog && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      onClick={onNavigateToProducts}
-                      className="px-0 min-h-11 md:min-h-0 h-auto text-[0.8125rem] md:text-[0.78125rem] font-semibold text-[#164e43]"
-                    >
-                      Configurar productos
-                    </Button>
-                  )}
+              {biz.modules.mayoristas && onNavigateToProducts && perms.canManageCatalog && (
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    onClick={onNavigateToProducts}
+                    className="px-0 min-h-11 md:min-h-0 h-auto text-[0.8125rem] md:text-[0.78125rem] font-semibold text-[#164e43]"
+                  >
+                    Configurar productos
+                  </Button>
                 </div>
               )}
             </div>
@@ -1099,7 +1091,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 <IoPeopleOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <h3 className="text-base md:text-sm font-bold text-slate-900">Asesores</h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="hidden md:block text-xs text-slate-500">
                     Organiza equipos para atender tus conversaciones.
                   </p>
                   <Button
@@ -1131,11 +1123,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
             </div>
           </div>
-
-          <p className="text-xs text-slate-400 flex items-center gap-1.5">
-            <IoStorefrontOutline className="w-3.5 h-3.5" />
-            <span>Los cambios se aplican a todo tu comercio.</span>
-          </p>
         </div>
       )}
 
@@ -1145,7 +1132,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900">Números con acceso a Maya</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                 Desde estos números de WhatsApp se puede configurar y administrar tu negocio a través de Maya.
               </p>
             </div>
@@ -1237,7 +1224,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                     Sonido de nuevos pedidos y mensajes
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="hidden md:block text-xs text-slate-500">
                     Reproduce un aviso sonoro cuando ingrese un nuevo pedido o conversación.
                   </p>
                 </div>
@@ -1266,7 +1253,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                     Notificaciones push de nuevos pedidos
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="hidden md:block text-xs text-slate-500">
                     Recibe alertas en tiempo real en este dispositivo incluso con el navegador en segundo plano.
                   </p>
                   {pushBlockedByIframe ? (
@@ -1424,7 +1411,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <div key={row.key} className="flex items-center justify-between gap-3 py-1 md:py-0.5">
                 <div>
                   <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">{row.title}</p>
-                  <p className="text-xs text-slate-500">{row.desc}</p>
+                  <p className="hidden md:block text-xs text-slate-500">{row.desc}</p>
                 </div>
                 <Switch
                   checked={biz.notifications[row.key]}
@@ -1522,7 +1509,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         <div className="space-y-3 animate-fade-in">
           <div>
             <h2 className="text-base md:text-[0.9375rem] font-bold text-slate-900">Métodos de pago</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="hidden md:block text-xs text-slate-500 mt-0.5">
               Administra las tarjetas con las que te cobramos el plan y las recargas de saldo.
             </p>
           </div>

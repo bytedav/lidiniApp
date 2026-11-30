@@ -415,7 +415,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
                 {activeMpCheckoutUrl ? (
                   <div className="space-y-2.5">
-                    <p className="text-xs text-slate-600">
+                    <p className="hidden md:block text-xs text-slate-600">
                       Completa tu pago de forma segura con tarjeta, Yape o PagoEfectivo a través de Mercado Pago.
                     </p>
                     <Button asChild className="w-full sm:w-auto px-5 py-2.5 min-h-11 md:min-h-9 h-auto bg-[#009ee3] hover:bg-[#008ed0] text-white text-xs font-bold rounded-xl select-none active:scale-[0.98]">

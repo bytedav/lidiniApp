@@ -431,9 +431,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
             ¡Bienvenido de nuevo!
           </h1>
-          <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
-            Ingresa tus credenciales para acceder a tu tienda.
-          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">

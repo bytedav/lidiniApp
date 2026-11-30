@@ -851,7 +851,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
                   {CANONICAL_PLAN_META.inicial.name}
                 </span>
-                <p className="text-xs text-slate-500 mt-2 leading-snug">
+                <p className="hidden md:block text-xs text-slate-500 mt-2 leading-snug">
                   Para perfiles digitales y negocios que recién empiezan.
                 </p>
               </div>
@@ -885,7 +885,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
-                <p className="text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
+                <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
                   Cancela o cambia de plan cuando quieras.
                 </p>
               </div>
@@ -947,7 +947,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     Más popular
                   </Badge>
                 </div>
-                <p className="text-xs text-slate-500 mt-2 leading-snug">
+                <p className="hidden md:block text-xs text-slate-500 mt-2 leading-snug">
                   Para negocios que quieren consolidar sus ventas y catálogo en línea.
                 </p>
               </div>
@@ -982,7 +982,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
-                <p className="text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
+                <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
                   Activación inmediata con tu Saldo LIDINI.
                 </p>
               </div>
@@ -1039,7 +1039,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
                   {CANONICAL_PLAN_META.premium.name}
                 </span>
-                <p className="text-xs text-emerald-100/75 mt-2 leading-snug">
+                <p className="hidden md:block text-xs text-emerald-100/75 mt-2 leading-snug">
                   Para negocios que quieren escalar sin límites de catálogo.
                 </p>
               </div>
@@ -1074,7 +1074,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
-                <p className="text-xs md:text-[0.6875rem] text-emerald-100/50 text-center mt-1.5">
+                <p className="hidden md:block text-xs md:text-[0.6875rem] text-emerald-100/50 text-center mt-1.5">
                   Catálogo sin tope de productos ni variantes.
                 </p>
               </div>
@@ -1266,7 +1266,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
                 Asesoría de implementación de tu vendedor IA
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="hidden md:block text-xs text-slate-500 mt-0.5">
                 Una hora por videollamada con un experto de LIDINI para dejar tu catálogo y vendedor listos para vender.
               </p>
             </div>
@@ -1304,7 +1304,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </span>
             </Button>
 
-            <p className="text-xs md:text-[0.6875rem] text-slate-400 text-center">
+            <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-400 text-center">
               Eliges el día y pagas al reservar
             </p>
           </div>

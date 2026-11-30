@@ -463,7 +463,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           placeholder="Ej. Almacén Gamarra"
                           className="h-11 md:h-9 rounded-xl border-slate-200 bg-white text-base md:text-[0.8125rem] text-slate-900"
                         />
-                        <p className="mt-1 text-xs md:text-[0.6875rem] text-slate-500">
+                        <p className="hidden md:block mt-1 text-[0.6875rem] text-slate-500">
                           Se usa cuando tienes más de un punto de recojo.
                         </p>
                       </div>
@@ -785,7 +785,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             ))}
                           </SelectContent>
                         </Select>
-                        <p className="mt-1 text-xs md:text-[0.71875rem] text-slate-500">
+                        <p className="hidden md:block mt-1 text-[0.71875rem] text-slate-500">
                           Pedidos después de esta hora quedan listos al día siguiente.
                         </p>
                       </div>
@@ -935,10 +935,6 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                     )}
                   </div>
 
-                  {item.costMode === 'gratis' && (
-                    <p className="text-xs md:text-[0.78125rem] text-slate-500">El envío no tiene costo.</p>
-                  )}
-
                   {(item.costMode === 'fijo' || item.costMode === 'rango') && (
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 relative min-w-0">
@@ -997,7 +993,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           placeholder="Ej: tarifa de courier según destino"
                           className="w-full sm:w-80 h-11 md:h-9 rounded-xl border-slate-200 bg-white px-3.5 text-base md:text-[0.84375rem] text-slate-900 placeholder:text-slate-400"
                         />
-                        <p className="text-xs text-slate-500">
+                        <p className="hidden md:block text-xs text-slate-500">
                           Tu vendedor dirá que se paga aparte, al transportista.
                         </p>
                       </div>
@@ -1234,7 +1230,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                     </span>
                     <div>
                       <div className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Según formas de pago</div>
-                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
+                      <div className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                         Usa las reglas y métodos configurados en Formas de pago
                       </div>
                     </div>
@@ -1265,7 +1261,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                     </span>
                     <div>
                       <div className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Pago adelantado</div>
-                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
+                      <div className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                         Exige pago previo antes de enviar el pedido
                       </div>
                     </div>
@@ -1300,7 +1296,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                     </span>
                     <div>
                       <div className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Contraentrega</div>
-                      <div className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
+                      <div className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5 leading-snug">
                         Permite pagar cuando el cliente recibe su pedido
                       </div>
                     </div>
@@ -1582,7 +1578,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm md:text-[0.84375rem] font-bold text-slate-900">Regiones cubiertas</h3>
-              <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 mt-0.5">
+              <p className="hidden md:block text-[0.78125rem] text-slate-500 mt-0.5">
                 Estados, ciudades, barrios o áreas donde puedes entregar. Presiona Enter para agregar.
               </p>
             </div>
@@ -1986,7 +1982,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
     <div className="w-full space-y-2.5">
       <SellerPageHeader
         title="Envíos y plazos"
-        subtitle="Define las zonas de entrega, tipos de envío y plazos que maneja tu vendedor IA."
         saveStatus={saveStatus}
         lastPublishedAt={lastPublishedAt}
         hasPendingChanges={hasPendingChanges}
@@ -2114,7 +2109,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         <section className="lg:col-span-4 lg:sticky lg:top-24 space-y-2 min-w-0">
           <div>
             <h2 className="text-sm md:text-[0.8125rem] font-bold text-slate-900">Pedidos mínimos</h2>
-            <p className="text-xs md:text-[0.71875rem] text-slate-500 mt-0.5">
+            <p className="hidden md:block text-[0.71875rem] text-slate-500 mt-0.5">
               Define montos mínimos de compra según la modalidad elegida por el cliente.
             </p>
           </div>

@@ -3,6 +3,7 @@ import { flexRender, useTable } from '@tanstack/react-table';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Product, ProductWholesaleTier } from '../types';
+import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
 import { buildStorePublicChildUrl } from '@/lib/reserved';
 import { getActiveSession } from '../services/storeService';
@@ -812,7 +813,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       id: `prod-${now}`,
       name: copyName,
       images: Array.isArray(prod.images) ? [...prod.images] : undefined,
-      badges: Array.isArray(prod.badges) ? [...prod.badges] : [],
+      badges: sanitizeProductBadges(prod.badges),
       wholesaleMinQuantity: prod.wholesaleMinQuantity ?? 1,
       wholesaleMinMessage: prod.wholesaleMinMessage || '',
       wholesaleSumVariants: prod.wholesaleSumVariants !== false,
@@ -2615,11 +2616,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     </Badge>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {canManageCatalog
-                    ? 'Añade, edita, ordena o importa tus productos.'
-                    : 'Consulta el catálogo, precios y disponibilidad de la tienda.'}
-                </p>
               </div>
 
               <div className="flex items-center flex-wrap gap-2 shrink-0 pt-0.5">
@@ -4781,7 +4777,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <DialogTitle className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-snug">
               Editar categorías
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
+            <DialogDescription className="hidden md:block text-xs text-slate-500">
               Elige una categoría para cambiar su nombre o copiar su enlace público.
             </DialogDescription>
           </DialogHeader>
@@ -5121,7 +5117,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Tu catálogo público
             </DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm text-slate-500 leading-snug">
+            <DialogDescription className="hidden md:block text-xs sm:text-sm text-slate-500 leading-snug">
               Comparte este enlace por WhatsApp o redes sociales para que tus clientes vean tus productos.
             </DialogDescription>
           </DialogHeader>
@@ -5888,7 +5884,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <p className="text-xs font-semibold text-slate-900">
                         Sumar cantidades de las variantes
                       </p>
-                      <p className="text-xs md:text-[0.6875rem] text-slate-500">
+                      <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-500">
                         Las variantes del mismo producto cuentan juntas para alcanzar el tramo.
                       </p>
                     </div>
@@ -5953,7 +5949,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
                 Tabla de precios al por mayor
               </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
+              <DialogDescription className="hidden md:block text-xs text-slate-500">
                 Revisa pedidos mínimos, tramos de precio y configuración por variantes de todo tu catálogo.
               </DialogDescription>
             </div>

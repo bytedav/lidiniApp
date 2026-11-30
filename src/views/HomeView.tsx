@@ -2005,7 +2005,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div className="border-t border-slate-100 my-2" />
 
                 {currentPlan === 'PLAN GRATUITO' ? (
-                  <p className="text-xs text-slate-500 leading-normal">
+                  <p className="hidden md:block text-xs text-slate-500 leading-normal">
                     Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
                   </p>
                 ) : (
@@ -2045,9 +2045,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   Comentar
                 </Button>
               </div>
-              <p className="text-xs sm:text-[0.8125rem] text-slate-500 mt-1 leading-normal">
-                Comparte tus ideas para mejorar nuestra plataforma
-              </p>
             </Card>
 
             {/* Reportes Promo Card */}
@@ -2062,7 +2059,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </h2>
                 </div>
 
-                <p className="text-xs sm:text-[0.8125rem] text-slate-500 leading-normal mt-1">
+                <p className="hidden md:block text-xs sm:text-[0.8125rem] text-slate-500 leading-normal mt-1">
                   Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
                 </p>
 

@@ -664,7 +664,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         <span>Volver</span>
       </Button>
       <h2 className="text-base font-bold text-slate-900 tracking-tight">{title}</h2>
-      {subtitle && <p className="text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
+      {subtitle && <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
     </div>
   );
 
@@ -797,7 +797,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </span>
                 </button>
               </div>
-              <p className="text-xs text-slate-500 leading-relaxed mt-2.5">
+              <p className="hidden md:block text-xs text-slate-500 leading-relaxed mt-2.5">
                 La agrupación fluída muestra todas las categorías con sus productos, una debajo de otra. La colapsada sólo enseña la lista de categorías y es ideal si tienes más de 50 productos.
               </p>
             </div>
@@ -890,7 +890,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </span>
                 </button>
               </div>
-              <p className="text-xs text-slate-500 leading-relaxed mt-2.5">
+              <p className="hidden md:block text-xs text-slate-500 leading-relaxed mt-2.5">
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
             </div>
@@ -1003,17 +1003,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     if (drill === 'portada-comunicado') {
       return (
         <div>
-          {renderBackHeader(
-            'Comunicado',
-            'Mensaje destacado en la parte superior de tu tienda.'
-          )}
+          {renderBackHeader('Comunicado')}
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                   Mostrar comunicado
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="hidden md:block text-xs text-slate-500">
                   Muestra una barra de aviso fija encima de tu portada.
                 </p>
               </div>
@@ -1085,7 +1082,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       const minPickupEnabled = draftMinOrderPickup !== null;
       return (
         <div>
-          {renderBackHeader('Entregas', 'Opciones de envío, dirección de retiro y pedido mínimo.')}
+          {renderBackHeader('Entregas')}
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
@@ -1093,7 +1090,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                     Pedido mínimo general
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="hidden md:block text-xs text-slate-500">
                     Monto mínimo obligatorio para cualquier pedido de la tienda.
                   </p>
                 </div>
@@ -1126,7 +1123,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                     Pedido mínimo para envío
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="hidden md:block text-xs text-slate-500">
                     Exige un monto mínimo cuando eligen envío a domicilio.
                   </p>
                 </div>
@@ -1169,7 +1166,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   <p className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
                     Pedido mínimo para retiro en tienda
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="hidden md:block text-xs text-slate-500">
                     Exige un monto mínimo cuando eligen recoger en tienda.
                   </p>
                 </div>
@@ -1618,7 +1615,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </Card>
 
             {!draftHasBusinessHours ? (
-              <p className="text-xs md:text-[0.78125rem] text-slate-500 leading-snug px-1">
+              <p className="hidden md:block text-xs md:text-[0.78125rem] text-slate-500 leading-snug px-1">
                 Tu tienda se muestra abierta las 24 horas todos los días. Activa el interruptor para configurar horarios específicos por día.
               </p>
             ) : (
@@ -1837,9 +1834,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-900">Modo oscuro</p>
-                <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                  aplica fondo oscuro en tu tienda
-                </p>
               </div>
               <EmeraldSwitch
                 checked={draft.design.colorMode === 'oscuro'}
@@ -1945,9 +1939,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           >
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900">Entregas</p>
-              <p className="text-xs text-slate-500 truncate mt-0.5">
-                opciones, dirección y pedido mínimo
-              </p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
@@ -1979,7 +1970,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="px-4 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900">Ocultar decimales</p>
-              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+              <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
                 Muestra S/ 45 en lugar de S/ 45.00
               </p>
             </div>
@@ -2000,7 +1991,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="px-4 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900">Pausar tienda web</p>
-              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+              <p className={`${canEditStoreIdentity ? 'hidden md:block ' : ''}text-xs text-slate-500 mt-0.5 leading-snug`}>
                 {canEditStoreIdentity
                   ? 'Oculta temporalmente el catálogo público.'
                   : 'Solo el propietario puede pausar o reactivar la tienda.'}

@@ -426,10 +426,10 @@ export const availableBadges = [
   { id: 'mas-vendido', label: 'Más vendido', emoji: '🔥' },
   { id: 'recomendado', label: 'Recomendado', emoji: '⭐' },
   { id: 'edicion-limitada', label: 'Edición limitada', emoji: '⏳' },
-  { id: 'combo', label: 'Combo', emoji: '📦' },
 ];
 
 const REMOVED_PRODUCT_BADGES = new Set([
+  'combo',
   'vegano',
   'vegana',
   'vegetariano',

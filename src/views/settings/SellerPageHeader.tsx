@@ -25,7 +25,7 @@ export type SaveSyncStatus = 'synced' | 'saving' | 'saved-now' | 'unsaved';
 
 interface SellerPageHeaderProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   saveStatus: SaveSyncStatus;
   lastPublishedAt?: string;
   hasPendingChanges: boolean;
@@ -212,9 +212,11 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
             )}
           </div>
 
-          <p className="mt-1 text-sm md:text-[0.8125rem] text-slate-500 leading-snug">
-            {subtitle}
-          </p>
+          {subtitle && (
+            <p className="hidden md:block mt-1 text-sm md:text-[0.8125rem] text-slate-500 leading-snug">
+              {subtitle}
+            </p>
+          )}
         </div>
 
         {/* Desktop actions (>= md) */}
