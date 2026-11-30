@@ -129,3 +129,54 @@ export async function fetchOrderItemsForTopProducts(
     },
   });
 }
+
+export async function fetchStoreConversationMetricsSnapshot(
+  prisma: PrismaClient,
+  storeId: string
+) {
+  return Promise.all([
+    prisma.chatbotConversation.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+      select: {
+        id: true,
+        channel: true,
+        isSale: true,
+        createdAt: true,
+        lastMessageAt: true,
+        _count: {
+          select: {
+            orders: {
+              where: {
+                isTestOrder: false,
+                status: { notIn: ['Cancelado', 'Rechazado'] },
+                workflowStage: { notIn: ['cancelado', 'rechazado'] },
+              },
+            },
+          },
+        },
+        messages: {
+          where: { sender: { in: ['bot', 'store'] } },
+          take: 1,
+          select: { id: true },
+        },
+      },
+    }),
+    prisma.chatbotMessage.findMany({
+      where: {
+        sender: 'client',
+        conversation: { storeId },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+      select: {
+        createdAt: true,
+        conversation: {
+          select: { channel: true },
+        },
+      },
+    }),
+  ]);
+}
+

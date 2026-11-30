@@ -3944,6 +3944,7 @@ export default function App() {
                   products={products}
                   categories={categories}
                   storeSlug={settings.username}
+                  currency={settings.currency}
                 />
               )}
               {resolveStorePermissions(settings).isManagerOrOwner && activeTab === 'configuracion' && (

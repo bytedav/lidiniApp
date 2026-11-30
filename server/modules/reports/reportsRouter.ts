@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { sendWithConditionalEtag } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
+  listStoreConversationMetrics,
   listStoreVisits,
   recordPublicStoreVisit,
   resolveProtectedVisitsStore,
@@ -171,52 +172,62 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
     }
   });
 
+  const resolveAuthorizedReportsStore = async (req: Request, res: Response) => {
+    const storeSlug = String(req.query.storeSlug || '').toLowerCase().trim();
+    const providedStoreId = String(req.query.storeId || '').trim();
+    const explicitKey = providedStoreId || storeSlug;
+
+    const [auth, prefetchedStore] = await Promise.all([
+      getVerifiedAuth(req, res),
+      explicitKey
+        ? getCachedStoreSummary
+          ? getCachedStoreSummary(explicitKey)
+          : resolveProtectedVisitsStore(prisma, {
+              storeId: providedStoreId || undefined,
+              storeSlug: storeSlug || undefined,
+              ownerId: '',
+            })
+        : Promise.resolve(null),
+    ]);
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: 'No autenticado' });
+      return null;
+    }
+
+    let targetStore = explicitKey
+      ? prefetchedStore
+      : await resolveProtectedVisitsStore(prisma, {
+          ownerId: auth.dbUser?.id || auth.user.id,
+        });
+    if (!targetStore && !explicitKey) {
+      const firstMemberStoreId = Object.keys(auth.memberStoreRoles || {}).find(Boolean);
+      if (firstMemberStoreId) {
+        targetStore = await resolveProtectedVisitsStore(prisma, {
+          storeId: firstMemberStoreId,
+          ownerId: '',
+        });
+      }
+    }
+
+    if (!targetStore) {
+      res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      return null;
+    }
+    if (!isStoreOwnerOrAdmin(auth, targetStore.userId, targetStore.id)) {
+      res.status(403).json({ success: false, error: 'Acceso denegado' });
+      return null;
+    }
+
+    return targetStore;
+  };
+
   /**
    * API PROTEGIDA PARA CONSULTAR VISITAS DE LA TIENDA
    */
   router.get('/api/visits', async (req: Request, res: Response) => {
     try {
-      const storeSlug = String(req.query.storeSlug || '').toLowerCase().trim();
-      const providedStoreId = String(req.query.storeId || '').trim();
-      const explicitKey = providedStoreId || storeSlug;
-
-      const [auth, prefetchedStore] = await Promise.all([
-        getVerifiedAuth(req, res),
-        explicitKey
-          ? getCachedStoreSummary
-            ? getCachedStoreSummary(explicitKey)
-            : resolveProtectedVisitsStore(prisma, {
-                storeId: providedStoreId || undefined,
-                storeSlug: storeSlug || undefined,
-                ownerId: '',
-              })
-          : Promise.resolve(null),
-      ]);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
-      }
-
-      let targetStore = explicitKey
-        ? prefetchedStore
-        : await resolveProtectedVisitsStore(prisma, {
-            ownerId: auth.dbUser?.id || auth.user.id,
-          });
-      if (!targetStore && !explicitKey) {
-        const firstMemberStoreId = Object.keys(auth.memberStoreRoles || {}).find(Boolean);
-        if (firstMemberStoreId) {
-          targetStore = await resolveProtectedVisitsStore(prisma, {
-            storeId: firstMemberStoreId,
-            ownerId: '',
-          });
-        }
-      }
-
-      if (!targetStore) {
-        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      }
-      if (!isStoreOwnerOrAdmin(auth, targetStore.userId, targetStore.id)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
-      }
+      const targetStore = await resolveAuthorizedReportsStore(req, res);
+      if (!targetStore) return;
 
       const visits = await listStoreVisits(prisma, targetStore.id);
       return sendWithConditionalEtag(req, res, { success: true, visits });
@@ -225,6 +236,24 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
       return res
         .status(500)
         .json({ success: false, error: err?.message || 'Error al obtener visitas' });
+    }
+  });
+
+  /**
+   * API PROTEGIDA PARA CONSULTAR MÉTRICAS REALES DE CONVERSACIONES
+   */
+  router.get('/api/reports/conversations', async (req: Request, res: Response) => {
+    try {
+      const targetStore = await resolveAuthorizedReportsStore(req, res);
+      if (!targetStore) return;
+
+      const metrics = await listStoreConversationMetrics(prisma, targetStore.id);
+      return sendWithConditionalEtag(req, res, { success: true, ...metrics });
+    } catch (err: any) {
+      console.error('Error fetching conversation metrics:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al obtener métricas de conversaciones' });
     }
   });
 

@@ -1344,4 +1344,58 @@ export async function generateReminderMessageApi(
   }
 }
 
+export interface ReportsConversationMetricItem {
+  id: string;
+  channel: string;
+  createdAt: string;
+  lastMessageAt: string;
+  hasReply: boolean;
+  isSale: boolean;
+}
+
+export interface ReportsClientMessageMetricItem {
+  createdAt: string;
+  channel: string;
+}
+
+export interface ReportsConversationMetricsResponse {
+  success: boolean;
+  conversations: ReportsConversationMetricItem[];
+  clientMessages: ReportsClientMessageMetricItem[];
+  error?: string;
+}
+
+export async function fetchReportsConversationMetricsApi(
+  storeSlug?: string,
+  storeId?: string
+): Promise<ReportsConversationMetricsResponse> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/reports/conversations${storeParam(storeSlug, storeId)}`
+    );
+    const data = await res.json();
+    if (!res.ok || !data?.success) {
+      return {
+        success: false,
+        conversations: [],
+        clientMessages: [],
+        error: data?.error || 'Error obteniendo métricas de conversaciones',
+      };
+    }
+    return {
+      success: true,
+      conversations: Array.isArray(data.conversations) ? data.conversations : [],
+      clientMessages: Array.isArray(data.clientMessages) ? data.clientMessages : [],
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      conversations: [],
+      clientMessages: [],
+      error: err?.message || 'Error obteniendo métricas de conversaciones',
+    };
+  }
+}
+
+
 

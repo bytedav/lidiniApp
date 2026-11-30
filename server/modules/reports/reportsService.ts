@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import {
   fetchOrderItemsForTopProducts,
+  fetchStoreConversationMetricsSnapshot,
   fetchStoreSalesAndVisitsSnapshot,
   findStoreForPublicVisitById,
   findStoreForPublicVisitBySlug,
@@ -64,6 +65,38 @@ export async function listStoreVisits(prisma: PrismaClient, storeId: string) {
     id: v.id,
     visitedAt: v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt),
   }));
+}
+
+function mapConversationChannelLabel(channel?: string | null): string {
+  const clean = String(channel || '').toLowerCase();
+  if (clean.includes('insta')) return 'Instagram';
+  return 'WhatsApp';
+}
+
+export async function listStoreConversationMetrics(prisma: PrismaClient, storeId: string) {
+  if (!process.env.DATABASE_URL) {
+    return { conversations: [], clientMessages: [] };
+  }
+  const [rawConversations, rawClientMessages] = await fetchStoreConversationMetricsSnapshot(
+    prisma,
+    storeId
+  );
+
+  return {
+    conversations: rawConversations.map((c) => ({
+      id: c.id,
+      channel: mapConversationChannelLabel(c.channel),
+      createdAt: c.createdAt instanceof Date ? c.createdAt.toISOString() : String(c.createdAt),
+      lastMessageAt:
+        c.lastMessageAt instanceof Date ? c.lastMessageAt.toISOString() : String(c.lastMessageAt),
+      hasReply: c.messages.length > 0,
+      isSale: Boolean(c.isSale || c._count.orders > 0),
+    })),
+    clientMessages: rawClientMessages.map((m) => ({
+      createdAt: m.createdAt instanceof Date ? m.createdAt.toISOString() : String(m.createdAt),
+      channel: mapConversationChannelLabel(m.conversation?.channel),
+    })),
+  };
 }
 
 function resolvePeriodStart(period: ReportPeriod, days?: number): Date | null {

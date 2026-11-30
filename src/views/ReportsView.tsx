@@ -24,8 +24,16 @@ import {
   IoEllipsisHorizontal,
   IoFunnelOutline,
   IoHelpCircleOutline,
+  IoTrashOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
+import { createSessionSwrStore } from '../lib/swrStorage';
+import {
+  fetchReportsConversationMetricsApi,
+  ReportsClientMessageMetricItem,
+  ReportsConversationMetricItem,
+} from '../services/chatbotService';
+import { getCurrencySymbol } from './orders/orderHelpers';
 import {
   ChartContainer,
   ChartTooltip,
@@ -42,6 +50,16 @@ import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { AnimatedNumber } from '../components/dashboardblocks/animated-number';
 import { FunnelBar } from '../components/dashboardblocks/funnel';
 import { HeatmapGrid, HeatmapLegend } from '../components/dashboardblocks/heatmap';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog';
 import {
   Dialog,
   DialogContent,
@@ -83,7 +101,16 @@ interface ReportsViewProps {
   products?: Product[];
   categories?: string[];
   storeSlug?: string;
+  currency?: string;
 }
+
+const reportsConvSwr = createSessionSwrStore<{
+  conversations: ReportsConversationMetricItem[];
+  clientMessages: ReportsClientMessageMetricItem[];
+}>('reports-conversations', {
+  ttlMs: 5 * 60 * 1000,
+  maxEntries: 5,
+});
 
 type DateRangeKey = '7d' | '30d' | 'month' | 'custom';
 type GranularityKey = 'diario' | 'semanal' | 'mensual';
@@ -117,13 +144,19 @@ const ALL_WIDGET_DEFS: WidgetDefinition[] = [
   {
     id: 'conversaciones',
     title: 'Conversaciones',
-    description: 'Conversaciones o sesiones que iniciaron en el período.',
+    description: 'Conversaciones iniciadas por clientes en el período.',
     kind: 'KPI',
   },
   {
     id: 'tasa_conversion',
     title: 'Tasa de conversión',
-    description: 'Porcentaje de visitas/chats que terminan en un pedido válido.',
+    description: 'Porcentaje de conversaciones que terminan en un pedido válido.',
+    kind: 'KPI',
+  },
+  {
+    id: 'visitas_web',
+    title: 'Visitas web',
+    description: 'Visitas únicas registradas en tu catálogo o tienda web.',
     kind: 'KPI',
   },
   {
@@ -135,7 +168,7 @@ const ALL_WIDGET_DEFS: WidgetDefinition[] = [
   {
     id: 'funnel_conversion',
     title: 'Funnel de conversión',
-    description: 'De cada 100 mensajes que entran, así se distribuyen hasta la venta.',
+    description: 'De cada 100 conversaciones que entran, así se distribuyen hasta la venta.',
     kind: 'Gráfico',
   },
   {
@@ -153,7 +186,7 @@ const ALL_WIDGET_DEFS: WidgetDefinition[] = [
   {
     id: 'horarios_actividad',
     title: 'Horarios de mayor actividad y de mayor venta',
-    description: 'Mapa de calor por franja horaria y bloque semanal.',
+    description: 'Mapa de calor por franja horaria y día de la semana.',
     kind: 'Gráfico',
   },
   {
@@ -207,9 +240,16 @@ function parseVisitDate(visit: StoreVisit): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
-function formatMoney(amount: number): string {
+function parseIsoDate(iso?: string | null): Date | null {
+  if (!iso) return null;
+  const d = new Date(String(iso));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatMoney(amount: number, currency?: string): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `S/ ${safe.toLocaleString('en-US', {
+  const sym = getCurrencySymbol(currency);
+  return `${sym} ${safe.toLocaleString('en-US', {
     minimumFractionDigits: safe % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
@@ -234,9 +274,53 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   visits = [],
   products = [],
   storeSlug,
+  currency = 'PEN',
 }) => {
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(storeSlug));
   const metricsCfg: MetricsWorkspaceConfig = wsBundle.metrics;
+  const [convMetrics, setConvMetrics] = useState<{
+    conversations: ReportsConversationMetricItem[];
+    clientMessages: ReportsClientMessageMetricItem[];
+  }>(() => reportsConvSwr.get(storeSlug || 'default') ?? { conversations: [], clientMessages: [] });
+
+  useEffect(() => {
+    let active = true;
+    const cacheKey = storeSlug || 'default';
+    const cached = reportsConvSwr.get(cacheKey);
+    if (cached) {
+      setConvMetrics(cached);
+    }
+
+    const loadConversationMetrics = async () => {
+      const res = await fetchReportsConversationMetricsApi(storeSlug);
+      if (!active || !res.success) return;
+      const next = {
+        conversations: res.conversations,
+        clientMessages: res.clientMessages,
+      };
+      reportsConvSwr.set(cacheKey, next);
+      setConvMetrics(next);
+    };
+
+    void loadConversationMetrics();
+
+    const onStoreInvalidate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ scopes?: string[] }>)?.detail;
+      const scopes = detail?.scopes || [];
+      if (
+        scopes.includes('conversations') ||
+        scopes.includes('orders') ||
+        scopes.includes('all')
+      ) {
+        void loadConversationMetrics();
+      }
+    };
+    window.addEventListener('lidini:store-invalidate', onStoreInvalidate);
+    return () => {
+      active = false;
+      window.removeEventListener('lidini:store-invalidate', onStoreInvalidate);
+    };
+  }, [storeSlug]);
 
   useEffect(() => {
     setWsBundle(loadWorkspaceConfig(storeSlug));
@@ -263,6 +347,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Popovers & Modals
   const [newPanelModalOpen, setNewPanelModalOpen] = useState(false);
   const [newPanelName, setNewPanelName] = useState('');
+  const [panelToDelete, setPanelToDelete] = useState<{ id: string; name: string } | null>(null);
 
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
@@ -337,10 +422,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     [filteredOrders]
   );
 
-  const prevValidOrders = useMemo(() => {
+  const prevFilteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      if (order.status === 'Cancelado' || order.status === 'Rechazado') return false;
-      if (!selectedStatuses.includes(order.status || 'Pendiente')) return false;
+      const status = order.status || 'Pendiente';
+      if (!selectedStatuses.includes(status)) return false;
       if (!selectedChannels.includes(resolveOrderChannel(order))) return false;
       const dt = parseOrderDate(order);
       if (!dt) return false;
@@ -348,6 +433,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       return ymd >= prevDateBounds.from && ymd <= prevDateBounds.to;
     });
   }, [orders, selectedStatuses, selectedChannels, prevDateBounds]);
+
+  const prevValidOrders = useMemo(
+    () => prevFilteredOrders.filter((o) => o.status !== 'Cancelado' && o.status !== 'Rechazado'),
+    [prevFilteredOrders]
+  );
 
   const filteredVisits = useMemo(() => {
     return visits.filter((v) => {
@@ -378,6 +468,36 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }, 0);
   }, [visits, prevDateBounds]);
 
+  const filteredConversations = useMemo(() => {
+    return convMetrics.conversations.filter((c) => {
+      if (!selectedChannels.includes(c.channel || 'WhatsApp')) return false;
+      const dt = parseIsoDate(c.createdAt);
+      if (!dt) return false;
+      const ymd = toYMD(dt);
+      return ymd >= dateBounds.from && ymd <= dateBounds.to;
+    });
+  }, [convMetrics.conversations, selectedChannels, dateBounds]);
+
+  const prevConversations = useMemo(() => {
+    return convMetrics.conversations.filter((c) => {
+      if (!selectedChannels.includes(c.channel || 'WhatsApp')) return false;
+      const dt = parseIsoDate(c.createdAt);
+      if (!dt) return false;
+      const ymd = toYMD(dt);
+      return ymd >= prevDateBounds.from && ymd <= prevDateBounds.to;
+    });
+  }, [convMetrics.conversations, selectedChannels, prevDateBounds]);
+
+  const filteredClientMessages = useMemo(() => {
+    return convMetrics.clientMessages.filter((m) => {
+      if (!selectedChannels.includes(m.channel || 'WhatsApp')) return false;
+      const dt = parseIsoDate(m.createdAt);
+      if (!dt) return false;
+      const ymd = toYMD(dt);
+      return ymd >= dateBounds.from && ymd <= dateBounds.to;
+    });
+  }, [convMetrics.clientMessages, selectedChannels, dateBounds]);
+
   const totalOrderAmount = useMemo(
     () => validOrders.reduce((acc, o) => acc + (Number(o.amount) || 0), 0),
     [validOrders]
@@ -389,9 +509,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const ventasCount = validOrders.length;
   const pedidosCount = filteredOrders.length;
-  const conversacionesCount = Math.max(filteredVisitsCount, ventasCount);
+  const conversacionesCount = filteredConversations.length;
+  const prevConversacionesCount = prevConversations.length;
+  const convertedConversationsCount = useMemo(
+    () => filteredConversations.filter((c) => c.isSale).length,
+    [filteredConversations]
+  );
+  const prevConvertedConversationsCount = useMemo(
+    () => prevConversations.filter((c) => c.isSale).length,
+    [prevConversations]
+  );
   const conversionPct =
-    conversacionesCount > 0 ? Math.min(100, (ventasCount / conversacionesCount) * 100) : 0;
+    conversacionesCount > 0
+      ? Math.min(100, (convertedConversationsCount / conversacionesCount) * 100)
+      : 0;
+  const prevConversionPct =
+    prevConversacionesCount > 0
+      ? Math.min(100, (prevConvertedConversationsCount / prevConversacionesCount) * 100)
+      : 0;
   const avgTicket = ventasCount > 0 ? totalOrderAmount / ventasCount : 0;
 
   const uniqueCustomersCount = useMemo(() => {
@@ -419,7 +554,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const seriesBuckets = useMemo(() => {
     const map = new Map<
       string,
-      { key: string; label: string; sales: number; amount: number; customers: Set<string>; visits: number }
+      {
+        key: string;
+        label: string;
+        sales: number;
+        amount: number;
+        customers: Set<string>;
+        conversations: number;
+        convSales: number;
+      }
     >();
 
     const getBucket = (dt: Date) => {
@@ -452,7 +595,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         sales: 0,
         amount: 0,
         customers: new Set<string>(),
-        visits: 0,
+        conversations: 0,
+        convSales: 0,
       };
       entry.sales += 1;
       entry.amount += Number(o.amount) || 0;
@@ -460,8 +604,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       map.set(key, entry);
     });
 
-    filteredVisits.forEach((v) => {
-      const dt = parseVisitDate(v);
+    filteredConversations.forEach((c) => {
+      const dt = parseIsoDate(c.createdAt);
       if (!dt) return;
       const { key, label } = getBucket(dt);
       const entry = map.get(key) || {
@@ -470,9 +614,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         sales: 0,
         amount: 0,
         customers: new Set<string>(),
-        visits: 0,
+        conversations: 0,
+        convSales: 0,
       };
-      entry.visits += v.count != null ? Number(v.count) || 0 : 1;
+      entry.conversations += 1;
+      if (c.isSale) entry.convSales += 1;
       map.set(key, entry);
     });
 
@@ -490,30 +636,39 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       ];
     }
     return sorted.slice(-10).map((b) => {
-      const denom = Math.max(b.visits, b.sales);
       return {
         key: b.key,
         label: b.label,
         sales: b.sales,
         amount: b.amount,
         customers: b.customers.size,
-        conversion: denom > 0 ? Math.round((b.sales / denom) * 100) : 0,
+        conversion:
+          b.conversations > 0
+            ? Math.min(100, Math.round((b.convSales / b.conversations) * 100))
+            : 0,
       };
     });
-  }, [validOrders, filteredVisits, metricsCfg.granularity, todayYmd]);
+  }, [validOrders, filteredConversations, metricsCfg.granularity, todayYmd]);
 
-  // Heatmap 7 rows (hours) x 6 cols
+  // Heatmap 7 rows (hours) x 7 cols (Lun..Dom)
   const heatmapData = useMemo(() => {
-    const hourRows = [21, 12, 3, 15, 9, 18, 6];
-    const grid = hourRows.map(() => [0, 0, 0, 0, 0, 0]);
+    const hourRows = [3, 6, 9, 12, 15, 18, 21];
+    const grid = hourRows.map(() => [0, 0, 0, 0, 0, 0, 0]);
     const useSalesOnly = metricsCfg.heatmapMetric === 'ventas';
     const sourcePoints: Array<{ dt: Date; weight: number }> = [];
 
     if (!useSalesOnly) {
-      filteredVisits.forEach((v) => {
-        const dt = parseVisitDate(v);
-        if (dt) sourcePoints.push({ dt, weight: v.count != null ? Number(v.count) || 0 : 1 });
-      });
+      if (filteredClientMessages.length > 0) {
+        filteredClientMessages.forEach((m) => {
+          const dt = parseIsoDate(m.createdAt);
+          if (dt) sourcePoints.push({ dt, weight: 1 });
+        });
+      } else {
+        filteredConversations.forEach((c) => {
+          const dt = parseIsoDate(c.createdAt);
+          if (dt) sourcePoints.push({ dt, weight: 1 });
+        });
+      }
     }
     validOrders.forEach((o) => {
       const dt = parseOrderDate(o);
@@ -531,14 +686,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           closestRow = idx;
         }
       });
-      const dayOfWeek = (dt.getDay() + 6) % 7;
-      const colIdx = Math.min(5, dayOfWeek);
+      const colIdx = (dt.getDay() + 6) % 7;
       grid[closestRow][colIdx] += weight;
     });
 
     const maxVal = Math.max(1, ...grid.flat());
     return { hourRows, grid, maxVal };
-  }, [filteredVisits, validOrders, metricsCfg.heatmapMetric]);
+  }, [filteredClientMessages, filteredConversations, validOrders, metricsCfg.heatmapMetric]);
 
   const topProducts = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; revenue: number; category: string }>();
@@ -563,6 +717,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const activePanel =
     metricsCfg.panels.find((p) => p.id === metricsCfg.activePanelId) || metricsCfg.panels[0];
   const activeWidgetIds = activePanel?.widgetIds || DEFAULT_WIDGET_IDS;
+  const canDeletePanel = (panelId: string) =>
+    panelId !== 'principal' && metricsCfg.panels.length > 1;
 
   const toggleWidgetInPanel = (widgetId: string) => {
     const exists = activeWidgetIds.includes(widgetId);
@@ -587,6 +743,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     setNewPanelName('');
     setNewPanelModalOpen(false);
     notifyAction(`Panel "${clean}" creado`, 'success');
+  };
+
+  const handleConfirmDeletePanel = () => {
+    if (!panelToDelete || !canDeletePanel(panelToDelete.id)) {
+      setPanelToDelete(null);
+      return;
+    }
+    const nextPanels = metricsCfg.panels.filter((p) => p.id !== panelToDelete.id);
+    const fallbackId =
+      nextPanels.find((p) => p.id === 'principal')?.id || nextPanels[0]?.id || 'principal';
+    const nextActiveId =
+      metricsCfg.activePanelId === panelToDelete.id ? fallbackId : metricsCfg.activePanelId;
+    if (metricsCfg.activePanelId === panelToDelete.id) {
+      setIsEditingWidgets(false);
+    }
+    updateMetrics({ panels: nextPanels, activePanelId: nextActiveId });
+    notifyAction(`Panel "${panelToDelete.name}" eliminado`, 'info');
+    setPanelToDelete(null);
   };
 
   const handleExportCsv = () => {
@@ -618,13 +792,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       : 'Mensual';
 
   const kpiWidgetsOrder = activeWidgetIds.filter((id) =>
-    ['monto_pedidos', 'ventas', 'pedidos', 'conversaciones', 'tasa_conversion', 'ticket_promedio'].includes(id)
+    [
+      'monto_pedidos',
+      'ventas',
+      'pedidos',
+      'conversaciones',
+      'tasa_conversion',
+      'visitas_web',
+      'ticket_promedio',
+    ].includes(id)
   );
 
-  // Funnel stats
-  const funnelIncoming = Math.max(conversacionesCount, ventasCount);
-  const funnelReplied = Math.max(0, Math.round(funnelIncoming * 0.68));
-  const funnelSales = ventasCount;
+  // Funnel stats (100% real conversation data)
+  const funnelIncoming = conversacionesCount;
+  const funnelReplied = useMemo(
+    () => filteredConversations.filter((c) => c.hasReply).length,
+    [filteredConversations]
+  );
+  const funnelSales = convertedConversationsCount;
+  const funnelIncomingPct = funnelIncoming > 0 ? 100 : 0;
   const funnelRepliedPct = funnelIncoming > 0 ? Math.round((funnelReplied / funnelIncoming) * 100) : 0;
   const funnelSalesPct = funnelIncoming > 0 ? Math.round((funnelSales / funnelIncoming) * 100) : 0;
 
@@ -635,25 +821,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         stage: 'Entrantes',
         value: base,
         actualCount: funnelIncoming,
-        pct: 100,
+        pct: funnelIncomingPct,
         fill: '#062019',
       },
       {
         stage: 'Respondidas',
-        value: Math.max(base * 0.48, funnelReplied),
+        value: funnelIncoming > 0 ? Math.max(base * 0.48, funnelReplied) : 0,
         actualCount: funnelReplied,
         pct: funnelRepliedPct,
         fill: '#cbd5e1',
       },
       {
         stage: 'Con venta',
-        value: Math.max(base * 0.24, funnelSales),
+        value: funnelIncoming > 0 ? Math.max(base * 0.24, funnelSales) : 0,
         actualCount: funnelSales,
         pct: funnelSalesPct,
         fill: '#164e43',
       },
     ];
-  }, [funnelIncoming, funnelReplied, funnelSales, funnelRepliedPct, funnelSalesPct]);
+  }, [funnelIncoming, funnelIncomingPct, funnelReplied, funnelSales, funnelRepliedPct, funnelSalesPct]);
 
   return (
     <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-12 md:pb-3 space-y-2.5">
@@ -676,17 +862,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <DropdownMenuLabel>Tus paneles</DropdownMenuLabel>
                     {metricsCfg.panels.map((p) => {
                       const isSel = p.id === activePanel?.id;
+                      const deletable = canDeletePanel(p.id);
                       return (
-                        <DropdownMenuItem
-                          key={p.id}
-                          onSelect={() => updateMetrics({ activePanelId: p.id })}
-                          className={`justify-between text-[0.8125rem] ${
-                            isSel ? 'bg-[#ecfdf5] text-[#164e43] font-semibold' : 'text-slate-700'
-                          }`}
-                        >
-                          <span className="truncate">{p.name}</span>
-                          {isSel && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
-                        </DropdownMenuItem>
+                        <div key={p.id} className="flex items-center gap-1">
+                          <DropdownMenuItem
+                            onSelect={() => updateMetrics({ activePanelId: p.id })}
+                            className={`flex-1 justify-between text-[0.8125rem] min-w-0 ${
+                              isSel ? 'bg-[#ecfdf5] text-[#164e43] font-semibold' : 'text-slate-700'
+                            }`}
+                          >
+                            <span className="truncate">{p.name}</span>
+                            {isSel && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
+                          </DropdownMenuItem>
+                          {deletable && (
+                            <DropdownMenuItem
+                              onSelect={() => setPanelToDelete({ id: p.id, name: p.name })}
+                              aria-label={`Eliminar panel ${p.name}`}
+                              title={`Eliminar panel "${p.name}"`}
+                              className="px-2 py-1.5 text-slate-400 hover:text-rose-600 focus:text-rose-600 focus:bg-rose-50 shrink-0"
+                            >
+                              <IoTrashOutline className="w-3.5 h-3.5" />
+                            </DropdownMenuItem>
+                          )}
+                        </div>
                       );
                     })}
                     <DropdownMenuSeparator />
@@ -1019,6 +1217,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 Modo edición activo: oculta widgets o agrega nuevas métricas a "{activePanel?.name}".
               </span>
               <div className="flex items-center gap-2">
+                {activePanel && canDeletePanel(activePanel.id) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setPanelToDelete({ id: activePanel.id, name: activePanel.name })}
+                    className="border-rose-200 bg-white hover:bg-rose-50 text-rose-600"
+                  >
+                    <IoTrashOutline className="w-3.5 h-3.5" />
+                    <span>Eliminar panel</span>
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -1073,7 +1283,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </span>
                       <div className="mt-1 flex items-baseline gap-1.5">
                         <span className="text-2xl sm:text-[1.75rem] font-bold tabular-nums leading-none">
-                          <AnimatedNumber value={totalOrderAmount} formatter={formatMoney} />
+                          <AnimatedNumber
+                            value={totalOrderAmount}
+                            formatter={(v) => formatMoney(v, currency)}
+                          />
                         </span>
                         <span className="text-emerald-200 text-sm">*</span>
                       </div>
@@ -1108,26 +1321,36 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <AnimatedNumber value={pedidosCount} formatter={(v) => Math.round(v)} />
                     ),
                     hasStar: true,
-                    delta: computeDelta(pedidosCount, prevValidOrders.length),
+                    delta: computeDelta(pedidosCount, prevFilteredOrders.length),
                   },
                   conversaciones: {
                     label: 'CONVERSACIONES',
                     renderValue: () => (
                       <AnimatedNumber value={conversacionesCount} formatter={(v) => Math.round(v)} />
                     ),
-                    delta: computeDelta(conversacionesCount, prevVisitsCount),
+                    delta: computeDelta(conversacionesCount, prevConversacionesCount),
                   },
                   tasa_conversion: {
                     label: 'TASA DE CONVERSIÓN',
                     renderValue: () => (
                       <AnimatedNumber value={conversionPct} formatter={(v) => `${v.toFixed(1)}%`} />
                     ),
-                    delta: computeDelta(conversionPct, prevVisitsCount > 0 ? (prevValidOrders.length / prevVisitsCount) * 100 : 0),
+                    delta: computeDelta(conversionPct, prevConversionPct),
+                  },
+                  visitas_web: {
+                    label: 'VISITAS WEB',
+                    renderValue: () => (
+                      <AnimatedNumber value={filteredVisitsCount} formatter={(v) => Math.round(v)} />
+                    ),
+                    delta: computeDelta(filteredVisitsCount, prevVisitsCount),
                   },
                   ticket_promedio: {
                     label: 'TICKET PROMEDIO POR PEDIDO',
                     renderValue: () => (
-                      <AnimatedNumber value={avgTicket} formatter={formatMoney} />
+                      <AnimatedNumber
+                        value={avgTicket}
+                        formatter={(v) => formatMoney(v, currency)}
+                      />
                     ),
                     delta: computeDelta(
                       avgTicket,
@@ -1199,7 +1422,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <div>
                   <h3 className="text-[0.9375rem] font-bold text-slate-900">Funnel de conversión</h3>
                   <p className="hidden md:block text-xs text-slate-500 mt-0.5">
-                    De cada 100 mensajes que entran, así se distribuyen hasta la venta
+                    De cada 100 conversaciones que entran, así se distribuyen hasta la venta
                   </p>
                 </div>
 
@@ -1251,9 +1474,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <div className="space-y-1">
                       <div className="text-slate-500">Entrantes</div>
                       <div className="font-bold text-slate-900 tabular-nums">
-                        {funnelIncoming} <span className="font-normal text-slate-500">100%</span>
+                        {funnelIncoming}{' '}
+                        <span className="font-normal text-slate-500">{funnelIncomingPct}%</span>
                       </div>
-                      <FunnelBar value={100} color="#062019" className="h-1.5" />
+                      <FunnelBar value={funnelIncomingPct} color="#062019" className="h-1.5" />
                     </div>
                     <div className="space-y-1">
                       <div className="text-slate-500">Respondidas</div>
@@ -1340,7 +1564,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                               } as any,
                               {
                                 name: 'Ingresos',
-                                value: formatMoney(Number(point?.amount ?? 0)),
+                                value: formatMoney(Number(point?.amount ?? 0), currency),
                                 color: '#10b981',
                                 dataKey: 'amount',
                               } as any,
@@ -1551,16 +1775,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                 <div className="pt-0.5">
                   <HeatmapGrid
-                    columns={['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']}
+                    columns={['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']}
                     rows={heatmapData.hourRows.map((h) => `${h}h`)}
                     values={heatmapData.grid}
                     max={heatmapData.maxVal}
                     color="#164e43"
                     rowHeader="Hora"
                     label="Horarios de mayor actividad y de mayor venta"
-                    valueName={metricsCfg.heatmapMetric === 'ventas' ? 'Ventas' : 'Interacciones'}
+                    valueName={metricsCfg.heatmapMetric === 'ventas' ? 'Ventas' : 'Mensajes y actividad'}
                     cellName={({ row, column }) =>
-                      `${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][column] ?? ''} · ${heatmapData.hourRows[row]}:00h`
+                      `${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][column] ?? ''} · ${heatmapData.hourRows[row]}:00h`
                     }
                     cellClassName="h-5"
                     footer={<HeatmapLegend color="#164e43" low="Menos" high="Más" />}
@@ -1624,7 +1848,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         type="number"
                         axisLine={false}
                         tickLine={false}
-                        tickFormatter={(v) => `S/ ${v}`}
+                        tickFormatter={(v) => `${getCurrencySymbol(currency)} ${v}`}
                       />
                       <YAxis
                         type="category"
@@ -1644,7 +1868,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                               payload={[
                                 {
                                   name: 'Ingresos',
-                                  value: formatMoney(Number(item?.revenue ?? 0)),
+                                  value: formatMoney(Number(item?.revenue ?? 0), currency),
                                   color: '#164e43',
                                   dataKey: 'revenue',
                                 } as any,
@@ -1686,7 +1910,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                             {p.qty} {p.qty === 1 ? 'unidad' : 'unidades'}
                           </p>
                           <p className="text-xs md:text-[0.71875rem] text-slate-500 tabular-nums">
-                            {formatMoney(p.revenue)}
+                            {formatMoney(p.revenue, currency)}
                           </p>
                         </div>
                       </div>
@@ -1752,34 +1976,72 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               Ingresa un nombre para el nuevo panel personalizado de métricas.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="reports-new-panel-name" className="sr-only">
-              Nombre del panel
-            </Label>
-            <Input
-              id="reports-new-panel-name"
-              type="text"
-              value={newPanelName}
-              onChange={(e) => setNewPanelName(e.target.value)}
-              placeholder="Ej: Resumen semanal de ventas"
-              className="h-11 md:h-9 text-base md:text-sm"
-            />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setNewPanelModalOpen(false)}
-              className="h-10 md:h-9"
-            >
-              Cancelar
-            </Button>
-            <Button type="button" onClick={handleCreatePanel} className="h-10 md:h-9">
-              Crear panel
-            </Button>
-          </DialogFooter>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleCreatePanel();
+            }}
+            className="space-y-3"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="reports-new-panel-name" className="sr-only">
+                Nombre del panel
+              </Label>
+              <Input
+                id="reports-new-panel-name"
+                type="text"
+                value={newPanelName}
+                onChange={(e) => setNewPanelName(e.target.value)}
+                placeholder="Ej: Resumen semanal de ventas"
+                className="h-11 md:h-9 text-base md:text-sm"
+              />
+            </div>
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setNewPanelModalOpen(false)}
+                className="h-10 md:h-9"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={!newPanelName.trim()}
+                className="h-10 md:h-9"
+              >
+                Crear panel
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
+
+      {/* Confirmar eliminación de panel */}
+      <AlertDialog
+        open={Boolean(panelToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPanelToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar panel?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará el panel &quot;{panelToDelete?.name}&quot; y su selección de widgets. Tus ventas y métricas reales no se verán afectadas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDeletePanel}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              Eliminar panel
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Modal: Ayuda de métricas */}
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
@@ -1795,7 +2057,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <strong className="text-slate-900">* Pedidos:</strong> excluye pedidos cancelados o rechazados en el monto acumulado.
             </li>
             <li>
-              <strong className="text-slate-900">Tasa de conversión:</strong> compara las ventas cerradas frente a las visitas y conversaciones del mismo rango.
+              <strong className="text-slate-900">Conversaciones y conversión:</strong> mide chats reales iniciados por clientes y cuántos cerraron en venta (independiente de visitas web).
             </li>
             <li>
               <strong className="text-slate-900">Personalización:</strong> puedes agregar o quitar widgets en cualquier momento desde "Agregar widget" o "Editar".
@@ -1856,6 +2118,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           >
             {isEditingWidgets ? 'Terminar edición' : 'Editar widgets'}
           </Button>
+          {activePanel && canDeletePanel(activePanel.id) && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setPanelToDelete({ id: activePanel.id, name: activePanel.name });
+              }}
+              className="w-full justify-start h-11 px-3 text-sm font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+            >
+              Eliminar panel "{activePanel.name}"
+            </Button>
+          )}
         </SheetContent>
       </Sheet>
     </div>
