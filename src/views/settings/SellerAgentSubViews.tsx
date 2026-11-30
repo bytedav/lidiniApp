@@ -34,6 +34,7 @@ import {
   ReactFlowProvider,
   Background,
   BackgroundVariant,
+  MiniMap,
   useNodesState,
   useEdgesState,
   useReactFlow,
@@ -85,6 +86,12 @@ import {
   CustomDashedConnectionLine,
   FLOW_EDGE_TYPES,
   FLOW_NODE_TYPES,
+  FlowConfigContext,
+  type ConditionEdgeData,
+  type FlowConfigCallbacks,
+  type FlowConfigContextValue,
+  type FlowStepNodeData,
+  type OrderCreationNodeData,
 } from './FlowCanvasNodes';
 import {
   EdgeInspectorDrawer,
@@ -98,10 +105,21 @@ import {
 } from './FlowModalsAndAnalysis';
 import {
   analyzeFlowDiagnostics,
+  extractOrderCreationRequirements,
   generatePlainTextRules,
   isCheckoutNode,
   isEdgeMissingCondition,
+  isNodeUsingPreset,
 } from './flowHelpers';
+import {
+  computeEdgeLabelOffsets,
+  computeElkFlowLayout,
+  computeEndTerminalPosition,
+  ORDER_CREATION_GAP_X,
+  ORDER_CREATION_OFFSET_Y,
+  type MeasuredNodeSize,
+} from './flowLayoutElk';
+import { TooltipProvider } from '../../components/ui/tooltip';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
 import {
   IoAddOutline,
@@ -1303,6 +1321,7 @@ interface FlowCanvasInnerProps {
   addMenuNodeId: string | null;
   canUndo: boolean;
   canRedo: boolean;
+  isAutoLayoutRunning?: boolean;
   onSelectNode: (id: string) => void;
   onSelectOrderCreation: (parentNodeId: string) => void;
   onToggleAddMenu: (id: string) => void;
@@ -1317,7 +1336,7 @@ interface FlowCanvasInnerProps {
   onConnectNodes: (source: string, target: string) => void;
   onUndo: () => void;
   onRedo: () => void;
-  onAutoLayout: () => void;
+  onAutoLayout: (measuredSizes?: ReadonlyMap<string, MeasuredNodeSize>) => Promise<void> | void;
   onConfirmClearCanvas: () => void;
   onDeleteSelectedItem: () => boolean;
   onOpenGuide: () => void;
@@ -1329,6 +1348,23 @@ const FLOW_FIT_PADDING = {
   bottom: '24px',
   left: '24px',
 } as const;
+
+const FLOW_FIT_VIEW_OPTIONS = {
+  padding: FLOW_FIT_PADDING,
+  maxZoom: 0.92,
+} as const;
+
+const FLOW_PRO_OPTIONS = { hideAttribution: true } as const;
+const FLOW_DEFAULT_EDGE_OPTIONS = { type: 'conditionEdge' } as const;
+const FLOW_SNAP_GRID: [number, number] = [10, 10];
+const MINI_MAP_MASK_COLOR = 'rgba(248, 250, 252, 0.72)';
+
+function getMiniMapNodeColor(node: Node): string {
+  if (node.type === 'startNode') return '#164e43';
+  if (node.type === 'endTerminalNode') return '#94a3b8';
+  if (node.type === 'orderCreationNode') return '#0f766e';
+  return '#cbd5e1';
+}
 
 const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   config,
@@ -1343,6 +1379,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   addMenuNodeId,
   canUndo,
   canRedo,
+  isAutoLayoutRunning = false,
   onSelectNode,
   onSelectOrderCreation,
   onToggleAddMenu,
@@ -1362,18 +1399,100 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   onDeleteSelectedItem,
   onOpenGuide,
 }) => {
-  const { zoomIn, zoomOut, fitView, getZoom } = useReactFlow();
+  const { zoomIn, zoomOut, fitView, getZoom, getNodes } = useReactFlow();
   const [zoomPct, setZoomPct] = useState(85);
   const [clearConfirmInline, setClearConfirmInline] = useState(false);
+  const [showMiniMap, setShowMiniMap] = useState(true);
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([]);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const userAdjustedViewportRef = useRef(false);
   const hasInitialFitRef = useRef(false);
+  const autoFitRafRef = useRef<number | null>(null);
+  const autoFitTimerRef = useRef<number | null>(null);
+  const lastObservedSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+
+  const callbacksRef = useRef<FlowConfigCallbacks>({
+    onSelectNode,
+    onToggleAddMenu,
+    onCloseAddMenu,
+    onCreatePrearmadoChild,
+    onCreateCustomChild,
+    onSelectOrderCreation,
+    onEditEdge,
+    onInsertMiddleNode,
+    onDeleteEdge,
+  });
+  callbacksRef.current = {
+    onSelectNode,
+    onToggleAddMenu,
+    onCloseAddMenu,
+    onCreatePrearmadoChild,
+    onCreateCustomChild,
+    onSelectOrderCreation,
+    onEditEdge,
+    onInsertMiddleNode,
+    onDeleteEdge,
+  };
+
+  const stableFlowCallbacks = useMemo<FlowConfigCallbacks>(
+    () => ({
+      onSelectNode: (id) => callbacksRef.current.onSelectNode(id),
+      onToggleAddMenu: (id) => callbacksRef.current.onToggleAddMenu(id),
+      onCloseAddMenu: () => callbacksRef.current.onCloseAddMenu(),
+      onCreatePrearmadoChild: (parentId, presetKey) =>
+        callbacksRef.current.onCreatePrearmadoChild(parentId, presetKey),
+      onCreateCustomChild: (parentId, customTitle) =>
+        callbacksRef.current.onCreateCustomChild(parentId, customTitle),
+      onSelectOrderCreation: (parentNodeId) =>
+        callbacksRef.current.onSelectOrderCreation(parentNodeId),
+      onEditEdge: (edgeId) => callbacksRef.current.onEditEdge(edgeId),
+      onInsertMiddleNode: (edgeId) => callbacksRef.current.onInsertMiddleNode(edgeId),
+      onDeleteEdge: (edgeId) => callbacksRef.current.onDeleteEdge(edgeId),
+    }),
+    []
+  );
+
+  const availablePresetsKey = useMemo(
+    () =>
+      PREARMADO_FLOW_PRESETS.filter(
+        (preset) => !config.nodes.some((n) => n.kind !== 'start' && isNodeUsingPreset(n, preset.key))
+      )
+        .map((p) => p.key)
+        .join(','),
+    [config.nodes]
+  );
+
+  const availablePresets = useMemo(() => {
+    const allowed = new Set(availablePresetsKey ? availablePresetsKey.split(',') : []);
+    return PREARMADO_FLOW_PRESETS.filter((p) => allowed.has(p.key));
+  }, [availablePresetsKey]);
+
+  const orderCreationRequirements = useMemo(
+    () => extractOrderCreationRequirements(settings),
+    [settings.shippingZones]
+  );
+
+  const flowContextValue = useMemo<FlowConfigContextValue>(
+    () => ({
+      availablePresets,
+      orderCreationRequirements,
+      callbacks: stableFlowCallbacks,
+    }),
+    [availablePresets, orderCreationRequirements, stableFlowCallbacks]
+  );
 
   const runAutoFit = useCallback(
     (duration = 0) => {
-      window.requestAnimationFrame(() => {
+      if (autoFitTimerRef.current !== null) {
+        window.clearTimeout(autoFitTimerRef.current);
+        autoFitTimerRef.current = null;
+      }
+      if (autoFitRafRef.current !== null) {
+        window.cancelAnimationFrame(autoFitRafRef.current);
+      }
+      autoFitRafRef.current = window.requestAnimationFrame(() => {
+        autoFitRafRef.current = null;
         void fitView({
           padding: FLOW_FIT_PADDING,
           maxZoom: 0.92,
@@ -1387,40 +1506,94 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   );
 
   useEffect(() => {
+    return () => {
+      if (autoFitTimerRef.current !== null) {
+        window.clearTimeout(autoFitTimerRef.current);
+        autoFitTimerRef.current = null;
+      }
+      if (autoFitRafRef.current !== null) {
+        window.cancelAnimationFrame(autoFitRafRef.current);
+        autoFitRafRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!hasInitialFitRef.current && rfNodes.length > 0) {
       hasInitialFitRef.current = true;
-      const timer = window.setTimeout(() => runAutoFit(0), 60);
-      return () => window.clearTimeout(timer);
+      if (autoFitTimerRef.current !== null) window.clearTimeout(autoFitTimerRef.current);
+      autoFitTimerRef.current = window.setTimeout(() => {
+        autoFitTimerRef.current = null;
+        runAutoFit(0);
+      }, 60);
     }
   }, [rfNodes.length, runAutoFit]);
 
   useEffect(() => {
     userAdjustedViewportRef.current = false;
-    const timer = window.setTimeout(() => runAutoFit(220), 60);
-    return () => window.clearTimeout(timer);
+    if (autoFitTimerRef.current !== null) window.clearTimeout(autoFitTimerRef.current);
+    autoFitTimerRef.current = window.setTimeout(() => {
+      autoFitTimerRef.current = null;
+      runAutoFit(220);
+    }, 60);
   }, [uiMode, config.mode, runAutoFit]);
 
   useEffect(() => {
     const el = canvasWrapperRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    let frameId = 0;
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextW = Math.round(entry.contentRect.width);
+      const nextH = Math.round(entry.contentRect.height);
+      if (nextW <= 0 || nextH <= 0) return;
+      if (
+        lastObservedSizeRef.current.width === nextW &&
+        lastObservedSizeRef.current.height === nextH
+      ) {
+        return;
+      }
+      lastObservedSizeRef.current = { width: nextW, height: nextH };
       if (userAdjustedViewportRef.current) return;
-      window.cancelAnimationFrame(frameId);
-      frameId = window.requestAnimationFrame(() => runAutoFit(0));
+      runAutoFit(0);
     });
     observer.observe(el);
     return () => {
-      window.cancelAnimationFrame(frameId);
       observer.disconnect();
     };
   }, [runAutoFit]);
 
-  useEffect(() => {
-    const isLockedCanvas = isMobile || readOnly;
-    const baseRfNodes: Node[] = config.nodes.map((node) => {
-      const isAddOpen = !isLockedCanvas && addMenuNodeId === node.id;
-      return node.kind === 'start'
+  const isLockedCanvas = isMobile || readOnly;
+
+  // Step (a): Precompute missing-edge Map and midpoint anti-overlap offsets, then derive base node/edge skeletons
+  const missingEdgeByNodeMap = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const edge of config.edges) {
+      if (isEdgeMissingCondition(edge)) {
+        map.set(edge.from, true);
+      }
+    }
+    return map;
+  }, [config.edges]);
+
+  const edgeLabelOffsets = useMemo(
+    () => computeEdgeLabelOffsets(config.nodes, config.edges),
+    [config.nodes, config.edges]
+  );
+
+  const hasEndTarget = useMemo(
+    () => config.edges.some((e) => e.to === '__end__'),
+    [config.edges]
+  );
+
+  const endTerminalPosition = useMemo(
+    () => (hasEndTarget ? computeEndTerminalPosition(config.nodes, config.edges) : null),
+    [hasEndTarget, config.nodes, config.edges]
+  );
+
+  const baseNodes = useMemo<Node[]>(() => {
+    const stepNodes: Node[] = config.nodes.map((node) =>
+      node.kind === 'start'
         ? {
             id: node.id,
             type: 'startNode',
@@ -1432,26 +1605,18 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
             id: node.id,
             type: 'flowStepNode',
             position: { x: node.x, y: node.y },
-            zIndex: isAddOpen ? 60 : selectedNodeId === node.id ? 20 : 1,
+            zIndex: 1,
             data: {
               flowNode: node,
-              allNodes: config.nodes,
-              isSelected: selectedNodeId === node.id,
-              isHighlighted: highlightedNodeId === node.id,
-              isAddMenuOpen: isAddOpen,
+              isSelected: false,
+              isHighlighted: false,
+              isAddMenuOpen: false,
               isReadOnly: isLockedCanvas,
-              hasMissingEdgeFromHere: config.edges.some(
-                (ed) => ed.from === node.id && isEdgeMissingCondition(ed)
-              ),
-              onSelect: onSelectNode,
-              onToggleAddMenu,
-              onCloseAddMenu,
-              onCreatePrearmadoChild,
-              onCreateCustomChild,
-            },
+              hasMissingEdgeFromHere: Boolean(missingEdgeByNodeMap.get(node.id)),
+            } satisfies FlowStepNodeData,
             draggable: !isLockedCanvas,
-          };
-    });
+          }
+    );
 
     const checkoutNodes = config.nodes.filter(
       (n) => n.kind !== 'start' && isCheckoutNode(n)
@@ -1459,65 +1624,35 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
     const systemNodes: Node[] = checkoutNodes.map((cn) => ({
       id: `order-creation-${cn.id}`,
       type: 'orderCreationNode',
-      position: cn.orderCreationPosition || { x: cn.x + 365, y: cn.y + 8 },
-      zIndex: selectedOrderCreationParentId === cn.id ? 20 : 1,
+      position: cn.orderCreationPosition || {
+        x: cn.x + 276 + ORDER_CREATION_GAP_X,
+        y: cn.y + ORDER_CREATION_OFFSET_Y,
+      },
+      zIndex: 1,
       data: {
         parentNodeId: cn.id,
-        settings,
-        isSelected: selectedOrderCreationParentId === cn.id,
-        onSelectOrderCreation,
-      },
+        isSelected: false,
+      } satisfies OrderCreationNodeData,
       draggable: !isLockedCanvas,
     }));
 
-    const hasEndTarget = config.edges.some((e) => e.to === '__end__');
-    const endNodes: Node[] = hasEndTarget
-      ? (() => {
-          const sourceNodes = config.edges
-            .filter((e) => e.to === '__end__')
-            .map((e) => config.nodes.find((n) => n.id === e.from))
-            .filter((n): n is FlowNodeItem => Boolean(n));
-          const anchorX =
-            sourceNodes.length > 0
-              ? Math.round(sourceNodes.reduce((sum, n) => sum + n.x, 0) / sourceNodes.length) + 25
-              : 280;
-          const anchorY =
-            sourceNodes.length > 0 ? Math.max(...sourceNodes.map((n) => n.y)) + 230 : 720;
-          return [
-            {
-              id: '__end__',
-              type: 'endTerminalNode',
-              position: { x: anchorX, y: anchorY },
-              data: { label: 'Terminar conversación' },
-              draggable: false,
-              selectable: false,
-            },
-          ];
-        })()
+    const endNodes: Node[] = endTerminalPosition
+      ? [
+          {
+            id: '__end__',
+            type: 'endTerminalNode',
+            position: endTerminalPosition,
+            data: { label: 'Terminar conversación' },
+            draggable: false,
+            selectable: false,
+          },
+        ]
       : [];
 
-    setRfNodes([...baseRfNodes, ...systemNodes, ...endNodes]);
-  }, [
-    config.nodes,
-    config.edges,
-    settings,
-    isMobile,
-    readOnly,
-    selectedNodeId,
-    selectedOrderCreationParentId,
-    highlightedNodeId,
-    addMenuNodeId,
-    onSelectNode,
-    onSelectOrderCreation,
-    onToggleAddMenu,
-    onCloseAddMenu,
-    onCreatePrearmadoChild,
-    onCreateCustomChild,
-    setRfNodes,
-  ]);
+    return [...stepNodes, ...systemNodes, ...endNodes];
+  }, [config.nodes, endTerminalPosition, isLockedCanvas, missingEdgeByNodeMap]);
 
-  useEffect(() => {
-    const isLockedCanvas = isMobile || readOnly;
+  const baseEdges = useMemo<Edge[]>(() => {
     const standardEdges: Edge[] = config.edges.map((edge) => ({
       id: edge.id,
       source: edge.from,
@@ -1525,12 +1660,10 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
       type: 'conditionEdge',
       data: {
         edge,
-        isSelected: selectedEdgeId === edge.id,
+        isSelected: false,
         isReadOnly: isLockedCanvas,
-        onEdit: onEditEdge,
-        onInsertMiddle: onInsertMiddleNode,
-        onDelete: onDeleteEdge,
-      },
+        labelOffsetY: edgeLabelOffsets.get(edge.id) ?? 0,
+      } satisfies ConditionEdgeData,
     }));
 
     const checkoutNodes = config.nodes.filter(
@@ -1545,34 +1678,215 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
       selectable: false,
     }));
 
-    setRfEdges([...standardEdges, ...systemEdges]);
+    return [...standardEdges, ...systemEdges];
+  }, [config.edges, config.nodes, edgeLabelOffsets, isLockedCanvas]);
+
+  // Step (b): Apply selection / highlight / add-menu flags with shallow node reuse
+  useEffect(() => {
+    setRfNodes((prevNodes) => {
+      const prevById = new Map(prevNodes.map((n) => [n.id, n]));
+      let anyChanged = prevNodes.length !== baseNodes.length;
+
+      const nextNodes = baseNodes.map((base, idx) => {
+        const prev = prevById.get(base.id);
+
+        if (base.type === 'flowStepNode') {
+          const baseData = base.data as FlowStepNodeData;
+          const isAddOpen = !isLockedCanvas && addMenuNodeId === base.id;
+          const isSelected = selectedNodeId === base.id;
+          const isHighlighted = highlightedNodeId === base.id;
+          const nextZIndex = isAddOpen ? 60 : isSelected ? 20 : 1;
+
+          if (prev && prev.type === 'flowStepNode') {
+            const pd = prev.data as FlowStepNodeData;
+            if (
+              prev.position.x === base.position.x &&
+              prev.position.y === base.position.y &&
+              prev.draggable === base.draggable &&
+              prev.zIndex === nextZIndex &&
+              pd.flowNode === baseData.flowNode &&
+              pd.isSelected === isSelected &&
+              pd.isHighlighted === isHighlighted &&
+              pd.isAddMenuOpen === isAddOpen &&
+              pd.hasMissingEdgeFromHere === baseData.hasMissingEdgeFromHere &&
+              pd.isReadOnly === baseData.isReadOnly
+            ) {
+              if (prevNodes[idx] !== prev) anyChanged = true;
+              return prev;
+            }
+          }
+
+          anyChanged = true;
+          return {
+            ...base,
+            zIndex: nextZIndex,
+            data: {
+              ...baseData,
+              isSelected,
+              isHighlighted,
+              isAddMenuOpen: isAddOpen,
+            } satisfies FlowStepNodeData,
+          };
+        }
+
+        if (base.type === 'orderCreationNode') {
+          const baseData = base.data as OrderCreationNodeData;
+          const isSelected = selectedOrderCreationParentId === baseData.parentNodeId;
+          const nextZIndex = isSelected ? 20 : 1;
+
+          if (prev && prev.type === 'orderCreationNode') {
+            const pd = prev.data as OrderCreationNodeData;
+            if (
+              prev.position.x === base.position.x &&
+              prev.position.y === base.position.y &&
+              prev.draggable === base.draggable &&
+              prev.zIndex === nextZIndex &&
+              pd.parentNodeId === baseData.parentNodeId &&
+              pd.isSelected === isSelected
+            ) {
+              if (prevNodes[idx] !== prev) anyChanged = true;
+              return prev;
+            }
+          }
+
+          anyChanged = true;
+          return {
+            ...base,
+            zIndex: nextZIndex,
+            data: {
+              ...baseData,
+              isSelected,
+            } satisfies OrderCreationNodeData,
+          };
+        }
+
+        if (
+          prev &&
+          prev.type === base.type &&
+          prev.position.x === base.position.x &&
+          prev.position.y === base.position.y &&
+          prev.draggable === base.draggable &&
+          prev.selectable === base.selectable &&
+          prev.data?.label === base.data?.label
+        ) {
+          if (prevNodes[idx] !== prev) anyChanged = true;
+          return prev;
+        }
+
+        anyChanged = true;
+        return base;
+      });
+
+      return anyChanged ? nextNodes : prevNodes;
+    });
   }, [
-    config.edges,
-    config.nodes,
-    isMobile,
-    readOnly,
-    selectedEdgeId,
-    onEditEdge,
-    onInsertMiddleNode,
-    onDeleteEdge,
-    setRfEdges,
+    baseNodes,
+    isLockedCanvas,
+    selectedNodeId,
+    selectedOrderCreationParentId,
+    highlightedNodeId,
+    addMenuNodeId,
+    setRfNodes,
   ]);
 
+  useEffect(() => {
+    setRfEdges((prevEdges) => {
+      const prevById = new Map(prevEdges.map((e) => [e.id, e]));
+      let anyChanged = prevEdges.length !== baseEdges.length;
+
+      const nextEdges = baseEdges.map((base, idx) => {
+        const prev = prevById.get(base.id);
+
+        if (base.type === 'conditionEdge') {
+          const baseData = base.data as ConditionEdgeData;
+          const isSelected = selectedEdgeId === base.id;
+
+          if (prev && prev.type === 'conditionEdge') {
+            const pd = prev.data as ConditionEdgeData | undefined;
+            if (
+              prev.source === base.source &&
+              prev.target === base.target &&
+              pd?.edge === baseData.edge &&
+              pd?.isSelected === isSelected &&
+              pd?.isReadOnly === baseData.isReadOnly &&
+              (pd?.labelOffsetY ?? 0) === (baseData.labelOffsetY ?? 0)
+            ) {
+              if (prevEdges[idx] !== prev) anyChanged = true;
+              return prev;
+            }
+          }
+
+          anyChanged = true;
+          return {
+            ...base,
+            data: {
+              ...baseData,
+              isSelected,
+            } satisfies ConditionEdgeData,
+          };
+        }
+
+        if (
+          prev &&
+          prev.type === base.type &&
+          prev.source === base.source &&
+          prev.target === base.target &&
+          prev.sourceHandle === base.sourceHandle &&
+          prev.selectable === base.selectable
+        ) {
+          if (prevEdges[idx] !== prev) anyChanged = true;
+          return prev;
+        }
+
+        anyChanged = true;
+        return base;
+      });
+
+      return anyChanged ? nextEdges : prevEdges;
+    });
+  }, [baseEdges, selectedEdgeId, setRfEdges]);
+
   const onNodeDragStop: OnNodeDrag = useCallback(
-    (_event, draggedNode) => {
-      if (draggedNode.id.startsWith('order-creation-')) {
-        const parentId = draggedNode.id.replace('order-creation-', '');
-        onOrderCreationPositionCommit(parentId, {
-          x: Math.round(draggedNode.position.x),
-          y: Math.round(draggedNode.position.y),
-        });
+    (_event, draggedNode, draggedNodes) => {
+      const movedNodes = draggedNodes && draggedNodes.length > 0 ? draggedNodes : [draggedNode];
+      const orderCreationMoves = movedNodes.filter((n) => n.id.startsWith('order-creation-'));
+      const regularMoves = movedNodes.filter(
+        (n) => !n.id.startsWith('order-creation-') && n.id !== '__end__'
+      );
+
+      if (orderCreationMoves.length === 1 && regularMoves.length === 0) {
+        const ocNode = orderCreationMoves[0];
+        const parentId = ocNode.id.replace('order-creation-', '');
+        const nextPos = {
+          x: Math.round(ocNode.position.x),
+          y: Math.round(ocNode.position.y),
+        };
+        const parentNode = config.nodes.find((n) => n.id === parentId);
+        const prevPos = parentNode?.orderCreationPosition || {
+          x: (parentNode?.x ?? 0) + 276 + ORDER_CREATION_GAP_X,
+          y: (parentNode?.y ?? 0) + ORDER_CREATION_OFFSET_Y,
+        };
+        if (nextPos.x === prevPos.x && nextPos.y === prevPos.y) return;
+        onOrderCreationPositionCommit(parentId, nextPos);
         return;
       }
-      const updated = config.nodes.map((n) =>
-        n.id === draggedNode.id
-          ? { ...n, x: Math.round(draggedNode.position.x), y: Math.round(draggedNode.position.y) }
-          : n
+
+      if (regularMoves.length === 0) return;
+      const moveById = new Map(
+        regularMoves.map((n) => [
+          n.id,
+          { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+        ])
       );
+      let hasDelta = false;
+      const updated = config.nodes.map((n) => {
+        const nextPos = moveById.get(n.id);
+        if (!nextPos) return n;
+        if (nextPos.x === n.x && nextPos.y === n.y) return n;
+        hasDelta = true;
+        return { ...n, x: nextPos.x, y: nextPos.y };
+      });
+      if (!hasDelta) return;
       onNodesPositionCommit(updated);
     },
     [config.nodes, onNodesPositionCommit, onOrderCreationPositionCommit]
@@ -1594,190 +1908,255 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
     [onConnectNodes]
   );
 
+  const handleMoveEnd = useCallback(
+    (event: MouseEvent | TouchEvent | null, viewport: { zoom: number }) => {
+      if (event) userAdjustedViewportRef.current = true;
+      setZoomPct(Math.round(viewport.zoom * 100));
+    },
+    []
+  );
+
+  const handleTriggerAutoLayout = useCallback(async () => {
+    if (isAutoLayoutRunning) return;
+    userAdjustedViewportRef.current = false;
+    const measured = new Map<string, MeasuredNodeSize>();
+    for (const rfNode of getNodes()) {
+      const w = rfNode.measured?.width;
+      const h = rfNode.measured?.height;
+      if (typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0) {
+        measured.set(rfNode.id, { width: w, height: h });
+      }
+    }
+    await onAutoLayout(measured);
+    runAutoFit(250);
+  }, [getNodes, isAutoLayoutRunning, onAutoLayout, runAutoFit]);
+
   return (
-    <div ref={canvasWrapperRef} className="relative w-full h-full bg-background" onClick={onCloseAddMenu}>
-      <ReactFlow
-        nodes={rfNodes}
-        edges={rfEdges}
-        nodeTypes={FLOW_NODE_TYPES}
-        edgeTypes={FLOW_EDGE_TYPES}
-        connectionLineComponent={CustomDashedConnectionLine}
-        nodesDraggable={!isMobile && !readOnly}
-        nodesConnectable={!isMobile && !readOnly}
-        onNodesChange={onNodesChange}
-        onNodeDragStop={onNodeDragStop}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        fitView
-        fitViewOptions={{ padding: FLOW_FIT_PADDING, maxZoom: 0.92 }}
-        minZoom={0.3}
-        maxZoom={1.5}
-        onMoveEnd={(event, viewport) => {
-          if (event) userAdjustedViewportRef.current = true;
-          setZoomPct(Math.round(viewport.zoom * 100));
-        }}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1.1} color="#cbd5e1" />
+    <TooltipProvider delayDuration={160}>
+      <FlowConfigContext.Provider value={flowContextValue}>
+        <div ref={canvasWrapperRef} className="relative w-full h-full bg-background" onClick={onCloseAddMenu}>
+          <ReactFlow
+            nodes={rfNodes}
+            edges={rfEdges}
+            nodeTypes={FLOW_NODE_TYPES}
+            edgeTypes={FLOW_EDGE_TYPES}
+            defaultEdgeOptions={FLOW_DEFAULT_EDGE_OPTIONS}
+            connectionLineComponent={CustomDashedConnectionLine}
+            nodesDraggable={!isMobile && !readOnly}
+            nodesConnectable={!isMobile && !readOnly}
+            onNodesChange={onNodesChange}
+            onNodeDragStop={onNodeDragStop}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onlyRenderVisibleElements
+            snapToGrid
+            snapGrid={FLOW_SNAP_GRID}
+            deleteKeyCode={null}
+            fitView
+            fitViewOptions={FLOW_FIT_VIEW_OPTIONS}
+            minZoom={0.3}
+            maxZoom={1.5}
+            onMoveEnd={handleMoveEnd}
+            proOptions={FLOW_PRO_OPTIONS}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={18} size={1.1} color="#cbd5e1" />
 
-        <Panel position="top-left" className="!m-3 flex flex-col gap-2">
-          <div className="inline-flex items-center gap-0.5 rounded-2xl bg-white border border-slate-200/90 shadow-md px-2 py-1.5 text-sm md:text-[0.78125rem]">
-            {!isMobile && !readOnly && (
-              <>
-                <button
-                  type="button"
-                  onClick={onUndo}
-                  disabled={!canUndo}
-                  title="Deshacer"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 14L4 9l5-5" />
-                    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={onRedo}
-                  disabled={!canRedo}
-                  title="Rehacer"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M15 14l5-5-5-5" />
-                    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-                  </svg>
-                </button>
-
-                <div className="w-px h-4 bg-slate-200 mx-1" />
-              </>
+            {!isMobile && showMiniMap && (
+              <MiniMap
+                pannable
+                zoomable
+                nodeColor={getMiniMapNodeColor}
+                maskColor={MINI_MAP_MASK_COLOR}
+                className="!hidden lg:!block !bg-white/95 !border !border-slate-200/90 !rounded-xl !shadow-sm"
+              />
             )}
 
-            {!isMobile && (
-              <button
-                type="button"
-                onClick={() => {
-                  zoomOut();
-                  setZoomPct((z) => Math.max(45, z - 10));
-                }}
-                className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
-              >
-                −
-              </button>
-            )}
-
-            <span className="px-2 text-xs md:text-[0.78125rem] font-semibold text-slate-800 tabular-nums min-w-[2.625rem] text-center">
-              {zoomPct}%
-            </span>
-
-            {!isMobile && (
-              <button
-                type="button"
-                onClick={() => {
-                  zoomIn();
-                  setZoomPct((z) => Math.min(150, z + 10));
-                }}
-                className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
-              >
-                +
-              </button>
-            )}
-
-            <div className="w-px h-4 bg-slate-200 mx-1" />
-
-            <button
-              type="button"
-              onClick={() => {
-                userAdjustedViewportRef.current = false;
-                runAutoFit(250);
-              }}
-              title="Ajustar vista"
-              className="h-11 w-11 md:h-auto md:w-auto flex items-center justify-center md:p-1.5 rounded-xl md:rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer select-none"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-              </svg>
-            </button>
-
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={() => {
-                  userAdjustedViewportRef.current = false;
-                  onAutoLayout();
-                  window.setTimeout(() => runAutoFit(250), 60);
-                }}
-                title="Organizar jerarquía"
-                className="h-11 w-11 md:h-auto md:w-auto flex items-center justify-center md:p-1.5 rounded-xl md:rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer select-none"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="9" y="3" width="6" height="4" rx="1" />
-                  <rect x="3" y="17" width="6" height="4" rx="1" />
-                  <rect x="15" y="17" width="6" height="4" rx="1" />
-                  <path d="M12 7v5M6 17v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" />
-                </svg>
-              </button>
-            )}
-
-            {!isMobile && !readOnly && (
-              <>
-                <div className="w-px h-4 bg-slate-200 mx-1" />
-
-                {clearConfirmInline ? (
-                  <div className="inline-flex items-center gap-1.5 pl-1 pr-0.5 animate-fade-in">
-                    <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
-                      ¿Borrar todo?
-                    </span>
+            <Panel position="top-left" className="!m-3 flex flex-col gap-2">
+              <div className="inline-flex items-center gap-0.5 rounded-2xl bg-white border border-slate-200/90 shadow-md px-2 py-1.5 text-sm md:text-[0.78125rem]">
+                {!isMobile && !readOnly && (
+                  <>
                     <button
                       type="button"
-                      onClick={() => setClearConfirmInline(false)}
-                      aria-label="Cancelar borrado"
-                      className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                      onClick={onUndo}
+                      disabled={!canUndo}
+                      title="Deshacer (Ctrl+Z)"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
                     >
-                      <IoCloseOutline className="w-3.5 h-3.5" />
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 14L4 9l5-5" />
+                        <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                      </svg>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setClearConfirmInline(false);
-                        onConfirmClearCanvas();
-                      }}
-                      aria-label="Confirmar borrar todo"
-                      className="p-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                      onClick={onRedo}
+                      disabled={!canRedo}
+                      title="Rehacer (Ctrl+Shift+Z)"
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
                     >
-                      <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M15 14l5-5-5-5" />
+                        <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+                      </svg>
                     </button>
-                  </div>
-                ) : (
+
+                    <div className="w-px h-4 bg-slate-200 mx-1" />
+                  </>
+                )}
+
+                {!isMobile && (
                   <button
                     type="button"
                     onClick={() => {
-                      const deletedSelected = onDeleteSelectedItem();
-                      if (!deletedSelected) {
-                        setClearConfirmInline(true);
-                      }
+                      zoomOut();
+                      setZoomPct((z) => Math.max(45, z - 10));
                     }}
-                    title={selectedNodeId || selectedEdgeId ? 'Eliminar elemento seleccionado' : 'Borrar todo'}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
                   >
-                    <IoTrashOutline className="w-4 h-4" />
+                    −
                   </button>
                 )}
-              </>
-            )}
-          </div>
 
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="self-start min-h-11 md:min-h-0 inline-flex items-center gap-1.5 px-3.5 md:px-3 py-2 md:py-1.5 rounded-full bg-white border border-slate-200/90 shadow-sm text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer select-none active:scale-[0.98]"
-          >
-            <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
-            <span>Ver la guía</span>
-          </button>
-        </Panel>
-      </ReactFlow>
-    </div>
+                <span className="px-2 text-xs md:text-[0.78125rem] font-semibold text-slate-800 tabular-nums min-w-[2.625rem] text-center">
+                  {zoomPct}%
+                </span>
+
+                {!isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      zoomIn();
+                      setZoomPct((z) => Math.min(150, z + 10));
+                    }}
+                    className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                  >
+                    +
+                  </button>
+                )}
+
+                <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    userAdjustedViewportRef.current = false;
+                    runAutoFit(250);
+                  }}
+                  title="Ajustar vista"
+                  className="h-11 w-11 md:h-auto md:w-auto flex items-center justify-center md:p-1.5 rounded-xl md:rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer select-none"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                  </svg>
+                </button>
+
+                {!isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMiniMap((v) => !v)}
+                    title={showMiniMap ? 'Ocultar minimapa' : 'Mostrar minimapa'}
+                    aria-pressed={showMiniMap}
+                    className={`hidden lg:flex items-center justify-center p-1.5 rounded-lg cursor-pointer select-none transition-colors ${
+                      showMiniMap
+                        ? 'text-[#164e43] bg-[#ecfdf5]'
+                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                      <line x1="9" y1="3" x2="9" y2="18" />
+                      <line x1="15" y1="6" x2="15" y2="21" />
+                    </svg>
+                  </button>
+                )}
+
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleTriggerAutoLayout();
+                    }}
+                    disabled={isAutoLayoutRunning}
+                    title={isAutoLayoutRunning ? 'Organizando flujo...' : 'Organizar jerarquía'}
+                    className="h-11 w-11 md:h-auto md:w-auto flex items-center justify-center md:p-1.5 rounded-xl md:rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 cursor-pointer select-none"
+                  >
+                    {isAutoLayoutRunning ? (
+                      <svg className="w-4 h-4 animate-spin text-[#164e43]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <circle cx="12" cy="12" r="9" className="opacity-25" />
+                        <path d="M21 12a9 9 0 0 0-9-9" strokeLinecap="round" />
+                      </svg>
+                    ) : (
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="9" y="3" width="6" height="4" rx="1" />
+                        <rect x="3" y="17" width="6" height="4" rx="1" />
+                        <rect x="15" y="17" width="6" height="4" rx="1" />
+                        <path d="M12 7v5M6 17v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" />
+                      </svg>
+                    )}
+                  </button>
+                )}
+
+                {!isMobile && !readOnly && (
+                  <>
+                    <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                    {clearConfirmInline ? (
+                      <div className="inline-flex items-center gap-1.5 pl-1 pr-0.5 animate-fade-in">
+                        <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                          ¿Borrar todo?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setClearConfirmInline(false)}
+                          aria-label="Cancelar borrado"
+                          className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <IoCloseOutline className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClearConfirmInline(false);
+                            onConfirmClearCanvas();
+                          }}
+                          aria-label="Confirmar borrar todo"
+                          className="p-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                        >
+                          <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const deletedSelected = onDeleteSelectedItem();
+                          if (!deletedSelected) {
+                            setClearConfirmInline(true);
+                          }
+                        }}
+                        title={selectedNodeId || selectedEdgeId ? 'Eliminar elemento seleccionado (Supr)' : 'Borrar todo'}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <IoTrashOutline className="w-4 h-4" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenGuide}
+                className="self-start min-h-11 md:min-h-0 inline-flex items-center gap-1.5 px-3.5 md:px-3 py-2 md:py-1.5 rounded-full bg-white border border-slate-200/90 shadow-sm text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer select-none active:scale-[0.98]"
+              >
+                <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
+                <span>Ver la guía</span>
+              </button>
+            </Panel>
+          </ReactFlow>
+        </div>
+      </FlowConfigContext.Provider>
+    </TooltipProvider>
   );
 };
 
@@ -1833,6 +2212,18 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const [relativeSaveLabel, setRelativeSaveLabel] = useState<string>('Guardado ahora');
   const [undoStack, setUndoStack] = useState<SellerFlowsConfig[]>([]);
   const [redoStack, setRedoStack] = useState<SellerFlowsConfig[]>([]);
+  const undoStackRef = useRef<SellerFlowsConfig[]>(undoStack);
+  undoStackRef.current = undoStack;
+  const redoStackRef = useRef<SellerFlowsConfig[]>(redoStack);
+  redoStackRef.current = redoStack;
+  const [isAutoLayoutRunning, setIsAutoLayoutRunning] = useState(false);
+  const autoLayoutInFlightRef = useRef(false);
+  const saveDebounceTimerRef = useRef<number | null>(null);
+  const pendingFlowSaveRef = useRef<{
+    slug: string | undefined;
+    flows: SellerFlowsConfig;
+    markDirty: boolean;
+  } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
@@ -2008,26 +2399,83 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     copilotEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [copilotHistory]);
 
+  const clearPendingFlowSave = useCallback(() => {
+    if (saveDebounceTimerRef.current !== null) {
+      window.clearTimeout(saveDebounceTimerRef.current);
+      saveDebounceTimerRef.current = null;
+    }
+    pendingFlowSaveRef.current = null;
+  }, []);
+
+  const flushPendingFlowSave = useCallback(() => {
+    if (saveDebounceTimerRef.current !== null) {
+      window.clearTimeout(saveDebounceTimerRef.current);
+      saveDebounceTimerRef.current = null;
+    }
+    const pending = pendingFlowSaveRef.current;
+    if (!pending) return;
+    pendingFlowSaveRef.current = null;
+    saveWorkspaceConfigSection(pending.slug, 'flows', pending.flows);
+    if (pending.markDirty) {
+      markSellerDraftDirty(pending.slug, true);
+    }
+  }, []);
+
+  const scheduleDebouncedFlowSave = useCallback(
+    (slug: string | undefined, nextFlows: SellerFlowsConfig, markDirty: boolean) => {
+      const currentPending = pendingFlowSaveRef.current;
+      const prevDirty =
+        currentPending && currentPending.slug === slug ? currentPending.markDirty : false;
+      pendingFlowSaveRef.current = {
+        slug,
+        flows: nextFlows,
+        markDirty: prevDirty || markDirty,
+      };
+      if (saveDebounceTimerRef.current !== null) {
+        window.clearTimeout(saveDebounceTimerRef.current);
+      }
+      saveDebounceTimerRef.current = window.setTimeout(() => {
+        saveDebounceTimerRef.current = null;
+        const pending = pendingFlowSaveRef.current;
+        if (!pending) return;
+        pendingFlowSaveRef.current = null;
+        saveWorkspaceConfigSection(pending.slug, 'flows', pending.flows);
+        if (pending.markDirty) {
+          markSellerDraftDirty(pending.slug, true);
+        }
+      }, 700);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const handleBeforeUnload = () => flushPendingFlowSave();
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      flushPendingFlowSave();
+    };
+  }, [flushPendingFlowSave]);
+
   const updateFlows = useCallback(
     (updater: (prev: SellerFlowsConfig) => SellerFlowsConfig, pushUndo = true) => {
       if (!canEdit) return;
-      setConfig((prev) => {
-        if (pushUndo) {
-          setUndoStack((h) => [...h.slice(-14), prev]);
-          setRedoStack([]);
-        }
-        const next = updater(prev);
-        saveWorkspaceConfigSection(settings.username, 'flows', next);
-        return next;
-      });
+      const prev = configRef.current;
       if (pushUndo) {
-        markSellerDraftDirty(settings.username, true);
+        setUndoStack((h) => [...h.slice(-14), prev]);
+        setRedoStack([]);
+      }
+      const next = updater(prev);
+      configRef.current = next;
+      setConfig(next);
+      scheduleDebouncedFlowSave(settings.username, next, pushUndo);
+      if (pushUndo) {
         setHasUnsaved(true);
         setLastSavedAt(Date.now());
         setRelativeSaveLabel('Guardado ahora');
       }
     },
-    [settings.username, canEdit]
+    [settings.username, canEdit, scheduleDebouncedFlowSave]
   );
 
   const selectedNode = useMemo(
@@ -2083,8 +2531,12 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
   const handlePublish = async () => {
     if (!canEdit) return;
+    flushPendingFlowSave();
     const stamp = new Date().toISOString();
-    updateFlows((prev) => ({ ...prev, lastPublishedAt: stamp }), false);
+    const nextWithStamp: SellerFlowsConfig = { ...configRef.current, lastPublishedAt: stamp };
+    configRef.current = nextWithStamp;
+    setConfig(nextWithStamp);
+    saveWorkspaceConfigSection(settings.username, 'flows', nextWithStamp);
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     if (!ok) {
       setHasUnsaved(true);
@@ -2098,57 +2550,75 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     notifyAction('Flujos y reglas publicados en vivo', 'success');
   };
 
-  const handleUndo = () => {
+  const handleUndo = useCallback(() => {
     if (!canEdit) return;
-    setUndoStack((h) => {
-      if (h.length === 0) return h;
-      const last = h[h.length - 1];
-      setRedoStack((r) => [...r, config]);
-      setConfig(last);
-      saveWorkspaceConfigSection(settings.username, 'flows', last);
-      return h.slice(0, -1);
-    });
-  };
+    const h = undoStackRef.current;
+    if (h.length === 0) return;
+    const last = h[h.length - 1];
+    const current = configRef.current;
+    setUndoStack(h.slice(0, -1));
+    setRedoStack((r) => [...r, current]);
+    configRef.current = last;
+    setConfig(last);
+    scheduleDebouncedFlowSave(settings.username, last, true);
+  }, [canEdit, settings.username, scheduleDebouncedFlowSave]);
 
-  const handleRedo = () => {
+  const handleRedo = useCallback(() => {
     if (!canEdit) return;
-    setRedoStack((r) => {
-      if (r.length === 0) return r;
-      const next = r[r.length - 1];
-      setUndoStack((u) => [...u, config]);
-      setConfig(next);
-      saveWorkspaceConfigSection(settings.username, 'flows', next);
-      return r.slice(0, -1);
-    });
-  };
+    const r = redoStackRef.current;
+    if (r.length === 0) return;
+    const next = r[r.length - 1];
+    const current = configRef.current;
+    setRedoStack(r.slice(0, -1));
+    setUndoStack((u) => [...u.slice(-14), current]);
+    configRef.current = next;
+    setConfig(next);
+    scheduleDebouncedFlowSave(settings.username, next, true);
+  }, [canEdit, settings.username, scheduleDebouncedFlowSave]);
 
-  const handleAutoLayout = () => {
-    if (!canEdit) return;
-    updateFlows((prev) => {
-      const startNodes = prev.nodes.filter((n) => n.kind === 'start');
-      const greetingNodes = prev.nodes.filter((n) => n.kind === 'greeting');
-      const otherNodes = prev.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'greeting');
-      const arranged: FlowNodeItem[] = [];
-
-      startNodes.forEach((n, idx) => arranged.push({ ...n, x: 340 + idx * 180, y: 24 }));
-      greetingNodes.forEach((n, idx) => arranged.push({ ...n, x: 255 + idx * 320, y: 112 }));
-      otherNodes.forEach((n, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const nx = col === 0 ? 70 : 450;
-        const ny = 310 + row * 245;
-        arranged.push({
-          ...n,
-          x: nx,
-          y: ny,
-          ...(isCheckoutNode(n) ? { orderCreationPosition: { x: nx + 365, y: ny + 8 } } : {}),
+  const handleAutoLayout = useCallback(
+    async (measuredSizes?: ReadonlyMap<string, MeasuredNodeSize>) => {
+      if (!canEdit || autoLayoutInFlightRef.current) return;
+      autoLayoutInFlightRef.current = true;
+      setIsAutoLayoutRunning(true);
+      try {
+        const snapshot = configRef.current;
+        const laidOutNodes = await computeElkFlowLayout({
+          nodes: snapshot.nodes,
+          edges: snapshot.edges,
+          measuredSizes,
         });
-      });
-
-      return { ...prev, nodes: arranged };
-    });
-    notifyAction('Jerarquía del flujo organizada', 'info');
-  };
+        const coordsById = new Map(
+          laidOutNodes.map((n) => [
+            n.id,
+            { x: n.x, y: n.y, orderCreationPosition: n.orderCreationPosition },
+          ])
+        );
+        updateFlows((prev) => ({
+          ...prev,
+          nodes: prev.nodes.map((n) => {
+            const nextCoords = coordsById.get(n.id);
+            if (!nextCoords) return n;
+            return {
+              ...n,
+              x: nextCoords.x,
+              y: nextCoords.y,
+              ...(nextCoords.orderCreationPosition
+                ? { orderCreationPosition: nextCoords.orderCreationPosition }
+                : {}),
+            };
+          }),
+        }), true);
+        notifyAction('Jerarquía del flujo organizada', 'info');
+      } catch {
+        notifyAction('No se pudo reorganizar el flujo en este momento.', 'error');
+      } finally {
+        autoLayoutInFlightRef.current = false;
+        setIsAutoLayoutRunning(false);
+      }
+    },
+    [canEdit, updateFlows]
+  );
 
   const clearOtherDrawers = () => {
     setAddMenuNodeId(null);
@@ -2391,6 +2861,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
   const handleDiscardToLastPublished = () => {
     if (!canEdit) return;
+    clearPendingFlowSave();
     setTopMenuOpen(false);
     const bundle = loadWorkspaceConfig(settings.username, {
       storeName: settings.businessName,
@@ -2406,6 +2877,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           nodes: DEFAULT_FLOW_NODES,
           edges: DEFAULT_FLOW_EDGES,
         };
+    configRef.current = restoredFlows;
     setConfig(restoredFlows);
     saveWorkspaceConfigSection(settings.username, 'flows', restoredFlows);
     markSellerDraftDirty(settings.username, false);
@@ -2418,6 +2890,120 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       'info'
     );
   };
+
+  const handleToggleAddMenu = useCallback((id: string) => {
+    setAddMenuNodeId((prev) => (prev === id ? null : id));
+  }, []);
+
+  const handleCloseAddMenu = useCallback(() => {
+    setAddMenuNodeId(null);
+  }, []);
+
+  const handleNodesPositionCommit = useCallback(
+    (nodes: FlowNodeItem[]) => {
+      updateFlows((prev) => ({ ...prev, nodes }), true);
+    },
+    [updateFlows]
+  );
+
+  const handleOrderCreationPositionCommit = useCallback(
+    (parentId: string, pos: { x: number; y: number }) => {
+      updateFlows(
+        (prev) => ({
+          ...prev,
+          nodes: prev.nodes.map((n) =>
+            n.id === parentId ? { ...n, orderCreationPosition: pos } : n
+          ),
+        }),
+        true
+      );
+    },
+    [updateFlows]
+  );
+
+  const handleConnectNodes = useCallback(
+    (source: string, target: string) => {
+      const newEdgeId = `edge-${Date.now()}`;
+      updateFlows((prev) => ({
+        ...prev,
+        edges: [
+          ...prev.edges,
+          {
+            id: newEdgeId,
+            from: source,
+            to: target,
+            condition: '',
+            conditionType: 'ai_conversation',
+          },
+        ],
+      }));
+      handleEditEdge(newEdgeId);
+      notifyAction('Ruta conectada — define cuándo se activa', 'info');
+    },
+    [handleEditEdge, updateFlows]
+  );
+
+  const handleOpenGuide = useCallback(() => {
+    setGuideOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!canEdit) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || guideOpen || tutorialsOpen || textRulesOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      if (event.ctrlKey || event.metaKey) {
+        const keyLower = event.key.toLowerCase();
+        if (keyLower === 'z') {
+          event.preventDefault();
+          if (event.shiftKey) {
+            handleRedo();
+          } else {
+            handleUndo();
+          }
+          return;
+        }
+        if (keyLower === 'y') {
+          event.preventDefault();
+          handleRedo();
+          return;
+        }
+      }
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (isMobileView && workspacePane !== 'flujo') return;
+        const deleted = handleDeleteSelectedItem();
+        if (deleted) {
+          event.preventDefault();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    canEdit,
+    guideOpen,
+    tutorialsOpen,
+    textRulesOpen,
+    isMobileView,
+    workspacePane,
+    handleUndo,
+    handleRedo,
+    handleDeleteSelectedItem,
+  ]);
 
   const findMatchedProductsInText = useCallback(
     (text: string): Product[] => {
@@ -3919,55 +4505,25 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               addMenuNodeId={addMenuNodeId}
               canUndo={undoStack.length > 0}
               canRedo={redoStack.length > 0}
+              isAutoLayoutRunning={isAutoLayoutRunning}
               onSelectNode={handleSelectNode}
               onSelectOrderCreation={handleSelectOrderCreation}
-              onToggleAddMenu={(id) =>
-                setAddMenuNodeId((prev) => (prev === id ? null : id))
-              }
-              onCloseAddMenu={() => setAddMenuNodeId(null)}
+              onToggleAddMenu={handleToggleAddMenu}
+              onCloseAddMenu={handleCloseAddMenu}
               onCreatePrearmadoChild={handleCreatePrearmadoChild}
               onCreateCustomChild={handleCreateCustomChild}
               onEditEdge={handleEditEdge}
               onInsertMiddleNode={handleInsertMiddleNode}
               onDeleteEdge={handleDeleteEdge}
-              onNodesPositionCommit={(nodes) =>
-                updateFlows((prev) => ({ ...prev, nodes }), true)
-              }
-              onOrderCreationPositionCommit={(parentId, pos) =>
-                updateFlows(
-                  (prev) => ({
-                    ...prev,
-                    nodes: prev.nodes.map((n) =>
-                      n.id === parentId ? { ...n, orderCreationPosition: pos } : n
-                    ),
-                  }),
-                  false
-                )
-              }
-              onConnectNodes={(source, target) => {
-                const newEdgeId = `edge-${Date.now()}`;
-                updateFlows((prev) => ({
-                  ...prev,
-                  edges: [
-                    ...prev.edges,
-                    {
-                      id: newEdgeId,
-                      from: source,
-                      to: target,
-                      condition: '',
-                      conditionType: 'ai_conversation',
-                    },
-                  ],
-                }));
-                handleEditEdge(newEdgeId);
-                notifyAction('Ruta conectada — define cuándo se activa', 'info');
-              }}
+              onNodesPositionCommit={handleNodesPositionCommit}
+              onOrderCreationPositionCommit={handleOrderCreationPositionCommit}
+              onConnectNodes={handleConnectNodes}
               onUndo={handleUndo}
               onRedo={handleRedo}
               onAutoLayout={handleAutoLayout}
               onConfirmClearCanvas={handleConfirmClearCanvas}
               onDeleteSelectedItem={handleDeleteSelectedItem}
-              onOpenGuide={() => setGuideOpen(true)}
+              onOpenGuide={handleOpenGuide}
             />
           </ReactFlowProvider>
         </div>

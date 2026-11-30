@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
   Handle,
   Position,
   getBezierPath,
+  getSmoothStepPath,
   type ConnectionLineComponentProps,
   type Edge,
   type EdgeProps,
@@ -12,12 +13,11 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import type { FlowNodeItem, FlowEdgeItem } from '../../services/workspaceConfigService';
-import type { StoreSettings } from '../../types';
 import {
-  extractOrderCreationRequirements,
   getAvailablePrearmadoPresets,
   isCheckoutNode,
   isEdgeMissingCondition,
+  type OrderCreationFieldRequirement,
 } from './flowHelpers';
 import {
   IoAddOutline,
@@ -39,66 +39,103 @@ import { Input } from '../../components/ui/input';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
 } from '../../components/ui/tooltip';
 
+export interface FlowConfigCallbacks {
+  onSelectNode: (id: string) => void;
+  onToggleAddMenu: (id: string) => void;
+  onCloseAddMenu: () => void;
+  onCreatePrearmadoChild: (parentId: string, presetKey: string) => void;
+  onCreateCustomChild: (parentId: string, customTitle: string) => void;
+  onSelectOrderCreation: (parentNodeId: string) => void;
+  onEditEdge: (edgeId: string) => void;
+  onInsertMiddleNode: (edgeId: string) => void;
+  onDeleteEdge: (edgeId: string) => void;
+}
+
+export interface FlowConfigContextValue {
+  availablePresets: ReturnType<typeof getAvailablePrearmadoPresets>;
+  orderCreationRequirements: OrderCreationFieldRequirement[];
+  callbacks: FlowConfigCallbacks;
+}
+
+const NOOP_FLOW_CALLBACKS: FlowConfigCallbacks = {
+  onSelectNode: () => {},
+  onToggleAddMenu: () => {},
+  onCloseAddMenu: () => {},
+  onCreatePrearmadoChild: () => {},
+  onCreateCustomChild: () => {},
+  onSelectOrderCreation: () => {},
+  onEditEdge: () => {},
+  onInsertMiddleNode: () => {},
+  onDeleteEdge: () => {},
+};
+
+export const FlowConfigContext = createContext<FlowConfigContextValue>({
+  availablePresets: [],
+  orderCreationRequirements: [],
+  callbacks: NOOP_FLOW_CALLBACKS,
+});
+
+export function useFlowConfigContext(): FlowConfigContextValue {
+  return useContext(FlowConfigContext);
+}
+
 export interface FlowStepNodeData extends Record<string, unknown> {
   flowNode: FlowNodeItem;
-  allNodes: FlowNodeItem[];
   isSelected: boolean;
   isHighlighted: boolean;
   isAddMenuOpen: boolean;
   hasMissingEdgeFromHere: boolean;
   isReadOnly?: boolean;
-  onSelect: (id: string) => void;
-  onToggleAddMenu: (id: string) => void;
-  onCloseAddMenu: () => void;
-  onCreatePrearmadoChild: (parentId: string, presetKey: string) => void;
-  onCreateCustomChild: (parentId: string, customTitle: string) => void;
 }
 
 export interface OrderCreationNodeData extends Record<string, unknown> {
   parentNodeId: string;
-  settings: StoreSettings;
   isSelected: boolean;
-  onSelectOrderCreation: (parentNodeId: string) => void;
 }
 
 export interface ConditionEdgeData extends Record<string, unknown> {
   edge: FlowEdgeItem;
   isSelected: boolean;
   isReadOnly?: boolean;
-  onEdit: (edgeId: string) => void;
-  onInsertMiddle: (edgeId: string) => void;
-  onDelete: (edgeId: string) => void;
+  labelOffsetY?: number;
 }
 
-export const StartPillNode: React.FC<NodeProps> = () => (
-  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-[0.78125rem] font-semibold text-slate-800 select-none">
-    <svg className="w-3 h-3 text-[#164e43]" viewBox="0 0 16 16" fill="currentColor">
-      <path d="M4.5 2.8a.6.6 0 0 1 .9-.52l8 4.9a.6.6 0 0 1 0 1.04l-8 4.9a.6.6 0 0 1-.9-.52V2.8Z" />
-    </svg>
-    <span>Inicio</span>
-    <Handle
-      type="source"
-      position={Position.Bottom}
-      className="!w-2 !h-2 !bg-slate-300 !border-white"
-    />
-  </div>
+export const StartPillNode: React.FC<NodeProps> = React.memo<NodeProps>(
+  () => (
+    <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-[0.78125rem] font-semibold text-slate-800 select-none">
+      <svg className="w-3 h-3 text-[#164e43]" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M4.5 2.8a.6.6 0 0 1 .9-.52l8 4.9a.6.6 0 0 1 0 1.04l-8 4.9a.6.6 0 0 1-.9-.52V2.8Z" />
+      </svg>
+      <span>Inicio</span>
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        className="!w-2 !h-2 !bg-slate-300 !border-white"
+      />
+    </div>
+  ),
+  (prev, next) => prev.id === next.id && prev.data?.label === next.data?.label
 );
+StartPillNode.displayName = 'StartPillNode';
 
-export const EndTerminalPillNode: React.FC<NodeProps> = () => (
-  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-xs font-semibold text-slate-700 select-none">
-    <Handle
-      type="target"
-      position={Position.Top}
-      className="!w-2 !h-2 !bg-slate-300 !border-white"
-    />
-    <span className="w-2 h-2 rounded-full bg-slate-400" />
-    <span>Terminar conversación</span>
-  </div>
+export const EndTerminalPillNode: React.FC<NodeProps> = React.memo<NodeProps>(
+  () => (
+    <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-xs font-semibold text-slate-700 select-none">
+      <Handle
+        type="target"
+        position={Position.Top}
+        className="!w-2 !h-2 !bg-slate-300 !border-white"
+      />
+      <span className="w-2 h-2 rounded-full bg-slate-400" />
+      <span>Terminar conversación</span>
+    </div>
+  ),
+  (prev, next) => prev.id === next.id && prev.data?.label === next.data?.label
 );
+EndTerminalPillNode.displayName = 'EndTerminalPillNode';
 
 export const renderNodeIconBadge = (node: FlowNodeItem) => {
   const iconKind = node.iconKind;
@@ -181,20 +218,56 @@ const renderPresetMenuIcon = (iconKind: string) => {
   return <IoCloseOutline className="w-4 h-4 text-slate-400 shrink-0" />;
 };
 
-export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ data }) => {
+function areFlowNodeVisualFieldsEqual(a: FlowNodeItem, b: FlowNodeItem): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id &&
+    a.kind === b.kind &&
+    a.presetKey === b.presetKey &&
+    a.title === b.title &&
+    a.subtitle === b.subtitle &&
+    a.categoryBadge === b.categoryBadge &&
+    a.iconKind === b.iconKind &&
+    a.accessibleFromAnywhere === b.accessibleFromAnywhere &&
+    a.active === b.active &&
+    a.prompt === b.prompt
+  );
+}
+
+function areFlowStepPropsEqual(
+  prev: NodeProps<Node<FlowStepNodeData>>,
+  next: NodeProps<Node<FlowStepNodeData>>
+): boolean {
+  if (prev.id !== next.id) return false;
+  const pd = prev.data;
+  const nd = next.data;
+  return (
+    pd.isSelected === nd.isSelected &&
+    pd.isHighlighted === nd.isHighlighted &&
+    pd.isAddMenuOpen === nd.isAddMenuOpen &&
+    pd.hasMissingEdgeFromHere === nd.hasMissingEdgeFromHere &&
+    pd.isReadOnly === nd.isReadOnly &&
+    areFlowNodeVisualFieldsEqual(pd.flowNode, nd.flowNode)
+  );
+}
+
+const FlowStepCardNodeInner: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ data }) => {
   const {
     flowNode,
-    allNodes,
     isSelected,
     isHighlighted,
     isAddMenuOpen,
     isReadOnly = false,
-    onSelect,
+  } = data;
+
+  const { availablePresets, callbacks } = useFlowConfigContext();
+  const {
+    onSelectNode,
     onToggleAddMenu,
     onCloseAddMenu,
     onCreatePrearmadoChild,
     onCreateCustomChild,
-  } = data;
+  } = callbacks;
 
   const [customInputMode, setCustomInputMode] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
@@ -206,7 +279,6 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
     }
   }, [isAddMenuOpen]);
 
-  const availablePresets = getAvailablePrearmadoPresets(allNodes || []);
   const hasPrompt = Boolean(flowNode.prompt?.trim());
   const showPromptBox = flowNode.kind !== 'greeting';
   const needsSetup = showPromptBox && !hasPrompt;
@@ -228,7 +300,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
 
   return (
     <div
-      onClick={() => onSelect(flowNode.id)}
+      onClick={() => onSelectNode(flowNode.id)}
       className={`relative w-[17.25rem] rounded-2xl bg-white border p-3.5 pb-4 shadow-xs transition-all cursor-pointer select-none ${
         isSelected
           ? 'border-[#164e43] ring-2 ring-[#164e43]/20 shadow-md'
@@ -274,7 +346,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onSelect(flowNode.id);
+            onSelectNode(flowNode.id);
           }}
           aria-label={`Editar ${flowNode.title}`}
           className="p-2 md:p-1 rounded-lg text-slate-400 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0 cursor-pointer transition-colors"
@@ -438,21 +510,23 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
   );
 };
 
-export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeData>>> = ({
-  data,
-}) => {
-  const { parentNodeId, settings, isSelected, onSelectOrderCreation } = data;
-  const requirements = extractOrderCreationRequirements(settings);
+export const FlowStepCardNode = React.memo(FlowStepCardNodeInner, areFlowStepPropsEqual);
+FlowStepCardNode.displayName = 'FlowStepCardNode';
 
-  return (
-    <div
-      onClick={() => onSelectOrderCreation(parentNodeId)}
-      className={`relative w-[18.125rem] rounded-2xl bg-white border p-4 shadow-none transition-all cursor-pointer select-none ${
-        isSelected
-          ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-sm'
-          : 'border-slate-200/90 hover:border-slate-300'
-      }`}
-    >
+export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeData>>> = React.memo(
+  ({ data }) => {
+    const { parentNodeId, isSelected } = data;
+    const { orderCreationRequirements, callbacks } = useFlowConfigContext();
+
+    return (
+      <div
+        onClick={() => callbacks.onSelectOrderCreation(parentNodeId)}
+        className={`relative w-[18.125rem] rounded-2xl bg-white border p-4 shadow-none transition-all cursor-pointer select-none ${
+          isSelected
+            ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-sm'
+            : 'border-slate-200/90 hover:border-slate-300'
+        }`}
+      >
       <Handle
         type="target"
         position={Position.Left}
@@ -485,7 +559,7 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
       <div className="py-2.5 space-y-2 border-b border-slate-200/70">
         <p className="text-xs md:text-[0.6875rem] font-semibold text-slate-700">Datos obligatorios</p>
         <div className="space-y-2">
-          {requirements.map((req) => (
+          {orderCreationRequirements.map((req) => (
             <div key={req.key} className="text-xs md:text-[0.71875rem] leading-snug">
               <p className="font-semibold text-slate-800">{req.label}</p>
               {!req.universal && (
@@ -503,52 +577,74 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
       </p>
     </div>
   );
-};
+  },
+  (prev, next) =>
+    prev.id === next.id &&
+    prev.data.parentNodeId === next.data.parentNodeId &&
+    prev.data.isSelected === next.data.isSelected
+);
+OrderCreationSystemNode.displayName = 'OrderCreationSystemNode';
 
-export const SystemDashedEdge: React.FC<EdgeProps> = ({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-}) => {
-  const [edgePath, labelX, labelY] = getBezierPath({
+function areEdgeCoordsEqual(prev: EdgeProps, next: EdgeProps): boolean {
+  return (
+    prev.id === next.id &&
+    prev.sourceX === next.sourceX &&
+    prev.sourceY === next.sourceY &&
+    prev.targetX === next.targetX &&
+    prev.targetY === next.targetY &&
+    prev.sourcePosition === next.sourcePosition &&
+    prev.targetPosition === next.targetPosition
+  );
+}
+
+export const SystemDashedEdge: React.FC<EdgeProps> = React.memo(
+  ({
+    id,
     sourceX,
     sourceY,
-    sourcePosition,
     targetX,
     targetY,
+    sourcePosition,
     targetPosition,
-  });
+  }) => {
+    const [edgePath, labelX, labelY] = getBezierPath({
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetX,
+      targetY,
+      targetPosition,
+    });
 
-  return (
-    <>
-      <BaseEdge
-        id={id}
-        path={edgePath}
-        style={{
-          stroke: '#94a3b8',
-          strokeWidth: 1.75,
-          strokeDasharray: '5 4',
-        }}
-      />
-      <EdgeLabelRenderer>
-        <div
+    return (
+      <>
+        <BaseEdge
+          id={id}
+          path={edgePath}
           style={{
-            position: 'absolute',
-            transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-            pointerEvents: 'none',
+            stroke: '#94a3b8',
+            strokeWidth: 1.75,
+            strokeDasharray: '5 4',
           }}
-          className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs md:text-[0.6875rem] font-medium text-slate-600 shadow-2xs whitespace-nowrap"
-        >
-          Al confirmar pedido
-        </div>
-      </EdgeLabelRenderer>
-    </>
-  );
-};
+        />
+        <EdgeLabelRenderer>
+          <div
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              pointerEvents: 'none',
+            }}
+            className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs md:text-[0.6875rem] font-medium text-slate-600 shadow-2xs whitespace-nowrap"
+          >
+            Al confirmar pedido
+          </div>
+        </EdgeLabelRenderer>
+      </>
+    );
+  },
+  areEdgeCoordsEqual
+);
+SystemDashedEdge.displayName = 'SystemDashedEdge';
 
 export const CustomDashedConnectionLine: React.FC<ConnectionLineComponentProps> = ({
   fromX,
@@ -581,7 +677,20 @@ export const CustomDashedConnectionLine: React.FC<ConnectionLineComponentProps> 
   );
 };
 
-export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> = ({
+function areConditionEdgePropsEqual(
+  prev: EdgeProps<Edge<ConditionEdgeData>>,
+  next: EdgeProps<Edge<ConditionEdgeData>>
+): boolean {
+  if (!areEdgeCoordsEqual(prev, next)) return false;
+  return (
+    prev.data?.edge === next.data?.edge &&
+    prev.data?.isSelected === next.data?.isSelected &&
+    prev.data?.isReadOnly === next.data?.isReadOnly &&
+    (prev.data?.labelOffsetY ?? 0) === (next.data?.labelOffsetY ?? 0)
+  );
+}
+
+const ConditionBezierEdgeInner: React.FC<EdgeProps<Edge<ConditionEdgeData>>> = ({
   id,
   sourceX,
   sourceY,
@@ -592,14 +701,17 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
   data,
 }) => {
   const [hovered, setHovered] = useState(false);
+  const { callbacks } = useFlowConfigContext();
 
-  const [edgePath, labelX, labelY] = getBezierPath({
+  const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
     sourcePosition,
     targetX,
     targetY,
     targetPosition,
+    borderRadius: 12,
+    offset: 28,
   });
 
   const edge = data?.edge;
@@ -622,6 +734,14 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
           }${edge.structuredRules.length > 1 ? ` (+${edge.structuredRules.length - 1})` : ''}`
         : cleanLabel || rawCond;
 
+  const fullTooltipText =
+    cType === 'structured_conditions' && edge.structuredRules?.length
+      ? edge.structuredRules
+          .map((r) => `${r.field}${r.value ? ` = ${r.value}` : ''}`)
+          .join(' · ')
+      : summaryText;
+
+  const labelOffsetY = data?.labelOffsetY ?? 0;
   const showToolbar = !isStartEdge && !data?.isReadOnly && (hovered || Boolean(data?.isSelected));
 
   return (
@@ -641,7 +761,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
             onMouseLeave={() => setHovered(false)}
             style={{
               position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY + labelOffsetY}px)`,
               pointerEvents: 'all',
             }}
             className="nodrag nopan z-20 flex flex-col items-center gap-1.5"
@@ -651,7 +771,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  data?.onEdit(id);
+                  callbacks.onEditEdge(id);
                 }}
                 title="falta definir cuándo"
                 className={`px-3 py-1 rounded-full bg-[#fde68a] border text-[#92400e] text-xs md:text-[0.71875rem] font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${
@@ -664,69 +784,73 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
                 <span className="whitespace-nowrap">falta definir cuándo</span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  data?.onEdit(id);
-                }}
-                title="Clic para editar ruta y condición"
-                className={`max-w-[15.3125rem] px-3 py-1.5 rounded-full bg-white border shadow-xs text-xs md:text-[0.71875rem] text-slate-600 flex items-center gap-1.5 cursor-pointer transition-all ${
-                  data?.isSelected
-                    ? 'border-[#164e43] ring-2 ring-[#164e43]/20'
-                    : 'border-slate-200/90 hover:border-[#164e43]'
-                }`}
-              >
-                <span className="font-semibold text-slate-800 shrink-0">Si</span>
-                <span className="truncate">{summaryText}</span>
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      callbacks.onEditEdge(id);
+                    }}
+                    className={`max-w-[220px] px-3 py-1.5 rounded-full bg-white border shadow-xs text-xs md:text-[0.71875rem] text-slate-600 flex items-center gap-1.5 cursor-pointer transition-all ${
+                      data?.isSelected
+                        ? 'border-[#164e43] ring-2 ring-[#164e43]/20'
+                        : 'border-slate-200/90 hover:border-[#164e43]'
+                    }`}
+                  >
+                    <span className="font-semibold text-slate-800 shrink-0">Si</span>
+                    <span className="truncate">{summaryText}</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-xs break-words text-xs font-medium">
+                  <span className="font-semibold">Si:</span> {fullTooltipText}
+                </TooltipContent>
+              </Tooltip>
             )}
 
             {showToolbar && (
-              <TooltipProvider delayDuration={150}>
-                <div className="relative inline-flex items-center gap-0.5 rounded-xl bg-white border border-slate-200 shadow-lg p-1 animate-fade-in">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      data?.onEdit(id);
-                    }}
-                    title="Editar condición"
-                    className="p-2 md:p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
-                  >
-                    <IoPencilOutline className="w-3.5 h-3.5" />
-                  </button>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          data?.onInsertMiddle(id);
-                        }}
-                        aria-label="Insertar flujo aquí"
-                        className="p-2 md:p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
-                      >
-                        <IoAddOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="text-xs md:text-[0.6875rem] font-medium">
-                      Insertar flujo aquí
-                    </TooltipContent>
-                  </Tooltip>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      data?.onDelete(id);
-                    }}
-                    title="Eliminar ruta"
-                    className="p-1.5 rounded-lg text-rose-600 bg-rose-50/70 hover:bg-rose-100 cursor-pointer transition-colors"
-                  >
-                    <IoTrashOutline className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </TooltipProvider>
+              <div className="relative inline-flex items-center gap-0.5 rounded-xl bg-white border border-slate-200 shadow-lg p-1 animate-fade-in">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    callbacks.onEditEdge(id);
+                  }}
+                  title="Editar condición"
+                  className="p-2 md:p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
+                >
+                  <IoPencilOutline className="w-3.5 h-3.5" />
+                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        callbacks.onInsertMiddleNode(id);
+                      }}
+                      aria-label="Insertar flujo aquí"
+                      className="p-2 md:p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="text-xs md:text-[0.6875rem] font-medium">
+                    Insertar flujo aquí
+                  </TooltipContent>
+                </Tooltip>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    callbacks.onDeleteEdge(id);
+                  }}
+                  title="Eliminar ruta"
+                  className="p-1.5 rounded-lg text-rose-600 bg-rose-50/70 hover:bg-rose-100 cursor-pointer transition-colors"
+                >
+                  <IoTrashOutline className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
           </div>
         </EdgeLabelRenderer>
@@ -734,6 +858,12 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
     </>
   );
 };
+
+export const ConditionBezierEdge = React.memo(
+  ConditionBezierEdgeInner,
+  areConditionEdgePropsEqual
+);
+ConditionBezierEdge.displayName = 'ConditionBezierEdge';
 
 export const FLOW_NODE_TYPES = {
   startNode: StartPillNode,
