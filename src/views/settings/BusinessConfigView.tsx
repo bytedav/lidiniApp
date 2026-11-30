@@ -37,9 +37,11 @@ import {
   enableStorePushNotifications,
   getBrowserNotificationPermission,
   getPushStatusSnapshot,
+  isPushBlockedByIframe,
   isPushNotificationSupported,
   sendTestPushNotification,
   showOrderNotificationViaSW,
+  subscribeBrowserPermissionChanges,
 } from '../../services/pushNotificationService';
 import {
   BusinessApiKeyItem,
@@ -210,6 +212,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
   const [pushSupported] = useState<boolean>(() => isPushNotificationSupported());
   const [pushPermission, setPushPermission] = useState(() => getBrowserNotificationPermission());
+  const [pushBlockedByIframe, setPushBlockedByIframe] = useState<boolean>(() =>
+    isPushBlockedByIframe()
+  );
   const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
   const [pushBusy, setPushBusy] = useState<boolean>(false);
   const [pushTestBusy, setPushTestBusy] = useState<boolean>(false);
@@ -219,10 +224,17 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
       const snap = await getPushStatusSnapshot(settings.id);
       setPushPermission(snap.permission);
       setPushSubscribed(snap.subscribed);
+      setPushBlockedByIframe(snap.blockedByIframe);
     };
     void syncPush();
     window.addEventListener(PUSH_STATE_CHANGED_EVENT, syncPush);
-    return () => window.removeEventListener(PUSH_STATE_CHANGED_EVENT, syncPush);
+    const unsubPermChanges = subscribeBrowserPermissionChanges(() => {
+      void syncPush();
+    });
+    return () => {
+      window.removeEventListener(PUSH_STATE_CHANGED_EVENT, syncPush);
+      unsubPermChanges();
+    };
   }, [settings.id]);
 
   // Members tab
@@ -1257,11 +1269,15 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <p className="text-xs text-slate-500">
                     Recibe alertas en tiempo real en este dispositivo incluso con el navegador en segundo plano.
                   </p>
-                  {pushPermission === 'denied' && (
+                  {pushBlockedByIframe ? (
                     <p className="text-xs md:text-[0.71875rem] font-medium text-amber-600 mt-1">
-                      Permiso bloqueado en tu navegador. Habilítalo desde el candado de la barra de direcciones.
+                      Las vistas incrustadas bloquean los permisos de notificaciones. Abre el panel en una pestaña nueva para activarlas.
                     </p>
-                  )}
+                  ) : pushPermission === 'denied' ? (
+                    <p className="text-xs md:text-[0.71875rem] font-medium text-amber-600 mt-1">
+                      Permiso bloqueado en tu navegador. Habilítalo desde el candado de la barra de direcciones y vuelve a intentar.
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1300,9 +1316,53 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 )}
                 {!pushSupported || pushPermission === 'unsupported' ? (
                   <span className="text-xs font-medium text-slate-400">No compatible</span>
+                ) : pushBlockedByIframe ? (
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-11 md:h-7 px-3 md:px-2.5 rounded-xl md:rounded-lg text-xs md:text-[0.71875rem] font-semibold"
+                  >
+                    <a
+                      href={typeof window !== 'undefined' ? window.location.href : '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Abrir pestaña
+                    </a>
+                  </Button>
+                ) : pushPermission === 'denied' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pushBusy}
+                    onClick={async () => {
+                      if (!settings.id || pushBusy) return;
+                      setPushBusy(true);
+                      try {
+                        const snap = await enableStorePushNotifications(settings.id);
+                        setPushPermission(snap.permission);
+                        setPushSubscribed(snap.subscribed);
+                        setPushBlockedByIframe(snap.blockedByIframe);
+                        if (snap.permission === 'granted' && snap.subscribed) {
+                          notifyAction('Notificaciones push activadas para nuevos pedidos', 'success');
+                        } else if (snap.permission === 'denied') {
+                          notifyAction('Permiso bloqueado en el navegador', 'error');
+                        }
+                      } catch (err: any) {
+                        notifyAction(err?.message || 'No se pudo actualizar la suscripción push', 'error');
+                      } finally {
+                        setPushBusy(false);
+                      }
+                    }}
+                    className="h-11 md:h-7 px-3 md:px-2.5 rounded-xl md:rounded-lg text-xs md:text-[0.71875rem] font-semibold"
+                  >
+                    {pushBusy ? 'Verificando...' : 'Reintentar'}
+                  </Button>
                 ) : (
                   <Switch
-                    disabled={pushBusy || pushPermission === 'denied'}
+                    disabled={pushBusy}
                     checked={pushPermission === 'granted' && pushSubscribed}
                     onCheckedChange={async () => {
                       if (!settings.id || pushBusy) return;
@@ -1316,6 +1376,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                           const snap = await enableStorePushNotifications(settings.id);
                           setPushPermission(snap.permission);
                           setPushSubscribed(snap.subscribed);
+                          setPushBlockedByIframe(snap.blockedByIframe);
                           if (snap.permission === 'granted' && snap.subscribed) {
                             notifyAction('Notificaciones push activadas para nuevos pedidos', 'success');
                           } else if (snap.permission === 'denied') {

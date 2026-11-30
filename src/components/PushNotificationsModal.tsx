@@ -4,6 +4,7 @@ import {
   IoCheckmarkCircleOutline,
   IoNotificationsOffOutline,
   IoNotificationsOutline,
+  IoOpenOutline,
   IoPhonePortraitOutline,
   IoRefreshOutline,
 } from './Icons';
@@ -24,6 +25,7 @@ export interface PushNotificationsModalProps {
   pushSupported: boolean;
   permission: BrowserPushPermission;
   subscribed: boolean;
+  blockedByIframe?: boolean;
   hasAccount: boolean;
   busy: boolean;
   onActivate: () => Promise<boolean>;
@@ -39,6 +41,7 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
   pushSupported,
   permission,
   subscribed,
+  blockedByIframe = false,
   hasAccount,
   busy,
   onActivate,
@@ -50,8 +53,9 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
   const [retrying, setRetrying] = useState(false);
 
   const isUnsupported = !pushSupported || permission === 'unsupported';
-  const isDenied = !isUnsupported && permission === 'denied';
   const isActive = !isUnsupported && permission === 'granted' && (subscribed || !hasAccount);
+  const isIframeBlocked = !isUnsupported && !isActive && blockedByIframe;
+  const isDenied = !isUnsupported && !isIframeBlocked && permission === 'denied';
 
   const handleActivateClick = async () => {
     const ok = await onActivate();
@@ -64,11 +68,13 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
     if (retrying || busy) return;
     setRetrying(true);
     try {
-      await onRefreshStatus();
+      // Ejecutar onActivate primero para preservar el gesto del usuario en Notification.requestPermission()
       const ok = await onActivate();
       if (ok) {
         onOpenChange(false);
+        return;
       }
+      await onRefreshStatus();
     } finally {
       setRetrying(false);
     }
@@ -84,7 +90,7 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
         <DialogHeader className="items-center text-center pr-0 md:pr-0 space-y-3 max-md:flex-1 max-md:justify-center">
           <div
             className={`flex size-14 md:size-12 items-center justify-center rounded-2xl ${
-              isDenied
+              isDenied || isIframeBlocked
                 ? 'bg-amber-50 text-amber-600'
                 : isUnsupported
                   ? 'bg-slate-100 text-slate-500'
@@ -93,6 +99,8 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
           >
             {isActive ? (
               <IoCheckmarkCircleOutline className="size-7 md:size-6" />
+            ) : isIframeBlocked ? (
+              <IoOpenOutline className="size-7 md:size-6" />
             ) : isDenied ? (
               <IoNotificationsOffOutline className="size-7 md:size-6" />
             ) : isUnsupported && isIOS ? (
@@ -108,24 +116,28 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
             <DialogTitle className="text-center text-xl md:text-lg">
               {isActive
                 ? 'Notificaciones activas'
-                : isDenied
-                  ? 'Notificaciones bloqueadas'
-                  : isUnsupported
-                    ? isIOS
-                      ? 'Instala la app para activar'
-                      : 'No disponible aquí'
-                    : 'Activa las notificaciones'}
+                : isIframeBlocked
+                  ? 'Abre en una pestaña nueva'
+                  : isDenied
+                    ? 'Notificaciones bloqueadas'
+                    : isUnsupported
+                      ? isIOS
+                        ? 'Instala la app para activar'
+                        : 'No disponible aquí'
+                      : 'Activa las notificaciones'}
             </DialogTitle>
             <DialogDescription className="text-center text-sm text-slate-500 leading-relaxed">
               {isActive
                 ? 'Ya estás recibiendo alertas al instante de nuevos pedidos y pagos en este dispositivo.'
-                : isDenied
-                  ? 'Habilita el permiso desde el candado de la barra del navegador y presiona Reintentar.'
-                  : isUnsupported
-                    ? isIOS
-                      ? 'En Safari toca Compartir y elige Agregar a inicio para recibir avisos en tu teléfono.'
-                      : 'Este navegador no admite notificaciones push en segundo plano.'
-                    : 'Recibe avisos al instante cuando entren nuevos pedidos o pagos por validar.'}
+                : isIframeBlocked
+                  ? 'El navegador bloquea las solicitudes de notificaciones dentro de vistas incrustadas. Abre el panel en una pestaña independiente para activarlas.'
+                  : isDenied
+                    ? 'Habilita el permiso desde el candado de la barra del navegador y presiona Reintentar.'
+                    : isUnsupported
+                      ? isIOS
+                        ? 'En Safari toca Compartir y elige Agregar a inicio para recibir avisos en tu teléfono.'
+                        : 'Este navegador no admite notificaciones push en segundo plano.'
+                      : 'Recibe avisos al instante cuando entren nuevos pedidos o pagos por validar.'}
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -156,6 +168,21 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
               ) : (
                 'Enviar prueba'
               )}
+            </Button>
+          ) : isIframeBlocked ? (
+            <Button
+              asChild
+              className="sm:flex-1 bg-[#164e43] hover:bg-[#123e35] text-white"
+            >
+              <a
+                href={typeof window !== 'undefined' ? window.location.href : '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onOpenChange(false)}
+              >
+                <IoOpenOutline className="size-4" />
+                Abrir pestaña
+              </a>
             </Button>
           ) : isDenied ? (
             <Button

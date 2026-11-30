@@ -6,10 +6,13 @@ import {
   enableStorePushNotifications,
   getBrowserNotificationPermission,
   getPushStatusSnapshot,
+  isPushBlockedByIframe,
   isPushManuallyDisabled,
   isPushNotificationSupported,
+  requestBrowserNotificationPermission,
   sendTestPushNotification,
   showOrderNotificationViaSW,
+  subscribeBrowserPermissionChanges,
 } from '../services/pushNotificationService';
 import {
   MenuInicioIcon,
@@ -515,6 +518,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     'default' | 'granted' | 'denied' | 'unsupported'
   >(() => getBrowserNotificationPermission());
   const [pushSupported] = useState<boolean>(() => isPushNotificationSupported());
+  const [pushBlockedByIframe, setPushBlockedByIframe] = useState<boolean>(() =>
+    isPushBlockedByIframe()
+  );
   const [pushSubscribed, setPushSubscribed] = useState<boolean>(false);
   const [pushStatusLoaded, setPushStatusLoaded] = useState<boolean>(false);
   const [pushBusy, setPushBusy] = useState<boolean>(false);
@@ -1232,6 +1238,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const snap = await getPushStatusSnapshot(accountId);
     setBrowserNotifPermission(snap.permission);
     setPushSubscribed(snap.subscribed);
+    setPushBlockedByIframe(snap.blockedByIframe);
     setPushStatusLoaded(true);
   };
 
@@ -1243,6 +1250,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       void refreshPushState();
     };
     window.addEventListener(PUSH_STATE_CHANGED_EVENT, onPushChanged);
+    const unsubPermChanges = subscribeBrowserPermissionChanges(onPushChanged);
 
     let onSwMessage: ((ev: MessageEvent) => void) | undefined;
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -1260,6 +1268,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
     return () => {
       window.removeEventListener(PUSH_STATE_CHANGED_EVENT, onPushChanged);
+      unsubPermChanges();
       if (onSwMessage && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', onSwMessage);
       }
@@ -1280,6 +1289,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       !accountId ||
       !pushStatusLoaded ||
       !pushSupported ||
+      pushBlockedByIframe ||
       pushSubscribed ||
       isPushManuallyDisabled() ||
       hasAutoPromptedPushRef.current
@@ -1404,11 +1414,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       setBrowserNotifPermission('unsupported');
       return false;
     }
+    if (isPushBlockedByIframe()) {
+      setPushBlockedByIframe(true);
+      setIsPushModalOpen(true);
+      return false;
+    }
     setPushBusy(true);
     try {
       if (!accountId) {
-        const result = await Notification.requestPermission();
+        const result = await requestBrowserNotificationPermission();
         setBrowserNotifPermission(result);
+        setPushBlockedByIframe(false);
         if (result === 'granted') {
           notifyAction('Notificaciones activadas en este dispositivo', 'success');
           return true;
@@ -1422,6 +1438,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       const snap = await enableStorePushNotifications(accountId);
       setBrowserNotifPermission(snap.permission);
       setPushSubscribed(snap.subscribed);
+      setPushBlockedByIframe(snap.blockedByIframe);
+      if (snap.blockedByIframe) {
+        setIsPushModalOpen(true);
+        return false;
+      }
       if (snap.permission === 'granted' && snap.subscribed) {
         notifyAction('Alertas push de nuevos pedidos activadas', 'success');
         return true;
@@ -3094,6 +3115,19 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 >
                   No disponible
                 </Button>
+              ) : pushBlockedByIframe ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => {
+                    setIsNotificationsOpen(false);
+                    setIsPushModalOpen(true);
+                  }}
+                  className="h-auto p-0 text-xs font-semibold text-amber-600 hover:text-amber-700"
+                >
+                  Abrir pestaña
+                </Button>
               ) : browserNotifPermission === 'denied' ? (
                 <Button
                   type="button"
@@ -3850,6 +3884,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         pushSupported={pushSupported}
         permission={browserNotifPermission}
         subscribed={pushSubscribed}
+        blockedByIframe={pushBlockedByIframe}
         hasAccount={Boolean(accountId)}
         busy={pushBusy}
         onActivate={handleActivateBrowserPush}

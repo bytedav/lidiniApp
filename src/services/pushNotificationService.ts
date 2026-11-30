@@ -9,10 +9,21 @@ export interface PushStatusSnapshot {
   subscribed: boolean;
   endpoint: string | null;
   activeSubscriptionsCount: number;
+  blockedByIframe: boolean;
 }
 
 const PUSH_DISABLED_OPT_OUT_KEY = 'lidini_push_disabled';
 export const PUSH_STATE_CHANGED_EVENT = 'lidini:push-state-changed';
+
+export function isCrossOriginIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.self === window.top) return false;
+    return window.top?.location.origin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}
 
 export function isPushNotificationSupported(): boolean {
   if (typeof window === 'undefined') return false;
@@ -28,6 +39,80 @@ export function getBrowserNotificationPermission(): BrowserPushPermission {
     return 'unsupported';
   }
   return Notification.permission;
+}
+
+export function isPushBlockedByIframe(): boolean {
+  return isCrossOriginIframe() && getBrowserNotificationPermission() !== 'granted';
+}
+
+export async function requestBrowserNotificationPermission(): Promise<BrowserPushPermission> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return 'unsupported';
+  }
+  const current = Notification.permission;
+  if (current !== 'default') {
+    return current;
+  }
+  return new Promise<BrowserPushPermission>((resolve) => {
+    let settled = false;
+    const finish = (val: NotificationPermission) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    try {
+      const maybePromise = Notification.requestPermission((cbResult) => {
+        finish(cbResult);
+      });
+      if (
+        maybePromise &&
+        typeof (maybePromise as Promise<NotificationPermission>).then === 'function'
+      ) {
+        (maybePromise as Promise<NotificationPermission>)
+          .then(finish)
+          .catch(() => finish(Notification.permission));
+      }
+    } catch {
+      finish(Notification.permission);
+    }
+  });
+}
+
+export function subscribeBrowserPermissionChanges(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  let permissionStatus: PermissionStatus | null = null;
+  let cancelled = false;
+  const handleChange = () => {
+    if (!cancelled) onChange();
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+    navigator.permissions
+      .query({ name: 'notifications' as PermissionName })
+      .then((status) => {
+        if (cancelled) return;
+        permissionStatus = status;
+        status.addEventListener?.('change', handleChange);
+      })
+      .catch(() => {});
+  }
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      handleChange();
+    }
+  };
+
+  window.addEventListener('focus', handleChange);
+  document.addEventListener('visibilitychange', handleVisibility);
+
+  return () => {
+    cancelled = true;
+    permissionStatus?.removeEventListener?.('change', handleChange);
+    window.removeEventListener('focus', handleChange);
+    document.removeEventListener('visibilitychange', handleVisibility);
+  };
 }
 
 export function isPushManuallyDisabled(): boolean {
@@ -99,16 +184,18 @@ export async function getActiveServiceWorkerRegistration(
     return null;
   }
 
+  let existing: ServiceWorkerRegistration | undefined;
   try {
-    const existing = await navigator.serviceWorker.getRegistration();
-    if (existing) return existing;
+    existing = await navigator.serviceWorker.getRegistration();
+    if (existing?.active) return existing;
   } catch {
     // fallback below
   }
 
-  if (!import.meta.env.PROD) {
+  if (!existing) {
     try {
-      return await navigator.serviceWorker.register('/sw-push.js', { scope: '/' });
+      existing = await navigator.serviceWorker.register('/sw-push.js', { scope: '/' });
+      if (existing.active) return existing;
     } catch {
       // continue to ready race
     }
@@ -119,9 +206,9 @@ export async function getActiveServiceWorkerRegistration(
       navigator.serviceWorker.ready,
       new Promise<null>((resolve) => window.setTimeout(() => resolve(null), timeoutMs)),
     ]);
-    return reg;
+    return reg || (existing?.active ? existing : null);
   } catch {
-    return null;
+    return existing?.active ? existing : null;
   }
 }
 
@@ -176,6 +263,7 @@ async function persistSubscriptionOnServer(
 export async function getPushStatusSnapshot(storeId?: string): Promise<PushStatusSnapshot> {
   const permission = getBrowserNotificationPermission();
   const supported = isPushNotificationSupported();
+  const blockedByIframe = isPushBlockedByIframe();
   if (!supported) {
     return {
       supported: false,
@@ -183,6 +271,7 @@ export async function getPushStatusSnapshot(storeId?: string): Promise<PushStatu
       subscribed: false,
       endpoint: null,
       activeSubscriptionsCount: 0,
+      blockedByIframe: false,
     };
   }
 
@@ -218,6 +307,7 @@ export async function getPushStatusSnapshot(storeId?: string): Promise<PushStatu
       subscribed: permission === 'granted' && endpointSubscribed,
       endpoint,
       activeSubscriptionsCount,
+      blockedByIframe,
     };
   } catch {
     return {
@@ -226,6 +316,7 @@ export async function getPushStatusSnapshot(storeId?: string): Promise<PushStatu
       subscribed: false,
       endpoint: null,
       activeSubscriptionsCount: 0,
+      blockedByIframe,
     };
   }
 }
@@ -237,10 +328,20 @@ export async function enableStorePushNotifications(
     throw new Error('Este navegador no soporta notificaciones push con Service Worker.');
   }
 
-  let permission = Notification.permission;
-  if (permission === 'default') {
-    permission = await Notification.requestPermission();
+  if (isPushBlockedByIframe()) {
+    emitPushStateChanged();
+    return {
+      supported: true,
+      permission: getBrowserNotificationPermission(),
+      subscribed: false,
+      endpoint: null,
+      activeSubscriptionsCount: 0,
+      blockedByIframe: true,
+    };
   }
+
+  // Solicitar el permiso antes de cualquier await asíncrono para preservar el gesto de usuario
+  let permission = await requestBrowserNotificationPermission();
   if (permission !== 'granted') {
     emitPushStateChanged();
     return {
@@ -249,6 +350,7 @@ export async function enableStorePushNotifications(
       subscribed: false,
       endpoint: null,
       activeSubscriptionsCount: 0,
+      blockedByIframe: false,
     };
   }
 
@@ -277,6 +379,7 @@ export async function enableStorePushNotifications(
     subscribed: true,
     endpoint: sub.endpoint,
     activeSubscriptionsCount: saved.activeSubscriptionsCount,
+    blockedByIframe: false,
   };
 }
 
