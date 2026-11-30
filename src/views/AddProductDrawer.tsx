@@ -2497,9 +2497,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   return (
                                   <div
                                     key={opt.id}
-                                    className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2"
+                                    className="bg-white p-3 sm:p-2.5 rounded-xl border border-slate-200 space-y-2.5 sm:space-y-2"
                                   >
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-1.5">
                                       {!readOnly ? (
                                         <Popover
                                           open={variantPhotoPopoverKey === modalPopKey}
@@ -2515,7 +2515,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                                   ? 'Cambiar o quitar foto opcional'
                                                   : 'Agregar foto opcional'
                                               }
-                                              className="relative w-10 h-10 md:w-8 md:h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                                              className="order-1 relative w-10 h-10 md:w-8 md:h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                                             >
                                               {isUploadingOpt ? (
                                                 <Spinner className="size-3.5 text-[#1b4d3e]" />
@@ -2601,7 +2601,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                           </PopoverContent>
                                         </Popover>
                                       ) : opt.imageUrl ? (
-                                        <div className="w-10 h-10 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
+                                        <div className="order-1 w-10 h-10 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
                                           <img
                                             src={opt.imageUrl}
                                             alt={opt.name || 'Opción'}
@@ -2623,70 +2623,77 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                           setVariants(updated);
                                           setIsDirty(true);
                                         }}
-                                        className="flex-1 min-w-0 h-10 md:h-8 bg-slate-50 text-base md:text-xs"
+                                        className="order-2 flex-1 min-w-0 h-10 md:h-8 bg-slate-50 text-base md:text-xs"
                                       />
                                       {(priceByVariant || Number(opt.price || 0) > 0) && (
-                                        <InputGroup className="w-24 h-10 md:h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none shrink-0">
-                                          <InputGroupAddon align="inline-start" className="pl-2">
-                                            <InputGroupText className="text-xs font-medium text-slate-400">
-                                              +{currencySymbol}
-                                            </InputGroupText>
-                                          </InputGroupAddon>
-                                          <InputGroupInput
-                                            type="number"
-                                            step="any"
-                                            disabled={readOnly}
-                                            value={opt.price === 0 ? '' : opt.price}
-                                            placeholder="0"
-                                            onChange={(e) => {
-                                              if (readOnly) return;
-                                              const updated = [...variants];
-                                              const val = e.target.value;
-                                              updated[vIdx].options[oIdx].price =
-                                                val === '' ? 0 : parseFloat(val) || 0;
-                                              setVariants(updated);
-                                              setIsDirty(true);
-                                            }}
-                                            className="h-full px-1 text-base md:text-xs text-slate-800 tabular-nums"
-                                          />
-                                        </InputGroup>
+                                        <div className="order-5 w-full flex items-center justify-between gap-3 pt-2 mt-0.5 border-t border-slate-100 sm:order-3 sm:w-auto sm:pt-0 sm:mt-0 sm:border-0 shrink-0">
+                                          <span className="text-xs font-medium text-slate-600 sm:hidden">
+                                            Precio adicional
+                                          </span>
+                                          <InputGroup className="w-32 sm:w-24 h-10 md:h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none shrink-0">
+                                            <InputGroupAddon align="inline-start" className="pl-2.5 sm:pl-2">
+                                              <InputGroupText className="text-xs font-medium text-slate-400">
+                                                +{currencySymbol}
+                                              </InputGroupText>
+                                            </InputGroupAddon>
+                                            <InputGroupInput
+                                              type="number"
+                                              step="any"
+                                              disabled={readOnly}
+                                              value={opt.price === 0 ? '' : opt.price}
+                                              placeholder="0"
+                                              onChange={(e) => {
+                                                if (readOnly) return;
+                                                const updated = [...variants];
+                                                const val = e.target.value;
+                                                updated[vIdx].options[oIdx].price =
+                                                  val === '' ? 0 : parseFloat(val) || 0;
+                                                setVariants(updated);
+                                                setIsDirty(true);
+                                              }}
+                                              className="h-full px-1.5 sm:px-1 text-base md:text-xs text-slate-800 tabular-nums"
+                                            />
+                                          </InputGroup>
+                                        </div>
                                       )}
-                                      <Button
-                                        type="button"
-                                        disabled={readOnly}
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        onClick={() => {
-                                          if (readOnly) return;
-                                          const updated = [...variants];
-                                          updated[vIdx].options[oIdx].visible = !opt.visible;
-                                          setVariants(updated);
-                                          setIsDirty(true);
-                                        }}
-                                        className="shrink-0"
-                                        title={opt.visible ? 'Visible' : 'Oculta'}
-                                      >
-                                        {opt.visible ? (
-                                          <IoEyeOutline className="w-4 h-4 text-[#1b4d3e]" />
-                                        ) : (
-                                          <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
-                                        )}
-                                      </Button>
-                                      {!readOnly && (
+                                      <div className="order-3 sm:order-4 flex items-center gap-1 sm:gap-0.5 shrink-0">
                                         <Button
                                           type="button"
+                                          disabled={readOnly}
                                           variant="ghost"
                                           size="icon-xs"
-                                          onClick={() => handleRemoveOption(vIdx, oIdx)}
-                                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
-                                          title="Eliminar opción"
+                                          onClick={() => {
+                                            if (readOnly) return;
+                                            const updated = [...variants];
+                                            updated[vIdx].options[oIdx].visible = !opt.visible;
+                                            setVariants(updated);
+                                            setIsDirty(true);
+                                          }}
+                                          className="size-9 sm:size-7 shrink-0"
+                                          title={opt.visible ? 'Visible' : 'Oculta'}
                                         >
-                                          <IoCloseOutline className="w-4 h-4" />
+                                          {opt.visible ? (
+                                            <IoEyeOutline className="w-4 h-4 text-[#1b4d3e]" />
+                                          ) : (
+                                            <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
+                                          )}
                                         </Button>
-                                      )}
+                                        {!readOnly && (
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-xs"
+                                            onClick={() => handleRemoveOption(vIdx, oIdx)}
+                                            className="size-9 sm:size-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                                            title="Eliminar opción"
+                                          >
+                                            <IoCloseOutline className="w-4 h-4" />
+                                          </Button>
+                                        )}
+                                      </div>
                                     </div>
 
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 sm:pt-1.5 border-t border-slate-100">
                                       <div className="flex items-center gap-2">
                                         <Switch
                                           checked={Boolean(opt.manageStock)}
@@ -2732,7 +2739,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                             setVariants(updated);
                                             setIsDirty(true);
                                           }}
-                                          className="w-24 h-10 md:h-7 px-2.5 bg-slate-50 font-semibold text-base md:text-xs tabular-nums"
+                                          className="w-28 sm:w-24 h-10 md:h-7 px-2.5 bg-slate-50 font-semibold text-base md:text-xs tabular-nums"
                                         />
                                       )}
                                     </div>
