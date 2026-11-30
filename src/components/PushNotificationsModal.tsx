@@ -76,10 +76,14 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-[23.5rem] gap-5 p-6 text-center">
-        <DialogHeader className="items-center text-center pr-0 md:pr-0 space-y-3">
+      <DialogContent
+        mobileFullscreen
+        showCloseButton={false}
+        className="md:grid md:max-w-[23.5rem] gap-5 p-6 text-center max-md:flex max-md:flex-col max-md:justify-between max-md:px-6"
+      >
+        <DialogHeader className="items-center text-center pr-0 md:pr-0 space-y-3 max-md:flex-1 max-md:justify-center">
           <div
-            className={`flex size-12 items-center justify-center rounded-2xl ${
+            className={`flex size-14 md:size-12 items-center justify-center rounded-2xl ${
               isDenied
                 ? 'bg-amber-50 text-amber-600'
                 : isUnsupported
@@ -88,20 +92,20 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
             }`}
           >
             {isActive ? (
-              <IoCheckmarkCircleOutline className="size-6" />
+              <IoCheckmarkCircleOutline className="size-7 md:size-6" />
             ) : isDenied ? (
-              <IoNotificationsOffOutline className="size-6" />
+              <IoNotificationsOffOutline className="size-7 md:size-6" />
             ) : isUnsupported && isIOS ? (
-              <IoPhonePortraitOutline className="size-6" />
+              <IoPhonePortraitOutline className="size-7 md:size-6" />
             ) : isUnsupported ? (
-              <IoNotificationsOffOutline className="size-6" />
+              <IoNotificationsOffOutline className="size-7 md:size-6" />
             ) : (
-              <IoNotificationsOutline className="size-6" />
+              <IoNotificationsOutline className="size-7 md:size-6" />
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <DialogTitle className="text-center">
+          <div className="space-y-2 max-w-[20rem]">
+            <DialogTitle className="text-center text-xl md:text-lg">
               {isActive
                 ? 'Notificaciones activas'
                 : isDenied
@@ -126,7 +130,7 @@ export const PushNotificationsModal: React.FC<PushNotificationsModalProps> = ({
           </div>
         </DialogHeader>
 
-        <DialogFooter className="sm:justify-center gap-2 pt-0">
+        <DialogFooter className="sm:justify-center gap-2.5 sm:gap-2 pt-0 max-md:w-full">
           <Button
             type="button"
             variant="outline"
