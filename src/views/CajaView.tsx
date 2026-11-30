@@ -2596,8 +2596,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
         <DialogContent className="max-w-[31.25rem] p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-3xl sm:rounded-2xl">
           {productModalState && (
             <>
-              <div className="lg:hidden pt-2 pb-0.5 flex justify-center shrink-0">
-                <span className="w-10 h-1 rounded-full bg-slate-200" />
+              <div className="hidden md:flex lg:hidden pt-2 pb-0.5 justify-center shrink-0">
+                <span className="w-10 h-1 rounded-full bg-slate-300" />
               </div>
               <DialogHeader className="px-4 lg:px-5 pt-2.5 lg:pt-4 pb-2.5 pr-11 flex-row items-center justify-between gap-3 space-y-0 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">

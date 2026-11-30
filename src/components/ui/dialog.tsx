@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
-import { blurActiveEditableElement, isMobileViewport } from '@/src/lib/mobileViewport';
+import { blurActiveEditableElement, isMobileViewport, resolveOverlayZIndex } from '@/src/lib/mobileViewport';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -17,7 +17,7 @@ export const DialogOverlay = React.forwardRef<
     ref={ref}
     data-slot="dialog-overlay"
     className={cn(
-      'fixed inset-0 z-[100] bg-black/45 max-md:bg-slate-900/65 backdrop-blur-xs animate-fade-in',
+      'fixed inset-0 z-[100] bg-black/45 max-md:bg-slate-950/75 max-md:backdrop-blur-[2px] md:backdrop-blur-xs animate-fade-in',
       className
     )}
     {...props}
@@ -29,6 +29,7 @@ export interface DialogContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   showCloseButton?: boolean;
   mobileFullscreen?: boolean;
+  overlayClassName?: string;
 }
 
 export const DialogContent = React.forwardRef<
@@ -38,6 +39,7 @@ export const DialogContent = React.forwardRef<
   (
     {
       className,
+      overlayClassName,
       children,
       showCloseButton = true,
       mobileFullscreen = false,
@@ -48,6 +50,7 @@ export const DialogContent = React.forwardRef<
     ref
   ) => {
     const localRef = React.useRef<React.ComponentRef<typeof DialogPrimitive.Content> | null>(null);
+    const overlayZIndex = React.useMemo(() => resolveOverlayZIndex(className), [className]);
 
     const setRefs = React.useCallback(
       (node: React.ComponentRef<typeof DialogPrimitive.Content> | null) => {
@@ -69,7 +72,10 @@ export const DialogContent = React.forwardRef<
 
     return (
       <DialogPortal>
-        <DialogOverlay />
+        <DialogOverlay
+          className={overlayClassName}
+          style={overlayZIndex !== undefined ? { zIndex: overlayZIndex } : undefined}
+        />
         <DialogPrimitive.Content
           ref={setRefs}
           data-slot="dialog-content"
@@ -93,13 +99,13 @@ export const DialogContent = React.forwardRef<
             'fixed z-[101] grid gap-3 border border-slate-200 bg-white py-4 px-4 sm:px-5 shadow-2xl focus:outline-none md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-[35rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:animate-scale-in',
             mobileFullscreen
               ? 'max-md:inset-0 max-md:w-full max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))]'
-              : 'max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:max-h-[92dvh] max-md:overflow-y-auto max-md:rounded-t-[1.25rem] max-md:rounded-b-none max-md:pb-[max(1rem,env(safe-area-inset-bottom))]',
+              : 'max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:max-h-[92dvh] max-md:overflow-y-auto max-md:rounded-t-3xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:border-t max-md:border-slate-200/90 max-md:shadow-[0_-14px_38px_rgba(2,6,23,0.34)] max-md:pb-[max(1rem,env(safe-area-inset-bottom))]',
             className
           )}
           {...props}
         >
           {!mobileFullscreen && (
-            <div aria-hidden="true" className="mx-auto mt-1 h-1 w-9 shrink-0 rounded-full bg-slate-300 md:hidden" />
+            <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 md:hidden" />
           )}
           {children}
           {showCloseButton && (

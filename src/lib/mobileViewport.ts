@@ -22,6 +22,15 @@ export function blurActiveEditableElement(excludeContainer?: HTMLElement | null)
   active.blur();
 }
 
+export function resolveOverlayZIndex(className?: string): number | undefined {
+  if (!className) return undefined;
+  const matches = [...className.matchAll(/(?:^|\s)(?:[a-z-]+:)*z-\[(\d+)\](?=\s|$)/g)];
+  if (matches.length === 0) return undefined;
+  const value = Number(matches[matches.length - 1][1]);
+  if (!Number.isFinite(value)) return undefined;
+  return value > 1 ? value - 1 : value;
+}
+
 export function initMobileKeyboardViewport(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};

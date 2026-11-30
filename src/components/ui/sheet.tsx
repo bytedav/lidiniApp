@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
-import { blurActiveEditableElement, isMobileViewport } from '@/src/lib/mobileViewport';
+import { blurActiveEditableElement, isMobileViewport, resolveOverlayZIndex } from '@/src/lib/mobileViewport';
 
 export const Sheet = SheetPrimitive.Root;
 export const SheetTrigger = SheetPrimitive.Trigger;
@@ -16,7 +16,10 @@ export const SheetOverlay = React.forwardRef<
   <SheetPrimitive.Overlay
     ref={ref}
     data-slot="sheet-overlay"
-    className={cn('fixed inset-0 z-[100] bg-black/40 max-md:bg-slate-900/65 backdrop-blur-xs animate-fade-in', className)}
+    className={cn(
+      'fixed inset-0 z-[100] bg-black/40 max-md:bg-slate-950/75 max-md:backdrop-blur-[2px] md:backdrop-blur-xs animate-fade-in',
+      className
+    )}
     {...props}
   />
 ));
@@ -26,20 +29,23 @@ export interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content> {
   side?: 'top' | 'right' | 'bottom' | 'left';
   showCloseButton?: boolean;
+  overlayClassName?: string;
 }
 
 const sideClasses: Record<NonNullable<SheetContentProps['side']>, string> = {
   right: 'inset-y-0 right-0 h-dvh w-full sm:max-w-[30rem] md:max-w-[35rem] border-l',
   left: 'inset-y-0 left-0 h-dvh w-full sm:max-w-[30rem] md:max-w-[35rem] border-r',
   top: 'inset-x-0 top-0 w-full border-b',
-  bottom: 'inset-x-0 bottom-0 w-full rounded-t-[1.25rem] border-t max-h-[92dvh]',
+  bottom:
+    'inset-x-0 bottom-0 w-full rounded-t-3xl border-t border-slate-200/90 max-h-[92dvh] shadow-[0_-14px_38px_rgba(2,6,23,0.34)]',
 };
 
 export const SheetContent = React.forwardRef<
   React.ComponentRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+>(({ side = 'right', className, overlayClassName, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
   const localRef = React.useRef<React.ComponentRef<typeof SheetPrimitive.Content> | null>(null);
+  const overlayZIndex = React.useMemo(() => resolveOverlayZIndex(className), [className]);
 
   const setRefs = React.useCallback(
     (node: React.ComponentRef<typeof SheetPrimitive.Content> | null) => {
@@ -61,7 +67,10 @@ export const SheetContent = React.forwardRef<
 
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay
+        className={overlayClassName}
+        style={overlayZIndex !== undefined ? { zIndex: overlayZIndex } : undefined}
+      />
       <SheetPrimitive.Content
         ref={setRefs}
         data-slot="sheet-content"

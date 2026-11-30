@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
 import { cn } from '@/src/lib/utils';
+import { resolveOverlayZIndex } from '@/src/lib/mobileViewport';
 import { buttonVariants } from './button';
 
 export const AlertDialog = AlertDialogPrimitive.Root;
@@ -15,7 +16,7 @@ export const AlertDialogOverlay = React.forwardRef<
     ref={ref}
     data-slot="alert-dialog-overlay"
     className={cn(
-      'fixed inset-0 z-[200] bg-black/40 max-md:bg-slate-900/65 backdrop-blur-xs animate-fade-in',
+      'fixed inset-0 z-[200] bg-black/40 max-md:bg-slate-950/75 max-md:backdrop-blur-[2px] md:backdrop-blur-xs animate-fade-in',
       className
     )}
     {...props}
@@ -26,20 +27,23 @@ AlertDialogOverlay.displayName = 'AlertDialogOverlay';
 export const AlertDialogContent = React.forwardRef<
   React.ComponentRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => (
-  <AlertDialogPortal>
-    <AlertDialogOverlay />
-    <AlertDialogPrimitive.Content
-      ref={ref}
-      data-slot="alert-dialog-content"
-      className={cn(
-        'fixed left-1/2 top-1/2 z-[201] grid w-[calc(100%-2rem)] max-w-[25rem] -translate-x-1/2 -translate-y-1/2 gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xl animate-scale-in focus:outline-none',
-        className
-      )}
-      {...props}
-    />
-  </AlertDialogPortal>
-));
+>(({ className, ...props }, ref) => {
+  const overlayZIndex = React.useMemo(() => resolveOverlayZIndex(className), [className]);
+  return (
+    <AlertDialogPortal>
+      <AlertDialogOverlay style={overlayZIndex !== undefined ? { zIndex: overlayZIndex } : undefined} />
+      <AlertDialogPrimitive.Content
+        ref={ref}
+        data-slot="alert-dialog-content"
+        className={cn(
+          'fixed left-1/2 top-1/2 z-[201] grid w-[calc(100%-2rem)] max-w-[25rem] -translate-x-1/2 -translate-y-1/2 gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xl max-md:shadow-[0_18px_48px_rgba(2,6,23,0.38)] animate-scale-in focus:outline-none',
+          className
+        )}
+        {...props}
+      />
+    </AlertDialogPortal>
+  );
+});
 AlertDialogContent.displayName = 'AlertDialogContent';
 
 export function AlertDialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

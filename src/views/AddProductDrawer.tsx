@@ -2071,11 +2071,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           showCloseButton={false}
           className="z-[125] sm:max-w-lg max-h-[88dvh] p-0 gap-0 flex flex-col overflow-hidden max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[90dvh] max-sm:animate-fade-in"
         >
-          {/* Mobile bottom-sheet drag handle */}
-          <div className="pt-2.5 pb-1 sm:hidden shrink-0">
-            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
-          </div>
-
           <DialogHeader className="px-4 pt-2 sm:pt-3.5 pb-2.5 border-b border-slate-100 shrink-0 flex-row items-center justify-between space-y-0">
             <DialogTitle className="text-base font-bold text-slate-900">
               {moreOptionsPage === 'menu'

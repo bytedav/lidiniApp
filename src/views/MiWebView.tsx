@@ -2318,14 +2318,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div
               aria-hidden="true"
               onClick={() => setMobileSheetOpen(false)}
-              className="absolute inset-0 z-20 bg-slate-900/60 backdrop-blur-[1px] animate-fade-in"
+              className="absolute inset-0 z-20 bg-slate-950/75 backdrop-blur-[2px] animate-fade-in"
             />
           )}
         </div>
 
         {/* Mobile Bottom Sheet */}
         {mobileSheetOpen && (
-          <div className="absolute inset-x-0 bottom-[calc(4.125rem+env(safe-area-inset-bottom))] z-30 max-h-[68dvh] bg-white rounded-t-2xl shadow-[0_-10px_35px_rgba(15,23,42,0.22)] border-t border-slate-200/90 flex flex-col">
+          <div className="absolute inset-x-0 bottom-[calc(4.125rem+env(safe-area-inset-bottom))] z-30 max-h-[68dvh] bg-white rounded-t-3xl shadow-[0_-14px_38px_rgba(2,6,23,0.34)] border-t border-slate-200/90 flex flex-col">
             <div className="pt-2.5 pb-1 px-4 flex items-center justify-between shrink-0">
               <div className="w-11" />
               <div className="w-10 h-1 rounded-full bg-slate-300" />

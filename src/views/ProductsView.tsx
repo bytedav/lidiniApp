@@ -5612,10 +5612,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           showCloseButton={false}
           className="sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 z-[145] max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-fade-in"
         >
-          <div className="pt-2 pb-0.5 sm:hidden shrink-0">
-            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
-          </div>
-
           <DialogHeader className="px-4 sm:px-5 pt-2 sm:pt-3.5 pb-2.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-2.5 space-y-0 shrink-0">
             <div className="space-y-0.5 min-w-0">
               <DialogTitle className="text-base font-bold text-slate-900">
@@ -5940,10 +5936,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           showCloseButton={false}
           className="sm:max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 z-[135] max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-fade-in"
         >
-          <div className="pt-2 pb-0.5 sm:hidden shrink-0">
-            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
-          </div>
-
           <DialogHeader className="px-4 sm:px-5 pt-2 sm:pt-3.5 pb-2.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-2.5 space-y-0 shrink-0">
             <div className="space-y-0.5 min-w-0">
               <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
