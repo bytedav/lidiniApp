@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
+import { blurActiveEditableElement, isMobileViewport } from '@/src/lib/mobileViewport';
 
 export const Sheet = SheetPrimitive.Root;
 export const SheetTrigger = SheetPrimitive.Trigger;
@@ -37,31 +38,70 @@ const sideClasses: Record<NonNullable<SheetContentProps['side']>, string> = {
 export const SheetContent = React.forwardRef<
   React.ComponentRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showCloseButton = true, ...props }, ref) => (
-  <SheetPortal>
-    <SheetOverlay />
-    <SheetPrimitive.Content
-      ref={ref}
-      data-slot="sheet-content"
-      className={cn(
-        'fixed z-[101] flex flex-col bg-white shadow-2xl border-slate-200 focus:outline-none',
-        sideClasses[side],
-        className
-      )}
-      {...props}
-    >
-      {children}
-      {showCloseButton && (
-        <SheetPrimitive.Close
-          aria-label="Cerrar"
-          className="absolute right-2 top-[max(0.5rem,env(safe-area-inset-top))] md:right-3 md:top-3 inline-flex size-11 md:size-8 items-center justify-center rounded-xl md:rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer select-none"
-        >
-          <X className="size-5 md:size-4" />
-        </SheetPrimitive.Close>
-      )}
-    </SheetPrimitive.Content>
-  </SheetPortal>
-));
+>(({ side = 'right', className, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const localRef = React.useRef<React.ComponentRef<typeof SheetPrimitive.Content> | null>(null);
+
+  const setRefs = React.useCallback(
+    (node: React.ComponentRef<typeof SheetPrimitive.Content> | null) => {
+      localRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref]
+  );
+
+  React.useEffect(() => {
+    if (isMobileViewport()) {
+      blurActiveEditableElement(localRef.current);
+    }
+  }, []);
+
+  return (
+    <SheetPortal>
+      <SheetOverlay />
+      <SheetPrimitive.Content
+        ref={setRefs}
+        data-slot="sheet-content"
+        data-side={side}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented || !isMobileViewport()) return;
+          blurActiveEditableElement(localRef.current);
+          const container = localRef.current;
+          const active = document.activeElement;
+          if (!container || !active || !container.contains(active) || active === container) {
+            event.preventDefault();
+            container?.focus({ preventScroll: true });
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented || !isMobileViewport()) return;
+          event.preventDefault();
+        }}
+        className={cn(
+          'fixed z-[101] flex flex-col bg-white shadow-2xl border-slate-200 focus:outline-none',
+          sideClasses[side],
+          className
+        )}
+        {...props}
+      >
+        {children}
+        {showCloseButton && (
+          <SheetPrimitive.Close
+            aria-label="Cerrar"
+            className="absolute right-2 top-[max(0.5rem,env(safe-area-inset-top))] md:right-3 md:top-3 inline-flex size-11 md:size-8 items-center justify-center rounded-xl md:rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer select-none"
+          >
+            <X className="size-5 md:size-4" />
+          </SheetPrimitive.Close>
+        )}
+      </SheetPrimitive.Content>
+    </SheetPortal>
+  );
+});
 SheetContent.displayName = 'SheetContent';
 
 export function SheetHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

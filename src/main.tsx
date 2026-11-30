@@ -10,6 +10,9 @@ import { UnsavedChangesProvider } from './hooks/useUnsavedChanges';
 import { queryClient } from './lib/queryClient';
 import { TooltipProvider } from './components/ui/tooltip';
 import { preloadActiveRouteChunk } from './utils/bootPreload';
+import { initMobileKeyboardViewport } from './lib/mobileViewport';
+
+initMobileKeyboardViewport();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {

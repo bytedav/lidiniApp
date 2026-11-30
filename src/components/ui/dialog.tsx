@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
+import { blurActiveEditableElement, isMobileViewport } from '@/src/lib/mobileViewport';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -32,31 +33,69 @@ export interface DialogContentProps
 export const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, showCloseButton = true, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      data-slot="dialog-content"
-      className={cn(
-        'fixed z-[101] grid gap-3 border border-slate-200 bg-white py-4 px-4 sm:px-5 shadow-2xl focus:outline-none max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:max-h-[92dvh] max-md:overflow-y-auto max-md:rounded-t-[1.25rem] max-md:rounded-b-none max-md:pb-[max(1rem,env(safe-area-inset-bottom))] md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-[35rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:animate-scale-in',
-        className
-      )}
-      {...props}
-    >
-      <div aria-hidden="true" className="mx-auto mt-1 h-1 w-9 shrink-0 rounded-full bg-slate-300 md:hidden" />
-      {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close
-          aria-label="Cerrar"
-          className="absolute right-2 top-2 md:right-3 md:top-3 inline-flex size-11 md:size-8 items-center justify-center rounded-xl md:rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer select-none"
-        >
-          <X className="size-5 md:size-4" />
-        </DialogPrimitive.Close>
-      )}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+>(({ className, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const localRef = React.useRef<React.ComponentRef<typeof DialogPrimitive.Content> | null>(null);
+
+  const setRefs = React.useCallback(
+    (node: React.ComponentRef<typeof DialogPrimitive.Content> | null) => {
+      localRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref]
+  );
+
+  React.useEffect(() => {
+    if (isMobileViewport()) {
+      blurActiveEditableElement(localRef.current);
+    }
+  }, []);
+
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={setRefs}
+        data-slot="dialog-content"
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented || !isMobileViewport()) return;
+          blurActiveEditableElement(localRef.current);
+          const container = localRef.current;
+          const active = document.activeElement;
+          if (!container || !active || !container.contains(active) || active === container) {
+            event.preventDefault();
+            container?.focus({ preventScroll: true });
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented || !isMobileViewport()) return;
+          event.preventDefault();
+        }}
+        className={cn(
+          'fixed z-[101] grid gap-3 border border-slate-200 bg-white py-4 px-4 sm:px-5 shadow-2xl focus:outline-none max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:max-h-[92dvh] max-md:overflow-y-auto max-md:rounded-t-[1.25rem] max-md:rounded-b-none max-md:pb-[max(1rem,env(safe-area-inset-bottom))] md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-[35rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:animate-scale-in',
+          className
+        )}
+        {...props}
+      >
+        <div aria-hidden="true" className="mx-auto mt-1 h-1 w-9 shrink-0 rounded-full bg-slate-300 md:hidden" />
+        {children}
+        {showCloseButton && (
+          <DialogPrimitive.Close
+            aria-label="Cerrar"
+            className="absolute right-2 top-2 md:right-3 md:top-3 inline-flex size-11 md:size-8 items-center justify-center rounded-xl md:rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer select-none"
+          >
+            <X className="size-5 md:size-4" />
+          </DialogPrimitive.Close>
+        )}
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  );
+});
 DialogContent.displayName = 'DialogContent';
 
 export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

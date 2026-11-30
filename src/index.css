@@ -260,6 +260,28 @@
     background: #94a3b8;
     border-radius: 9999px;
   }
+
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"][data-side="bottom"] {
+    bottom: var(--kb-offset, 0px);
+  }
+
+  [data-slot="sheet-content"][data-side="right"],
+  [data-slot="sheet-content"][data-side="left"] {
+    height: var(--vvh, 100dvh);
+    max-height: var(--vvh, 100dvh);
+  }
+
+  html[data-keyboard-open="true"] [data-slot="dialog-content"],
+  html[data-keyboard-open="true"] [data-slot="sheet-content"][data-side="bottom"] {
+    max-height: calc(var(--vvh, 100dvh) - 0.5rem);
+  }
+
+  html[data-keyboard-open="true"] [data-slot="alert-dialog-content"] {
+    top: calc(var(--vvh, 100dvh) / 2);
+    max-height: calc(var(--vvh, 100dvh) - 1.5rem);
+    overflow-y: auto;
+  }
 }
 
 /* 8. Animaciones de modales y botones */
