@@ -16,7 +16,7 @@ export const SheetOverlay = React.forwardRef<
   <SheetPrimitive.Overlay
     ref={ref}
     data-slot="sheet-overlay"
-    className={cn('fixed inset-0 z-[100] bg-black/40 backdrop-blur-xs animate-fade-in', className)}
+    className={cn('fixed inset-0 z-[100] bg-black/40 max-md:bg-slate-900/65 backdrop-blur-xs animate-fade-in', className)}
     {...props}
   />
 ));

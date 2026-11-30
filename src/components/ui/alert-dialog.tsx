@@ -15,7 +15,7 @@ export const AlertDialogOverlay = React.forwardRef<
     ref={ref}
     data-slot="alert-dialog-overlay"
     className={cn(
-      'fixed inset-0 z-[200] bg-black/40 backdrop-blur-xs animate-fade-in',
+      'fixed inset-0 z-[200] bg-black/40 max-md:bg-slate-900/65 backdrop-blur-xs animate-fade-in',
       className
     )}
     {...props}

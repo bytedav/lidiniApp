@@ -756,6 +756,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         onPublish={handlePublishPaymentSection}
         settings={{ ...settings, paymentConfig: config }}
         onNavigateSubTab={onNavigateSubTab}
+        hideMobileStickyPublish
       />
 
       {/* ======================================================

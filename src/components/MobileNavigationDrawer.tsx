@@ -547,7 +547,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`fixed inset-0 bg-slate-950/50 backdrop-blur-[0.0625rem] transition-opacity duration-200 ease-out ${
+        className={`fixed inset-0 bg-slate-900/65 backdrop-blur-[0.0625rem] transition-opacity duration-200 ease-out ${
           isVisible ? 'opacity-100' : 'opacity-0'
         }`}
       />

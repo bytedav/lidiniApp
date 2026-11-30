@@ -32,6 +32,7 @@ interface SellerPageHeaderProps {
   onPublish: () => void | Promise<void>;
   settings: StoreSettings;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
+  hideMobileStickyPublish?: boolean;
   extraMenuItems?: Array<{
     label: string;
     onClick: () => void;
@@ -67,6 +68,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
   onPublish,
   settings,
   onNavigateSubTab,
+  hideMobileStickyPublish = false,
   extraMenuItems = [],
 }) => {
   const perms = resolveStorePermissions(settings);
@@ -273,7 +275,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       )}
 
       {/* Mobile Sticky Bottom Publish Bar (< md) */}
-      {canEdit && (
+      {canEdit && !hideMobileStickyPublish && (
         <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200/80 px-3 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
           <Button
             type="button"
