@@ -149,6 +149,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
   const pendingUploadedImagesRef = useRef<Set<string>>(new Set());
+  const photoStripRef = useRef<HTMLDivElement>(null);
 
   // Variants state & toggle
   const [variants, setVariants] = useState<ProductVariant[]>([]);
@@ -387,6 +388,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setIsDirty(false);
     }
   }, [initialProduct, isDuplicating, isOpen]);
+
+  useEffect(() => {
+    const strip = photoStripRef.current;
+    if (!strip) return;
+    const activeThumb = strip.querySelector<HTMLElement>(`[data-photo-idx="${activePreviewIdx}"]`);
+    if (activeThumb) {
+      activeThumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [activePreviewIdx, images.length]);
 
   useEffect(() => {
     if (!isCategoryMenuOpen) return;
@@ -1180,7 +1190,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </div>
 
                     {/* Multi-image Thumbnail Strip: + Agregar fotos first, then thumbnails */}
-                    <div className="flex items-center gap-2.5 flex-nowrap overflow-x-auto no-scrollbar px-0.5 py-1 -mx-0.5 -my-1 md:p-0 md:m-0 md:flex-wrap md:overflow-visible">
+                    <div
+                      ref={photoStripRef}
+                      className="flex items-center gap-2.5 flex-nowrap overflow-x-auto mobile-photo-scrollbar px-0.5 pt-1 pb-2.5 -mx-0.5 -mt-1 md:p-0 md:m-0 md:flex-wrap md:overflow-visible"
+                    >
                       {!readOnly && (
                         <button
                           type="button"
@@ -1215,6 +1228,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       {images.map((imgUrl, idx) => (
                         <div
                           key={`${imgUrl}-${idx}`}
+                          data-photo-idx={idx}
                           onClick={() => setActivePreviewIdx(idx)}
                           className={`relative w-20 h-20 rounded-xl overflow-hidden bg-white cursor-pointer transition-all shrink-0 ${
                             idx === activePreviewIdx
