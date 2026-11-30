@@ -102,7 +102,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
           .map((z) => z.name)
           .slice(0, 3)
           .join(', ') || 'Sin zonas activas'
-      : 'Lima y Provincias';
+      : 'Por configurar';
   const paymentsSummary = [
     ...(settings.paymentConfig?.manualMethods || [])
       .filter((m) => m.isActive)

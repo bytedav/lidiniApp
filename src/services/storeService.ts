@@ -32,7 +32,6 @@ import {
   initialSchedule,
   normalizeBusinessHoursSchedule,
   DEFAULT_BUSINESS_CATEGORIES,
-  createDefaultShippingZones,
   createDefaultPaymentPageConfig,
   derivePickupDaysMode,
   normalizeDeliveryTypeForClient,
@@ -1415,7 +1414,7 @@ function mapRawShippingZones(rawZones: any): StoreSettings['shippingZones'] {
         : [],
     }));
   }
-  return createDefaultShippingZones();
+  return [];
 }
 
 function mapRawProducts(rawProducts: any[]): Product[] {
@@ -2062,7 +2061,7 @@ async function internalLoadStoreData(
     targetAudience: storeRow.targetAudience ?? '',
     websiteUrl: storeRow.websiteUrl ?? '',
     lastPublishedAt: storeRow.lastPublishedAt ?? '',
-    shippingZones: createDefaultShippingZones(),
+    shippingZones: [],
     transactions: [],
     links: [],
   };

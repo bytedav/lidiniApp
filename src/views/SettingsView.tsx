@@ -70,7 +70,7 @@ const BusinessConfigView = React.lazy(() =>
   import('./settings/BusinessConfigView').then((m) => ({ default: m.BusinessConfigView }))
 );
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
+import { normalizeBusinessHoursSchedule, createDefaultPaymentPageConfig } from '../mockData';
 import { translateAuthError } from '../services/storeService';
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
@@ -198,9 +198,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [websiteUrl, setWebsiteUrl] = useState(settings.websiteUrl || '');
   const [lastPublishedAt, setLastPublishedAt] = useState(settings.lastPublishedAt || '');
   const [shippingZones, setShippingZones] = useState<ShippingZone[]>(() =>
-    settings.shippingZones && settings.shippingZones.length > 0
+    Array.isArray(settings.shippingZones)
       ? JSON.parse(JSON.stringify(settings.shippingZones))
-      : createDefaultShippingZones()
+      : []
   );
   const [minOrder, setMinOrder] = useState<MinimumOrderConfig>(() => ({
     general: Number(settings.minOrder?.general || 0),
@@ -240,9 +240,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   }>({
     schedule: JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)),
     shippingZones: JSON.stringify(
-      settings.shippingZones && settings.shippingZones.length > 0
-        ? settings.shippingZones
-        : createDefaultShippingZones()
+      Array.isArray(settings.shippingZones) ? settings.shippingZones : []
     ),
     paymentConfig: JSON.stringify(
       settings.paymentConfig || createDefaultPaymentPageConfig()
@@ -376,10 +374,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setTargetAudience(settings.targetAudience || '');
     setWebsiteUrl(settings.websiteUrl || '');
     setLastPublishedAt(settings.lastPublishedAt || '');
-    const nextZones =
-      settings.shippingZones && settings.shippingZones.length > 0
-        ? JSON.parse(JSON.stringify(settings.shippingZones))
-        : createDefaultShippingZones();
+    const nextZones = Array.isArray(settings.shippingZones)
+      ? JSON.parse(JSON.stringify(settings.shippingZones))
+      : [];
     setShippingZones(nextZones);
     setMinOrder({
       general: Number(settings.minOrder?.general || 0),

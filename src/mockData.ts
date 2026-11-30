@@ -12,7 +12,6 @@ import {
   ShippingDeliveryType,
   ShippingZone
 } from './types';
-import { LIMA_METROPOLITANA_DISTRICTS, LIMA_PROVINCIAS, PROVINCIAS_DEPARTAMENTOS } from './data/peruRegions';
 
 export const initialSchedule: DaySchedule[] = [
   {
@@ -337,35 +336,6 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
   };
 };
 
-export const createDefaultShippingZones = (): ShippingZone[] => [
-  {
-    id: 'zone-lima-default',
-    name: 'Lima',
-    isActive: true,
-    regions: [...LIMA_METROPOLITANA_DISTRICTS],
-    deliveryTypes: [
-      {
-        ...createDefaultDeliveryType('motorizado'),
-        id: 'dt-lima-motorizado',
-        isReady: true,
-      },
-    ],
-  },
-  {
-    id: 'zone-provincias-default',
-    name: 'Provincias',
-    isActive: true,
-    regions: [...LIMA_PROVINCIAS, ...PROVINCIAS_DEPARTAMENTOS],
-    deliveryTypes: [
-      {
-        ...createDefaultDeliveryType('olva'),
-        id: 'dt-prov-olva',
-        isReady: true,
-      },
-    ],
-  },
-];
-
 export const createDefaultPaymentPageConfig = (): PaymentPageConfig => {
   const manualMethods: ManualPaymentMethod[] = [
     {
@@ -417,7 +387,7 @@ export const initialSettings: StoreSettings = {
   websiteUrl: '',
   lastPublishedAt: '',
   currency: 'PEN',
-  shippingZones: createDefaultShippingZones(),
+  shippingZones: [],
   paymentConfig: createDefaultPaymentPageConfig(),
   primaryColor: '#1e5144',
   isDarkMode: false,

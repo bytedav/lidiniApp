@@ -20,7 +20,6 @@ import {
 } from '../../components/Icons';
 import {
   createDefaultDeliveryType,
-  createDefaultShippingZones,
   DEFAULT_COURIER_NAMES,
   DEFAULT_PICKUP_HOURS,
   derivePickupDaysMode,
@@ -1994,18 +1993,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         onPublish={onPublish}
         settings={settings}
         onNavigateSubTab={onNavigateSubTab}
-        extraMenuItems={[
-          {
-            label: 'Restaurar zonas predeterminadas',
-            onClick: () => {
-              if (!canEdit) return;
-              setZones(createDefaultShippingZones());
-              setExpandedZoneId(null);
-              markDirty();
-              notifyAction('Zonas Lima y Provincias restauradas', 'info');
-            },
-          },
-        ]}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">

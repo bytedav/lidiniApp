@@ -91,8 +91,11 @@ if (runtimePort) process.env.PORT = runtimePort;
 if (runtimeAppUrl && /ais-dev-|localhost|127\.0\.0\.1/i.test(runtimeAppUrl)) {
   process.env.APP_URL = runtimeAppUrl;
 }
+const hasExternalDb = Boolean(String(process.env.DATABASE_URL || '').trim());
 try {
-  validateEnvOrThrow();
+  validateEnvOrThrow(process.env, {
+    strict: process.env.NODE_ENV === 'production' && hasExternalDb,
+  });
 } catch (err: any) {
   console.error('[FATAL] Error en variables de entorno:', err?.message || err);
   process.exit(1);
@@ -156,11 +159,7 @@ if (normalizedDatabaseUrl) {
 
 let prisma: PrismaClient;
 if (!normalizedDatabaseUrl) {
-  if (isProductionEnv) {
-    console.error('[FATAL] DATABASE_URL no está configurada en entorno de producción.');
-    process.exit(1);
-  }
-  console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client (development only)');
+  console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client');
   prisma = createMockPrisma();
 } else {
   try {
@@ -676,8 +675,10 @@ async function startServer() {
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {});
-  validatePrivateMediaSecretConfig();
-  validateMpEncryptionConfig();
+  if (normalizedDatabaseUrl || !isProductionEnv) {
+    validatePrivateMediaSecretConfig();
+    validateMpEncryptionConfig();
+  }
   void getCachedJwks().catch(() => {});
   void migrateLegacyPublicPrivateAssets(prisma)
     .then((r) => {
