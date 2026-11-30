@@ -3715,17 +3715,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           )}
 
           {canEdit && (
-            <>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-xs font-medium">
-                <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
-                <span>{relativeSaveLabel}</span>
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 px-1.5">
-                <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                <span>{hasUnsaved ? 'Cambios sin publicar' : 'Publicado'}</span>
-              </span>
-            </>
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 px-1.5">
+              <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+              <span>{hasUnsaved ? 'Cambios sin publicar' : 'Publicado'}</span>
+            </span>
           )}
 
           {canEdit && (
