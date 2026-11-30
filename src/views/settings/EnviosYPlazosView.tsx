@@ -1993,7 +1993,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         onPublish={onPublish}
         settings={settings}
         onNavigateSubTab={onNavigateSubTab}
-        hideMobileStickyPublish
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">

@@ -4633,8 +4633,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   disabled={isSavingPlanilla}
                   value={[]}
                   title="Sube tu archivo Excel o CSV"
-                  description="Formatos .XLSX o .CSV · Máx. 15 MB"
-                  browseLabel="Seleccionar archivo Excel / CSV"
+                  description=""
+                  browseLabel="Seleccionar archivo Excel"
                   onFilesAccepted={(files) => {
                     const f = files[0];
                     if (f) void handlePlanillaFileSelect(f);

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { SaveBar } from '../../components/ui/save-bar';
 import { AudioPlayerBox, VideoPlayerBox } from '../../components/MediaPlayers';
 import {
   Dialog,
@@ -204,8 +205,8 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
     setSaveStatus('unsaved');
   };
 
-  const handlePublish = async () => {
-    if (!canEdit) return;
+  const handlePublish = async (): Promise<boolean> => {
+    if (!canEdit) return false;
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
     {
@@ -219,11 +220,12 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       setHasPendingChanges(true);
       setSaveStatus('unsaved');
       notifyAction('No se pudo publicar en el servidor. Inténtalo de nuevo.', 'error');
-      return;
+      return false;
     }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
     notifyAction('Personalidad del vendedor publicada en vivo', 'success');
+    return true;
   };
 
   const toneOptions: Array<{
@@ -709,6 +711,24 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
           </div>
         </div>
       </section>
+
+      {canEdit && (
+        <SaveBar
+          className="md:hidden"
+          dirty={hasPendingChanges}
+          warnOnLeave={false}
+          message="Tienes cambios sin publicar"
+          savingMessage="Publicando..."
+          savedMessage="Publicado"
+          errorMessage="Error al publicar"
+          saveLabel="Publicar"
+          retryLabel="Reintentar"
+          onSave={async () => {
+            const ok = await handlePublish();
+            if (!ok) throw new Error('No se pudo publicar');
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -779,8 +799,8 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
     setSaveStatus('unsaved');
   };
 
-  const handlePublish = async () => {
-    if (!canEdit) return;
+  const handlePublish = async (): Promise<boolean> => {
+    if (!canEdit) return false;
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
     {
@@ -794,11 +814,12 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       setHasPendingChanges(true);
       setSaveStatus('unsaved');
       notifyAction('No se pudo publicar en el servidor. Inténtalo de nuevo.', 'error');
-      return;
+      return false;
     }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
     notifyAction('Reglas y mensajes publicados en vivo', 'success');
+    return true;
   };
 
   const toggleSituation = (label: string) => {
@@ -1243,6 +1264,24 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {canEdit && (
+        <SaveBar
+          className="md:hidden"
+          dirty={hasPendingChanges}
+          warnOnLeave={false}
+          message="Tienes cambios sin publicar"
+          savingMessage="Publicando..."
+          savedMessage="Publicado"
+          errorMessage="Error al publicar"
+          saveLabel="Publicar"
+          retryLabel="Reintentar"
+          onSave={async () => {
+            const ok = await handlePublish();
+            if (!ok) throw new Error('No se pudo publicar');
+          }}
+        />
+      )}
     </div>
   );
 };

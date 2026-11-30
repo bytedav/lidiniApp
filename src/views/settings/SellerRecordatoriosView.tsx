@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
+import { SaveBar } from '../../components/ui/save-bar';
 import {
   Dialog,
   DialogContent,
@@ -289,8 +290,8 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
     setSaveStatus('unsaved');
   };
 
-  const handlePublish = async () => {
-    if (!canEdit) return;
+  const handlePublish = async (): Promise<boolean> => {
+    if (!canEdit) return false;
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
     {
@@ -304,11 +305,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
       setHasPendingChanges(true);
       setSaveStatus('unsaved');
       notifyAction('No se pudo publicar en el servidor. Inténtalo de nuevo.', 'error');
-      return;
+      return false;
     }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
     notifyAction('Configuración de recordatorios publicada', 'success');
+    return true;
   };
 
   const renderStepCard = (stepKey: 'first' | 'second', indexNum: 1 | 2, title: string) => {
@@ -1136,6 +1138,24 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {canEdit && (
+        <SaveBar
+          className="md:hidden"
+          dirty={hasPendingChanges}
+          warnOnLeave={false}
+          message="Tienes cambios sin publicar"
+          savingMessage="Publicando..."
+          savedMessage="Publicado"
+          errorMessage="Error al publicar"
+          saveLabel="Publicar"
+          retryLabel="Reintentar"
+          onSave={async () => {
+            const ok = await handlePublish();
+            if (!ok) throw new Error('No se pudo publicar');
+          }}
+        />
+      )}
     </div>
   );
 };

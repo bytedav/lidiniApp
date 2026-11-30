@@ -216,7 +216,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
         onPublish={onPublish}
         settings={settings}
         onNavigateSubTab={onNavigateSubTab}
-        hideMobileStickyPublish
       />
 
       {/* Perfil de la tienda */}

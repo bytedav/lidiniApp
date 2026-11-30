@@ -29,10 +29,9 @@ interface SellerPageHeaderProps {
   saveStatus: SaveSyncStatus;
   lastPublishedAt?: string;
   hasPendingChanges: boolean;
-  onPublish: () => void | Promise<void>;
+  onPublish: () => void | Promise<unknown>;
   settings: StoreSettings;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
-  hideMobileStickyPublish?: boolean;
   extraMenuItems?: Array<{
     label: string;
     onClick: () => void;
@@ -68,7 +67,6 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
   onPublish,
   settings,
   onNavigateSubTab,
-  hideMobileStickyPublish = false,
   extraMenuItems = [],
 }) => {
   const perms = resolveStorePermissions(settings);
@@ -271,25 +269,6 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       {!canEdit && (
         <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
           Tienes rol <strong>Usuario</strong>. Puedes revisar esta configuración en modo solo lectura; solo propietarios o administradores pueden editar o publicar cambios.
-        </div>
-      )}
-
-      {/* Mobile Sticky Bottom Publish Bar (< md) */}
-      {canEdit && !hideMobileStickyPublish && (
-        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200/80 px-3 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
-          <Button
-            type="button"
-            onClick={() => void onPublish()}
-            disabled={saveStatus === 'saving'}
-            className={`w-full h-12 rounded-xl text-sm font-semibold gap-1.5 ${
-              hasPendingChanges || saveStatus === 'saved-now'
-                ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
-                : 'bg-[#164e43]/85 hover:bg-[#164e43] text-white'
-            }`}
-          >
-            <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
-            <span>Publicar</span>
-          </Button>
         </div>
       )}
     </>
