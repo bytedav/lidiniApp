@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Product, ProductVariant, ProductWholesaleTier } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
@@ -432,6 +433,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     if (!q) return savedCategoryList;
     return savedCategoryList.filter((c) => c.toLowerCase().includes(q));
   }, [savedCategoryList, categorySearchQuery]);
+
+  const categoryOptionsScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualizeCategories =
+    isOpen && isCategoryMenuOpen && filteredCategoryOptions.length > 12;
+  const categoryOptionsVirtualizer = useVirtualizer({
+    count: shouldVirtualizeCategories ? filteredCategoryOptions.length : 0,
+    getScrollElement: () => categoryOptionsScrollRef.current,
+    estimateSize: () => 36,
+    overscan: 6,
+    getItemKey: (idx) => filteredCategoryOptions[idx] ?? idx,
+  });
+  const categoryOptionVirtualItems = shouldVirtualizeCategories
+    ? categoryOptionsVirtualizer.getVirtualItems()
+    : [];
+
+  useEffect(() => {
+    if (!shouldVirtualizeCategories) return;
+    const raf = window.requestAnimationFrame(() => categoryOptionsVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [shouldVirtualizeCategories, filteredCategoryOptions.length, categoryOptionsVirtualizer]);
 
   if (!isOpen) return null;
 
@@ -1568,31 +1589,79 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       )}
 
                       {filteredCategoryOptions.length > 0 ? (
-                        <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
-                          {filteredCategoryOptions.map((catItem) => {
-                            const selected =
-                              catItem.trim().toLowerCase() === trimmedCategory.toLowerCase();
-                            return (
-                              <button
-                                key={catItem}
-                                type="button"
-                                onClick={() => {
-                                  setCategory(catItem);
-                                  setCategorySearchQuery('');
-                                  setIsCategoryMenuOpen(false);
-                                  setIsDirty(true);
-                                }}
-                                className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors ${
-                                  selected
-                                    ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
-                                    : 'hover:bg-slate-50 text-slate-700'
-                                }`}
-                              >
-                                <span className="truncate">{catItem}</span>
-                                {selected && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
-                              </button>
-                            );
-                          })}
+                        <div ref={categoryOptionsScrollRef} className="max-h-48 overflow-y-auto">
+                          {shouldVirtualizeCategories && categoryOptionVirtualItems.length > 0 ? (
+                            <div
+                              style={{
+                                height: `${categoryOptionsVirtualizer.getTotalSize()}px`,
+                                width: '100%',
+                                position: 'relative',
+                              }}
+                            >
+                              {categoryOptionVirtualItems.map((vi) => {
+                                const catItem = filteredCategoryOptions[vi.index];
+                                if (!catItem) return null;
+                                const selected =
+                                  catItem.trim().toLowerCase() === trimmedCategory.toLowerCase();
+                                return (
+                                  <button
+                                    key={catItem}
+                                    type="button"
+                                    data-index={vi.index}
+                                    ref={categoryOptionsVirtualizer.measureElement}
+                                    style={{
+                                      position: 'absolute',
+                                      top: 0,
+                                      left: 0,
+                                      width: '100%',
+                                      transform: `translateY(${vi.start}px)`,
+                                    }}
+                                    onClick={() => {
+                                      setCategory(catItem);
+                                      setCategorySearchQuery('');
+                                      setIsCategoryMenuOpen(false);
+                                      setIsDirty(true);
+                                    }}
+                                    className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors border-b border-slate-100 ${
+                                      selected
+                                        ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                        : 'hover:bg-slate-50 text-slate-700'
+                                    }`}
+                                  >
+                                    <span className="truncate">{catItem}</span>
+                                    {selected && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-slate-100">
+                              {filteredCategoryOptions.map((catItem) => {
+                                const selected =
+                                  catItem.trim().toLowerCase() === trimmedCategory.toLowerCase();
+                                return (
+                                  <button
+                                    key={catItem}
+                                    type="button"
+                                    onClick={() => {
+                                      setCategory(catItem);
+                                      setCategorySearchQuery('');
+                                      setIsCategoryMenuOpen(false);
+                                      setIsDirty(true);
+                                    }}
+                                    className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors ${
+                                      selected
+                                        ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                        : 'hover:bg-slate-50 text-slate-700'
+                                    }`}
+                                  >
+                                    <span className="truncate">{catItem}</span>
+                                    {selected && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         !trimmedCategory && (

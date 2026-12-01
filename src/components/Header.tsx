@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { playNotificationSound } from '../utils/notificationSound';
 import {
   PUSH_STATE_CHANGED_EVENT,
@@ -546,6 +547,22 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     isOpen: isNotificationsOpen,
     onNewsSeen,
   });
+
+  const announcementsScrollRef = useRef<HTMLDivElement>(null);
+  const shouldVirtualizeAnnouncements = isNotificationsOpen && announcements.length > 10;
+  const announcementsVirtualizer = useVirtualizer({
+    count: shouldVirtualizeAnnouncements ? announcements.length : 0,
+    getScrollElement: () => announcementsScrollRef.current,
+    estimateSize: () => 88,
+    overscan: 6,
+    getItemKey: (index) => announcements[index]?.id ?? index,
+  });
+
+  useEffect(() => {
+    if (!shouldVirtualizeAnnouncements) return;
+    const raf = window.requestAnimationFrame(() => announcementsVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [shouldVirtualizeAnnouncements, announcements.length, announcementsVirtualizer]);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
@@ -3022,56 +3039,110 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   </button>
                 )}
 
-                {announcements.length > 0 && (
-                  <div className="space-y-1.5">
-                    {announcements.map((item, idx) => {
-                      const isStoreSpecific = Boolean(item.storeId);
-                      const bName = item.badge || 'NUEVO';
-                      const cfg = NEWS_BADGE_CONFIG[bName] || {
-                        bg: 'bg-emerald-100',
-                        text: 'text-emerald-800',
-                        border: 'border-emerald-200',
-                      };
-                      return (
-                        <div
-                          key={item.id || idx}
-                          className={`space-y-1 ${
-                            isStoreSpecific
-                              ? 'bg-amber-50/70 p-2 rounded-xl border border-amber-200/80 shadow-2xs'
-                              : idx > 0
-                                ? 'pt-1.5 border-t border-slate-100'
-                                : 'pt-0.5'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-xs md:text-[0.6875rem] font-bold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
-                            >
-                              {bName}
+                {announcements.length > 0 && (() => {
+                  const renderAnnouncementCard = (item: (typeof announcements)[number], idx: number) => {
+                    const isStoreSpecific = Boolean(item.storeId);
+                    const bName = item.badge || 'NUEVO';
+                    const cfg = NEWS_BADGE_CONFIG[bName] || {
+                      bg: 'bg-emerald-100',
+                      text: 'text-emerald-800',
+                      border: 'border-emerald-200',
+                    };
+                    return (
+                      <div
+                        className={`space-y-1 ${
+                          isStoreSpecific
+                            ? 'bg-amber-50/70 p-2 rounded-xl border border-amber-200/80 shadow-2xs'
+                            : idx > 0
+                              ? 'pt-1.5 border-t border-slate-100'
+                              : 'pt-0.5'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-xs md:text-[0.6875rem] font-bold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                          >
+                            {bName}
+                          </span>
+                          {isStoreSpecific && (
+                            <span className="text-xs md:text-[0.6875rem] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
+                              Para tu negocio
                             </span>
-                            {isStoreSpecific && (
-                              <span className="text-xs md:text-[0.6875rem] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
-                                Para tu negocio
-                              </span>
-                            )}
-                            <span className="text-xs md:text-[0.6875rem] text-slate-400 font-medium">
-                              {item.dateStr ||
-                                (item.createdAt
-                                  ? new Date(item.createdAt).toLocaleString('es-PE')
-                                  : '')}
-                            </span>
-                          </div>
-                          <h4 className="font-bold text-slate-900 text-sm md:text-[0.78125rem] leading-snug">
-                            {item.title}
-                          </h4>
-                          <p className="text-slate-600 text-xs leading-snug whitespace-pre-line">
-                            {item.description || item.desc || ''}
-                          </p>
+                          )}
+                          <span className="text-xs md:text-[0.6875rem] text-slate-400 font-medium">
+                            {item.dateStr ||
+                              (item.createdAt
+                                ? new Date(item.createdAt).toLocaleString('es-PE')
+                                : '')}
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        <h4 className="font-bold text-slate-900 text-sm md:text-[0.78125rem] leading-snug">
+                          {item.title}
+                        </h4>
+                        <p className="text-slate-600 text-xs leading-snug whitespace-pre-line">
+                          {item.description || item.desc || ''}
+                        </p>
+                      </div>
+                    );
+                  };
+
+                  if (!shouldVirtualizeAnnouncements) {
+                    return (
+                      <div className="space-y-1.5">
+                        {announcements.map((item, idx) => (
+                          <React.Fragment key={item.id || idx}>
+                            {renderAnnouncementCard(item, idx)}
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    );
+                  }
+
+                  const virtualRows = announcementsVirtualizer.getVirtualItems();
+                  return (
+                    <div ref={announcementsScrollRef} className="max-h-[16rem] overflow-y-auto pr-0.5">
+                      {virtualRows.length > 0 ? (
+                        <div
+                          style={{
+                            height: `${announcementsVirtualizer.getTotalSize()}px`,
+                            width: '100%',
+                            position: 'relative',
+                          }}
+                        >
+                          {virtualRows.map((virtualRow) => {
+                            const item = announcements[virtualRow.index];
+                            if (!item) return null;
+                            return (
+                              <div
+                                key={item.id || virtualRow.index}
+                                data-index={virtualRow.index}
+                                ref={announcementsVirtualizer.measureElement}
+                                style={{
+                                  position: 'absolute',
+                                  top: 0,
+                                  left: 0,
+                                  width: '100%',
+                                  transform: `translateY(${virtualRow.start}px)`,
+                                }}
+                                className="pb-1.5"
+                              >
+                                {renderAnnouncementCard(item, virtualRow.index)}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {announcements.slice(0, 10).map((item, idx) => (
+                            <React.Fragment key={item.id || idx}>
+                              {renderAnnouncementCard(item, idx)}
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             ) : isLoadingAnnouncements ? (
               <div className="py-5 flex flex-col items-center justify-center text-slate-400 gap-1.5 m-auto">

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ContactCustomFieldDTO,
   ContactOptInStatus,
@@ -217,6 +218,68 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
     }
     return [];
   }, [contact.favoriteProducts]);
+
+  const shouldVirtualizeOrders = contact.recentOrders.length > 12;
+  const desktopOrdersScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopOrdersVirtualizer = useVirtualizer({
+    count: shouldVirtualizeOrders ? contact.recentOrders.length : 0,
+    getScrollElement: () => desktopOrdersScrollRef.current,
+    estimateSize: () => 74,
+    overscan: 6,
+    getItemKey: (idx) => contact.recentOrders[idx]?.id ?? idx,
+  });
+  const desktopOrderVirtualItems = shouldVirtualizeOrders
+    ? desktopOrdersVirtualizer.getVirtualItems()
+    : [];
+
+  const mobileOrdersScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileOrdersVirtualizer = useVirtualizer({
+    count: shouldVirtualizeOrders && pedidosExpanded ? contact.recentOrders.length : 0,
+    getScrollElement: () => mobileOrdersScrollRef.current,
+    estimateSize: () => 78,
+    overscan: 6,
+    getItemKey: (idx) => contact.recentOrders[idx]?.id ?? idx,
+  });
+  const mobileOrderVirtualItems =
+    shouldVirtualizeOrders && pedidosExpanded ? mobileOrdersVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!shouldVirtualizeOrders || !pedidosExpanded) return;
+    const raf = window.requestAnimationFrame(() => mobileOrdersVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [shouldVirtualizeOrders, pedidosExpanded, mobileOrdersVirtualizer]);
+
+  const shouldVirtualizeTimeline = timelineEvents.length > 12;
+  const desktopTimelineScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopTimelineVirtualizer = useVirtualizer({
+    count: shouldVirtualizeTimeline && historialExpanded ? timelineEvents.length : 0,
+    getScrollElement: () => desktopTimelineScrollRef.current,
+    estimateSize: () => 50,
+    overscan: 6,
+    getItemKey: (idx) => timelineEvents[idx]?.id ?? idx,
+  });
+  const desktopTimelineVirtualItems =
+    shouldVirtualizeTimeline && historialExpanded ? desktopTimelineVirtualizer.getVirtualItems() : [];
+
+  const mobileTimelineScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileTimelineVirtualizer = useVirtualizer({
+    count: shouldVirtualizeTimeline && historialExpanded ? timelineEvents.length : 0,
+    getScrollElement: () => mobileTimelineScrollRef.current,
+    estimateSize: () => 48,
+    overscan: 6,
+    getItemKey: (idx) => timelineEvents[idx]?.id ?? idx,
+  });
+  const mobileTimelineVirtualItems =
+    shouldVirtualizeTimeline && historialExpanded ? mobileTimelineVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!shouldVirtualizeTimeline || !historialExpanded) return;
+    const raf = window.requestAnimationFrame(() => {
+      desktopTimelineVirtualizer.measure();
+      mobileTimelineVirtualizer.measure();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [shouldVirtualizeTimeline, historialExpanded, desktopTimelineVirtualizer, mobileTimelineVirtualizer]);
 
   return (
     <div className="min-h-full md:flex-1 md:min-h-0 md:overflow-y-auto">
@@ -545,6 +608,73 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
               <h2 className="text-sm font-bold text-slate-900">Pedidos</h2>
               {contact.recentOrders.length === 0 ? (
                 <p className="text-[0.8125rem] text-slate-400">Sin pedidos</p>
+              ) : shouldVirtualizeOrders ? (
+                <div
+                  ref={desktopOrdersScrollRef}
+                  className="rounded-xl border border-slate-200/80 max-h-80 overflow-y-auto"
+                >
+                  <div
+                    style={{
+                      height: `${desktopOrdersVirtualizer.getTotalSize()}px`,
+                      width: '100%',
+                      position: 'relative',
+                    }}
+                  >
+                    {(desktopOrderVirtualItems.length > 0
+                      ? desktopOrderVirtualItems
+                      : contact.recentOrders.slice(0, 12).map((_, index) => ({
+                          index,
+                          start: index * 74,
+                        }))
+                    ).map((vi) => {
+                      const ord = contact.recentOrders[vi.index];
+                      if (!ord) return null;
+                      const badge = getOrderBadgeStyle(ord);
+                      const firstItemName = ord.items?.[0]?.name || 'Pedido';
+                      return (
+                        <button
+                          key={ord.id}
+                          type="button"
+                          data-index={vi.index}
+                          ref={
+                            desktopOrderVirtualItems.length > 0
+                              ? desktopOrdersVirtualizer.measureElement
+                              : undefined
+                          }
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            transform: `translateY(${vi.start}px)`,
+                          }}
+                          onClick={() => onSelectOrder?.(ord)}
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 bg-white hover:bg-slate-50 text-left transition-colors cursor-pointer border-b border-slate-100"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-[0.8125rem] font-bold text-slate-900 tabular-nums">
+                              #{ord.orderNumber}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {firstItemName} · {formatShortDateEs(ord.createdAt)}
+                            </p>
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs md:text-[0.6875rem] font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[0.8125rem] font-bold text-slate-900 tabular-nums">
+                              {formatCurrencyPen(ord.amount)}
+                            </span>
+                            <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : (
                 <div className="rounded-xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden">
                   {contact.recentOrders.map((ord) => {
@@ -609,29 +739,92 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                     {timelineEvents[0].title}: {formatShortDateEs(timelineEvents[0].occurredAt)}
                   </p>
                 )}
-                <CollapsibleContent className="pt-2.5 space-y-2.5 animate-fade-in">
-                  {timelineEvents.map((ev, idx) => (
-                    <div key={ev.id} className="flex items-start gap-3 relative">
-                      <div className="flex flex-col items-center pt-1.5">
-                        <span
-                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                            idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
-                          }`}
-                        />
-                        {idx < timelineEvents.length - 1 && (
-                          <span className="w-px h-6 bg-slate-200 mt-1" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[0.8125rem] font-semibold text-slate-900 leading-snug">
-                          {ev.title}
-                        </p>
-                        <p className="text-xs text-slate-400 tabular-nums mt-0.5">
-                          {formatShortDateEs(ev.occurredAt)}
-                        </p>
+                <CollapsibleContent className="pt-2.5 animate-fade-in">
+                  {shouldVirtualizeTimeline ? (
+                    <div ref={desktopTimelineScrollRef} className="max-h-80 overflow-y-auto pr-1">
+                      <div
+                        style={{
+                          height: `${desktopTimelineVirtualizer.getTotalSize()}px`,
+                          width: '100%',
+                          position: 'relative',
+                        }}
+                      >
+                        {(desktopTimelineVirtualItems.length > 0
+                          ? desktopTimelineVirtualItems
+                          : timelineEvents.slice(0, 12).map((_, index) => ({
+                              index,
+                              start: index * 50,
+                            }))
+                        ).map((vi) => {
+                          const ev = timelineEvents[vi.index];
+                          if (!ev) return null;
+                          return (
+                            <div
+                              key={ev.id}
+                              data-index={vi.index}
+                              ref={
+                                desktopTimelineVirtualItems.length > 0
+                                  ? desktopTimelineVirtualizer.measureElement
+                                  : undefined
+                              }
+                              style={{
+                                position: 'absolute',
+                                top: 0,
+                                left: 0,
+                                width: '100%',
+                                transform: `translateY(${vi.start}px)`,
+                              }}
+                              className="flex items-start gap-3 pb-2.5"
+                            >
+                              <div className="flex flex-col items-center pt-1.5">
+                                <span
+                                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                    vi.index === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                                  }`}
+                                />
+                                {vi.index < timelineEvents.length - 1 && (
+                                  <span className="w-px h-6 bg-slate-200 mt-1" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[0.8125rem] font-semibold text-slate-900 leading-snug">
+                                  {ev.title}
+                                </p>
+                                <p className="text-xs text-slate-400 tabular-nums mt-0.5">
+                                  {formatShortDateEs(ev.occurredAt)}
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  ))}
+                  ) : (
+                    <div className="space-y-2.5">
+                      {timelineEvents.map((ev, idx) => (
+                        <div key={ev.id} className="flex items-start gap-3 relative">
+                          <div className="flex flex-col items-center pt-1.5">
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                              }`}
+                            />
+                            {idx < timelineEvents.length - 1 && (
+                              <span className="w-px h-6 bg-slate-200 mt-1" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[0.8125rem] font-semibold text-slate-900 leading-snug">
+                              {ev.title}
+                            </p>
+                            <p className="text-xs text-slate-400 tabular-nums mt-0.5">
+                              {formatShortDateEs(ev.occurredAt)}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CollapsibleContent>
               </Collapsible>
             </Card>
@@ -891,42 +1084,108 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           </button>
 
           {pedidosExpanded && (
-            <div className="border-t border-slate-100 divide-y divide-slate-100">
+            <div className="border-t border-slate-100">
               {contact.recentOrders.length === 0 ? (
                 <p className="px-3.5 py-2.5 text-xs text-slate-400">Sin pedidos</p>
-              ) : (
-                contact.recentOrders.map((ord) => {
-                  const badge = getOrderBadgeStyle(ord);
-                  const firstItemName = ord.items?.[0]?.name || 'Pedido';
-                  return (
-                    <button
-                      key={ord.id}
-                      type="button"
-                      onClick={() => onSelectOrder?.(ord)}
-                      className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 text-left cursor-pointer"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-sm font-bold text-slate-900 tabular-nums">
-                          #{ord.orderNumber}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate">
-                          {firstItemName} · {formatShortDateEs(ord.createdAt)}
-                        </p>
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-semibold ${badge.className}`}
+              ) : shouldVirtualizeOrders ? (
+                <div ref={mobileOrdersScrollRef} className="max-h-80 overflow-y-auto">
+                  <div
+                    style={{
+                      height: `${mobileOrdersVirtualizer.getTotalSize()}px`,
+                      width: '100%',
+                      position: 'relative',
+                    }}
+                  >
+                    {(mobileOrderVirtualItems.length > 0
+                      ? mobileOrderVirtualItems
+                      : contact.recentOrders.slice(0, 12).map((_, index) => ({
+                          index,
+                          start: index * 78,
+                        }))
+                    ).map((vi) => {
+                      const ord = contact.recentOrders[vi.index];
+                      if (!ord) return null;
+                      const badge = getOrderBadgeStyle(ord);
+                      const firstItemName = ord.items?.[0]?.name || 'Pedido';
+                      return (
+                        <button
+                          key={ord.id}
+                          type="button"
+                          data-index={vi.index}
+                          ref={
+                            mobileOrderVirtualItems.length > 0
+                              ? mobileOrdersVirtualizer.measureElement
+                              : undefined
+                          }
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            transform: `translateY(${vi.start}px)`,
+                          }}
+                          onClick={() => onSelectOrder?.(ord)}
+                          className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 text-left cursor-pointer border-b border-slate-100"
                         >
-                          {badge.label}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-sm font-bold text-slate-900 tabular-nums">
-                          {formatCurrencyPen(ord.amount)}
-                        </span>
-                        <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                      </div>
-                    </button>
-                  );
-                })
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm font-bold text-slate-900 tabular-nums">
+                              #{ord.orderNumber}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {firstItemName} · {formatShortDateEs(ord.createdAt)}
+                            </p>
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-sm font-bold text-slate-900 tabular-nums">
+                              {formatCurrencyPen(ord.amount)}
+                            </span>
+                            <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {contact.recentOrders.map((ord) => {
+                    const badge = getOrderBadgeStyle(ord);
+                    const firstItemName = ord.items?.[0]?.name || 'Pedido';
+                    return (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => onSelectOrder?.(ord)}
+                        className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 text-left cursor-pointer"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-bold text-slate-900 tabular-nums">
+                            #{ord.orderNumber}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {firstItemName} · {formatShortDateEs(ord.createdAt)}
+                          </p>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-semibold ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-sm font-bold text-slate-900 tabular-nums">
+                            {formatCurrencyPen(ord.amount)}
+                          </span>
+                          <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
@@ -957,27 +1216,88 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           </button>
 
           {historialExpanded && (
-            <div className="px-3.5 pb-3 pt-2.5 border-t border-slate-100 space-y-2.5">
-              {timelineEvents.map((ev, idx) => (
-                <div key={ev.id} className="flex items-start gap-2.5">
-                  <div className="flex flex-col items-center pt-1.5">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
-                      }`}
-                    />
-                    {idx < timelineEvents.length - 1 && (
-                      <span className="w-px h-5 bg-slate-200 mt-1" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{ev.title}</p>
-                    <p className="text-xs text-slate-400 tabular-nums">
-                      {formatShortDateEs(ev.occurredAt)}
-                    </p>
+            <div className="px-3.5 pb-3 pt-2.5 border-t border-slate-100">
+              {shouldVirtualizeTimeline ? (
+                <div ref={mobileTimelineScrollRef} className="max-h-80 overflow-y-auto pr-1">
+                  <div
+                    style={{
+                      height: `${mobileTimelineVirtualizer.getTotalSize()}px`,
+                      width: '100%',
+                      position: 'relative',
+                    }}
+                  >
+                    {(mobileTimelineVirtualItems.length > 0
+                      ? mobileTimelineVirtualItems
+                      : timelineEvents.slice(0, 12).map((_, index) => ({
+                          index,
+                          start: index * 48,
+                        }))
+                    ).map((vi) => {
+                      const ev = timelineEvents[vi.index];
+                      if (!ev) return null;
+                      return (
+                        <div
+                          key={ev.id}
+                          data-index={vi.index}
+                          ref={
+                            mobileTimelineVirtualItems.length > 0
+                              ? mobileTimelineVirtualizer.measureElement
+                              : undefined
+                          }
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            transform: `translateY(${vi.start}px)`,
+                          }}
+                          className="flex items-start gap-2.5 pb-2.5"
+                        >
+                          <div className="flex flex-col items-center pt-1.5">
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                vi.index === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                              }`}
+                            />
+                            {vi.index < timelineEvents.length - 1 && (
+                              <span className="w-px h-5 bg-slate-200 mt-1" />
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-slate-900">{ev.title}</p>
+                            <p className="text-xs text-slate-400 tabular-nums">
+                              {formatShortDateEs(ev.occurredAt)}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-2.5">
+                  {timelineEvents.map((ev, idx) => (
+                    <div key={ev.id} className="flex items-start gap-2.5">
+                      <div className="flex flex-col items-center pt-1.5">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                            idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                          }`}
+                        />
+                        {idx < timelineEvents.length - 1 && (
+                          <span className="w-px h-5 bg-slate-200 mt-1" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">{ev.title}</p>
+                        <p className="text-xs text-slate-400 tabular-nums">
+                          {formatShortDateEs(ev.occurredAt)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

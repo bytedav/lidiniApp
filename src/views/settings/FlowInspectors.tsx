@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { notifyAction } from '../../components/ActionToast';
 import { AudioPlayerBox } from '../../components/MediaPlayers';
 import {
@@ -881,6 +882,49 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
     products.forEach((p) => p.category && set.add(p.category));
     return Array.from(set);
   }, [settings.categoriesFull, products]);
+
+  const filteredRuleProducts = useMemo(() => {
+    const q = ruleSearchTerm.trim().toLowerCase();
+    return q ? products.filter((p) => p.name.toLowerCase().includes(q)) : products;
+  }, [products, ruleSearchTerm]);
+
+  const filteredRuleCats = useMemo(() => {
+    const q = ruleSearchTerm.trim().toLowerCase();
+    return q ? categoriesList.filter((cat) => cat.toLowerCase().includes(q)) : categoriesList;
+  }, [categoriesList, ruleSearchTerm]);
+
+  const isRuleProdOpen = Boolean(openRuleSearchId?.endsWith(':prod'));
+  const isRuleCatOpen = Boolean(openRuleSearchId?.endsWith(':cat'));
+  const ruleProdScrollRef = useRef<HTMLDivElement>(null);
+  const ruleCatScrollRef = useRef<HTMLDivElement>(null);
+
+  const ruleProdVirtualizer = useVirtualizer({
+    count: isRuleProdOpen ? filteredRuleProducts.length : 0,
+    getScrollElement: () => ruleProdScrollRef.current,
+    estimateSize: () => 38,
+    overscan: 6,
+    getItemKey: (index) => filteredRuleProducts[index]?.id ?? index,
+  });
+
+  const ruleCatVirtualizer = useVirtualizer({
+    count: isRuleCatOpen ? filteredRuleCats.length : 0,
+    getScrollElement: () => ruleCatScrollRef.current,
+    estimateSize: () => 38,
+    overscan: 6,
+    getItemKey: (index) => filteredRuleCats[index] ?? index,
+  });
+
+  useEffect(() => {
+    if (!isRuleProdOpen) return;
+    const raf = window.requestAnimationFrame(() => ruleProdVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [isRuleProdOpen, filteredRuleProducts.length, ruleProdVirtualizer]);
+
+  useEffect(() => {
+    if (!isRuleCatOpen) return;
+    const raf = window.requestAnimationFrame(() => ruleCatVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [isRuleCatOpen, filteredRuleCats.length, ruleCatVirtualizer]);
 
   const presetOriginal = useMemo(() => {
     if (!node.presetKey && !node.id.includes('-')) return null;
@@ -2889,9 +2933,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     const matchedProd = products.find((p) => p.id === rule.productId);
                     const isSearchingProd = openRuleSearchId === `${rule.id}:prod`;
                     const isSearchingCat = openRuleSearchId === `${rule.id}:cat`;
-                    const filteredCats = categoriesList.filter((cat) =>
-                      cat.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
-                    );
+                    const ruleProdVirtualItems = isSearchingProd ? ruleProdVirtualizer.getVirtualItems() : [];
+                    const ruleCatVirtualItems = isSearchingCat ? ruleCatVirtualizer.getVirtualItems() : [];
                     return (
                       <div key={rule.id} className="space-y-1.5">
                         <div className="flex items-center gap-2">
@@ -2997,37 +3040,80 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 placeholder="Buscar producto..."
                                 className="h-11 md:h-8 px-3 rounded-xl border-2 border-[#164e43] text-base md:text-xs"
                               />
-                              <div className="max-h-40 overflow-y-auto space-y-0.5">
-                                {products
-                                  .filter((p) =>
-                                    p.name.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
-                                  )
-                                  .slice(0, 12)
-                                  .map((p) => (
-                                    <button
-                                      key={p.id}
-                                      type="button"
-                                      onClick={() => {
-                                        onUpdateNode(node.id, (n) => ({
-                                          ...n,
-                                          autoRules: (n.autoRules || []).map((r) =>
-                                            r.id === rule.id ? { ...r, productId: p.id } : r
-                                          ),
-                                        }));
-                                        setOpenRuleSearchId(null);
-                                      }}
-                                      className="w-full min-h-11 md:min-h-0 text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] flex items-center justify-between gap-2 cursor-pointer select-none"
-                                    >
-                                      <span className="truncate">{p.name}</span>
-                                      <span className="text-xs md:text-[0.65625rem] text-slate-400 shrink-0">
-                                        {p.sku || p.id.slice(0, 6)}
-                                      </span>
-                                    </button>
-                                  ))}
-                                {products.filter((p) =>
-                                  p.name.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
-                                ).length === 0 && (
+                              <div ref={ruleProdScrollRef} className="max-h-40 overflow-y-auto">
+                                {filteredRuleProducts.length === 0 ? (
                                   <p className="px-2.5 py-2 text-xs text-slate-400">Sin resultados</p>
+                                ) : ruleProdVirtualItems.length > 0 ? (
+                                  <div
+                                    style={{
+                                      height: `${ruleProdVirtualizer.getTotalSize()}px`,
+                                      width: '100%',
+                                      position: 'relative',
+                                    }}
+                                  >
+                                    {ruleProdVirtualItems.map((virtualRow) => {
+                                      const p = filteredRuleProducts[virtualRow.index];
+                                      if (!p) return null;
+                                      return (
+                                        <div
+                                          key={p.id}
+                                          data-index={virtualRow.index}
+                                          ref={ruleProdVirtualizer.measureElement}
+                                          style={{
+                                            position: 'absolute',
+                                            top: 0,
+                                            left: 0,
+                                            width: '100%',
+                                            transform: `translateY(${virtualRow.start}px)`,
+                                          }}
+                                          className="pb-0.5"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              onUpdateNode(node.id, (n) => ({
+                                                ...n,
+                                                autoRules: (n.autoRules || []).map((r) =>
+                                                  r.id === rule.id ? { ...r, productId: p.id } : r
+                                                ),
+                                              }));
+                                              setOpenRuleSearchId(null);
+                                            }}
+                                            className="w-full min-h-11 md:min-h-0 text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] flex items-center justify-between gap-2 cursor-pointer select-none"
+                                          >
+                                            <span className="truncate">{p.name}</span>
+                                            <span className="text-xs md:text-[0.65625rem] text-slate-400 shrink-0">
+                                              {p.sku || p.id.slice(0, 6)}
+                                            </span>
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="space-y-0.5">
+                                    {filteredRuleProducts.slice(0, 15).map((p) => (
+                                      <button
+                                        key={p.id}
+                                        type="button"
+                                        onClick={() => {
+                                          onUpdateNode(node.id, (n) => ({
+                                            ...n,
+                                            autoRules: (n.autoRules || []).map((r) =>
+                                              r.id === rule.id ? { ...r, productId: p.id } : r
+                                            ),
+                                          }));
+                                          setOpenRuleSearchId(null);
+                                        }}
+                                        className="w-full min-h-11 md:min-h-0 text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] flex items-center justify-between gap-2 cursor-pointer select-none"
+                                      >
+                                        <span className="truncate">{p.name}</span>
+                                        <span className="text-xs md:text-[0.65625rem] text-slate-400 shrink-0">
+                                          {p.sku || p.id.slice(0, 6)}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
                                 )}
                               </div>
                             </PopoverContent>
@@ -3066,29 +3152,76 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 placeholder="Buscar categoría..."
                                 className="h-11 md:h-8 px-3 rounded-xl border-2 border-[#164e43] text-base md:text-xs"
                               />
-                              <div className="max-h-40 overflow-y-auto space-y-0.5">
-                                {filteredCats.map((cat) => (
-                                  <button
-                                    key={cat}
-                                    type="button"
-                                    onClick={() => {
-                                      onUpdateNode(node.id, (n) => ({
-                                        ...n,
-                                        autoRules: (n.autoRules || []).map((r) =>
-                                          r.id === rule.id ? { ...r, categoryName: cat } : r
-                                        ),
-                                      }));
-                                      setOpenRuleSearchId(null);
-                                    }}
-                                    className="w-full min-h-11 md:min-h-0 flex items-center text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] cursor-pointer select-none"
-                                  >
-                                    {cat}
-                                  </button>
-                                ))}
-                                {filteredCats.length === 0 && (
+                              <div ref={ruleCatScrollRef} className="max-h-40 overflow-y-auto">
+                                {filteredRuleCats.length === 0 ? (
                                   <p className="px-2.5 py-2 text-xs text-slate-400">
                                     Sin resultados
                                   </p>
+                                ) : ruleCatVirtualItems.length > 0 ? (
+                                  <div
+                                    style={{
+                                      height: `${ruleCatVirtualizer.getTotalSize()}px`,
+                                      width: '100%',
+                                      position: 'relative',
+                                    }}
+                                  >
+                                    {ruleCatVirtualItems.map((virtualRow) => {
+                                      const cat = filteredRuleCats[virtualRow.index];
+                                      if (!cat) return null;
+                                      return (
+                                        <div
+                                          key={cat}
+                                          data-index={virtualRow.index}
+                                          ref={ruleCatVirtualizer.measureElement}
+                                          style={{
+                                            position: 'absolute',
+                                            top: 0,
+                                            left: 0,
+                                            width: '100%',
+                                            transform: `translateY(${virtualRow.start}px)`,
+                                          }}
+                                          className="pb-0.5"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              onUpdateNode(node.id, (n) => ({
+                                                ...n,
+                                                autoRules: (n.autoRules || []).map((r) =>
+                                                  r.id === rule.id ? { ...r, categoryName: cat } : r
+                                                ),
+                                              }));
+                                              setOpenRuleSearchId(null);
+                                            }}
+                                            className="w-full min-h-11 md:min-h-0 flex items-center text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] cursor-pointer select-none"
+                                          >
+                                            {cat}
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="space-y-0.5">
+                                    {filteredRuleCats.slice(0, 15).map((cat) => (
+                                      <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() => {
+                                          onUpdateNode(node.id, (n) => ({
+                                            ...n,
+                                            autoRules: (n.autoRules || []).map((r) =>
+                                              r.id === rule.id ? { ...r, categoryName: cat } : r
+                                            ),
+                                          }));
+                                          setOpenRuleSearchId(null);
+                                        }}
+                                        className="w-full min-h-11 md:min-h-0 flex items-center text-left px-2.5 py-2 md:py-1.5 rounded-lg hover:bg-[#ecfdf5] text-sm md:text-xs text-slate-800 hover:text-[#164e43] cursor-pointer select-none"
+                                      >
+                                        {cat}
+                                      </button>
+                                    ))}
+                                  </div>
                                 )}
                               </div>
                             </PopoverContent>

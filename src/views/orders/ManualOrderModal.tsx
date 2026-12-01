@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Order,
   OrderPaymentCondition,
@@ -188,6 +189,22 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   }, [cartItems, selectedPromo, manualDiscountStr, products]);
 
   const finalTotal = Math.max(0, +(itemsSubtotal + shippingCost - promoDiscount).toFixed(2));
+
+  const catalogScrollRef = useRef<HTMLDivElement | null>(null);
+  const catalogVirtualizer = useVirtualizer({
+    count: open ? catalogProducts.length : 0,
+    getScrollElement: () => catalogScrollRef.current,
+    estimateSize: () => 60,
+    overscan: 6,
+    getItemKey: (idx) => catalogProducts[idx]?.id ?? idx,
+  });
+  const catalogVirtualItems = open ? catalogVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!open) return;
+    const raf = window.requestAnimationFrame(() => catalogVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, catalogProducts.length, catalogVirtualizer]);
 
   if (!open) return null;
 
@@ -677,50 +694,113 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               </div>
 
               {/* Product List */}
-              <div className="border border-slate-200 rounded-2xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              <div ref={catalogScrollRef} className="border border-slate-200 rounded-2xl max-h-56 overflow-y-auto">
                 {catalogProducts.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-500">
                     No se encontraron productos en tu catálogo.
                   </div>
-                ) : (
-                  catalogProducts.map((product) => {
-                    const thumb = product.imageUrl || product.images?.[0];
-                    return (
-                      <div key={product.id} className="p-2.5 flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-3 min-w-0">
-                          {thumb ? (
-                            <img
-                              src={thumb}
-                              alt={product.name}
-                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                              <IoCubeOutline className="w-5 h-5" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold uppercase tracking-wide text-slate-900 truncate">
-                              {product.name}
-                            </div>
-                            <div className="text-xs text-slate-500 tabular-nums mt-0.5">
-                              {product.variants && product.variants.length > 0 ? 'Con variantes · ' : 'Producto único · '}
-                              {formatMoney(product.price)}
+                ) : catalogVirtualItems.length > 0 ? (
+                  <div
+                    style={{
+                      height: `${catalogVirtualizer.getTotalSize()}px`,
+                      width: '100%',
+                      position: 'relative',
+                    }}
+                  >
+                    {catalogVirtualItems.map((vi) => {
+                      const product = catalogProducts[vi.index];
+                      if (!product) return null;
+                      const thumb = product.imageUrl || product.images?.[0];
+                      return (
+                        <div
+                          key={product.id}
+                          data-index={vi.index}
+                          ref={catalogVirtualizer.measureElement}
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            transform: `translateY(${vi.start}px)`,
+                          }}
+                          className="p-2.5 flex items-center justify-between gap-2.5 border-b border-slate-100"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={product.name}
+                                className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                <IoCubeOutline className="w-5 h-5" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold uppercase tracking-wide text-slate-900 truncate">
+                                {product.name}
+                              </div>
+                              <div className="text-xs text-slate-500 tabular-nums mt-0.5">
+                                {product.variants && product.variants.length > 0 ? 'Con variantes · ' : 'Producto único · '}
+                                {formatMoney(product.price)}
+                              </div>
                             </div>
                           </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleProductAddClick(product)}
+                            className="h-11 sm:h-8 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 gap-1 select-none active:scale-[0.98]"
+                          >
+                            <IoAddOutline className="w-4 h-4" />
+                            <span>Agregar</span>
+                          </Button>
                         </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => handleProductAddClick(product)}
-                          className="h-11 sm:h-8 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 gap-1 select-none active:scale-[0.98]"
-                        >
-                          <IoAddOutline className="w-4 h-4" />
-                          <span>Agregar</span>
-                        </Button>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {catalogProducts.slice(0, 15).map((product) => {
+                      const thumb = product.imageUrl || product.images?.[0];
+                      return (
+                        <div key={product.id} className="p-2.5 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={product.name}
+                                className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                <IoCubeOutline className="w-5 h-5" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold uppercase tracking-wide text-slate-900 truncate">
+                                {product.name}
+                              </div>
+                              <div className="text-xs text-slate-500 tabular-nums mt-0.5">
+                                {product.variants && product.variants.length > 0 ? 'Con variantes · ' : 'Producto único · '}
+                                {formatMoney(product.price)}
+                              </div>
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleProductAddClick(product)}
+                            className="h-11 sm:h-8 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 gap-1 select-none active:scale-[0.98]"
+                          >
+                            <IoAddOutline className="w-4 h-4" />
+                            <span>Agregar</span>
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
 

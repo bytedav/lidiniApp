@@ -10,6 +10,7 @@ import {
   useTable,
   type ColumnDef,
 } from '@tanstack/react-table';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { Button } from './button';
@@ -73,6 +74,10 @@ export interface DataTableProps<TData extends object> {
   tableClassName?: string;
   stickyHeader?: boolean;
   hidePaginationWhenSinglePage?: boolean;
+  virtualize?: boolean;
+  virtualizeThreshold?: number;
+  estimateRowHeight?: number;
+  scrollContainerClassName?: string;
 }
 
 export function DataTable<TData extends object>({
@@ -88,6 +93,10 @@ export function DataTable<TData extends object>({
   tableClassName,
   stickyHeader = false,
   hidePaginationWhenSinglePage = true,
+  virtualize = true,
+  virtualizeThreshold = 12,
+  estimateRowHeight = 52,
+  scrollContainerClassName,
 }: DataTableProps<TData>) {
   const table = useTable({
     features: lidiniDataTableFeatures,
@@ -113,9 +122,50 @@ export function DataTable<TData extends object>({
   const pageCount = table.getPageCount();
   const pageIndex = table.state.pagination.pageIndex;
 
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const shouldVirtualize = virtualize && !isLoading && rows.length > virtualizeThreshold;
+
+  const rowVirtualizer = useVirtualizer({
+    count: shouldVirtualize ? rows.length : 0,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: () => estimateRowHeight,
+    overscan: 8,
+    getItemKey: (idx) => rows[idx]?.id ?? idx,
+  });
+
+  const virtualItems = shouldVirtualize ? rowVirtualizer.getVirtualItems() : [];
+  const paddingTop =
+    shouldVirtualize && virtualItems.length > 0 ? virtualItems[0].start : 0;
+  const paddingBottom =
+    shouldVirtualize && virtualItems.length > 0
+      ? Math.max(
+          0,
+          rowVirtualizer.getTotalSize() - virtualItems[virtualItems.length - 1].end
+        )
+      : 0;
+  const renderedVirtualItems = shouldVirtualize
+    ? virtualItems.length > 0
+      ? virtualItems
+      : rows.slice(0, Math.max(12, virtualizeThreshold)).map((row, index) => ({
+          index,
+          key: row.id,
+          start: index * estimateRowHeight,
+          end: (index + 1) * estimateRowHeight,
+          size: estimateRowHeight,
+          lane: 0,
+        }))
+    : null;
+
   return (
     <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col">
-      <div className="overflow-x-auto flex-1 min-h-0">
+      <div
+        ref={scrollContainerRef}
+        className={cn(
+          'flex-1 min-h-0',
+          shouldVirtualize ? 'overflow-auto max-h-[min(70vh,42rem)]' : 'overflow-x-auto',
+          scrollContainerClassName
+        )}
+      >
         <table
           className={cn(
             'w-full text-left text-xs md:text-sm border-collapse tabular-nums',
@@ -124,7 +174,8 @@ export function DataTable<TData extends object>({
         >
           <thead
             className={cn(
-              stickyHeader && 'sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]'
+              (stickyHeader || shouldVirtualize) &&
+                'sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]'
             )}
           >
             {table.getHeaderGroups().map((headerGroup) => (
@@ -202,6 +253,45 @@ export function DataTable<TData extends object>({
                   )}
                 </td>
               </tr>
+            ) : renderedVirtualItems ? (
+              <>
+                {paddingTop > 0 && (
+                  <tr aria-hidden="true" className="border-0 hover:bg-transparent">
+                    <td colSpan={columns.length} style={{ height: `${paddingTop}px`, padding: 0, border: 0 }} />
+                  </tr>
+                )}
+                {renderedVirtualItems.map((vi) => {
+                  const row = rows[vi.index];
+                  if (!row) return null;
+                  return (
+                    <tr
+                      key={row.id}
+                      data-index={vi.index}
+                      ref={virtualItems.length > 0 ? rowVirtualizer.measureElement : undefined}
+                      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                      className={cn(
+                        'transition-colors hover:bg-slate-50/80',
+                        onRowClick && 'cursor-pointer',
+                        getRowClassName?.(row.original)
+                      )}
+                    >
+                      {row.getAllCells().map((cell) => {
+                        const meta = cell.column.columnDef.meta;
+                        return (
+                          <td key={cell.id} className={cn('py-3.5 px-4', meta?.cellClassName)}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+                {paddingBottom > 0 && (
+                  <tr aria-hidden="true" className="border-0 hover:bg-transparent">
+                    <td colSpan={columns.length} style={{ height: `${paddingBottom}px`, padding: 0, border: 0 }} />
+                  </tr>
+                )}
+              </>
             ) : (
               rows.map((row) => (
                 <tr

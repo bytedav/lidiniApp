@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Order, Product, StoreSettings } from '../../types';
 import {
   downloadOrdersDispatchPdf,
@@ -58,6 +59,22 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
       }
     }
   }, [open, defaultFormat]);
+
+  const ordersListRef = useRef<HTMLDivElement | null>(null);
+  const ordersVirtualizer = useVirtualizer({
+    count: open ? visibleOrders.length : 0,
+    getScrollElement: () => ordersListRef.current,
+    estimateSize: () => 56,
+    overscan: 6,
+    getItemKey: (idx) => visibleOrders[idx]?.id ?? idx,
+  });
+  const ordersVirtualItems = open ? ordersVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!open) return;
+    const raf = window.requestAnimationFrame(() => ordersVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, visibleOrders.length, ordersVirtualizer]);
 
   if (!open) return null;
 
@@ -170,37 +187,91 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 px-4">
-          {visibleOrders.map((order) => {
-            const checked = selectedIds.includes(order.id);
-            return (
-              <label
-                key={order.id}
-                className="flex items-center justify-between gap-2.5 min-h-11 py-2.5 sm:py-2 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={() => toggleOne(order.id)}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 tabular-nums">
-                      #{getOrderDisplayNumber(order)}{' '}
-                      <span className="font-medium text-slate-600">
-                        · {order.customerName || order.customerPhone || getEffectiveChannel(order)}
-                      </span>
+        <div ref={ordersListRef} className="flex-1 overflow-y-auto px-4">
+          {ordersVirtualItems.length > 0 ? (
+            <div
+              style={{
+                height: `${ordersVirtualizer.getTotalSize()}px`,
+                width: '100%',
+                position: 'relative',
+              }}
+            >
+              {ordersVirtualItems.map((vi) => {
+                const order = visibleOrders[vi.index];
+                if (!order) return null;
+                const checked = selectedIds.includes(order.id);
+                return (
+                  <label
+                    key={order.id}
+                    data-index={vi.index}
+                    ref={ordersVirtualizer.measureElement}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${vi.start}px)`,
+                    }}
+                    className="flex items-center justify-between gap-2.5 min-h-11 py-2.5 sm:py-2 cursor-pointer border-b border-slate-100"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => toggleOne(order.id)}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 tabular-nums">
+                          #{getOrderDisplayNumber(order)}{' '}
+                          <span className="font-medium text-slate-600">
+                            · {order.customerName || order.customerPhone || getEffectiveChannel(order)}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 tabular-nums">
+                          {formatOrderDateShort(order)} · {getEffectiveChannel(order)}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-500 tabular-nums">
-                      {formatOrderDateShort(order)} · {getEffectiveChannel(order)}
+                    <span className="text-sm font-bold text-slate-900 tabular-nums shrink-0">
+                      {formatMoney(order.amount, order.currency)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {visibleOrders.slice(0, 20).map((order) => {
+                const checked = selectedIds.includes(order.id);
+                return (
+                  <label
+                    key={order.id}
+                    className="flex items-center justify-between gap-2.5 min-h-11 py-2.5 sm:py-2 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => toggleOne(order.id)}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 tabular-nums">
+                          #{getOrderDisplayNumber(order)}{' '}
+                          <span className="font-medium text-slate-600">
+                            · {order.customerName || order.customerPhone || getEffectiveChannel(order)}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 tabular-nums">
+                          {formatOrderDateShort(order)} · {getEffectiveChannel(order)}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <span className="text-sm font-bold text-slate-900 tabular-nums shrink-0">
-                  {formatMoney(order.amount, order.currency)}
-                </span>
-              </label>
-            );
-          })}
+                    <span className="text-sm font-bold text-slate-900 tabular-nums shrink-0">
+                      {formatMoney(order.amount, order.currency)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <DialogFooter className="px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-2.5 border-t border-slate-100 bg-white flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 shrink-0">

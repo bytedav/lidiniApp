@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { flexRender, useTable } from '@tanstack/react-table';
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer, useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Product, ProductWholesaleTier } from '../types';
 import { sanitizeProductBadges } from '../mockData';
@@ -2525,6 +2525,116 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     .rows.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
   desktopPageProductsRef.current = desktopTableRows.map((r) => r.original);
 
+  const desktopProductsScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualizeDesktopProducts = !isDrawerOpen && desktopTableRows.length > 20;
+  const desktopProductsVirtualizer = useVirtualizer({
+    count: shouldVirtualizeDesktopProducts ? desktopTableRows.length : 0,
+    getScrollElement: () => desktopProductsScrollRef.current,
+    estimateSize: () => 56,
+    overscan: 8,
+    getItemKey: (idx) => desktopTableRows[idx]?.id ?? idx,
+  });
+  const desktopProductVirtualItems = shouldVirtualizeDesktopProducts
+    ? desktopProductsVirtualizer.getVirtualItems()
+    : [];
+  const desktopProductsPaddingTop =
+    shouldVirtualizeDesktopProducts && desktopProductVirtualItems.length > 0
+      ? desktopProductVirtualItems[0].start
+      : 0;
+  const desktopProductsPaddingBottom =
+    shouldVirtualizeDesktopProducts && desktopProductVirtualItems.length > 0
+      ? Math.max(
+          0,
+          desktopProductsVirtualizer.getTotalSize() -
+            desktopProductVirtualItems[desktopProductVirtualItems.length - 1].end
+        )
+      : 0;
+  const visibleDesktopProductRows = shouldVirtualizeDesktopProducts
+    ? desktopProductVirtualItems.length > 0
+      ? desktopProductVirtualItems
+      : desktopTableRows.slice(0, 20).map((r, index) => ({
+          index,
+          key: r.id,
+          start: index * 56,
+          end: (index + 1) * 56,
+          size: 56,
+          lane: 0,
+        }))
+    : null;
+
+  const stockModalScrollRef = useRef<HTMLDivElement | null>(null);
+  const stockProductsVirtualizer = useVirtualizer({
+    count: showStockModal ? filteredStockProducts.length : 0,
+    getScrollElement: () => stockModalScrollRef.current,
+    estimateSize: () => 185,
+    gap: 8,
+    overscan: 5,
+    getItemKey: (idx) => filteredStockProducts[idx]?.id ?? idx,
+  });
+  const stockProductVirtualItems = showStockModal ? stockProductsVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!showStockModal) return;
+    const raf = window.requestAnimationFrame(() => stockProductsVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [showStockModal, stockProductsVirtualizer]);
+
+  const editCategoriesScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualizeEditCategories =
+    showEditCategoriesModal && filteredEditCategories.length > 15;
+  const editCategoriesVirtualizer = useVirtualizer({
+    count: shouldVirtualizeEditCategories ? filteredEditCategories.length : 0,
+    getScrollElement: () => editCategoriesScrollRef.current,
+    estimateSize: () => 56,
+    gap: 8,
+    overscan: 6,
+    getItemKey: (idx) => filteredEditCategories[idx] ?? idx,
+  });
+  const editCategoriesVirtualItems = shouldVirtualizeEditCategories
+    ? editCategoriesVirtualizer.getVirtualItems()
+    : [];
+
+  useEffect(() => {
+    if (!shouldVirtualizeEditCategories) return;
+    const raf = window.requestAnimationFrame(() => editCategoriesVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [shouldVirtualizeEditCategories, editCategoriesVirtualizer]);
+
+  const filteredWholesaleProducts = useMemo(
+    () =>
+      products.filter(
+        (p) => !wholesaleTableSearch.trim() || matchesProductSearch(p, wholesaleTableSearch)
+      ),
+    [products, wholesaleTableSearch]
+  );
+  const wholesaleTableScrollRef = useRef<HTMLDivElement | null>(null);
+  const wholesaleTableVirtualizer = useVirtualizer({
+    count: showWholesaleTableModal ? filteredWholesaleProducts.length : 0,
+    getScrollElement: () => wholesaleTableScrollRef.current,
+    estimateSize: () => 56,
+    overscan: 8,
+    getItemKey: (idx) => filteredWholesaleProducts[idx]?.id ?? idx,
+  });
+  const wholesaleVirtualItems = showWholesaleTableModal
+    ? wholesaleTableVirtualizer.getVirtualItems()
+    : [];
+  const wholesalePaddingTop =
+    wholesaleVirtualItems.length > 0 ? wholesaleVirtualItems[0].start : 0;
+  const wholesalePaddingBottom =
+    wholesaleVirtualItems.length > 0
+      ? Math.max(
+          0,
+          wholesaleTableVirtualizer.getTotalSize() -
+            wholesaleVirtualItems[wholesaleVirtualItems.length - 1].end
+        )
+      : 0;
+
+  useEffect(() => {
+    if (!showWholesaleTableModal) return;
+    const raf = window.requestAnimationFrame(() => wholesaleTableVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [showWholesaleTableModal, wholesaleTableVirtualizer]);
+
   const mobileProductsListRef = useRef<HTMLDivElement | null>(null);
   const [mobileProductsOffsetTop, setMobileProductsOffsetTop] = useState(0);
   const shouldVirtualizeMobileProducts =
@@ -3398,7 +3508,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
               {/* DESKTOP TABLE (scrolls inside while header, filters, and pagination stay fixed) */}
               <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                <div className="flex-1 min-h-0 overflow-auto">
+                <div ref={desktopProductsScrollRef} className="flex-1 min-h-0 overflow-auto">
                   <Table noWrapper>
                     <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
                       {productsTable.getHeaderGroups().map((headerGroup) => (
@@ -3446,13 +3556,34 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       ))}
                     </TableHeader>
                     <TableBody>
-                      {desktopTableRows.map((row) => {
+                      {desktopProductsPaddingTop > 0 && (
+                        <TableRow aria-hidden="true" className="hover:bg-transparent border-0">
+                          <TableCell
+                            colSpan={productColumns.length}
+                            style={{ height: `${desktopProductsPaddingTop}px`, padding: 0, border: 0 }}
+                          />
+                        </TableRow>
+                      )}
+                      {(visibleDesktopProductRows
+                        ? visibleDesktopProductRows.map((vi) => ({
+                            row: desktopTableRows[vi.index],
+                            index: vi.index,
+                          }))
+                        : desktopTableRows.map((row, index) => ({ row, index }))
+                      ).map(({ row, index }) => {
+                        if (!row) return null;
                         const prod = row.original;
                         const isArchived = Boolean(prod.isArchived);
                         const isChecked = selectedIds.has(prod.id);
                         return (
                           <TableRow
                             key={row.id}
+                            data-index={visibleDesktopProductRows ? index : undefined}
+                            ref={
+                              visibleDesktopProductRows && desktopProductVirtualItems.length > 0
+                                ? desktopProductsVirtualizer.measureElement
+                                : undefined
+                            }
                             data-state={isChecked ? 'selected' : undefined}
                             className={
                               isArchived ? 'bg-amber-50/35 hover:bg-amber-50/60' : undefined
@@ -3483,6 +3614,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           </TableRow>
                         );
                       })}
+                      {desktopProductsPaddingBottom > 0 && (
+                        <TableRow aria-hidden="true" className="hover:bg-transparent border-0">
+                          <TableCell
+                            colSpan={productColumns.length}
+                            style={{ height: `${desktopProductsPaddingBottom}px`, padding: 0, border: 0 }}
+                          />
+                        </TableRow>
+                      )}
                     </TableBody>
                   </Table>
                 </div>
@@ -4378,143 +4517,217 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
 
           {/* Products list scrollable area */}
-          <div className="space-y-2 overflow-y-auto pr-1 flex-1 min-h-0">
+          <div ref={stockModalScrollRef} className="overflow-y-auto pr-1 flex-1 min-h-0">
             {filteredStockProducts.length === 0 ? (
               <div className="text-center py-6 text-sm text-slate-400">
                 No se encontraron productos coincidentes.
               </div>
+            ) : stockProductVirtualItems.length > 0 ? (
+              <div
+                style={{
+                  height: `${stockProductsVirtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {stockProductVirtualItems.map((vi) => {
+                  const prod = filteredStockProducts[vi.index];
+                  if (!prod) return null;
+                  const item = stockEditItems[prod.id] || {
+                    productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
+                    manageStock: prod.manageStock ?? false,
+                    stockQuantity: prod.stockQuantity ?? 0,
+                    price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
+                    previousPrice:
+                      prod.previousPrice !== undefined && prod.previousPrice !== null
+                        ? String(prod.previousPrice)
+                        : '',
+                  };
+
+                  return (
+                    <div
+                      key={prod.id}
+                      data-index={vi.index}
+                      ref={stockProductsVirtualizer.measureElement}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${vi.start}px)`,
+                      }}
+                    >
+                      <Card className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs">
+                        {/* Product Name bold */}
+                        <div className="font-bold text-sm sm:text-base text-slate-900">
+                          {prod.name}
+                        </div>
+
+                        {/* Tipo de producto */}
+                        <div className="space-y-1">
+                          <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
+                            Tipo de producto:
+                          </Label>
+                          <div className="w-52 max-w-full sm:w-56">
+                            <Select
+                              value={item.productType}
+                              onValueChange={(val) =>
+                                handleUpdateStockItem(prod.id, { productType: val })
+                              }
+                            >
+                              <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent className="z-[150]">
+                                <SelectItem value="Disponible:">Disponible:</SelectItem>
+                                <SelectItem value="Sin stock:">Sin stock:</SelectItem>
+                                <SelectItem value="Promocional:">Promocional:</SelectItem>
+                                <SelectItem value="A consultar:">A consultar:</SelectItem>
+                                <SelectItem value="Variante:">Variante:</SelectItem>
+                                <SelectItem value="Oculto:">Oculto:</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        {/* Campos de promoción cuando el tipo es Promocional: */}
+                        {item.productType === 'Promocional:' && (
+                          <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
+                            <div>
+                              <Label className="block font-bold text-slate-800 text-xs mb-1">
+                                Precio <span className="text-emerald-600 font-bold">*</span>
+                              </Label>
+                              <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                                <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  value={item.price}
+                                  onChange={(e) =>
+                                    handleUpdateStockItem(prod.id, { price: e.target.value })
+                                  }
+                                  placeholder="0"
+                                  className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
+                                />
+                              </div>
+                              <p className="mt-1 text-xs text-slate-500">Precio base</p>
+                            </div>
+
+                            <div>
+                              <Label className="block font-bold text-slate-800 text-xs mb-1">
+                                Precio original <span className="text-emerald-600 font-bold">*</span>
+                              </Label>
+                              <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                                <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  value={item.previousPrice}
+                                  onChange={(e) =>
+                                    handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
+                                  }
+                                  placeholder="0"
+                                  className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
+                                />
+                              </div>
+                              <p className="mt-1 text-xs text-slate-500">Valor sin promoción</p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Gestionar stock y Stock actual (ocultos en tipo "A consultar:") */}
+                        {item.productType !== 'A consultar:' && (
+                          <>
+                            <div className="flex items-center justify-start gap-3 pt-0.5">
+                              <div className="flex items-center gap-1.5 text-sm text-slate-700">
+                                <span>Gestionar stock</span>
+                                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              </div>
+                              <Switch
+                                checked={item.manageStock}
+                                onCheckedChange={(checked) =>
+                                  handleUpdateStockItem(prod.id, { manageStock: checked })
+                                }
+                                aria-label={`Gestionar stock de ${prod.name}`}
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-start gap-3 pt-0.5">
+                              <span className="text-sm text-slate-700 font-medium">
+                                Stock actual:
+                              </span>
+                              <Input
+                                type="number"
+                                min="0"
+                                value={item.stockQuantity}
+                                onChange={(e) =>
+                                  handleUpdateStockItem(prod.id, {
+                                    stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-24 h-10 md:h-8 px-2.5 py-1.5 text-base md:text-sm border-slate-200 rounded-lg text-center text-slate-800 focus-visible:border-emerald-600"
+                              />
+                            </div>
+                          </>
+                        )}
+                      </Card>
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
-              filteredStockProducts.map((prod) => {
-                const item = stockEditItems[prod.id] || {
-                  productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
-                  manageStock: prod.manageStock ?? false,
-                  stockQuantity: prod.stockQuantity ?? 0,
-                  price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
-                  previousPrice: prod.previousPrice !== undefined && prod.previousPrice !== null ? String(prod.previousPrice) : '',
-                };
+              <div className="space-y-2">
+                {filteredStockProducts.slice(0, 15).map((prod) => {
+                  const item = stockEditItems[prod.id] || {
+                    productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
+                    manageStock: prod.manageStock ?? false,
+                    stockQuantity: prod.stockQuantity ?? 0,
+                    price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
+                    previousPrice:
+                      prod.previousPrice !== undefined && prod.previousPrice !== null
+                        ? String(prod.previousPrice)
+                        : '',
+                  };
 
-                return (
-                  <Card
-                    key={prod.id}
-                    className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs"
-                  >
-                    {/* Product Name bold */}
-                    <div className="font-bold text-sm sm:text-base text-slate-900">
-                      {prod.name}
-                    </div>
-
-                    {/* Tipo de producto */}
-                    <div className="space-y-1">
-                      <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
-                        Tipo de producto:
-                      </Label>
-                      <div className="w-52 max-w-full sm:w-56">
-                        <Select
-                          value={item.productType}
-                          onValueChange={(val) =>
-                            handleUpdateStockItem(prod.id, { productType: val })
-                          }
-                        >
-                          <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="z-[150]">
-                            <SelectItem value="Disponible:">Disponible:</SelectItem>
-                            <SelectItem value="Sin stock:">Sin stock:</SelectItem>
-                            <SelectItem value="Promocional:">Promocional:</SelectItem>
-                            <SelectItem value="A consultar:">A consultar:</SelectItem>
-                            <SelectItem value="Variante:">Variante:</SelectItem>
-                            <SelectItem value="Oculto:">Oculto:</SelectItem>
-                          </SelectContent>
-                        </Select>
+                  return (
+                    <Card
+                      key={prod.id}
+                      className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs"
+                    >
+                      <div className="font-bold text-sm sm:text-base text-slate-900">
+                        {prod.name}
                       </div>
-                    </div>
-
-                    {/* Campos de promoción cuando el tipo es Promocional: */}
-                    {item.productType === 'Promocional:' && (
-                      <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
-                        <div>
-                          <Label className="block font-bold text-slate-800 text-xs mb-1">
-                            Precio <span className="text-emerald-600 font-bold">*</span>
-                          </Label>
-                          <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                            <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                            <Input
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={item.price}
-                              onChange={(e) =>
-                                handleUpdateStockItem(prod.id, { price: e.target.value })
-                              }
-                              placeholder="0"
-                              className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
-                            />
-                          </div>
-                          <p className="mt-1 text-xs text-slate-500">Precio base</p>
-                        </div>
-
-                        <div>
-                          <Label className="block font-bold text-slate-800 text-xs mb-1">
-                            Precio original <span className="text-emerald-600 font-bold">*</span>
-                          </Label>
-                          <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                            <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                            <Input
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={item.previousPrice}
-                              onChange={(e) =>
-                                handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
-                              }
-                              placeholder="0"
-                              className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
-                            />
-                          </div>
-                          <p className="mt-1 text-xs text-slate-500">Valor sin promoción</p>
+                      <div className="space-y-1">
+                        <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
+                          Tipo de producto:
+                        </Label>
+                        <div className="w-52 max-w-full sm:w-56">
+                          <Select
+                            value={item.productType}
+                            onValueChange={(val) =>
+                              handleUpdateStockItem(prod.id, { productType: val })
+                            }
+                          >
+                            <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="z-[150]">
+                              <SelectItem value="Disponible:">Disponible:</SelectItem>
+                              <SelectItem value="Sin stock:">Sin stock:</SelectItem>
+                              <SelectItem value="Promocional:">Promocional:</SelectItem>
+                              <SelectItem value="A consultar:">A consultar:</SelectItem>
+                              <SelectItem value="Variante:">Variante:</SelectItem>
+                              <SelectItem value="Oculto:">Oculto:</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                       </div>
-                    )}
-
-                    {/* Gestionar stock y Stock actual (ocultos en tipo "A consultar:") */}
-                    {item.productType !== 'A consultar:' && (
-                      <>
-                        <div className="flex items-center justify-start gap-3 pt-0.5">
-                          <div className="flex items-center gap-1.5 text-sm text-slate-700">
-                            <span>Gestionar stock</span>
-                            <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          </div>
-                          <Switch
-                            checked={item.manageStock}
-                            onCheckedChange={(checked) =>
-                              handleUpdateStockItem(prod.id, { manageStock: checked })
-                            }
-                            aria-label={`Gestionar stock de ${prod.name}`}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-start gap-3 pt-0.5">
-                          <span className="text-sm text-slate-700 font-medium">
-                            Stock actual:
-                          </span>
-                          <Input
-                            type="number"
-                            min="0"
-                            value={item.stockQuantity}
-                            onChange={(e) =>
-                              handleUpdateStockItem(prod.id, {
-                                stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
-                              })
-                            }
-                            className="w-24 h-10 md:h-8 px-2.5 py-1.5 text-base md:text-sm border-slate-200 rounded-lg text-center text-slate-800 focus-visible:border-emerald-600"
-                          />
-                        </div>
-                      </>
-                    )}
-                  </Card>
-                );
-              })
+                    </Card>
+                  );
+                })}
+              </div>
             )}
           </div>
 
@@ -4798,68 +5011,145 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             {filteredEditCategories.length === 1 ? 'categoría' : 'categorías'}
           </div>
 
-          <div className="space-y-2 overflow-y-auto pr-1 flex-1 min-h-0">
+          <div ref={editCategoriesScrollRef} className="overflow-y-auto pr-1 flex-1 min-h-0">
             {filteredEditCategories.length === 0 ? (
               <div className="text-center py-6 text-sm text-slate-400">
                 {categories.length === 0
                   ? 'No hay categorías creadas aún'
                   : 'No se encontraron categorías coincidentes.'}
               </div>
-            ) : (
-              filteredEditCategories.map((cat) => {
-                const catCount = products.filter(
-                  (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
-                ).length;
-                return (
-                  <Card
-                    key={cat}
-                    className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRenameCategoryTarget(cat);
-                        setNewCategoryName(cat);
+            ) : shouldVirtualizeEditCategories && editCategoriesVirtualItems.length > 0 ? (
+              <div
+                style={{
+                  height: `${editCategoriesVirtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {editCategoriesVirtualItems.map((vi) => {
+                  const cat = filteredEditCategories[vi.index];
+                  if (!cat) return null;
+                  const catCount = products.filter(
+                    (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
+                  ).length;
+                  return (
+                    <div
+                      key={cat}
+                      data-index={vi.index}
+                      ref={editCategoriesVirtualizer.measureElement}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${vi.start}px)`,
                       }}
-                      className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
-                      title="Cambiar nombre de categoría"
                     >
-                      <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
-                      <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
-                        {catCount}
-                      </Badge>
-                    </button>
+                      <Card className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameCategoryTarget(cat);
+                            setNewCategoryName(cat);
+                          }}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                          title="Cambiar nombre de categoría"
+                        >
+                          <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
+                          <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
+                            {catCount}
+                          </Badge>
+                        </button>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyCategoryLink(cat)}
-                        className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
-                        title="Copiar link de categoría"
-                        aria-label={`Copiar link de ${cat}`}
-                      >
-                        {copiedId === `cat-${cat}` ? (
-                          <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <IoLinkOutline className="w-4 h-4" />
-                        )}
-                      </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCategoryLink(cat)}
+                            className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+                            title="Copiar link de categoría"
+                            aria-label={`Copiar link de ${cat}`}
+                          >
+                            {copiedId === `cat-${cat}` ? (
+                              <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
+                            ) : (
+                              <IoLinkOutline className="w-4 h-4" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenameCategoryTarget(cat);
+                              setNewCategoryName(cat);
+                            }}
+                            className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                            title="Cambiar nombre de categoría"
+                            aria-label={`Cambiar nombre de ${cat}`}
+                          >
+                            <SquarePenIcon className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </Card>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredEditCategories.map((cat) => {
+                  const catCount = products.filter(
+                    (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
+                  ).length;
+                  return (
+                    <Card
+                      key={cat}
+                      className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2"
+                    >
                       <button
                         type="button"
                         onClick={() => {
                           setRenameCategoryTarget(cat);
                           setNewCategoryName(cat);
                         }}
-                        className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
                         title="Cambiar nombre de categoría"
-                        aria-label={`Cambiar nombre de ${cat}`}
                       >
-                        <SquarePenIcon className="w-4 h-4" />
+                        <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
+                        <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
+                          {catCount}
+                        </Badge>
                       </button>
-                    </div>
-                  </Card>
-                );
-              })
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCategoryLink(cat)}
+                          className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+                          title="Copiar link de categoría"
+                          aria-label={`Copiar link de ${cat}`}
+                        >
+                          {copiedId === `cat-${cat}` ? (
+                            <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
+                          ) : (
+                            <IoLinkOutline className="w-4 h-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameCategoryTarget(cat);
+                            setNewCategoryName(cat);
+                          }}
+                          className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                          title="Cambiar nombre de categoría"
+                          aria-label={`Cambiar nombre de ${cat}`}
+                        >
+                          <SquarePenIcon className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
             )}
           </div>
 
@@ -5969,7 +6259,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </InputGroup>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-auto">
+          <div ref={wholesaleTableScrollRef} className="flex-1 min-h-0 overflow-auto">
             <Table noWrapper>
               <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
                 <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-500">
@@ -5982,86 +6272,106 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products
-                  .filter((p) => !wholesaleTableSearch.trim() || matchesProductSearch(p, wholesaleTableSearch))
-                  .map((prod) => {
-                    const tiers = Array.isArray(prod.wholesaleTiers)
-                      ? [...prod.wholesaleTiers].sort((a, b) => a.minQuantity - b.minQuantity)
-                      : [];
-                    const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
-                    const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
-                    return (
-                      <TableRow key={prod.id} className="text-xs">
-                        <TableCell className="py-2 pl-3.5 sm:pl-4 pr-2.5">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7.5 h-7.5 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                              {prod.images?.[0] || prod.imageUrl ? (
-                                <img
-                                  src={prod.images?.[0] || prod.imageUrl}
-                                  alt={prod.name}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <IoCubeOutline className="w-4 h-4 text-slate-400" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-slate-900 truncate max-w-[12.5rem]">
-                                {prod.name}
-                              </p>
-                              <p className="text-xs md:text-[0.6875rem] text-slate-400 truncate">
-                                {prod.category || 'General'}
-                              </p>
-                            </div>
+                {wholesalePaddingTop > 0 && (
+                  <TableRow aria-hidden="true" className="hover:bg-transparent border-0">
+                    <TableCell colSpan={6} style={{ height: `${wholesalePaddingTop}px`, padding: 0, border: 0 }} />
+                  </TableRow>
+                )}
+                {(wholesaleVirtualItems.length > 0
+                  ? wholesaleVirtualItems.map((vi) => ({
+                      prod: filteredWholesaleProducts[vi.index],
+                      index: vi.index,
+                    }))
+                  : filteredWholesaleProducts.slice(0, 20).map((prod, index) => ({ prod, index }))
+                ).map(({ prod, index }) => {
+                  if (!prod) return null;
+                  const tiers = Array.isArray(prod.wholesaleTiers)
+                    ? [...prod.wholesaleTiers].sort((a, b) => a.minQuantity - b.minQuantity)
+                    : [];
+                  const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
+                  const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
+                  return (
+                    <TableRow
+                      key={prod.id}
+                      data-index={index}
+                      ref={wholesaleVirtualItems.length > 0 ? wholesaleTableVirtualizer.measureElement : undefined}
+                      className="text-xs"
+                    >
+                      <TableCell className="py-2 pl-3.5 sm:pl-4 pr-2.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-7.5 h-7.5 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                            {prod.images?.[0] || prod.imageUrl ? (
+                              <img
+                                src={prod.images?.[0] || prod.imageUrl}
+                                alt={prod.name}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <IoCubeOutline className="w-4 h-4 text-slate-400" />
+                            )}
                           </div>
-                        </TableCell>
-                        <TableCell className="py-2 px-2.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                          {prod.productType === 'A consultar:'
-                            ? 'A consultar'
-                            : `${currencySymbol} ${Number(prod.price || 0).toFixed(2)}`}
-                        </TableCell>
-                        <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums whitespace-nowrap">
-                          {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
-                        </TableCell>
-                        <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums">
-                          {tiers.length === 0 ? (
-                            <span className="text-slate-400">Sin tramos</span>
-                          ) : (
-                            <div className="space-y-0.5">
-                              {tiers.map((t) => (
-                                <div key={t.id} className="whitespace-nowrap">
-                                  Desde {t.minQuantity} →{' '}
-                                  <span className="font-semibold text-slate-900">
-                                    {currencySymbol} {Number(t.unitPrice || 0).toFixed(2)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="py-2 px-2.5 text-slate-600 whitespace-nowrap">
-                          {hasVariants
-                            ? prod.wholesaleSumVariants !== false
-                              ? 'Se suman juntas'
-                              : 'Individual por variante'
-                            : '—'}
-                        </TableCell>
-                        <TableCell className="py-2 pl-2.5 pr-3.5 sm:pr-4 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            disabled={Boolean(prod.isArchived)}
-                            onClick={() => openWholesaleModal(prod)}
-                            className="rounded-lg text-xs font-semibold text-[#164e43] border-slate-200 hover:bg-[#ecfdf5]"
-                          >
-                            Configurar
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 truncate max-w-[12.5rem]">
+                              {prod.name}
+                            </p>
+                            <p className="text-xs md:text-[0.6875rem] text-slate-400 truncate">
+                              {prod.category || 'General'}
+                            </p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-2 px-2.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        {prod.productType === 'A consultar:'
+                          ? 'A consultar'
+                          : `${currencySymbol} ${Number(prod.price || 0).toFixed(2)}`}
+                      </TableCell>
+                      <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums whitespace-nowrap">
+                        {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
+                      </TableCell>
+                      <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums">
+                        {tiers.length === 0 ? (
+                          <span className="text-slate-400">Sin tramos</span>
+                        ) : (
+                          <div className="space-y-0.5">
+                            {tiers.map((t) => (
+                              <div key={t.id} className="whitespace-nowrap">
+                                Desde {t.minQuantity} →{' '}
+                                <span className="font-semibold text-slate-900">
+                                  {currencySymbol} {Number(t.unitPrice || 0).toFixed(2)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="py-2 px-2.5 text-slate-600 whitespace-nowrap">
+                        {hasVariants
+                          ? prod.wholesaleSumVariants !== false
+                            ? 'Se suman juntas'
+                            : 'Individual por variante'
+                          : '—'}
+                      </TableCell>
+                      <TableCell className="py-2 pl-2.5 pr-3.5 sm:pr-4 text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={Boolean(prod.isArchived)}
+                          onClick={() => openWholesaleModal(prod)}
+                          className="rounded-lg text-xs font-semibold text-[#164e43] border-slate-200 hover:bg-[#ecfdf5]"
+                        >
+                          Configurar
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {wholesalePaddingBottom > 0 && (
+                  <TableRow aria-hidden="true" className="hover:bg-transparent border-0">
+                    <TableCell colSpan={6} style={{ height: `${wholesalePaddingBottom}px`, padding: 0, border: 0 }} />
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>

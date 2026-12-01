@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChatbotConversationDTO } from '../../services/chatbotService';
 import {
   Order,
@@ -147,6 +148,24 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
   const itemsSubtotal = useMemo(() => computeItemsSubtotal(cartItems), [cartItems]);
   const shippingCost = Math.max(0, Number(shippingCostStr) || 0);
   const finalTotal = Math.max(0, +(itemsSubtotal + shippingCost).toFixed(2));
+
+  const catalogScrollRef = useRef<HTMLDivElement | null>(null);
+  const isCatalogOpen = Boolean(isOpen && conversation);
+  const catalogVirtualizer = useVirtualizer({
+    count: isCatalogOpen ? catalogProducts.length : 0,
+    getScrollElement: () => catalogScrollRef.current,
+    estimateSize: () => 56,
+    gap: 6,
+    overscan: 6,
+    getItemKey: (idx) => catalogProducts[idx]?.id ?? idx,
+  });
+  const catalogVirtualItems = isCatalogOpen ? catalogVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!isCatalogOpen) return;
+    const raf = window.requestAnimationFrame(() => catalogVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [isCatalogOpen, catalogProducts.length, catalogVirtualizer]);
 
   if (!conversation) return null;
 
@@ -506,58 +525,120 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                   />
                 </div>
 
-                <Card className="p-2.5 max-h-[13.125rem] overflow-y-auto space-y-2 shadow-none">
+                <Card className="p-2.5 space-y-2 shadow-none">
                   {settings.businessName && (
                     <p className="text-xs md:text-[0.6875rem] font-bold text-slate-500 uppercase tracking-wide px-1">
                       {settings.businessName}
                     </p>
                   )}
-                  {catalogProducts.length === 0 ? (
-                    <div className="py-5 text-center text-xs text-slate-400">
-                      No se encontraron productos disponibles.
-                    </div>
-                  ) : (
-                    catalogProducts.map((prod) => {
-                      const thumb = prod.imageUrl || prod.images?.[0];
-                      return (
-                        <div
-                          key={prod.id}
-                          className="flex items-center justify-between gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-slate-50 transition-colors"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            {thumb ? (
-                              <img
-                                src={thumb}
-                                alt={prod.name}
-                                className="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0"
-                              />
-                            ) : (
-                              <span className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
-                                <IoCubeOutline className="w-5 h-5" />
-                              </span>
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-xs sm:text-sm font-medium text-slate-800 truncate">
-                                {prod.name}
-                              </p>
-                              <p className="text-xs text-slate-500 tabular-nums">
-                                {formatMoney(prod.price, 'PEN')}
-                              </p>
+                  <div ref={catalogScrollRef} className="max-h-[11.25rem] overflow-y-auto space-y-2">
+                    {catalogProducts.length === 0 ? (
+                      <div className="py-5 text-center text-xs text-slate-400">
+                        No se encontraron productos disponibles.
+                      </div>
+                    ) : catalogVirtualItems.length > 0 ? (
+                      <div
+                        style={{
+                          height: `${catalogVirtualizer.getTotalSize()}px`,
+                          width: '100%',
+                          position: 'relative',
+                        }}
+                      >
+                        {catalogVirtualItems.map((vi) => {
+                          const prod = catalogProducts[vi.index];
+                          if (!prod) return null;
+                          const thumb = prod.imageUrl || prod.images?.[0];
+                          return (
+                            <div
+                              key={prod.id}
+                              data-index={vi.index}
+                              ref={catalogVirtualizer.measureElement}
+                              style={{
+                                position: 'absolute',
+                                top: 0,
+                                left: 0,
+                                width: '100%',
+                                transform: `translateY(${vi.start}px)`,
+                              }}
+                              className="flex items-center justify-between gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-slate-50 transition-colors"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                {thumb ? (
+                                  <img
+                                    src={thumb}
+                                    alt={prod.name}
+                                    className="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0"
+                                  />
+                                ) : (
+                                  <span className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                                    <IoCubeOutline className="w-5 h-5" />
+                                  </span>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-medium text-slate-800 truncate">
+                                    {prod.name}
+                                  </p>
+                                  <p className="text-xs text-slate-500 tabular-nums">
+                                    {formatMoney(prod.price, 'PEN')}
+                                  </p>
+                                </div>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => handleProductAddClick(prod)}
+                                className="rounded-full bg-slate-900 hover:bg-[#164e43] shrink-0"
+                              >
+                                <IoAddOutline className="w-3.5 h-3.5" />
+                                <span>Agregar</span>
+                              </Button>
                             </div>
-                          </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => handleProductAddClick(prod)}
-                            className="rounded-full bg-slate-900 hover:bg-[#164e43] shrink-0"
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      catalogProducts.slice(0, 15).map((prod) => {
+                        const thumb = prod.imageUrl || prod.images?.[0];
+                        return (
+                          <div
+                            key={prod.id}
+                            className="flex items-center justify-between gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-slate-50 transition-colors"
                           >
-                            <IoAddOutline className="w-3.5 h-3.5" />
-                            <span>Agregar</span>
-                          </Button>
-                        </div>
-                      );
-                    })
-                  )}
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={prod.name}
+                                  className="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0"
+                                />
+                              ) : (
+                                <span className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                                  <IoCubeOutline className="w-5 h-5" />
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-medium text-slate-800 truncate">
+                                  {prod.name}
+                                </p>
+                                <p className="text-xs text-slate-500 tabular-nums">
+                                  {formatMoney(prod.price, 'PEN')}
+                                </p>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleProductAddClick(prod)}
+                              className="rounded-full bg-slate-900 hover:bg-[#164e43] shrink-0"
+                            >
+                              <IoAddOutline className="w-3.5 h-3.5" />
+                              <span>Agregar</span>
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </Card>
 
                 {cartItems.length > 0 && (

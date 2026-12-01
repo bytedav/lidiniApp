@@ -956,6 +956,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   }, []);
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const messagesInnerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const isPinnedToBottomRef = useRef<boolean>(true);
@@ -1532,19 +1533,38 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       typingByConvId[selectedConversation.id] &&
       typingByConvId[selectedConversation.id] > Date.now()
   );
-  const selectedMsgCount = selectedConversation?.messages.length || 0;
-  const lastConvMessage = selectedMsgCount > 0 ? selectedConversation!.messages[selectedMsgCount - 1] : null;
+  const selectedMessages = selectedConversation?.messages || [];
+  const selectedMsgCount = selectedMessages.length;
+  const lastConvMessage = selectedMsgCount > 0 ? selectedMessages[selectedMsgCount - 1] : null;
   const lastConvMessageKey = lastConvMessage ? `${lastConvMessage.id}:${lastConvMessage.createdAt}` : '';
 
-  const scrollContainerToBottom = useCallback((smooth = false) => {
-    const el = messagesContainerRef.current;
-    if (!el) return;
-    if (smooth) {
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-    } else {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, []);
+  const msgVirtualizer = useVirtualizer({
+    count: selectedMsgCount,
+    getScrollElement: () => messagesContainerRef.current,
+    estimateSize: () => 88,
+    overscan: 10,
+    getItemKey: (index) => selectedMessages[index]?.id ?? index,
+  });
+
+  const scrollContainerToBottom = useCallback(
+    (smooth = false) => {
+      const el = messagesContainerRef.current;
+      if (!el) return;
+      if (selectedMsgCount > 0 && !smooth) {
+        try {
+          msgVirtualizer.scrollToIndex(selectedMsgCount - 1, { align: 'end' });
+        } catch {
+          // ignore if container not yet mounted
+        }
+      }
+      if (smooth) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+    },
+    [msgVirtualizer, selectedMsgCount]
+  );
 
   const handleMessagesScroll = useCallback(() => {
     if (scrollRafRef.current !== null) return;
@@ -1620,6 +1640,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   useEffect(() => {
     const el = messagesContainerRef.current;
+    const innerEl = messagesInnerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
       if (isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
@@ -1627,6 +1648,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       }
     });
     observer.observe(el);
+    if (innerEl) observer.observe(innerEl);
     return () => observer.disconnect();
   }, [selectedConvIdCurrent, scrollContainerToBottom]);
 
@@ -3553,25 +3575,50 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           scrollContainerToBottom(false);
                         }
                       }}
-                      className="flex-1 min-h-0 w-full overflow-y-auto px-2.5 sm:px-4 py-2 space-y-1.5"
+                      className="flex-1 min-h-0 w-full overflow-y-auto px-2.5 sm:px-4 py-2"
                     >
-                      {selectedConversation.messages.map((msg, idx) => {
-                        const prevMsg = idx > 0 ? selectedConversation.messages[idx - 1] : null;
-                        const currDay = toLocalYmdKey(msg.createdAt);
-                        const prevDay = prevMsg ? toLocalYmdKey(prevMsg.createdAt) : '';
-                        const showDateSep = Boolean(currDay && currDay !== prevDay);
+                      <div
+                        ref={messagesInnerRef}
+                        style={{
+                          height: `${msgVirtualizer.getTotalSize()}px`,
+                          width: '100%',
+                          position: 'relative',
+                        }}
+                      >
+                        {msgVirtualizer.getVirtualItems().map((virtualMsg) => {
+                          const idx = virtualMsg.index;
+                          const msg = selectedMessages[idx];
+                          if (!msg) return null;
+                          const prevMsg = idx > 0 ? selectedMessages[idx - 1] : null;
+                          const currDay = toLocalYmdKey(msg.createdAt);
+                          const prevDay = prevMsg ? toLocalYmdKey(prevMsg.createdAt) : '';
+                          const showDateSep = Boolean(currDay && currDay !== prevDay);
 
-                        return (
-                          <ChatbotMessageRow
-                            key={msg.id}
-                            msg={msg}
-                            showDateSep={showDateSep}
-                            onOpenLightbox={handleOpenLightbox}
-                          />
-                        );
-                      })}
+                          return (
+                            <div
+                              key={msg.id}
+                              data-index={idx}
+                              ref={msgVirtualizer.measureElement}
+                              style={{
+                                position: 'absolute',
+                                top: 0,
+                                left: 0,
+                                width: '100%',
+                                transform: `translateY(${virtualMsg.start}px)`,
+                              }}
+                              className="pb-1.5"
+                            >
+                              <ChatbotMessageRow
+                                msg={msg}
+                                showDateSep={showDateSep}
+                                onOpenLightbox={handleOpenLightbox}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
                       {isSelectedBotTyping && (
-                        <div className="flex flex-col items-end">
+                        <div className="flex flex-col items-end pt-1">
                           <div className="text-xs md:text-[0.6875rem] font-medium text-slate-500 flex items-center gap-1 mb-0.5 px-1">
                             <span aria-hidden="true">🤖</span>
                             <span>Bot</span>

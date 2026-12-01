@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   IoAddOutline,
   IoCheckmarkOutline,
@@ -102,6 +103,20 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
         (b.category || '').toLowerCase().includes(q)
     );
   }, [activeBusinesses, searchQuery]);
+
+  const businessesScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualizeBusinesses = filteredBusinesses.length > 10;
+  const businessesVirtualizer = useVirtualizer({
+    count: shouldVirtualizeBusinesses ? filteredBusinesses.length : 0,
+    getScrollElement: () => businessesScrollRef.current,
+    estimateSize: () => 62,
+    gap: 8,
+    overscan: 5,
+    getItemKey: (idx) => filteredBusinesses[idx]?.id || filteredBusinesses[idx]?.username || idx,
+  });
+  const businessVirtualItems = shouldVirtualizeBusinesses
+    ? businessesVirtualizer.getVirtualItems()
+    : [];
 
   const hasOwnedBusiness = useMemo(
     () =>
@@ -277,66 +292,152 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
         )}
 
         {filteredBusinesses.length > 0 ? (
-          <div className="mt-3.5 space-y-2 max-h-[21.25rem] overflow-y-auto pr-0.5">
-            {filteredBusinesses.map((biz) => {
-              const displayName = biz.businessName?.trim() || biz.username;
-              const initial = displayName.charAt(0).toUpperCase() || 'N';
-              const isSelected = selectingSlug === biz.username;
+          <div ref={businessesScrollRef} className="mt-3.5 max-h-[21.25rem] overflow-y-auto pr-0.5">
+            {shouldVirtualizeBusinesses && businessVirtualItems.length > 0 ? (
+              <div
+                style={{
+                  height: `${businessesVirtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {businessVirtualItems.map((vi) => {
+                  const biz = filteredBusinesses[vi.index];
+                  if (!biz) return null;
+                  const displayName = biz.businessName?.trim() || biz.username;
+                  const initial = displayName.charAt(0).toUpperCase() || 'N';
+                  const isSelected = selectingSlug === biz.username;
 
-              return (
-                <button
-                  key={biz.id || biz.username}
-                  type="button"
-                  disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
-                  onClick={() => handleSelect(biz.username)}
-                  className="w-full min-h-[3.75rem] md:min-h-0 flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait select-none active:scale-[0.98]"
-                >
-                  <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#ecfdf5] text-[#164e43] font-bold text-sm border border-[#164e43]/15">
-                    {biz.logoUrl ? (
-                      <img
-                        src={biz.logoUrl}
-                        alt={displayName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span>{initial}</span>
-                    )}
-                  </div>
+                  return (
+                    <div
+                      key={biz.id || biz.username}
+                      data-index={vi.index}
+                      ref={businessesVirtualizer.measureElement}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${vi.start}px)`,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
+                        onClick={() => handleSelect(biz.username)}
+                        className="w-full min-h-[3.75rem] md:min-h-0 flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait select-none active:scale-[0.98]"
+                      >
+                        <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#ecfdf5] text-[#164e43] font-bold text-sm border border-[#164e43]/15">
+                          {biz.logoUrl ? (
+                            <img
+                              src={biz.logoUrl}
+                              alt={displayName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span>{initial}</span>
+                          )}
+                        </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-sm font-semibold text-slate-900 truncate">
-                        {displayName}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-semibold text-slate-900 truncate">
+                              {displayName}
+                            </span>
+                            {getAccessRoleBadge(biz)}
+                          </div>
+                          <div className="text-xs text-slate-500 truncate mt-0.5">
+                            <span>/{biz.username}</span>
+                            {biz.category ? (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span>{biz.category}</span>
+                              </>
+                            ) : null}
+                            {biz.isDisabled ? (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span className="text-amber-700 font-medium">Pausada</span>
+                              </>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <span className="shrink-0 text-slate-400 group-hover:text-[#164e43] transition-colors">
+                          {isSelected ? (
+                            <Spinner className="w-4 h-4 text-[#164e43]" />
+                          ) : (
+                            <IoChevronForwardOutline className="w-4 h-4" />
+                          )}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredBusinesses.map((biz) => {
+                  const displayName = biz.businessName?.trim() || biz.username;
+                  const initial = displayName.charAt(0).toUpperCase() || 'N';
+                  const isSelected = selectingSlug === biz.username;
+
+                  return (
+                    <button
+                      key={biz.id || biz.username}
+                      type="button"
+                      disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
+                      onClick={() => handleSelect(biz.username)}
+                      className="w-full min-h-[3.75rem] md:min-h-0 flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait select-none active:scale-[0.98]"
+                    >
+                      <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#ecfdf5] text-[#164e43] font-bold text-sm border border-[#164e43]/15">
+                        {biz.logoUrl ? (
+                          <img
+                            src={biz.logoUrl}
+                            alt={displayName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{initial}</span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-semibold text-slate-900 truncate">
+                            {displayName}
+                          </span>
+                          {getAccessRoleBadge(biz)}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate mt-0.5">
+                          <span>/{biz.username}</span>
+                          {biz.category ? (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span>{biz.category}</span>
+                            </>
+                          ) : null}
+                          {biz.isDisabled ? (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="text-amber-700 font-medium">Pausada</span>
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <span className="shrink-0 text-slate-400 group-hover:text-[#164e43] transition-colors">
+                        {isSelected ? (
+                          <Spinner className="w-4 h-4 text-[#164e43]" />
+                        ) : (
+                          <IoChevronForwardOutline className="w-4 h-4" />
+                        )}
                       </span>
-                      {getAccessRoleBadge(biz)}
-                    </div>
-                    <div className="text-xs text-slate-500 truncate mt-0.5">
-                      <span>/{biz.username}</span>
-                      {biz.category ? (
-                        <>
-                          <span aria-hidden="true"> · </span>
-                          <span>{biz.category}</span>
-                        </>
-                      ) : null}
-                      {biz.isDisabled ? (
-                        <>
-                          <span aria-hidden="true"> · </span>
-                          <span className="text-amber-700 font-medium">Pausada</span>
-                        </>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <span className="shrink-0 text-slate-400 group-hover:text-[#164e43] transition-colors">
-                    {isSelected ? (
-                      <Spinner className="w-4 h-4 text-[#164e43]" />
-                    ) : (
-                      <IoChevronForwardOutline className="w-4 h-4" />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ) : (
           <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-4 text-center space-y-2.5">

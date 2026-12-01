@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ContactCustomFieldDTO,
   ContactFilterCondition,
@@ -729,6 +730,22 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
   const validRows = useMemo(() => parsedRows.filter((r) => r.valid), [parsedRows]);
   const invalidRows = useMemo(() => parsedRows.filter((r) => !r.valid), [parsedRows]);
 
+  const csvPreviewScrollRef = useRef<HTMLDivElement | null>(null);
+  const csvPreviewVirtualizer = useVirtualizer({
+    count: open ? parsedRows.length : 0,
+    getScrollElement: () => csvPreviewScrollRef.current,
+    estimateSize: () => 36,
+    overscan: 8,
+    getItemKey: (idx) => parsedRows[idx]?.rowNumber ?? idx,
+  });
+  const csvPreviewVirtualItems = open ? csvPreviewVirtualizer.getVirtualItems() : [];
+
+  useEffect(() => {
+    if (!open || parsedRows.length === 0) return;
+    const raf = window.requestAnimationFrame(() => csvPreviewVirtualizer.measure());
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, parsedRows.length, csvPreviewVirtualizer]);
+
   const handleCsvFileAccepted = (files: File[]) => {
     const file = files[0];
     if (!file) return;
@@ -812,29 +829,77 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
                   </span>
                 )}
               </div>
-              <div className="max-h-48 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs">
-                {parsedRows.slice(0, 50).map((row) => (
+              <div ref={csvPreviewScrollRef} className="max-h-48 overflow-y-auto rounded-2xl border border-slate-200 text-xs">
+                {csvPreviewVirtualItems.length > 0 ? (
                   <div
-                    key={row.rowNumber}
-                    className="px-3.5 py-2 flex items-center justify-between gap-3 bg-white"
+                    style={{
+                      height: `${csvPreviewVirtualizer.getTotalSize()}px`,
+                      width: '100%',
+                      position: 'relative',
+                    }}
                   >
-                    <div className="min-w-0">
-                      <span className="font-semibold text-slate-900">
-                        {row.name || 'Sin nombre'}
-                      </span>{' '}
-                      <span className="text-slate-500 tabular-nums">{row.phone || '—'}</span>
-                    </div>
-                    {row.valid ? (
-                      <Badge variant="success" appearance="light" size="sm" className="shrink-0">
-                        Válido
-                      </Badge>
-                    ) : (
-                      <Badge variant="destructive" appearance="light" size="sm" className="shrink-0">
-                        Sin código +
-                      </Badge>
-                    )}
+                    {csvPreviewVirtualItems.map((vi) => {
+                      const row = parsedRows[vi.index];
+                      if (!row) return null;
+                      return (
+                        <div
+                          key={row.rowNumber}
+                          data-index={vi.index}
+                          ref={csvPreviewVirtualizer.measureElement}
+                          style={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            transform: `translateY(${vi.start}px)`,
+                          }}
+                          className="px-3.5 py-2 flex items-center justify-between gap-3 bg-white border-b border-slate-100"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-semibold text-slate-900">
+                              {row.name || 'Sin nombre'}
+                            </span>{' '}
+                            <span className="text-slate-500 tabular-nums">{row.phone || '—'}</span>
+                          </div>
+                          {row.valid ? (
+                            <Badge variant="success" appearance="light" size="sm" className="shrink-0">
+                              Válido
+                            </Badge>
+                          ) : (
+                            <Badge variant="destructive" appearance="light" size="sm" className="shrink-0">
+                              Sin código +
+                            </Badge>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {parsedRows.slice(0, 20).map((row) => (
+                      <div
+                        key={row.rowNumber}
+                        className="px-3.5 py-2 flex items-center justify-between gap-3 bg-white"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-900">
+                            {row.name || 'Sin nombre'}
+                          </span>{' '}
+                          <span className="text-slate-500 tabular-nums">{row.phone || '—'}</span>
+                        </div>
+                        {row.valid ? (
+                          <Badge variant="success" appearance="light" size="sm" className="shrink-0">
+                            Válido
+                          </Badge>
+                        ) : (
+                          <Badge variant="destructive" appearance="light" size="sm" className="shrink-0">
+                            Sin código +
+                          </Badge>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

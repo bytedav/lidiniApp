@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Check,
   ChevronDown,
@@ -607,6 +608,45 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
   const totalVisible = filteredAutoFaqs.length + filteredCustomFaqs.length;
 
+  type VirtualFaqRow =
+    | { kind: 'custom'; key: string; faq: CustomFaqItem }
+    | { kind: 'auto_header'; key: string }
+    | { kind: 'auto_item'; key: string; item: AutoShippingFaq };
+
+  const virtualFaqRows = useMemo<VirtualFaqRow[]>(() => {
+    const rows: VirtualFaqRow[] = filteredCustomFaqs.map((faq) => ({
+      kind: 'custom',
+      key: faq.id,
+      faq,
+    }));
+    if (filteredAutoFaqs.length > 0) {
+      rows.push({ kind: 'auto_header', key: '__auto_header__' });
+      if (shippingGroupExpanded) {
+        filteredAutoFaqs.forEach((item) => {
+          rows.push({ kind: 'auto_item', key: item.id, item });
+        });
+      }
+    }
+    return rows;
+  }, [filteredCustomFaqs, filteredAutoFaqs, shippingGroupExpanded]);
+
+  const shouldVirtualizeFaqTable = virtualFaqRows.length > 20;
+  const faqTableScrollRef = useRef<HTMLDivElement>(null);
+  const faqRowVirtualizer = useVirtualizer({
+    count: shouldVirtualizeFaqTable ? virtualFaqRows.length : 0,
+    getScrollElement: () => faqTableScrollRef.current,
+    estimateSize: () => 60,
+    overscan: 8,
+    getItemKey: (index) => virtualFaqRows[index]?.key ?? index,
+  });
+
+  const faqVirtualItems = shouldVirtualizeFaqTable ? faqRowVirtualizer.getVirtualItems() : [];
+  const faqPaddingTop = faqVirtualItems.length > 0 ? faqVirtualItems[0].start : 0;
+  const faqPaddingBottom =
+    faqVirtualItems.length > 0
+      ? Math.max(0, faqRowVirtualizer.getTotalSize() - faqVirtualItems[faqVirtualItems.length - 1].end)
+      : 0;
+
   const visibleCustomIds = useMemo(
     () => filteredCustomFaqs.map((f) => f.id),
     [filteredCustomFaqs]
@@ -1160,66 +1200,89 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
       {/* Table Card */}
       <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
-        <Table className="min-w-[45rem]">
-          <TableHeader>
-            <TableRow className="border-b border-slate-200/80 bg-slate-50/70 hover:bg-slate-50/70 text-xs font-semibold text-slate-800">
-              <TableHead className="py-2 pl-3.5 pr-2 w-10">
-                {canEdit && (
-                  <Checkbox
-                    checked={allVisibleSelected}
-                    onCheckedChange={toggleSelectAllVisible}
-                    aria-label="Seleccionar todas las instrucciones"
-                    className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
-                  />
-                )}
-              </TableHead>
-              <TableHead className="py-2 px-2.5 text-slate-800 font-semibold">
-                Preguntas frecuentes
-              </TableHead>
-              <TableHead className="py-2 px-2.5 w-44 text-slate-800 font-semibold">
-                Multimedia
-              </TableHead>
-              <TableHead className="py-2 px-2.5 w-36 text-slate-800 font-semibold">
-                Categoría
-              </TableHead>
-              <TableHead className="py-2 px-2.5 w-36 text-slate-800 font-semibold">
-                Estado
-              </TableHead>
-              <TableHead className="py-2 pr-3.5 pl-2 w-12"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="divide-y divide-slate-100 text-sm md:text-[0.8125rem]">
-            {totalVisible === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={6} className="p-0">
-                  <Empty className="py-6 px-4 border-0 gap-1.5">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon" className="bg-slate-100 text-slate-500">
-                        <FileText className="w-5 h-5" />
-                      </EmptyMedia>
-                      <EmptyTitle className="text-sm md:text-[0.84375rem]">Sin instrucciones</EmptyTitle>
-                      <EmptyDescription className="text-xs md:text-[0.78125rem]">
-                        No hay preguntas que coincidan con el filtro actual.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                </TableCell>
+        <div
+          ref={faqTableScrollRef}
+          className={
+            shouldVirtualizeFaqTable
+              ? 'relative w-full overflow-auto max-h-[68vh]'
+              : 'relative w-full overflow-x-auto'
+          }
+        >
+          <Table noWrapper className="min-w-[45rem]">
+            <TableHeader className={shouldVirtualizeFaqTable ? 'sticky top-0 z-10 bg-slate-50' : undefined}>
+              <TableRow className="border-b border-slate-200/80 bg-slate-50/70 hover:bg-slate-50/70 text-xs font-semibold text-slate-800">
+                <TableHead className="py-2 pl-3.5 pr-2 w-10">
+                  {canEdit && (
+                    <Checkbox
+                      checked={allVisibleSelected}
+                      onCheckedChange={toggleSelectAllVisible}
+                      aria-label="Seleccionar todas las instrucciones"
+                      className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                    />
+                  )}
+                </TableHead>
+                <TableHead className="py-2 px-2.5 text-slate-800 font-semibold">
+                  Preguntas frecuentes
+                </TableHead>
+                <TableHead className="py-2 px-2.5 w-44 text-slate-800 font-semibold">
+                  Multimedia
+                </TableHead>
+                <TableHead className="py-2 px-2.5 w-36 text-slate-800 font-semibold">
+                  Categoría
+                </TableHead>
+                <TableHead className="py-2 px-2.5 w-36 text-slate-800 font-semibold">
+                  Estado
+                </TableHead>
+                <TableHead className="py-2 pr-3.5 pl-2 w-12"></TableHead>
               </TableRow>
-            ) : (
-              <>
-                {/* User Custom FAQs */}
-                {filteredCustomFaqs.map((faq) => {
-                  const rowStatus = resolveFaqStatus(faq);
-                  const checked = selectedIds.includes(faq.id);
-                  const rowMediaType = faq.mediaUrl
-                    ? inferMediaType(faq.mediaType, faq.mediaLabel, faq.mediaUrl)
-                    : null;
+            </TableHeader>
+            <TableBody className="divide-y divide-slate-100 text-sm md:text-[0.8125rem]">
+              {totalVisible === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="p-0">
+                    <Empty className="py-6 px-4 border-0 gap-1.5">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon" className="bg-slate-100 text-slate-500">
+                          <FileText className="w-5 h-5" />
+                        </EmptyMedia>
+                        <EmptyTitle className="text-sm md:text-[0.84375rem]">Sin instrucciones</EmptyTitle>
+                        <EmptyDescription className="text-xs md:text-[0.78125rem]">
+                          No hay preguntas que coincidan con el filtro actual.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                <>
+                  {shouldVirtualizeFaqTable && faqPaddingTop > 0 && (
+                    <TableRow aria-hidden="true" className="border-0 hover:bg-transparent">
+                      <TableCell colSpan={6} style={{ height: `${faqPaddingTop}px`, padding: 0 }} />
+                    </TableRow>
+                  )}
+                  {(shouldVirtualizeFaqTable
+                    ? faqVirtualItems.map((vr) => ({
+                        row: virtualFaqRows[vr.index],
+                        index: vr.index,
+                      }))
+                    : virtualFaqRows.map((row, index) => ({ row, index }))
+                  ).map(({ row, index }) => {
+                    if (!row) return null;
+                    if (row.kind === 'custom') {
+                      const faq = row.faq;
+                      const rowStatus = resolveFaqStatus(faq);
+                      const checked = selectedIds.includes(faq.id);
+                      const rowMediaType = faq.mediaUrl
+                        ? inferMediaType(faq.mediaType, faq.mediaLabel, faq.mediaUrl)
+                        : null;
 
-                  return (
-                    <TableRow
-                      key={faq.id}
-                      className="hover:bg-slate-50/60 transition-colors group border-slate-100"
-                    >
+                      return (
+                        <TableRow
+                          key={faq.id}
+                          data-index={shouldVirtualizeFaqTable ? index : undefined}
+                          ref={shouldVirtualizeFaqTable ? faqRowVirtualizer.measureElement : undefined}
+                          className="hover:bg-slate-50/60 transition-colors group border-slate-100"
+                        >
                       <TableCell className="py-2.5 pl-3.5 pr-2 align-middle">
                         {canEdit && (
                           <Checkbox
@@ -1364,97 +1427,55 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                           </DropdownMenu>
                         )}
                       </TableCell>
-                    </TableRow>
-                  );
-                })}
+                        </TableRow>
+                      );
+                    }
 
-                {/* Group: Envíos y cobertura (Automáticas) */}
-                {filteredAutoFaqs.length > 0 && (
-                  <>
-                    <TableRow
-                      className="bg-white hover:bg-slate-50/50 transition-colors cursor-pointer border-slate-100"
-                      onClick={() => setShippingGroupExpanded((v) => !v)}
-                    >
-                      <TableCell className="py-2 pl-3.5 pr-2 align-middle">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShippingGroupExpanded((v) => !v);
-                          }}
-                          aria-label={
-                            shippingGroupExpanded
-                              ? 'Contraer Envíos y cobertura'
-                              : 'Expandir Envíos y cobertura'
-                          }
-                          className="w-11 h-11 md:w-7 md:h-7 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
-                        >
-                          {shippingGroupExpanded ? (
-                            <ChevronDown className="w-5 h-5 md:w-4 md:h-4" />
-                          ) : (
-                            <ChevronRight className="w-5 h-5 md:w-4 md:h-4" />
-                          )}
-                        </button>
-                      </TableCell>
-                      <TableCell className="py-2 px-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm md:text-[0.8125rem] text-slate-900">
-                            Envíos y cobertura
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-xs md:text-[0.6875rem] font-semibold">
-                            <Sparkles className="w-3.5 h-3.5 md:w-3 md:h-3" />
-                            <span>Automáticas</span>
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 mt-0.5 whitespace-normal">
-                          {filteredAutoFaqs.length}{' '}
-                          {filteredAutoFaqs.length === 1 ? 'pregunta' : 'preguntas'} · El vendedor las
-                          arma con tus zonas, costos y datos de entrega.
-                        </p>
-                      </TableCell>
-                      <TableCell className="py-2 px-2.5 text-slate-400">—</TableCell>
-                      <TableCell className="py-2 px-2.5">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-xs font-medium">
-                          Envíos
-                        </span>
-                      </TableCell>
-                      <TableCell colSpan={2} className="py-2 pr-3.5 pl-2.5 text-right">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNavigateSubTab('envios-plazos');
-                          }}
-                          className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap"
-                        >
-                          <span>Editar en Envíos y plazos</span>
-                          <ExternalLink className="w-4 h-4 md:w-3.5 md:h-3.5" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-
-                    {shippingGroupExpanded &&
-                      filteredAutoFaqs.map((item) => (
+                    if (row.kind === 'auto_header') {
+                      return (
                         <TableRow
-                          key={item.id}
-                          onClick={() => setInspectAutoFaq(item)}
-                          className="hover:bg-slate-50/70 transition-colors cursor-pointer border-slate-100"
+                          key="__auto_header__"
+                          data-index={shouldVirtualizeFaqTable ? index : undefined}
+                          ref={shouldVirtualizeFaqTable ? faqRowVirtualizer.measureElement : undefined}
+                          className="bg-white hover:bg-slate-50/50 transition-colors cursor-pointer border-slate-100"
+                          onClick={() => setShippingGroupExpanded((v) => !v)}
                         >
-                          <TableCell className="py-2 pl-3.5 pr-2" />
-                          <TableCell className="py-2 px-2.5 pl-4">
-                            <div className="flex items-start gap-2">
-                              <Lock className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                              <div className="min-w-0">
-                                <p className="font-semibold text-sm md:text-[0.8125rem] text-slate-900 whitespace-normal">
-                                  {item.question}
-                                </p>
-                                <p className="text-xs text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
-                                  {item.answer}
-                                </p>
-                              </div>
+                          <TableCell className="py-2 pl-3.5 pr-2 align-middle">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShippingGroupExpanded((v) => !v);
+                              }}
+                              aria-label={
+                                shippingGroupExpanded
+                                  ? 'Contraer Envíos y cobertura'
+                                  : 'Expandir Envíos y cobertura'
+                              }
+                              className="w-11 h-11 md:w-7 md:h-7 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                              {shippingGroupExpanded ? (
+                                <ChevronDown className="w-5 h-5 md:w-4 md:h-4" />
+                              ) : (
+                                <ChevronRight className="w-5 h-5 md:w-4 md:h-4" />
+                              )}
+                            </button>
+                          </TableCell>
+                          <TableCell className="py-2 px-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-sm md:text-[0.8125rem] text-slate-900">
+                                Envíos y cobertura
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-xs md:text-[0.6875rem] font-semibold">
+                                <Sparkles className="w-3.5 h-3.5 md:w-3 md:h-3" />
+                                <span>Automáticas</span>
+                              </span>
                             </div>
+                            <p className="text-xs text-slate-500 mt-0.5 whitespace-normal">
+                              {filteredAutoFaqs.length}{' '}
+                              {filteredAutoFaqs.length === 1 ? 'pregunta' : 'preguntas'} · El vendedor las
+                              arma con tus zonas, costos y datos de entrega.
+                            </p>
                           </TableCell>
                           <TableCell className="py-2 px-2.5 text-slate-400">—</TableCell>
                           <TableCell className="py-2 px-2.5">
@@ -1462,28 +1483,81 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                               Envíos
                             </span>
                           </TableCell>
-                          <TableCell className="py-2 px-2.5">
-                            <StatusBadge status="activo" />
+                          <TableCell colSpan={2} className="py-2 pr-3.5 pl-2.5 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onNavigateSubTab('envios-plazos');
+                              }}
+                              className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap"
+                            >
+                              <span>Editar en Envíos y plazos</span>
+                              <ExternalLink className="w-4 h-4 md:w-3.5 md:h-3.5" />
+                            </Button>
                           </TableCell>
-                          <TableCell className="py-2 pr-3.5 pl-2" />
                         </TableRow>
-                      ))}
-                  </>
-                )}
-              </>
-            )}
+                      );
+                    }
 
-            {/* Footer Summary Row */}
-            <TableRow className="bg-slate-50/40 hover:bg-slate-50/40 border-0">
-              <TableCell colSpan={6} className="py-2.5 md:py-2 px-3.5 text-xs md:text-[0.78125rem] text-slate-600">
-                <span className="font-medium">Total de preguntas frecuentes</span>
-                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/70 text-slate-700 text-xs font-semibold">
-                  {totalVisible}
-                </span>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
+                    const item = row.item;
+                    return (
+                      <TableRow
+                        key={item.id}
+                        data-index={shouldVirtualizeFaqTable ? index : undefined}
+                        ref={shouldVirtualizeFaqTable ? faqRowVirtualizer.measureElement : undefined}
+                        onClick={() => setInspectAutoFaq(item)}
+                        className="hover:bg-slate-50/70 transition-colors cursor-pointer border-slate-100"
+                      >
+                        <TableCell className="py-2 pl-3.5 pr-2" />
+                        <TableCell className="py-2 px-2.5 pl-4">
+                          <div className="flex items-start gap-2">
+                            <Lock className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm md:text-[0.8125rem] text-slate-900 whitespace-normal">
+                                {item.question}
+                              </p>
+                              <p className="text-xs text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
+                                {item.answer}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-2 px-2.5 text-slate-400">—</TableCell>
+                        <TableCell className="py-2 px-2.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-xs font-medium">
+                            Envíos
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-2 px-2.5">
+                          <StatusBadge status="activo" />
+                        </TableCell>
+                        <TableCell className="py-2 pr-3.5 pl-2" />
+                      </TableRow>
+                    );
+                  })}
+                  {shouldVirtualizeFaqTable && faqPaddingBottom > 0 && (
+                    <TableRow aria-hidden="true" className="border-0 hover:bg-transparent">
+                      <TableCell colSpan={6} style={{ height: `${faqPaddingBottom}px`, padding: 0 }} />
+                    </TableRow>
+                  )}
+                </>
+              )}
+
+              {/* Footer Summary Row */}
+              <TableRow className="bg-slate-50/40 hover:bg-slate-50/40 border-0">
+                <TableCell colSpan={6} className="py-2.5 md:py-2 px-3.5 text-xs md:text-[0.78125rem] text-slate-600">
+                  <span className="font-medium">Total de preguntas frecuentes</span>
+                  <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/70 text-slate-700 text-xs font-semibold">
+                    {totalVisible}
+                  </span>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       {/* Empty shipping zones hint if none configured */}
