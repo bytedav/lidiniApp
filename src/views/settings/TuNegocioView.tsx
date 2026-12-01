@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   IoAddOutline,
   IoChevronBackOutline,
@@ -100,6 +100,7 @@ interface TuNegocioViewProps {
   settings: StoreSettings;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
+  collapseSignal?: number;
 }
 
 const LEARNING_CARDS = [
@@ -158,6 +159,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   settings,
   onNavigateSubTab,
   markDirty,
+  collapseSignal = 0,
 }) => {
   const perms = resolveStorePermissions(settings);
   const canEdit = perms.canEditStoreSettings;
@@ -165,8 +167,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   const [socialOpen, setSocialOpen] = useState<boolean>(
     Boolean(websiteUrl || instagramUser || tiktokUser || facebookPage || twitterUser)
   );
+  const [hoursOpen, setHoursOpen] = useState(false);
   const [learningIndex, setLearningIndex] = useState(0);
   const [learningModalOpen, setLearningModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!collapseSignal) return;
+    setSocialOpen(false);
+    setHoursOpen(false);
+  }, [collapseSignal]);
 
   const activeLesson = LEARNING_CARDS[learningIndex] || LEARNING_CARDS[0];
 
@@ -562,7 +571,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 </Select>
               </Field>
 
-              <Collapsible defaultOpen={false} className="rounded-xl border border-slate-200/85 bg-slate-50/40 overflow-hidden">
+              <Collapsible open={hoursOpen} onOpenChange={setHoursOpen} className="rounded-xl border border-slate-200/85 bg-slate-50/40 overflow-hidden">
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"

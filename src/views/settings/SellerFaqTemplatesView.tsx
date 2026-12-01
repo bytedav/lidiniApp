@@ -440,6 +440,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         return;
       }
       setHasPendingFaqChanges(false);
+      setShippingGroupExpanded(false);
       notifyAction('Preguntas frecuentes publicadas para tu vendedor', 'success');
     } finally {
       setIsPublishingFaqs(false);

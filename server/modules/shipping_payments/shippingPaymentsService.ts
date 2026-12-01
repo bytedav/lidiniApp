@@ -149,7 +149,6 @@ export async function saveStoreBusinessHoursSchedule(
   const trDays: string[] = [];
   const trOpens: string[] = [];
   const trCloses: string[] = [];
-  const nowStamp = Date.now();
 
   for (const dayKey of ALL_DB_DAYS) {
     const s = incomingByDay.get(dayKey);
@@ -164,10 +163,8 @@ export async function saveStoreBusinessHoursSchedule(
     schedDays.push(dayKey);
     schedModes.push(modeDb);
     if (modeDb === 'con_horarios' && Array.isArray(s?.ranges)) {
-      s.ranges.forEach((r: any, idx: number) => {
-        trIds.push(
-          r.id || `tr_${nowStamp}_${dayKey}_${idx}_${Math.random().toString(36).slice(2, 6)}`
-        );
+      s.ranges.forEach((r: any) => {
+        trIds.push(globalThis.crypto.randomUUID());
         trDays.push(dayKey);
         trOpens.push(String(r.open || '09:00'));
         trCloses.push(String(r.close || '18:00'));
@@ -214,14 +211,20 @@ export async function saveStoreShippingZones(
     candidateDtIds,
     (badZoneIds, badDtIds) => {
       const normalizedZones: NormalizedShippingZoneRecord[] = [];
+      const usedZoneIds = new Set<string>();
+      const usedDtIds = new Set<string>();
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
         const z = rawZones[zIdx];
         if (!z) continue;
         const rawZoneId = String(z.id || '').trim();
-        const zoneId =
-          rawZoneId && !badZoneIds.has(rawZoneId)
+        let zoneId =
+          rawZoneId && !badZoneIds.has(rawZoneId) && !usedZoneIds.has(rawZoneId)
             ? rawZoneId
-            : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
+            : globalThis.crypto.randomUUID();
+        while (badZoneIds.has(zoneId) || usedZoneIds.has(zoneId)) {
+          zoneId = globalThis.crypto.randomUUID();
+        }
+        usedZoneIds.add(zoneId);
 
         const dts = Array.isArray(z.deliveryTypes) ? z.deliveryTypes : [];
         const normalizedDts: NormalizedShippingZoneRecord['deliveryTypes'] = [];
@@ -230,10 +233,14 @@ export async function saveStoreShippingZones(
           const dt = dts[dtIdx];
           if (!dt) continue;
           const rawDtId = String(dt.id || '').trim();
-          const dtId =
-            rawDtId && !badDtIds.has(rawDtId)
+          let dtId =
+            rawDtId && !badDtIds.has(rawDtId) && !usedDtIds.has(rawDtId)
               ? rawDtId
-              : `${zoneId}_${rawDtId || globalThis.crypto.randomUUID()}`;
+              : globalThis.crypto.randomUUID();
+          while (badDtIds.has(dtId) || usedDtIds.has(dtId)) {
+            dtId = globalThis.crypto.randomUUID();
+          }
+          usedDtIds.add(dtId);
 
           const template = validTemplates.has(String(dt.template || ''))
             ? String(dt.template)
@@ -402,13 +409,18 @@ export async function saveStorePaymentConfig(
     },
     rawManualMethods: rawMethods,
     buildMethods: rawMethods
-      ? (paymentConfigId, badMethodIds) =>
-          rawMethods.map((m: any, mIdx: number) => {
+      ? (paymentConfigId, badMethodIds) => {
+          const usedMethodIds = new Set<string>();
+          return rawMethods.map((m: any, mIdx: number) => {
             const rawId = String(m?.id || '').trim();
-            const methodId =
-              rawId && !badMethodIds.has(rawId)
+            let methodId =
+              rawId && !badMethodIds.has(rawId) && !usedMethodIds.has(rawId)
                 ? rawId
-                : `${storeId}_${rawId || globalThis.crypto.randomUUID()}`;
+                : globalThis.crypto.randomUUID();
+            while (badMethodIds.has(methodId) || usedMethodIds.has(methodId)) {
+              methodId = globalThis.crypto.randomUUID();
+            }
+            usedMethodIds.add(methodId);
             return {
               id: methodId,
               storeId,
@@ -421,7 +433,8 @@ export async function saveStorePaymentConfig(
               qrImages: sanitizeQrList(m?.qrImages),
               sortOrder: mIdx,
             };
-          })
+          });
+        }
       : undefined,
   });
 

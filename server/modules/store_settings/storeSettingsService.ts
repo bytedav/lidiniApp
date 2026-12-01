@@ -1074,6 +1074,20 @@ export interface UpdateStoreSettingsParams {
   deleteUnreferencedMediaUrls: (urls: string[]) => Promise<any>;
 }
 
+const storeSettingsWriteQueueByStoreId = new Map<string, Promise<unknown>>();
+
+function enqueueStoreSettingsWrite<T>(storeId: string, task: () => Promise<T>): Promise<T> {
+  const previous = storeSettingsWriteQueueByStoreId.get(storeId) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  const cleanup = next.finally(() => {
+    if (storeSettingsWriteQueueByStoreId.get(storeId) === cleanup) {
+      storeSettingsWriteQueueByStoreId.delete(storeId);
+    }
+  });
+  storeSettingsWriteQueueByStoreId.set(storeId, cleanup);
+  return next;
+}
+
 export async function updateStoreSettings(
   params: UpdateStoreSettingsParams
 ): Promise<{ status: number; body: Record<string, any> }> {
@@ -1415,7 +1429,6 @@ export async function updateStoreSettings(
       }
     }
 
-    const tasks: Promise<any>[] = [];
     let savedSchedules: any[] | undefined;
     let savedShippingZones: any[] | undefined;
     let savedPaymentConfig: Record<string, any> | undefined;
@@ -1428,75 +1441,79 @@ export async function updateStoreSettings(
           .map((r) => r.hostname)
       : [];
 
-    if (Object.keys(storeUpdateData).length > 0) {
-      tasks.push(
-        timer.measure('db_store_update', async () => {
-          if (isRenamingUsername) {
-            return prisma.$transaction(async (tx) => {
-              const updated = await updateStoreSettingsRecord(
-                tx,
-                store.id,
-                storeUpdateData,
-                targetUsername
-              );
-              await upsertStoreSubdomainInRepo(tx, {
-                storeId: store.id,
-                hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
-                enabled: true,
+    await enqueueStoreSettingsWrite(store.id, async () => {
+      const tasks: Promise<any>[] = [];
+
+      if (Object.keys(storeUpdateData).length > 0) {
+        tasks.push(
+          timer.measure('db_store_update', async () => {
+            if (isRenamingUsername) {
+              return prisma.$transaction(async (tx) => {
+                const updated = await updateStoreSettingsRecord(
+                  tx,
+                  store.id,
+                  storeUpdateData,
+                  targetUsername
+                );
+                await upsertStoreSubdomainInRepo(tx, {
+                  storeId: store.id,
+                  hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
+                  enabled: true,
+                });
+                return updated;
               });
-              return updated;
-            });
-          }
-          return updateStoreSettingsRecord(prisma, store.id, storeUpdateData, targetUsername);
-        })
-      );
-    }
-
-    // Horarios de atención (1 sola sentencia SQL CTE para los 7 días + franjas horarias)
-    if (
-      updatedSettings.businessHoursSchedule &&
-      Array.isArray(updatedSettings.businessHoursSchedule) &&
-      hasDatabase
-    ) {
-      savedSchedules = normalizeServerSchedules(updatedSettings.businessHoursSchedule);
-      tasks.push(
-        timer.measure('db_business_hours', () =>
-          saveStoreBusinessHoursSchedule(prisma, store.id, updatedSettings.businessHoursSchedule)
-        )
-      );
-    }
-
-    // Zonas de envío y plazos normalizadas (Envíos y plazos)
-    if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
-      tasks.push(
-        timer.measure('db_shipping_zones', () =>
-          saveStoreShippingZones(prisma, store.id, updatedSettings.shippingZones).then((zones) => {
-            savedShippingZones = zones;
+            }
+            return updateStoreSettingsRecord(prisma, store.id, storeUpdateData, targetUsername);
           })
-        )
-      );
-    }
+        );
+      }
 
-    // Configuración normalizada de pagos y métodos manuales (MetodosDePagoView)
-    if (
-      updatedSettings.paymentConfig !== undefined &&
-      updatedSettings.paymentConfig &&
-      typeof updatedSettings.paymentConfig === 'object' &&
-      hasDatabase
-    ) {
-      tasks.push(
-        timer.measure('db_payment_config', () =>
-          saveStorePaymentConfig(prisma, store.id, updatedSettings.paymentConfig).then((res) => {
-            removedPaymentQrUrls = res.removedPaymentQrUrls;
-            savedPaymentConfig = res.paymentConfig;
-          })
-        )
-      );
-    }
+      // Horarios de atención (1 sola sentencia SQL CTE para los 7 días + franjas horarias)
+      if (
+        updatedSettings.businessHoursSchedule &&
+        Array.isArray(updatedSettings.businessHoursSchedule) &&
+        hasDatabase
+      ) {
+        savedSchedules = normalizeServerSchedules(updatedSettings.businessHoursSchedule);
+        tasks.push(
+          timer.measure('db_business_hours', () =>
+            saveStoreBusinessHoursSchedule(prisma, store.id, updatedSettings.businessHoursSchedule)
+          )
+        );
+      }
 
-    if (tasks.length > 0) {
-      await Promise.all(tasks);
-    }
+      // Zonas de envío y plazos normalizadas (Envíos y plazos)
+      if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
+        tasks.push(
+          timer.measure('db_shipping_zones', () =>
+            saveStoreShippingZones(prisma, store.id, updatedSettings.shippingZones).then((zones) => {
+              savedShippingZones = zones;
+            })
+          )
+        );
+      }
+
+      // Configuración normalizada de pagos y métodos manuales (MetodosDePagoView)
+      if (
+        updatedSettings.paymentConfig !== undefined &&
+        updatedSettings.paymentConfig &&
+        typeof updatedSettings.paymentConfig === 'object' &&
+        hasDatabase
+      ) {
+        tasks.push(
+          timer.measure('db_payment_config', () =>
+            saveStorePaymentConfig(prisma, store.id, updatedSettings.paymentConfig).then((res) => {
+              removedPaymentQrUrls = res.removedPaymentQrUrls;
+              savedPaymentConfig = res.paymentConfig;
+            })
+          )
+        );
+      }
+
+      if (tasks.length > 0) {
+        await Promise.all(tasks);
+      }
+    });
 
     if (removedPaymentQrUrls.length > 0) {
       setImmediate(() => {

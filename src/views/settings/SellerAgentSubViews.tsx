@@ -182,6 +182,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   configRef.current = config;
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [toneInfoOpen, setToneInfoOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState<'borrador' | 'publicado'>('borrador');
   const [previewPrompt, setPreviewPrompt] = useState('Hola, ¿qué productos tienes?');
@@ -240,6 +241,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
     }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
+    setRulesOpen(false);
     notifyAction('Personalidad del vendedor publicada en vivo', 'success');
     return true;
   };
@@ -522,7 +524,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             </div>
           </div>
 
-          <Collapsible defaultOpen={false} className="rounded-xl border border-slate-200/85 bg-slate-50/50 overflow-hidden">
+          <Collapsible open={rulesOpen} onOpenChange={setRulesOpen} className="rounded-xl border border-slate-200/85 bg-slate-50/50 overflow-hidden">
             <CollapsibleTrigger asChild>
               <button
                 type="button"
@@ -779,6 +781,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   configRef.current = config;
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
+  const [mediaAnalysisOpen, setMediaAnalysisOpen] = useState(false);
   const [customSituationInput, setCustomSituationInput] = useState('');
   const [showPauseTooltip, setShowPauseTooltip] = useState(false);
   const [showSituationsTooltip, setShowSituationsTooltip] = useState(false);
@@ -833,6 +836,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
     }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
+    setMediaAnalysisOpen(false);
     notifyAction('Reglas y mensajes publicados en vivo', 'success');
     return true;
   };
@@ -1073,7 +1077,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       </section>
 
       {/* Instrucciones de análisis multimedia y audio por tienda */}
-      <Collapsible defaultOpen={false} className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
+      <Collapsible open={mediaAnalysisOpen} onOpenChange={setMediaAnalysisOpen} className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <CollapsibleTrigger asChild>
           <button
             type="button"

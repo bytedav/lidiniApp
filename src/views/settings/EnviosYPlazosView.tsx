@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CALLAO_DISTRICTS,
   LIMA_METROPOLITANA_DISTRICTS,
@@ -93,6 +93,7 @@ interface EnviosYPlazosViewProps {
   settings: StoreSettings;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
+  collapseSignal?: number;
 }
 
 const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
@@ -192,6 +193,7 @@ interface DeliveryTypeCardProps {
   /** true: el tipo de envío se muestra resumido y se despliega con "Editar". */
   startCollapsed?: boolean;
   canEdit?: boolean;
+  collapseSignal?: number;
   onChange: (updated: ShippingDeliveryType) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -202,6 +204,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
   item,
   startCollapsed = false,
   canEdit = true,
+  collapseSignal = 0,
   onChange,
   onDuplicate,
   onDelete,
@@ -287,6 +290,14 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
   // Note: clicking "Listo" collapses the body cleanly to preview summary, clicking again expands!
   const [bodyCollapsed, setBodyCollapsed] = useState(startCollapsed);
+
+  useEffect(() => {
+    if (!collapseSignal) return;
+    setBodyCollapsed(true);
+    setRulesOpen(false);
+    setShowFreeFromHelp(false);
+    setShowOtherScheduleHelp(false);
+  }, [collapseSignal]);
 
   const pickupAddressMissing = isPickup && (!item.pickupAddress || !item.pickupAddress.trim());
 
@@ -1441,6 +1452,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 interface ZoneEditorContentProps {
   zone: ShippingZone;
   canEdit?: boolean;
+  collapseSignal?: number;
   onUpdateZone: (next: ShippingZone) => void;
   onDuplicateZone: () => void;
   onDeleteZone: () => void;
@@ -1450,6 +1462,7 @@ interface ZoneEditorContentProps {
 const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   zone,
   canEdit = true,
+  collapseSignal = 0,
   onUpdateZone,
   onDuplicateZone,
   onDeleteZone,
@@ -1463,6 +1476,13 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   // Tipos de envío creados en esta sesión de edición: salen expandidos para configurarlos.
   // Los ya existentes se muestran colapsados hasta que el usuario pulse "Editar".
   const [freshDeliveryIds, setFreshDeliveryIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!collapseSignal) return;
+    setShowTemplateBar(false);
+    setOthersOpen(false);
+    setFreshDeliveryIds([]);
+  }, [collapseSignal]);
 
   const nameMissing = !zone.name.trim();
 
@@ -1822,6 +1842,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   index={idx}
                   item={dt}
                   canEdit={canEdit}
+                  collapseSignal={collapseSignal}
                   startCollapsed={!freshDeliveryIds.includes(dt.id)}
                   onChange={(updatedDt) => {
                     if (!canEdit) return;
@@ -1834,9 +1855,17 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   }}
                   onDuplicate={() => {
                     if (!canEdit) return;
+                    const newDtId = `dt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                    const clonedRaw: ShippingDeliveryType = JSON.parse(JSON.stringify(dt));
                     const cloned: ShippingDeliveryType = {
-                      ...JSON.parse(JSON.stringify(dt)),
-                      id: `dt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      ...clonedRaw,
+                      id: newDtId,
+                      deliverySchedules: Array.isArray(clonedRaw.deliverySchedules)
+                        ? clonedRaw.deliverySchedules.map((sp, spIdx) => ({
+                            ...sp,
+                            id: `sp-${newDtId}-${spIdx}-${Math.random().toString(36).slice(2, 6)}`,
+                          }))
+                        : [],
                     };
                     setFreshDeliveryIds((prev) => [...prev, cloned.id]);
                     onUpdateZone({
@@ -1913,12 +1942,19 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   settings,
   onNavigateSubTab,
   markDirty,
+  collapseSignal = 0,
 }) => {
   const perms = resolveStorePermissions(settings);
   const canEdit = perms.canEditStoreSettings;
 
   const [expandedZoneId, setExpandedZoneId] = useState<string | null>(null);
   const [mobileModalZoneId, setMobileModalZoneId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!collapseSignal) return;
+    setExpandedZoneId(null);
+    setMobileModalZoneId(null);
+  }, [collapseSignal]);
 
   const isMobileViewport = () =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
@@ -1957,10 +1993,26 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
 
   const handleDuplicateZone = (zone: ShippingZone) => {
     if (!canEdit) return;
+    const rawCopy: ShippingZone = JSON.parse(JSON.stringify(zone));
     const copy: ShippingZone = {
-      ...JSON.parse(JSON.stringify(zone)),
+      ...rawCopy,
       id: `zone-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: zone.name ? `${zone.name} (copia)` : 'Zona (copia)',
+      deliveryTypes: Array.isArray(rawCopy.deliveryTypes)
+        ? rawCopy.deliveryTypes.map((dt, dtIdx) => {
+            const newDtId = `dt-${Date.now()}-${dtIdx}-${Math.random().toString(36).slice(2, 6)}`;
+            return {
+              ...dt,
+              id: newDtId,
+              deliverySchedules: Array.isArray(dt.deliverySchedules)
+                ? dt.deliverySchedules.map((sp, spIdx) => ({
+                    ...sp,
+                    id: `sp-${newDtId}-${spIdx}-${Math.random().toString(36).slice(2, 6)}`,
+                  }))
+                : [],
+            };
+          })
+        : [],
     };
     setZones((prev) => [...prev, copy]);
     markDirty();
@@ -2012,6 +2064,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     <ZoneEditorContent
                       zone={zone}
                       canEdit={canEdit}
+                      collapseSignal={collapseSignal}
                       onUpdateZone={(next) => handleUpdateZone(zone.id, next)}
                       onDuplicateZone={() => handleDuplicateZone(zone)}
                       onDeleteZone={() => handleDeleteZone(zone.id)}

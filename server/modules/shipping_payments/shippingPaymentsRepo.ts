@@ -1,5 +1,19 @@
 import { PrismaClient } from '@prisma/client';
 
+const shippingPaymentWriteQueueByStoreId = new Map<string, Promise<unknown>>();
+
+function enqueueShippingPaymentWrite<T>(storeId: string, task: () => Promise<T>): Promise<T> {
+  const previous = shippingPaymentWriteQueueByStoreId.get(storeId) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  const cleanup = next.finally(() => {
+    if (shippingPaymentWriteQueueByStoreId.get(storeId) === cleanup) {
+      shippingPaymentWriteQueueByStoreId.delete(storeId);
+    }
+  });
+  shippingPaymentWriteQueueByStoreId.set(storeId, cleanup);
+  return next;
+}
+
 export interface BusinessHourUnnestBatch {
   storeId: string;
   schedIds: string[];
@@ -15,32 +29,34 @@ export async function upsertBusinessHoursBatch(
   prisma: PrismaClient,
   batch: BusinessHourUnnestBatch
 ) {
-  await prisma.$executeRawUnsafe(
-    `WITH ds AS (
-       INSERT INTO "day_schedules" ("id", "storeId", "day", "mode")
-       SELECT v.id, $1, v.day::"DayOfWeek", v.mode::"DayScheduleMode"
-       FROM unnest($2::text[], $3::text[], $4::text[]) AS v(id, day, mode)
-       ON CONFLICT ("storeId", "day") DO UPDATE SET "mode" = EXCLUDED."mode"
-       RETURNING "id", "day"::text AS "day", "mode"::text AS "mode"
-     ),
-     del_tr AS (
-       DELETE FROM "time_ranges" tr
-       USING ds
-       WHERE tr."scheduleId" = ds."id"
-     )
-     INSERT INTO "time_ranges" ("id", "scheduleId", "open", "close")
-     SELECT r.id, ds."id", r.open, r.close
-     FROM unnest($5::text[], $6::text[], $7::text[], $8::text[]) AS r(id, day, open, close)
-     JOIN ds ON ds."day" = r.day AND ds."mode" = 'con_horarios'`,
-    batch.storeId,
-    batch.schedIds,
-    batch.schedDays,
-    batch.schedModes,
-    batch.trIds,
-    batch.trDays,
-    batch.trOpens,
-    batch.trCloses
-  );
+  return enqueueShippingPaymentWrite(batch.storeId, async () => {
+    await prisma.$executeRawUnsafe(
+      `WITH ds AS (
+         INSERT INTO "day_schedules" ("id", "storeId", "day", "mode")
+         SELECT v.id, $1, v.day::"DayOfWeek", v.mode::"DayScheduleMode"
+         FROM unnest($2::text[], $3::text[], $4::text[]) AS v(id, day, mode)
+         ON CONFLICT ("storeId", "day") DO UPDATE SET "mode" = EXCLUDED."mode"
+         RETURNING "id", "day"::text AS "day", "mode"::text AS "mode"
+       ),
+       del_tr AS (
+         DELETE FROM "time_ranges" tr
+         USING ds
+         WHERE tr."scheduleId" = ds."id"
+       )
+       INSERT INTO "time_ranges" ("id", "scheduleId", "open", "close")
+       SELECT r.id, ds."id", r.open, r.close
+       FROM unnest($5::text[], $6::text[], $7::text[], $8::text[]) AS r(id, day, open, close)
+       JOIN ds ON ds."day" = r.day AND ds."mode" = 'con_horarios'`,
+      batch.storeId,
+      batch.schedIds,
+      batch.schedDays,
+      batch.schedModes,
+      batch.trIds,
+      batch.trDays,
+      batch.trOpens,
+      batch.trCloses
+    );
+  });
 }
 
 export interface NormalizedShippingZoneRecord {
@@ -102,7 +118,8 @@ export async function replaceStoreShippingZonesInTx(
   candidateDtIds: string[],
   buildZones: (badZoneIds: Set<string>, badDtIds: Set<string>) => NormalizedShippingZoneRecord[]
 ): Promise<NormalizedShippingZoneRecord[]> {
-  return prisma.$transaction(async (tx) => {
+  return enqueueShippingPaymentWrite(storeId, () =>
+    prisma.$transaction(async (tx) => {
     const collidingZones = candidateZoneIds.length
       ? await tx.shippingZone.findMany({
           where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
@@ -231,7 +248,8 @@ export async function replaceStoreShippingZonesInTx(
     }
 
     return zones;
-  });
+    })
+  );
 }
 
 export async function findStorePaymentQrImages(prisma: PrismaClient, storeId: string) {
@@ -283,7 +301,8 @@ export async function upsertStorePaymentConfigInTx(
 ) {
   const { storeId, configData, rawManualMethods, buildMethods } = params;
 
-  return prisma.$transaction(async (tx) => {
+  return enqueueShippingPaymentWrite(storeId, () =>
+    prisma.$transaction(async (tx) => {
     const [cred, prevCfg, relatedMethods] = await Promise.all([
       tx.storeMercadoPagoCredential.findUnique({
         where: { storeId },
@@ -404,7 +423,8 @@ export async function upsertStorePaymentConfigInTx(
         ...(Array.isArray(rawManualMethods) ? { manualMethods: savedMethods } : {}),
       },
     };
-  });
+    })
+  );
 }
 
 export async function fetchShippingAndPaymentsSummaryRecords(

@@ -123,6 +123,7 @@ interface BusinessConfigViewProps {
   onTabChange?: (tab: BusinessConfigTabId) => void;
   onSyncModulesState?: (patch: Partial<Pick<StoreSettings, 'moduleMayoristas'>>) => void;
   onNavigateToProducts?: () => void;
+  collapseSignal?: number;
 }
 
 const COUNTRY_OPTIONS = ['Perú', 'México', 'Colombia', 'Chile', 'Ecuador', 'Argentina', 'España'];
@@ -154,7 +155,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   onTabChange,
   onSyncModulesState,
   onNavigateToProducts,
+  collapseSignal = 0,
 }) => {
+  const [dangerZoneOpen, setDangerZoneOpen] = useState(false);
   const [internalActiveTab, setInternalActiveTab] = useState<BusinessConfigTabId>(
     controlledActiveTab ?? initialTab
   );
@@ -167,6 +170,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   useEffect(() => {
     setInternalActiveTab(controlledActiveTab ?? initialTab);
   }, [controlledActiveTab, initialTab]);
+
+  useEffect(() => {
+    if (!collapseSignal) return;
+    setDangerZoneOpen(false);
+  }, [collapseSignal]);
 
   const activeSession = getActiveSession();
   const resolvedCurrentUserEmail = (currentUserEmail || activeSession?.email || '')
@@ -685,7 +693,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           </div>
 
           {/* Zona de peligro */}
-          <Collapsible defaultOpen={false} className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden">
+          <Collapsible open={dangerZoneOpen} onOpenChange={setDangerZoneOpen} className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden">
             <CollapsibleTrigger asChild>
               <button
                 type="button"

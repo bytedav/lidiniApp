@@ -491,6 +491,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   };
 
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
+  const [collapseAllTick, setCollapseAllTick] = useState(0);
   dirtyRef.current = hasUnsavedFieldChanges;
 
   const triggerSaveNotification = async (
@@ -630,6 +631,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             'success'
           );
         }
+        setCollapseAllTick((n) => n + 1);
         return true;
       } finally {
         lastSaveDoneAtRef.current = Date.now();
@@ -814,6 +816,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           settings={settings}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
+          collapseSignal={collapseAllTick}
         />
       )}
 
@@ -833,6 +836,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           settings={{ ...settings, shippingZones, minOrder }}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
+          collapseSignal={collapseAllTick}
         />
       )}
 
@@ -884,6 +888,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               : businessConfigTab
           }
           onTabChange={onBusinessConfigTabChange}
+          collapseSignal={collapseAllTick}
         />
       )}
 
@@ -1188,6 +1193,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             onNavigateSubTab={handleSubTabChange}
             markDirty={markFormDirty}
             onMercadoPagoStatusSync={handleMercadoPagoStatusSync}
+            collapseSignal={collapseAllTick}
           />
         </Suspense>
       )}

@@ -77,6 +77,7 @@ interface MetodosDePagoViewProps {
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
   onMercadoPagoStatusSync?: (patch: MercadoPagoStatusSyncPatch) => void;
+  collapseSignal?: number;
 }
 
 const PAYMENT_CATEGORIES: ManualPaymentCategory[] = [
@@ -234,6 +235,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   markDirty,
   setConfig,
   onMercadoPagoStatusSync,
+  collapseSignal = 0,
 }) => {
   const perms = resolveStorePermissions(settings);
   const canEdit = perms.canEditStoreSettings;
@@ -241,6 +243,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
   const [mpCardExpanded, setMpCardExpanded] = useState(false);
   const [mpDetailsOpen, setMpDetailsOpen] = useState(false);
+  const [mpPreviewOpen, setMpPreviewOpen] = useState(false);
   const [mpConnecting, setMpConnecting] = useState(false);
   const [mpDisconnecting, setMpDisconnecting] = useState(false);
   const [mpManageModalOpen, setMpManageModalOpen] = useState(false);
@@ -259,6 +262,15 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
   const [uploadingQrByMethod, setUploadingQrByMethod] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!collapseSignal) return;
+    setMpCardExpanded(false);
+    setMpDetailsOpen(false);
+    setMpPreviewOpen(false);
+    setExpandedIds([]);
+    setEditingNameId(null);
+  }, [collapseSignal]);
 
   const popupRef = useRef<Window | null>(null);
   const popupPollTimerRef = useRef<number | null>(null);
@@ -951,7 +963,11 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                           por el link de pago de Mercado Pago automáticamente.
                         </p>
 
-                        <Collapsible defaultOpen={false} className="rounded-xl border border-slate-200/90 bg-slate-50/40 overflow-hidden">
+                        <Collapsible
+                          open={mpPreviewOpen}
+                          onOpenChange={setMpPreviewOpen}
+                          className="rounded-xl border border-slate-200/90 bg-slate-50/40 overflow-hidden"
+                        >
                           <CollapsibleTrigger asChild>
                             <button
                               type="button"
