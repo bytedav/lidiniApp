@@ -2296,10 +2296,11 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
             </Button>
           </div>
           {mobileEditingZone && (
-            <div className="flex-1 overflow-y-auto px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="flex-1 overflow-y-auto px-3 pb-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.5rem))]">
               <ZoneEditorContent
                 zone={mobileEditingZone}
                 canEdit={canEdit}
+                collapseSignal={collapseSignal}
                 onUpdateZone={(next) => handleUpdateZone(mobileEditingZone.id, next)}
                 onDuplicateZone={() => handleDuplicateZone(mobileEditingZone)}
                 onDeleteZone={() => handleDeleteZone(mobileEditingZone.id)}

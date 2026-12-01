@@ -1,4 +1,5 @@
 import * as React from "react"
+import { createPortal } from "react-dom"
 
 import { cn } from "@/src/lib/utils"
 
@@ -140,7 +141,7 @@ export const SaveBar = React.forwardRef<HTMLDivElement, SaveBarProps>(
     const action =
       "min-h-11 md:min-h-8 select-none rounded-full px-3.5 md:px-3 text-sm transition-colors duration-150 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none"
 
-    return (
+    const content = (
       <>
         <div
           aria-hidden={!shown || undefined}
@@ -150,9 +151,9 @@ export const SaveBar = React.forwardRef<HTMLDivElement, SaveBarProps>(
           ref={forwardedRef}
           role="region"
           className={cn(
-            "bg-background text-foreground border-border fixed inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-full border py-2 pr-2 pl-4 shadow-lg transition-[opacity,transform] duration-200 motion-reduce:transition-none",
+            "bg-background text-foreground border-border fixed inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-[120] mx-auto flex max-w-md items-center gap-3 rounded-full border py-2 pr-2 pl-4 shadow-lg transition-[opacity,transform] duration-200 motion-reduce:transition-none",
             shown
-              ? "translate-y-0 opacity-100"
+              ? "pointer-events-auto translate-y-0 opacity-100"
               : "pointer-events-none translate-y-4 opacity-0",
             className
           )}
@@ -252,5 +253,11 @@ export const SaveBar = React.forwardRef<HTMLDivElement, SaveBarProps>(
         </span>
       </>
     )
+
+    if (typeof document !== "undefined") {
+      return createPortal(content, document.body)
+    }
+
+    return content
   }
 )

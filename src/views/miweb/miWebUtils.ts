@@ -282,6 +282,7 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
         stored?.storefrontFields?.desktopColumns ||
         (resolvedBlock === 'vertical' ? 4 : 2),
     },
+    marketplaceEnabled: Boolean(stored?.marketplaceEnabled),
   };
 }
 
@@ -344,6 +345,7 @@ export function countMiWebPendingChanges(
   if (!areMiWebValuesEqual(draft.display, published.display)) diffs++;
   if (!areMiWebValuesEqual(draft.blocks || [], published.blocks || [])) diffs++;
   if (!areMiWebValuesEqual(draft.storefrontFields || {}, published.storefrontFields || {})) diffs++;
+  if (Boolean(draft.marketplaceEnabled) !== Boolean(published.marketplaceEnabled)) diffs++;
   if (draftExtra && publishedExtra) {
     if ((draftExtra.username || '') !== (publishedExtra.username || '')) diffs++;
     if ((draftExtra.businessName || '') !== (publishedExtra.businessName || '')) diffs++;

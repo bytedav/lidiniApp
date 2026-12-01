@@ -43,7 +43,7 @@ const sideClasses: Record<NonNullable<SheetContentProps['side']>, string> = {
 export const SheetContent = React.forwardRef<
   React.ComponentRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, overlayClassName, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+>(({ side = 'right', className, overlayClassName, children, showCloseButton = true, onOpenAutoFocus, onCloseAutoFocus, onPointerDownOutside, onInteractOutside, onFocusOutside, ...props }, ref) => {
   const localRef = React.useRef<React.ComponentRef<typeof SheetPrimitive.Content> | null>(null);
   const overlayZIndex = React.useMemo(() => resolveOverlayZIndex(className), [className]);
 
@@ -90,6 +90,30 @@ export const SheetContent = React.forwardRef<
           onCloseAutoFocus?.(event);
           if (event.defaultPrevented || !isMobileViewport()) return;
           event.preventDefault();
+        }}
+        onPointerDownOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('[data-slot="save-bar"]')) {
+            event.preventDefault();
+            return;
+          }
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('[data-slot="save-bar"]')) {
+            event.preventDefault();
+            return;
+          }
+          onInteractOutside?.(event);
+        }}
+        onFocusOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('[data-slot="save-bar"]')) {
+            event.preventDefault();
+            return;
+          }
+          onFocusOutside?.(event);
         }}
         className={cn(
           'fixed z-[101] flex flex-col bg-white shadow-2xl border-slate-200 focus:outline-none',

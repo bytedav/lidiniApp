@@ -2008,6 +2008,27 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             />
           </div>
 
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900">Habilitar Marketplace</p>
+              <p className="hidden md:block text-xs text-slate-500 mt-0.5 leading-snug">
+                Muestra tu tienda y catálogo en el Marketplace.
+              </p>
+            </div>
+            <EmeraldSwitch
+              checked={Boolean(draft.marketplaceEnabled)}
+              disabled={!canEditMiWeb}
+              onChange={(v) => {
+                if (!canEditMiWeb) return;
+                setDraft((prev) => ({
+                  ...prev,
+                  marketplaceEnabled: v,
+                }));
+              }}
+              label="Habilitar Marketplace"
+            />
+          </div>
+
           <button
             type="button"
             onClick={() => setDrill('aj-horarios')}

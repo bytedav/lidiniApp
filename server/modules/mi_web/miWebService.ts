@@ -153,7 +153,9 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
   }
 
   delete cloned.webStatus;
-  delete cloned.marketplaceEnabled;
+  if ('marketplaceEnabled' in cloned) {
+    cloned.marketplaceEnabled = Boolean(cloned.marketplaceEnabled);
+  }
   delete cloned.savedTemplates;
   delete cloned.activeTemplateId;
 

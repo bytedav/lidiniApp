@@ -45,6 +45,9 @@ export const DialogContent = React.forwardRef<
       mobileFullscreen = false,
       onOpenAutoFocus,
       onCloseAutoFocus,
+      onPointerDownOutside,
+      onInteractOutside,
+      onFocusOutside,
       ...props
     },
     ref
@@ -94,6 +97,30 @@ export const DialogContent = React.forwardRef<
             onCloseAutoFocus?.(event);
             if (event.defaultPrevented || !isMobileViewport()) return;
             event.preventDefault();
+          }}
+          onPointerDownOutside={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target?.closest('[data-slot="save-bar"]')) {
+              event.preventDefault();
+              return;
+            }
+            onPointerDownOutside?.(event);
+          }}
+          onInteractOutside={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target?.closest('[data-slot="save-bar"]')) {
+              event.preventDefault();
+              return;
+            }
+            onInteractOutside?.(event);
+          }}
+          onFocusOutside={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target?.closest('[data-slot="save-bar"]')) {
+              event.preventDefault();
+              return;
+            }
+            onFocusOutside?.(event);
           }}
           className={cn(
             'fixed z-[101] grid gap-3 border border-slate-200 bg-white py-4 px-4 sm:px-5 shadow-2xl focus:outline-none md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-[35rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:animate-scale-in',
