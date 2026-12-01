@@ -10,6 +10,7 @@ export const REMOVED_INTEGRATION_PROVIDER_KEYS = [
   'chatgpt',
   'shopify',
   'mercadopago',
+  'woocommerce',
 ] as const;
 
 export const REMOVED_INTEGRATION_PROVIDER_SET = new Set<string>(REMOVED_INTEGRATION_PROVIDER_KEYS);
@@ -561,7 +562,7 @@ const STORE_WORKSPACE_SQL = `
     )
     FROM store_integrations si
     WHERE si."storeId" = s.id
-      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago')
+      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago', 'woocommerce')
   ), '[]'::json) AS integrations
 `;
 

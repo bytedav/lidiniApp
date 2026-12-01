@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   IoCheckmarkCircleOutline,
   IoFlashOutline,
-  IoGlobeOutline,
   IoLinkOutline,
   IoLogoInstagram,
   IoLogoWhatsapp,
@@ -29,7 +28,7 @@ import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Textarea } from '../components/ui/textarea';
 import { StoreSettings } from '../types';
 import { submitFeedbackToSupabase } from '../services/storeService';
-import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
+import { loadWorkspaceConfig } from '../services/workspaceConfigService';
 import {
   INTEGRATIONS_CAT_LABEL_TO_SLUG,
   INTEGRATIONS_SLUG_TO_CAT_LABEL,
@@ -41,7 +40,6 @@ import { resolveStorePermissions } from '../utils/rolePermissions';
 
 type IntegrationCategory =
   | 'Todas'
-  | 'E-commerce'
   | 'Pagos'
   | 'Marketing'
   | 'Canal';
@@ -74,19 +72,6 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     routeTarget: { tab: 'chatbot', subTab: 'canal-whatsapp' },
     iconBg: 'bg-emerald-50 text-emerald-600',
     icon: <IoLogoWhatsapp className="w-6 h-6" />,
-  },
-  {
-    id: 'woocommerce',
-    name: 'WooCommerce',
-    category: 'E-commerce',
-    description: 'Conecta tu catálogo WordPress para mantener precios y stock al día.',
-    actionLabel: 'Conectar',
-    details: [
-      'Sincroniza categorías, variantes y disponibilidad de inventario.',
-      'Notifica cambios de estado de pedidos automáticamente.',
-    ],
-    iconBg: 'bg-slate-100 text-slate-700',
-    icon: <IoGlobeOutline className="w-6 h-6" />,
   },
   {
     id: 'mercadopago',
@@ -143,7 +128,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const mapControlledCategory = (slug?: IntegrationsCategorySlug): IntegrationCategory => {
     const label = slug ? INTEGRATIONS_SLUG_TO_CAT_LABEL[slug] : 'Todas';
-    if (!label || label === 'ERP') return 'Todas';
+    if (!label || label === 'ERP' || label === 'E-commerce') return 'Todas';
     return label as IntegrationCategory;
   };
   const [internalActiveCat, setInternalActiveCat] = useState<IntegrationCategory>(
@@ -181,12 +166,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const [suggestSubmitting, setSuggestSubmitting] = useState(false);
 
   const [detailItem, setDetailItem] = useState<IntegrationCatalogItem | null>(null);
-  const [connectModalItem, setConnectModalItem] = useState<IntegrationCatalogItem | null>(null);
-  const [connectFieldValue, setConnectFieldValue] = useState('');
 
   const categories: IntegrationCategory[] = [
     'Todas',
-    'E-commerce',
     'Pagos',
     'Marketing',
     'Canal',
@@ -195,35 +177,6 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const isConnected = (id: string) => {
     if (id === 'mercadopago') return Boolean(settings.paymentConfig?.mercadoPagoConnected);
     return wsBundle.integrations.connectedIds.includes(id);
-  };
-
-  const toggleConnection = (id: string, connect: boolean, externalLabel?: string) => {
-    if (!canEditStoreSettings) {
-      notifyAction('Solo el propietario o administrador puede modificar integraciones', 'error');
-      return;
-    }
-    const nextIds = connect
-      ? Array.from(new Set([...wsBundle.integrations.connectedIds, id]))
-      : wsBundle.integrations.connectedIds.filter((x) => x !== id);
-    const prevDetails = wsBundle.integrations.details || {};
-    const nextDetails = { ...prevDetails };
-    if (connect) {
-      const cleanLabel = externalLabel?.trim();
-      nextDetails[id] = {
-        ...prevDetails[id],
-        ...(cleanLabel ? { externalLabel: cleanLabel } : {}),
-        connectedAt: prevDetails[id]?.connectedAt || new Date().toISOString(),
-      };
-    } else {
-      delete nextDetails[id];
-    }
-    const nextIntegrations = {
-      ...wsBundle.integrations,
-      connectedIds: nextIds,
-      details: nextDetails,
-    };
-    setWsBundle((prev) => ({ ...prev, integrations: nextIntegrations }));
-    saveWorkspaceConfigSection(settings.username, 'integrations', nextIntegrations);
   };
 
   const filteredItems = useMemo(() => {
@@ -256,10 +209,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     }
     if (item.routeTarget) {
       onNavigateToTab(item.routeTarget.tab, item.routeTarget.subTab);
-      return;
     }
-    setConnectFieldValue(wsBundle.integrations.details?.[item.id]?.externalLabel || '');
-    setConnectModalItem(item);
   };
 
   return (
@@ -537,77 +487,6 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   </Button>
                 )}
               </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal: Conectar Integración */}
-      <Dialog
-        open={Boolean(connectModalItem)}
-        onOpenChange={(open) => !open && setConnectModalItem(null)}
-      >
-        <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
-          {connectModalItem && (
-            <>
-              <DialogHeader>
-                <DialogTitle className="text-base font-bold text-slate-900">
-                  Conectar {connectModalItem.name}
-                </DialogTitle>
-                <DialogDescription className="sr-only">
-                  Configura el dominio o identificador de tienda para {connectModalItem.name}.
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="space-y-2.5">
-                <Label className="text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-800">
-                  Dominio o identificador de tienda ({connectModalItem.name})
-                </Label>
-                <Input
-                  type="text"
-                  value={connectFieldValue}
-                  disabled={!canEditStoreSettings}
-                  onChange={(e) => setConnectFieldValue(e.target.value)}
-                  placeholder={`Ej: mi-tienda.${connectModalItem.id}.com`}
-                  className="rounded-xl text-base md:text-[0.8125rem]"
-                />
-                {canEditStoreSettings && (
-                  <DialogFooter className="gap-2 pt-1.5">
-                    {isConnected(connectModalItem.id) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          toggleConnection(connectModalItem.id, false);
-                          setConnectModalItem(null);
-                          notifyAction(`${connectModalItem.name} desconectado`, 'info');
-                        }}
-                        className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 text-sm md:text-[0.78125rem]"
-                      >
-                        Desconectar
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => {
-                        const cleanVal = connectFieldValue.trim();
-                        if (!cleanVal) {
-                          notifyAction(`Ingresa el dominio o identificador de ${connectModalItem.name}`, 'error');
-                          return;
-                        }
-                        toggleConnection(connectModalItem.id, true, cleanVal);
-                        setConnectModalItem(null);
-                        notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
-                      }}
-                      className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem]"
-                    >
-                      Guardar conexión
-                    </Button>
-                  </DialogFooter>
-                )}
-              </div>
             </>
           )}
         </DialogContent>

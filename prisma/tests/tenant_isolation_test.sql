@@ -69,7 +69,7 @@ BEGIN
     ('key-a', s_a, 'Key A', '****1111', 'hash-a'), ('key-b', s_b, 'Key B', '****2222', 'hash-b');
 
   INSERT INTO public.store_integrations (id, "storeId", "providerKey", "isConnected") VALUES
-    ('int-a', s_a, 'woocommerce', true), ('int-b', s_b, 'woocommerce', true);
+    ('int-a', s_a, 'whatsapp', true), ('int-b', s_b, 'whatsapp', true);
 
   -- Sesión autenticada de la empresa A
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u_a, 'role', 'authenticated')::text, true);

@@ -384,6 +384,7 @@ export const REMOVED_INTEGRATION_IDS = new Set([
   'chatgpt-mcp',
   'chatgpt',
   'shopify',
+  'woocommerce',
 ]);
 
 export function filterActiveIntegrationIds(ids: unknown): string[] {
