@@ -91,7 +91,6 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import {
   Popover,
-  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from '../../components/ui/popover';
@@ -544,7 +543,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     kind: 'payment' | 'partial' | 'carrier' | 'stage';
     orderId: string;
   } | null>(null);
-  const rowMenuAnchorRef = useRef<HTMLElement | null>(null);
   const [partialPendingInput, setPartialPendingInput] = useState('');
   const [isSavingPartial, setIsSavingPartial] = useState(false);
 
@@ -764,22 +762,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   const isOrderFinalized = (order: Order): boolean => {
     const st = getEffectiveWorkflowStage(order);
     return st === 'finalizado' || st === 'cancelado';
-  };
-
-  const openRowMenu = (
-    e: React.MouseEvent<HTMLElement>,
-    kind: 'payment' | 'partial' | 'carrier' | 'stage',
-    orderId: string
-  ) => {
-    e.stopPropagation();
-    const target = orders.find((o) => o.id === orderId);
-    if (target && isOrderFinalized(target)) return;
-    rowMenuAnchorRef.current = e.currentTarget;
-    setRowMenu((prev) =>
-      prev && prev.orderId === orderId && prev.kind === kind
-        ? null
-        : { kind, orderId }
-    );
   };
 
   const handleStageTransition = async (order: Order, nextStage: OrderWorkflowStage) => {
@@ -1153,6 +1135,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
           const pCond = getEffectivePaymentCondition(order);
           const pMeta = PAYMENT_CONDITION_META[pCond];
+          const isPaymentMenuOpen =
+            !orderIsFinalized &&
+            rowMenu?.orderId === order.id &&
+            (rowMenu.kind === 'payment' || rowMenu.kind === 'partial');
+          const isPartialView = isPaymentMenuOpen && rowMenu?.kind === 'partial';
           return (
             <div onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}>
               {orderIsFinalized ? (
@@ -1163,16 +1150,118 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   <span>{pMeta.label}</span>
                 </span>
               ) : (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => openRowMenu(e, 'payment', order.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer ${pMeta.badgeClass}`}
+                <Popover
+                  open={isPaymentMenuOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setRowMenu({ kind: 'payment', orderId: order.id });
+                    } else {
+                      setRowMenu((prev) =>
+                        prev?.orderId === order.id &&
+                        (prev.kind === 'payment' || prev.kind === 'partial')
+                          ? null
+                          : prev
+                      );
+                    }
+                  }}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
-                  <span>{pMeta.label}</span>
-                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer ${pMeta.badgeClass}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
+                      <span>{pMeta.label}</span>
+                      <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                    </button>
+                  </PopoverTrigger>
+                  {isPaymentMenuOpen && (
+                    <PopoverContent
+                      align="start"
+                      side="bottom"
+                      sideOffset={6}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={
+                        isPartialView
+                          ? 'w-[16.25rem] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 space-y-2 z-[130]'
+                          : 'w-45 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 space-y-1 z-[130]'
+                      }
+                    >
+                      {!isPartialView ? (
+                        FIXED_PAYMENT_CONDITIONS.map((pk) => {
+                          const meta = PAYMENT_CONDITION_META[pk];
+                          const isCurrent = pCond === pk;
+                          return (
+                            <button
+                              key={pk}
+                              type="button"
+                              onClick={() => void handlePaymentConditionChange(order, pk)}
+                              className={`w-full px-1.5 py-1 rounded-xl text-left flex items-center cursor-pointer transition-colors ${
+                                isCurrent ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${meta.badgeClass}`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                                <span>{meta.label}</span>
+                              </span>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <>
+                          <div className="text-[0.9375rem] font-bold text-slate-900">
+                            Pago pendiente
+                          </div>
+                          <Input
+                            type="number"
+                            min="0"
+                            max={Number(order.amount || 0)}
+                            step="0.01"
+                            autoFocus
+                            value={partialPendingInput}
+                            onChange={(e) => setPartialPendingInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleSavePartialPayment(order);
+                              } else if (e.key === 'Escape') {
+                                setRowMenu(null);
+                              }
+                            }}
+                            placeholder="0.00"
+                            className="h-11 px-3.5 rounded-xl border-[#164e43]/75 focus-visible:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 tabular-nums"
+                          />
+                          <div className="flex items-center justify-end gap-2 pt-0.5">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setRowMenu(null)}
+                              disabled={isSavingPartial}
+                              className="rounded-xl text-xs font-bold"
+                            >
+                              Cancelar
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleSavePartialPayment(order)}
+                              disabled={isSavingPartial}
+                              className="rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold"
+                            >
+                              {isSavingPartial ? 'Guardando...' : 'Guardar'}
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </PopoverContent>
+                  )}
+                </Popover>
               )}
               {pCond === 'parcial' && Number(order.pendingPaymentAmount || 0) > 0 && (
                 <div className="text-[0.6875rem] text-slate-500 tabular-nums mt-0.5">
@@ -1192,6 +1281,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           const stage = getEffectiveWorkflowStage(order);
           const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
           const carrier = getEffectiveCarrier(order);
+          const isCarrierMenuOpen =
+            !orderIsFinalized &&
+            rowMenu?.orderId === order.id &&
+            rowMenu.kind === 'carrier';
           return (
             <div onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}>
               {orderIsFinalized ? (
@@ -1199,15 +1292,66 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   {carrier || 'Sin envío'}
                 </span>
               ) : (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => openRowMenu(e, 'carrier', order.id)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                <Popover
+                  open={isCarrierMenuOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setRowMenu({ kind: 'carrier', orderId: order.id });
+                    } else {
+                      setRowMenu((prev) =>
+                        prev?.orderId === order.id && prev.kind === 'carrier' ? null : prev
+                      );
+                    }
+                  }}
                 >
-                  <span>{carrier || 'Elegir envío'}</span>
-                  <IoChevronDownOutline className="w-3 h-3 text-slate-400" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                    >
+                      <span>{carrier || 'Elegir envío'}</span>
+                      <IoChevronDownOutline className="w-3 h-3 text-slate-400" />
+                    </button>
+                  </PopoverTrigger>
+                  {isCarrierMenuOpen && (
+                    <PopoverContent
+                      align="start"
+                      side="bottom"
+                      sideOffset={6}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-46 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-0 py-1.5 z-[130]"
+                    >
+                      {shippingOptions.length === 0 ? (
+                        <div className="px-3.5 py-2 text-[0.6875rem] text-amber-700 leading-snug">
+                          Sin envíos activos. Configura en Ajustes → Envíos y plazos.
+                        </div>
+                      ) : (
+                        shippingOptions.map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => void handleCarrierChange(order, opt)}
+                            className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          >
+                            {opt}
+                          </button>
+                        ))
+                      )}
+                      {carrier && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCarrierChange(order, '')}
+                          className="w-full px-3.5 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 border-t border-slate-100 mt-1 cursor-pointer"
+                        >
+                          Quitar envío
+                        </button>
+                      )}
+                    </PopoverContent>
+                  )}
+                </Popover>
               )}
               {order.trackingCode && (
                 <div className="text-[0.6875rem] text-slate-500 tabular-nums mt-0.5">
@@ -1227,6 +1371,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           const stage = getEffectiveWorkflowStage(order);
           const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
           const sMeta = STAGE_META[stage];
+          const isStageMenuOpen =
+            !orderIsFinalized &&
+            rowMenu?.orderId === order.id &&
+            rowMenu.kind === 'stage';
           return (
             <div onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}>
               {orderIsFinalized ? (
@@ -1237,23 +1385,64 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   <span>{sMeta.label}</span>
                 </span>
               ) : (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => openRowMenu(e, 'stage', order.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 ${sMeta.badgeClass}`}
+                <Popover
+                  open={isStageMenuOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setRowMenu({ kind: 'stage', orderId: order.id });
+                    } else {
+                      setRowMenu((prev) =>
+                        prev?.orderId === order.id && prev.kind === 'stage' ? null : prev
+                      );
+                    }
+                  }}
                 >
-                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
-                  <span>{sMeta.label}</span>
-                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 ${sMeta.badgeClass}`}
+                    >
+                      <StageIcon stage={stage} className="w-3.5 h-3.5" />
+                      <span>{sMeta.label}</span>
+                      <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                    </button>
+                  </PopoverTrigger>
+                  {isStageMenuOpen && (
+                    <PopoverContent
+                      align="end"
+                      side="bottom"
+                      sideOffset={6}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-auto p-0 border-0 bg-transparent shadow-none z-[130]"
+                    >
+                      <StageStatusMenu
+                        currentStage={stage}
+                        onSelectStage={(stKey) => {
+                          void handleStageTransition(order, stKey);
+                        }}
+                      />
+                    </PopoverContent>
+                  )}
+                </Popover>
               )}
             </div>
           );
         },
       },
     ],
-    [allTableSelected, products, selectedIds, toggleSelectAllTable]
+    [
+      allTableSelected,
+      isSavingPartial,
+      partialPendingInput,
+      products,
+      rowMenu,
+      selectedIds,
+      shippingOptions,
+      toggleSelectAllTable,
+    ]
   );
 
   const ordersTable = useTable({
@@ -3587,158 +3776,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         onConfirm={handleConfirmReject}
       />
 
-      {/* =====================================================================
-          SHADCN POPOVER FOR TABLE ROW MENUS & PAGO PENDIENTE MODAL
-         ===================================================================== */}
-      {(() => {
-        const targetOrder = rowMenu ? orders.find((o) => o.id === rowMenu.orderId) : null;
-        const isMenuActive = Boolean(rowMenu && targetOrder && !isOrderFinalized(targetOrder));
-        const currCarrier = targetOrder ? getEffectiveCarrier(targetOrder) : '';
-
-        return (
-          <Popover
-            open={isMenuActive}
-            onOpenChange={(open) => {
-              if (!open) setRowMenu(null);
-            }}
-          >
-            <PopoverAnchor virtualRef={rowMenuAnchorRef as React.RefObject<HTMLElement>} />
-            {targetOrder && rowMenu && (
-              <PopoverContent
-                align={rowMenu.kind === 'stage' ? 'end' : 'start'}
-                side="bottom"
-                sideOffset={6}
-                onPointerDownOutside={(e) => {
-                  if (rowMenuAnchorRef.current?.contains(e.target as Node)) {
-                    e.preventDefault();
-                  }
-                }}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-                className={
-                  rowMenu.kind === 'payment'
-                    ? 'w-45 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 space-y-1 z-[130]'
-                      : rowMenu.kind === 'partial'
-                        ? 'w-[16.25rem] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3 space-y-2 z-[130]'
-                        : rowMenu.kind === 'carrier'
-                          ? 'w-46 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-0 py-1.5 z-[130]'
-                          : 'w-auto p-0 border-0 bg-transparent shadow-none z-[130]'
-                }
-              >
-                {rowMenu.kind === 'payment' &&
-                  FIXED_PAYMENT_CONDITIONS.map((pk) => {
-                    const meta = PAYMENT_CONDITION_META[pk];
-                    const isCurrent = getEffectivePaymentCondition(targetOrder) === pk;
-                    return (
-                      <button
-                        key={pk}
-                        type="button"
-                        onClick={() => void handlePaymentConditionChange(targetOrder, pk)}
-                        className={`w-full px-1.5 py-1 rounded-xl text-left flex items-center cursor-pointer transition-colors ${
-                          isCurrent ? 'bg-slate-100/90' : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${meta.badgeClass}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
-                          <span>{meta.label}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                {rowMenu.kind === 'partial' && (
-                  <>
-                    <div className="text-[0.9375rem] font-bold text-slate-900">
-                      Pago pendiente
-                    </div>
-                    <Input
-                      type="number"
-                      min="0"
-                      max={Number(targetOrder.amount || 0)}
-                      step="0.01"
-                      autoFocus
-                      value={partialPendingInput}
-                      onChange={(e) => setPartialPendingInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleSavePartialPayment(targetOrder);
-                        } else if (e.key === 'Escape') {
-                          setRowMenu(null);
-                        }
-                      }}
-                      placeholder="0.00"
-                      className="h-11 px-3.5 rounded-xl border-[#164e43]/75 focus-visible:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 tabular-nums"
-                    />
-                    <div className="flex items-center justify-end gap-2 pt-0.5">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setRowMenu(null)}
-                        disabled={isSavingPartial}
-                        className="rounded-xl text-xs font-bold"
-                      >
-                        Cancelar
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => void handleSavePartialPayment(targetOrder)}
-                        disabled={isSavingPartial}
-                        className="rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold"
-                      >
-                        {isSavingPartial ? 'Guardando...' : 'Guardar'}
-                      </Button>
-                    </div>
-                  </>
-                )}
-
-                {rowMenu.kind === 'carrier' && (
-                  <>
-                    {shippingOptions.length === 0 ? (
-                      <div className="px-3.5 py-2 text-[0.6875rem] text-amber-700 leading-snug">
-                        Sin envíos activos. Configura en Ajustes → Envíos y plazos.
-                      </div>
-                    ) : (
-                      shippingOptions.map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => void handleCarrierChange(targetOrder, opt)}
-                          className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                        >
-                          {opt}
-                        </button>
-                      ))
-                    )}
-                    {currCarrier && (
-                      <button
-                        type="button"
-                        onClick={() => void handleCarrierChange(targetOrder, '')}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 border-t border-slate-100 mt-1 cursor-pointer"
-                      >
-                        Quitar envío
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {rowMenu.kind === 'stage' && (
-                  <StageStatusMenu
-                    currentStage={getEffectiveWorkflowStage(targetOrder)}
-                    onSelectStage={(stKey) => {
-                      void handleStageTransition(targetOrder, stKey);
-                    }}
-                  />
-                )}
-              </PopoverContent>
-            )}
-          </Popover>
-        );
-      })()}
     </div>
   );
 };
