@@ -6,6 +6,7 @@ import {
   IoChevronDownOutline,
   IoChevronForwardOutline,
   IoCloseOutline,
+  IoCookieOutline,
   IoDownloadOutline,
   IoEllipsisHorizontal,
   IoFlaskOutline,
@@ -98,6 +99,7 @@ export interface MobileNavigationDrawerProps {
   onOpenBalance?: () => void;
   onNavigateToAdmin?: () => void;
   onSwitchBusiness?: () => void;
+  onOpenCookiePreferences?: () => void;
   onLogout: () => void;
   onComingSoon: (label: string) => void;
   isInstalled: boolean;
@@ -138,6 +140,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
   onOpenFeedback,
   onOpenBalance,
   onSwitchBusiness,
+  onOpenCookiePreferences,
   onLogout,
   onComingSoon,
   isInstalled,
@@ -1285,6 +1288,21 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       >
                         <IoSwapHorizontalOutline className="size-[1.125rem] text-slate-500" />
                         <span>Cambiar negocio</span>
+                      </Button>
+                    )}
+                    {onOpenCookiePreferences && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onOpenCookiePreferences();
+                        }}
+                        className="w-full h-auto min-h-11 justify-start gap-2.5 px-3 py-2 rounded-xl text-left text-sm font-medium text-slate-700 hover:bg-white select-none"
+                      >
+                        <IoCookieOutline className="size-[1.125rem] text-slate-500" />
+                        <span>Preferencias de cookies</span>
                       </Button>
                     )}
                     <Button

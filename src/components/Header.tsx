@@ -70,6 +70,7 @@ import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { MobileTopHeader } from './MobileTopHeader';
 import { MobileNavigationDrawer } from './MobileNavigationDrawer';
 import { PushNotificationsModal } from './PushNotificationsModal';
+import { CookiePreferencesModal } from './CookiePreferencesModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { notifyAction } from './ActionToast';
@@ -526,6 +527,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [pushBusy, setPushBusy] = useState<boolean>(false);
   const [pushTestBusy, setPushTestBusy] = useState<boolean>(false);
   const [isPushModalOpen, setIsPushModalOpen] = useState<boolean>(false);
+  const [isCookieModalOpen, setIsCookieModalOpen] = useState<boolean>(false);
   const hasAutoPromptedPushRef = useRef<boolean>(false);
   const lastSwPushReceivedAtRef = useRef<number>(0);
 
@@ -2831,14 +2833,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => triggerComingSoon('Preferencias de cookies')}
+                          onClick={() => {
+                            setIsAccountMenuOpen(false);
+                            setIsCookieModalOpen(true);
+                          }}
                           className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[0.8125rem] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <IoCookieOutline className="size-4 text-slate-400 shrink-0" />
                             <span className="truncate">Preferencias de cookies</span>
                           </span>
-                          {renderProntoBadge()}
+                          <IoChevronForwardOutline className="size-3.5 text-slate-400 shrink-0" />
                         </button>
                       </div>
 
@@ -3825,6 +3830,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           onOpenBalance={onOpenBalance}
           onNavigateToAdmin={onNavigateToAdmin}
           onSwitchBusiness={onSwitchBusiness}
+          onOpenCookiePreferences={() => setIsCookieModalOpen(true)}
           onLogout={onLogout}
           onComingSoon={triggerComingSoon}
           isInstalled={isInstalled}
@@ -3892,6 +3898,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         onSendTest={accountId ? handleSendTestPush : undefined}
         testBusy={pushTestBusy}
         isIOS={isIOS}
+      />
+
+      <CookiePreferencesModal
+        open={isCookieModalOpen}
+        onOpenChange={setIsCookieModalOpen}
       />
     </div>
   );
