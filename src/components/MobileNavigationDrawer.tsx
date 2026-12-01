@@ -583,17 +583,6 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                 <IoChevronBackOutline className="size-5 text-slate-700" />
                 <span>Más</span>
               </Button>
-              <Button
-                ref={closeButtonRef}
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={onClose}
-                aria-label="Cerrar menú"
-                className="size-11 -mr-1.5 rounded-full text-slate-600 hover:bg-slate-100 active:bg-slate-200/80"
-              >
-                <X className="size-[1.375rem]" strokeWidth={1.75} aria-hidden="true" />
-              </Button>
             </div>
 
             {/* "< Más" Scrollable Sections */}
@@ -818,24 +807,13 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   size="icon"
                   onClick={() => setSearchOpen((v) => !v)}
                   aria-label="Buscar en el menú"
-                  className={`size-11 rounded-full ${
+                  className={`size-11 -mr-1.5 rounded-full ${
                     searchOpen
                       ? 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                       : 'text-slate-700 hover:bg-slate-100 active:bg-slate-200/80'
                   }`}
                 >
                   <IoSearchOutline className="size-[1.375rem]" />
-                </Button>
-                <Button
-                  ref={closeButtonRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={onClose}
-                  aria-label="Cerrar menú"
-                  className="size-11 -mr-1.5 rounded-full text-slate-700 hover:bg-slate-100 active:bg-slate-200/80"
-                >
-                  <X className="size-[1.375rem]" strokeWidth={1.75} aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -1375,6 +1353,25 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
             </div>
           </>
         )}
+      </div>
+
+      {/* External Close (X) button over the dark backdrop on the right */}
+      <div
+        className={`relative z-10 flex-1 flex justify-center pt-[calc(env(safe-area-inset-top)+0.25rem)] pointer-events-none transition-opacity duration-200 ease-out ${
+          isVisible ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <Button
+          ref={closeButtonRef}
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          aria-label="Cerrar menú"
+          className="pointer-events-auto size-11 rounded-full bg-white/15 hover:bg-white/25 active:bg-white/30 text-white border border-white/20 backdrop-blur-xs shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        >
+          <X className="size-[1.375rem]" strokeWidth={2} aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );
