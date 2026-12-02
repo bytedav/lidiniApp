@@ -172,7 +172,7 @@ export const ordersModule: PlatformModule = {
         return {
           success: true,
           data: order,
-          summary: `Pedido #${order.orderNumber} (${order.status}) — Total ${order.currency} ${order.amount.toFixed(2)}.`,
+          summary: `Pedido #${order.orderNumber} (${order.status}) — Total ${order.currency} ${Number(order.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`,
           affectedIds: [order.id],
         };
       },

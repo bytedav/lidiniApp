@@ -79,7 +79,7 @@ function applyPaymentTemplatePlaceholders(
   }
 ): string {
   const firstName = params.customerName ? params.customerName.trim().split(/\s+/)[0] : '';
-  const formattedAmount = `S/ ${params.amount.toFixed(2)}`;
+  const formattedAmount = `S/ ${Number(params.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   let out = template
     .replace(/\{\{\s*cliente\s*\}\}/gi, firstName || 'cliente')
     .replace(/\{\{\s*(?:tienda|negocio)\s*\}\}/gi, params.businessName || 'la tienda')
@@ -323,6 +323,11 @@ export async function sendOrderPaymentLinkViaChatbotForAgent(
     }
   }
 
+  const formattedLinkAmount = Number(linkResult.amount || 0).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
   await prisma.orderHistory
     .create({
       data: {
@@ -331,17 +336,17 @@ export async function sendOrderPaymentLinkViaChatbotForAgent(
         title: sentToChatbot
           ? 'Link de pago Mercado Pago enviado por WhatsApp'
           : 'Link de pago Mercado Pago generado',
-        details: `Orden MP ${linkResult.mpOrderId} · S/ ${linkResult.amount.toFixed(2)}${deliveryNote ? ` · ${deliveryNote}` : ''}`,
+        details: `Orden MP ${linkResult.mpOrderId} · S/ ${formattedLinkAmount}${deliveryNote ? ` · ${deliveryNote}` : ''}`,
         actor: actorLabel || 'Agente IA',
       },
     })
     .catch(() => {});
 
   const summary = sentToChatbot
-    ? `Link de pago generado para pedido ${orderLabel} (S/ ${linkResult.amount.toFixed(2)}) y enviado al cliente por WhatsApp.`
+    ? `Link de pago generado para pedido ${orderLabel} (S/ ${formattedLinkAmount}) y enviado al cliente por WhatsApp.`
     : shouldSendToChatbot
-      ? `Link de pago generado para pedido ${orderLabel} (S/ ${linkResult.amount.toFixed(2)}), pero no se envió por WhatsApp: ${deliveryNote || 'canal no disponible'}.`
-      : `Link de pago generado para pedido ${orderLabel} (S/ ${linkResult.amount.toFixed(2)}).`;
+      ? `Link de pago generado para pedido ${orderLabel} (S/ ${formattedLinkAmount}), pero no se envió por WhatsApp: ${deliveryNote || 'canal no disponible'}.`
+      : `Link de pago generado para pedido ${orderLabel} (S/ ${formattedLinkAmount}).`;
 
   return {
     success: true,

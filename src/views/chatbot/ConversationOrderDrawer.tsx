@@ -22,6 +22,7 @@ import {
   IoTrashOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import {
   Dialog,
@@ -816,7 +817,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                 </p>
                 <p className="text-lg font-extrabold text-slate-950 tabular-nums">
                   <span className="text-xs font-bold text-[#164e43] mr-1">S/</span>
-                  {finalTotal.toFixed(2)}
+                  {formatPriceNumber(finalTotal)}
                 </p>
               </div>
 

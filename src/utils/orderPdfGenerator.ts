@@ -9,6 +9,7 @@ import {
   PAYMENT_CONDITION_META,
   STAGE_META,
 } from '../views/orders/orderHelpers';
+import { formatPriceNumber } from './formatMoney';
 
 export { formatOrderDate };
 
@@ -166,10 +167,10 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
               ${escapeHtml(item.name)}
             </td>
             <td style="padding: 12px 10px; font-size: 13.5px; color: #111827; text-align: right; vertical-align: middle; white-space: nowrap;">
-              ${currencySymbol} ${pUnit.toFixed(2)}
+              ${currencySymbol} ${formatPriceNumber(pUnit)}
             </td>
             <td style="padding: 12px 10px; font-size: 13.5px; color: #111827; text-align: right; vertical-align: middle; white-space: nowrap;">
-              ${currencySymbol} ${totalItem.toFixed(2)}
+              ${currencySymbol} ${formatPriceNumber(totalItem)}
             </td>
           </tr>
         `;
@@ -178,8 +179,8 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
       <tr>
         <td style="padding: 12px 10px; font-size: 13px; color: #111827;">1</td>
         <td style="padding: 12px 10px; font-size: 13px; color: #111827;">Pedido ${orderId}</td>
-        <td style="padding: 12px 10px; font-size: 13px; color: #111827; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
-        <td style="padding: 12px 10px; font-size: 13px; color: #111827; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+        <td style="padding: 12px 10px; font-size: 13px; color: #111827; text-align: right;">${currencySymbol} ${formatPriceNumber(order.amount)}</td>
+        <td style="padding: 12px 10px; font-size: 13px; color: #111827; text-align: right;">${currencySymbol} ${formatPriceNumber(order.amount)}</td>
       </tr>
     `;
 
@@ -285,7 +286,7 @@ export function generateOrderReceiptHtml(order: Order, settings?: StoreSettings)
               TOTAL
             </span>
             <span style="font-size: 16px; font-weight: 800; color: #000000;">
-              ${currencySymbol} ${Number(order.amount).toFixed(2)} ${currency}
+              ${currencySymbol} ${formatPriceNumber(order.amount)} ${currency}
             </span>
           </div>
         </div>
@@ -469,10 +470,10 @@ export function generateComanda80mmHtml(order: Order, settings?: StoreSettings):
               ${escapeHtml(item.name)}
             </td>
             <td style="padding: 4px 0; text-align: right; white-space: nowrap; width: 20%;">
-              ${currencySymbol} ${pUnit.toFixed(2)}
+              ${currencySymbol} ${formatPriceNumber(pUnit)}
             </td>
             <td style="padding: 4px 0; text-align: right; white-space: nowrap; width: 20%;">
-              ${currencySymbol} ${totalItem.toFixed(2)}
+              ${currencySymbol} ${formatPriceNumber(totalItem)}
             </td>
           </tr>
         `;
@@ -481,8 +482,8 @@ export function generateComanda80mmHtml(order: Order, settings?: StoreSettings):
       <tr style="font-size: 13px; color: #111827;">
         <td style="padding: 4px 0; text-align: left;">1</td>
         <td style="padding: 4px 6px; text-align: left;">Pedido ${orderIdClean}</td>
-        <td style="padding: 4px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
-        <td style="padding: 4px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+        <td style="padding: 4px 0; text-align: right;">${currencySymbol} ${formatPriceNumber(order.amount)}</td>
+        <td style="padding: 4px 0; text-align: right;">${currencySymbol} ${formatPriceNumber(order.amount)}</td>
       </tr>
     `;
 
@@ -574,7 +575,7 @@ export function generateComanda80mmHtml(order: Order, settings?: StoreSettings):
           TOTAL
         </span>
         <span style="font-size: 18px; font-weight: 800; color: #000000;">
-          ${currencySymbol} ${Number(order.amount).toFixed(2)} ${currency}
+          ${currencySymbol} ${formatPriceNumber(order.amount)} ${currency}
         </span>
       </div>
     </div>
@@ -669,10 +670,10 @@ export function generateComandaA4Html(order: Order, settings?: StoreSettings): s
               ${escapeHtml(item.name)}
             </td>
             <td style="padding: 8px 0; text-align: right; white-space: nowrap; width: 15%;">
-              ${currencySymbol} ${pUnit.toFixed(2)}
+              ${currencySymbol} ${formatPriceNumber(pUnit)}
             </td>
             <td style="padding: 8px 0; text-align: right; white-space: nowrap; width: 15%;">
-              ${currencySymbol} ${totalItem.toFixed(2)}
+              ${currencySymbol} ${formatPriceNumber(totalItem)}
             </td>
           </tr>
         `;
@@ -681,8 +682,8 @@ export function generateComandaA4Html(order: Order, settings?: StoreSettings): s
       <tr style="font-size: 14px; color: #111827;">
         <td style="padding: 8px 0; text-align: left;">1</td>
         <td style="padding: 8px 12px; text-align: left;">Pedido ${orderIdClean}</td>
-        <td style="padding: 8px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
-        <td style="padding: 8px 0; text-align: right;">${currencySymbol} ${Number(order.amount).toFixed(2)}</td>
+        <td style="padding: 8px 0; text-align: right;">${currencySymbol} ${formatPriceNumber(order.amount)}</td>
+        <td style="padding: 8px 0; text-align: right;">${currencySymbol} ${formatPriceNumber(order.amount)}</td>
       </tr>
     `;
 
@@ -774,7 +775,7 @@ export function generateComandaA4Html(order: Order, settings?: StoreSettings): s
           TOTAL
         </span>
         <span style="font-size: 20px; font-weight: 800; color: #000000;">
-          ${currencySymbol} ${Number(order.amount).toFixed(2)} ${currency}
+          ${currencySymbol} ${formatPriceNumber(order.amount)} ${currency}
         </span>
       </div>
     </div>
@@ -985,8 +986,8 @@ export async function downloadOrdersDispatchPdf(
                 ${carrier}${tracking}
               </div>
               <div style="font-size: 12px; font-weight: 700; color: #0f172a; margin-top: 4px;">
-                Total: S/ ${Number(order.amount || 0).toFixed(2)}
-                ${pending > 0 ? `<span style="color: #b45309;"> · Por cobrar: S/ ${pending.toFixed(2)}</span>` : ` · <span style="color: #164e43;">${escapeHtml(payMeta.label)}</span>`}
+                Total: S/ ${formatPriceNumber(order.amount)}
+                ${pending > 0 ? `<span style="color: #b45309;"> · Por cobrar: S/ ${formatPriceNumber(pending)}</span>` : ` · <span style="color: #164e43;">${escapeHtml(payMeta.label)}</span>`}
               </div>
             </div>
           </div>

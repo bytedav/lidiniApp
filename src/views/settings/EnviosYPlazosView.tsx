@@ -39,6 +39,7 @@ import {
 import { notifyAction } from '../../components/ActionToast';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { Button } from '../../components/ui/button';
 import {
   Collapsible,
@@ -314,9 +315,12 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
       }
     } else {
       if (item.costMode === 'gratis') parts.push('Envío gratis');
-      else if (item.costMode === 'fijo' && item.fixedCost) parts.push(`Fijo S/ ${item.fixedCost}`);
-      else if (item.costMode === 'rango' && (item.minCost || item.maxCost)) {
-        parts.push(`S/ ${item.minCost || '0'} – ${item.maxCost || '0'}`);
+      else if (item.costMode === 'fijo' && item.fixedCost) {
+        parts.push(`Fijo S/ ${formatPriceNumber(Number(item.fixedCost), { trimZeroDecimals: true })}`);
+      } else if (item.costMode === 'rango' && (item.minCost || item.maxCost)) {
+        parts.push(
+          `S/ ${formatPriceNumber(Number(item.minCost || 0), { trimZeroDecimals: true })} – ${formatPriceNumber(Number(item.maxCost || 0), { trimZeroDecimals: true })}`
+        );
       } else if (item.costMode === 'transportista') {
         parts.push('Cobra transportista');
       }

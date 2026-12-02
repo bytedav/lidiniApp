@@ -19,6 +19,7 @@ import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { isStoreRealtimeConnected } from '../services/chatbotService';
 import { isPrivateMediaUrl, usePrivateMediaStatus, usePrivateMediaUrl } from '../utils/privateMedia';
+import { formatPriceNumber } from '../utils/formatMoney';
 import { Skeleton } from './Skeleton';
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
@@ -189,7 +190,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           amount: Number(t.amount) || 0,
           bonus: Number(t.bonus) || 0,
           total: +(Number(t.amount || 0) + Number(t.bonus || 0)).toFixed(2),
-          label: t.label || `S/ ${t.amount}`,
+          label: t.label || `S/ ${formatPriceNumber(t.amount, { trimZeroDecimals: true })}`,
           isPopular: Boolean(t.isPopular),
         }))
       : DEFAULT_TIERS;
@@ -312,7 +313,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
     setIsSubmitting(false);
     setSuccessMessage(
-      `¡Solicitud de recarga registrada! Tu pago está pendiente de evaluación (N° Op: ${operationCode.trim()}). Nuestro equipo lo validará a la brevedad y tu saldo de S/ ${totalCredit.toFixed(2)} se acreditará automáticamente.`
+      `¡Solicitud de recarga registrada! Tu pago está pendiente de evaluación (N° Op: ${operationCode.trim()}). Nuestro equipo lo validará a la brevedad y tu saldo de S/ ${formatPriceNumber(totalCredit)} se acreditará automáticamente.`
     );
     setOperationCode('');
     setReceiptFile(null);
@@ -428,7 +429,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   </Badge>
                 </div>
                 <div className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight">
-                  S/ {balance.toFixed(2)}
+                  S/ {formatPriceNumber(balance)}
                 </div>
               </Card>
 
@@ -519,12 +520,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                               }`}
                             >
                               {isPositive 
-                                ? `+ S/ ${(tx.totalCredit ?? tx.amount).toFixed(2)}` 
-                                : `- S/ ${Math.abs(tx.amount).toFixed(2)}`}
+                                ? `+ S/ ${formatPriceNumber(tx.totalCredit ?? tx.amount)}` 
+                                : `- S/ ${formatPriceNumber(Math.abs(tx.amount))}`}
                             </div>
                             {tx.bonusAmount && tx.bonusAmount > 0 && !isRejected && (
                               <div className="text-xs text-emerald-600 font-semibold">
-                                Bono +S/ {tx.bonusAmount.toFixed(2)}
+                                Bono +S/ {formatPriceNumber(tx.bonusAmount)}
                               </div>
                             )}
                           </div>
@@ -731,11 +732,11 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                             {tier.label}
                           </span>
                           <div className="text-base font-bold tabular-nums text-slate-900 mt-0.5">
-                            S/ {tier.amount}
+                            S/ {formatPriceNumber(tier.amount, { trimZeroDecimals: true })}
                           </div>
                           {tier.bonus > 0 && (
                             <span className="text-xs md:text-[0.6875rem] font-bold tabular-nums text-emerald-700 block mt-0.5">
-                              +S/ {tier.bonus.toFixed(2)} bono
+                              +S/ {formatPriceNumber(tier.bonus)} bono
                             </span>
                           )}
                         </div>

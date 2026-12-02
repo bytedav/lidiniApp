@@ -8,6 +8,7 @@ import {
 } from '../../components/Icons';
 import { AdminPlanItem, SaaSMetrics } from '../../services/adminService';
 import { getCanonicalPlanMeta } from '../../utils/planMeta';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -152,7 +153,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         </div>
                       ) : (
                         <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap mt-0.5">
-                          S/ {Number(plan.monthlyRatePEN || 0).toFixed(2)}
+                          S/ {formatPriceNumber(plan.monthlyRatePEN || 0)}
                           <span className="text-xs font-normal text-slate-500 font-sans ml-1">/ mes</span>
                         </div>
                       )}
@@ -275,7 +276,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         <div className="flex items-center justify-between">
                           <span className="text-slate-500 font-medium">Tarifa mensual:</span>
                           <span className="font-bold font-mono tabular-nums text-slate-900">
-                            {isFreePlan ? 'Gratis (Permanente)' : `S/ ${Number(selectedPlan.monthlyRatePEN || 0).toFixed(2)} / mes`}
+                            {isFreePlan ? 'Gratis (Permanente)' : `S/ ${formatPriceNumber(selectedPlan.monthlyRatePEN || 0)} / mes`}
                           </span>
                         </div>
                         {!isFreePlan && (
@@ -284,10 +285,10 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                               <span className="text-slate-600">Ciclo Trimestral:</span>
                               <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                                 <span className="font-bold font-mono tabular-nums text-slate-900">
-                                  S/ {Number(selectedPlan.trimestralTotalPricePEN || 0).toFixed(2)}
+                                  S/ {formatPriceNumber(selectedPlan.trimestralTotalPricePEN || 0)}
                                 </span>
                                 <span className="text-xs text-slate-500 font-mono tabular-nums">
-                                  (S/ {Number(selectedPlan.trimestralMonthlyRatePEN || 0).toFixed(2)}/mes)
+                                  (S/ {formatPriceNumber(selectedPlan.trimestralMonthlyRatePEN || 0)}/mes)
                                 </span>
                                 {selectedPlan.trimestralDiscountPercent > 0 && (
                                   <Badge variant="success" size="xs">
@@ -300,10 +301,10 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                               <span className="text-slate-600">Ciclo Anual:</span>
                               <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                                 <span className="font-bold font-mono tabular-nums text-slate-900">
-                                  S/ {Number(selectedPlan.anualTotalPricePEN || 0).toFixed(2)}
+                                  S/ {formatPriceNumber(selectedPlan.anualTotalPricePEN || 0)}
                                 </span>
                                 <span className="text-xs text-slate-500 font-mono tabular-nums">
-                                  (S/ {Number(selectedPlan.anualMonthlyRatePEN || 0).toFixed(2)}/mes)
+                                  (S/ {formatPriceNumber(selectedPlan.anualMonthlyRatePEN || 0)}/mes)
                                 </span>
                                 {selectedPlan.anualDiscountPercent > 0 && (
                                   <Badge variant="success" size="xs">

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { notifyAction } from '../../components/ActionToast';
 import { AudioPlayerBox } from '../../components/MediaPlayers';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import {
   PREARMADO_FLOW_PRESETS,
   type AutoRuleAction,
@@ -2142,7 +2143,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     previewTab === 'contra_entrega'
                       ? 'Contra entrega (Efectivo / Yape)'
                       : previewTab === 'con_adelantado'
-                        ? `Adelanto (${advPct}%: ${sym}${advAmt.toFixed(2)}, saldo: ${sym}${balance.toFixed(2)})`
+                        ? `Adelanto (${advPct}%: ${sym}${formatPriceNumber(advAmt)}, saldo: ${sym}${formatPriceNumber(balance)})`
                         : 'Pago completo anticipado';
 
                   const rawTpl = activeVariation.orderSummaryTemplate?.trim();
@@ -2150,12 +2151,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
                   if (isCustomTpl && rawTpl) {
                     const renderedPreview = rawTpl
-                      .replace(/\{\{\s*productos\s*\}\}/gi, `• 2 × ${p1?.name || 'Polo de algodón'} — ${sym}${p1Price.toFixed(2)} c/u\n• 1 × ${p2?.name || 'Gorra bordada'} — ${sym}${p2Price.toFixed(2)}`)
+                      .replace(/\{\{\s*productos\s*\}\}/gi, `• 2 × ${p1?.name || 'Polo de algodón'} — ${sym}${formatPriceNumber(p1Price)} c/u\n• 1 × ${p2?.name || 'Gorra bordada'} — ${sym}${formatPriceNumber(p2Price)}`)
                       .replace(/\{\{\s*modalidad\s*\}\}/gi, storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana')
-                      .replace(/\{\{\s*envio\s*\}\}/gi, `${sym}${shipCost.toFixed(2)}`)
-                      .replace(/\{\{\s*subtotal\s*\}\}/gi, `${sym}${subtotal.toFixed(2)}`)
+                      .replace(/\{\{\s*envio\s*\}\}/gi, `${sym}${formatPriceNumber(shipCost)}`)
+                      .replace(/\{\{\s*subtotal\s*\}\}/gi, `${sym}${formatPriceNumber(subtotal)}`)
                       .replace(/\{\{\s*descuento\s*\}\}/gi, `${sym}0.00`)
-                      .replace(/\{\{\s*total\s*\}\}/gi, `${sym}${total.toFixed(2)}`)
+                      .replace(/\{\{\s*total\s*\}\}/gi, `${sym}${formatPriceNumber(total)}`)
                       .replace(/\{\{\s*contacto\s*\}\}/gi, 'Ana Torres · 987654321')
                       .replace(/\{\{\s*direccion\s*\}\}/gi, 'Av. Larco 345, Miraflores')
                       .replace(/\{\{\s*metodo_pago\s*\}\}/gi, payMethodPreview)
@@ -2180,23 +2181,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       <p className="text-sm md:text-[0.78125rem] font-bold text-slate-900">Así quedaría tu orden</p>
                       <div className="space-y-1">
                         <p>
-                          • 2 × {p1?.name || 'Polo de algodón'} — {sym}{p1Price.toFixed(2)} c/u
+                          • 2 × {p1?.name || 'Polo de algodón'} — {sym}{formatPriceNumber(p1Price)} c/u
                         </p>
                         <p>
-                          • 1 × {p2?.name || 'Gorra bordada'} — {sym}{p2Price.toFixed(2)}
+                          • 1 × {p2?.name || 'Gorra bordada'} — {sym}{formatPriceNumber(p2Price)}
                         </p>
                       </div>
                       <div className="space-y-0.5">
                         <p>
-                          Envío ({storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana'}): {sym}{shipCost.toFixed(2)}
+                          Envío ({storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana'}): {sym}{formatPriceNumber(shipCost)}
                         </p>
                         <p className="font-bold text-slate-900">
-                          Total: {sym}{total.toFixed(2)}
+                          Total: {sym}{formatPriceNumber(total)}
                         </p>
                         {previewTab === 'con_adelantado' && (
                           <div className="pt-0.5 text-xs text-[#164e43] font-semibold">
-                            <p>Adelanto ({advPct}%): {sym}{advAmt.toFixed(2)}</p>
-                            <p className="text-slate-600 font-medium">Saldo al entregar: {sym}{balance.toFixed(2)}</p>
+                            <p>Adelanto ({advPct}%): {sym}{formatPriceNumber(advAmt)}</p>
+                            <p className="text-slate-600 font-medium">Saldo al entregar: {sym}{formatPriceNumber(balance)}</p>
                           </div>
                         )}
                       </div>

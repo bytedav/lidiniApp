@@ -20,6 +20,7 @@ import {
   triggerPrivateMediaAction,
   usePrivateMediaStatus,
 } from '../../utils/privateMedia';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -150,7 +151,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
         cell: ({ row }) => (
           <span className="font-bold font-mono tabular-nums text-slate-900 text-sm whitespace-nowrap">
-            S/ {getTotalCredit(row.original).toFixed(2)}
+            S/ {formatPriceNumber(getTotalCredit(row.original))}
           </span>
         ),
       },
@@ -318,7 +319,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             Monto pendiente
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
-            S/ {kpiSummary.pendingAmount.toFixed(2)}
+            S/ {formatPriceNumber(kpiSummary.pendingAmount)}
           </div>
         </div>
         <div className="p-2.5 sm:px-3">
@@ -326,7 +327,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             Acreditado en vista
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-[#164e43] mt-0.5">
-            S/ {kpiSummary.approvedAmount.toFixed(2)}
+            S/ {formatPriceNumber(kpiSummary.approvedAmount)}
           </div>
         </div>
       </div>
@@ -525,21 +526,21 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Monto principal:</span>
                   <span className="font-bold font-mono tabular-nums text-slate-900">
-                    S/ {Number(selectedTx.amount || 0).toFixed(2)}
+                    S/ {formatPriceNumber(selectedTx.amount || 0)}
                   </span>
                 </div>
                 {Number(selectedTx.bonusAmount || 0) > 0 && (
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">Bono promocional:</span>
                     <span className="font-bold font-mono tabular-nums text-emerald-700">
-                      + S/ {Number(selectedTx.bonusAmount).toFixed(2)}
+                      + S/ {formatPriceNumber(selectedTx.bonusAmount)}
                     </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                   <span className="font-bold text-slate-700">Total a acreditar:</span>
                   <span className="text-lg font-bold font-mono tabular-nums text-[#164e43]">
-                    S/ {getTotalCredit(selectedTx).toFixed(2)}
+                    S/ {formatPriceNumber(getTotalCredit(selectedTx))}
                   </span>
                 </div>
               </div>

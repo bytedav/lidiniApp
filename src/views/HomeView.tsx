@@ -27,6 +27,7 @@ import { usePrimaryStoreLink } from '../services/domainService';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
+import { formatPriceNumber } from '../utils/formatMoney';
 
 const PedidosModule = React.lazy(() =>
   import('./orders/PedidosModule').then((m) => ({ default: m.PedidosModule }))
@@ -582,7 +583,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     // Flujo de débito atómico de saldo (previene saldos negativos con WHERE balance >= totalPEN)
     if (paymentMethod === 'saldo') {
       if (userBalance < totalPEN) {
-        setReceiptError(`Saldo insuficiente. Tu saldo es S/ ${userBalance.toFixed(2)} y el plan cuesta S/ ${totalPEN.toFixed(2)}.`);
+        setReceiptError(`Saldo insuficiente. Tu saldo es S/ ${formatPriceNumber(userBalance)} y el plan cuesta S/ ${formatPriceNumber(totalPEN)}.`);
         return;
       }
       setIsProcessingPayment(true);
@@ -1174,12 +1175,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div>
                       <div className="flex items-baseline justify-center gap-1">
                         <span className="text-3xl font-bold text-[#1b4d3e] tracking-tight">
-                          S/ {plansConfig[selectedMobilePlan].pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                          S/ {formatPriceNumber(plansConfig[selectedMobilePlan].pricing[planBillingCycle].monthlyRatePEN)}
                         </span>
                         <span className="text-xs text-slate-500 font-medium ml-1">/Mes</span>
                       </div>
                       <div className="text-xs text-slate-600 mt-1">
-                        Total a pagar S/ {plansConfig[selectedMobilePlan].pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                        Total a pagar S/ {formatPriceNumber(plansConfig[selectedMobilePlan].pricing[planBillingCycle].totalPricePEN)} PEN
                       </div>
                     </div>
 
@@ -1307,12 +1308,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
-                            S/ {plansConfig.inicial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                            S/ {formatPriceNumber(plansConfig.inicial.pricing[planBillingCycle].monthlyRatePEN)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-xs text-slate-600 mb-3">
-                          Total a pagar S/ {plansConfig.inicial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                          Total a pagar S/ {formatPriceNumber(plansConfig.inicial.pricing[planBillingCycle].totalPricePEN)} PEN
                         </div>
                         <div className="space-y-1.5 text-xs text-slate-700 mb-3.5 border-t border-slate-100 pt-2.5 grow">
                           {getPlanBenefitsList(plansConfig.inicial).map((feat, idx) => (
@@ -1337,12 +1338,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
-                            S/ {plansConfig.comercial.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                            S/ {formatPriceNumber(plansConfig.comercial.pricing[planBillingCycle].monthlyRatePEN)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-xs text-slate-600 mb-3">
-                          Total a pagar S/ {plansConfig.comercial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                          Total a pagar S/ {formatPriceNumber(plansConfig.comercial.pricing[planBillingCycle].totalPricePEN)} PEN
                         </div>
                         <div className="space-y-1.5 text-xs text-slate-700 mb-3.5 border-t border-slate-100 pt-2.5 grow">
                           {getPlanBenefitsList(plansConfig.comercial).map((feat, idx) => (
@@ -1367,12 +1368,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
-                            S/ {plansConfig.premium.pricing[planBillingCycle].monthlyRatePEN.toFixed(2)}
+                            S/ {formatPriceNumber(plansConfig.premium.pricing[planBillingCycle].monthlyRatePEN)}
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
                         <div className="text-xs text-slate-600 mb-3">
-                          Total a pagar S/ {plansConfig.premium.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
+                          Total a pagar S/ {formatPriceNumber(plansConfig.premium.pricing[planBillingCycle].totalPricePEN)} PEN
                         </div>
                         <div className="space-y-1.5 text-xs text-slate-700 mb-3.5 border-t border-slate-100 pt-2.5 grow">
                           {getPlanBenefitsList(plansConfig.premium).map((feat, idx) => (
@@ -1454,22 +1455,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="space-y-1.5 text-xs border-t border-slate-200 pt-2">
                       <div className="flex justify-between text-slate-600">
                         <span>Precio regular ({checkoutPlan.billingCycle}):</span>
-                        <span>S/ {checkoutPlan.originalPrice.toFixed(2)} PEN</span>
+                        <span>S/ {formatPriceNumber(checkoutPlan.originalPrice)} PEN</span>
                       </div>
                       {checkoutPlan.discountPercent > 0 && (
                         <div className="flex justify-between text-emerald-700 font-semibold">
                           <span>Descuento aplicado ({checkoutPlan.discountPercent}%):</span>
-                          <span>- S/ {(checkoutPlan.originalPrice - checkoutPlan.totalPrice).toFixed(2)} PEN</span>
+                          <span>- S/ {formatPriceNumber(checkoutPlan.originalPrice - checkoutPlan.totalPrice)} PEN</span>
                         </div>
                       )}
                       <div className="flex justify-between text-slate-600">
                         <span>Tarifa mensual equivalente:</span>
-                        <span className="font-medium">S/ {checkoutPlan.monthlyRate.toFixed(2)} PEN / mes</span>
+                        <span className="font-medium">S/ {formatPriceNumber(checkoutPlan.monthlyRate)} PEN / mes</span>
                       </div>
                       <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-bold">
                         <span className="text-sm">Total a pagar hoy:</span>
                         <span className="text-xl text-[#1b4d3e]">
-                          S/ {checkoutPlan.totalPrice.toFixed(2)} PEN
+                          S/ {formatPriceNumber(checkoutPlan.totalPrice)} PEN
                         </span>
                       </div>
                     </div>
@@ -1488,7 +1489,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           Mi Saldo
                         </span>
                         <span className="text-sm font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 shadow-2xs">
-                          S/ {userBalance.toFixed(2)}
+                          S/ {formatPriceNumber(userBalance)}
                         </span>
                       </div>
 
@@ -1506,7 +1507,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               Saldo insuficiente para esta compra
                             </p>
                             <p className="text-xs text-amber-800 leading-relaxed">
-                              Te faltan <strong>S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
+                              Te faltan <strong>S/ {formatPriceNumber(checkoutPlan.totalPrice - userBalance)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
                             </p>
                             {onOpenBalanceModal && (
                               <Button
@@ -1609,7 +1610,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Importe pagado:</span>
                     <span className="font-bold text-[#1b4d3e]">
-                      S/ {(checkoutPlan?.totalPrice || 0).toFixed(2)} PEN
+                      S/ {formatPriceNumber(checkoutPlan?.totalPrice || 0)} PEN
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -1698,7 +1699,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   Pedido #{getOrderDisplayNumber(orderToDelete)}
                 </p>
                 <p className="text-sm text-slate-500 font-normal">
-                  {formatOrderDate(orderToDelete.dateStr || orderToDelete.createdAt)} · S/ {Number(orderToDelete.amount || 0).toFixed(2)} {orderToDelete.currency || 'PEN'}
+                  {formatOrderDate(orderToDelete.dateStr || orderToDelete.createdAt)} · S/ {formatPriceNumber(orderToDelete.amount || 0)} {orderToDelete.currency || 'PEN'}
                 </p>
               </div>
             )}
@@ -1855,7 +1856,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <KPIValue
                     animated
                     value={reportAvgTicketNum}
-                    format={(v) => `S/ ${v.toFixed(2)}`}
+                    format={(v) => `S/ ${formatPriceNumber(v)}`}
                     className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
                   />
                   <span className={`mt-0.5 text-xs md:text-[0.71875rem] tabular-nums ${homeAvgDelta.tone}`}>
@@ -1918,7 +1919,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           <span className="font-semibold text-slate-900">
                             {item.count} {item.count === 1 ? 'venta' : 'ventas'}
                           </span>
-                          <span>S/ {item.total.toFixed(2)}</span>
+                          <span>S/ {formatPriceNumber(item.total)}</span>
                         </Details>
                       </div>
                     ))}

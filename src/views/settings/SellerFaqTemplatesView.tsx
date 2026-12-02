@@ -90,6 +90,7 @@ import { getCurrencySymbol } from '../orders/orderHelpers';
 import { notifyAction } from '../../components/ActionToast';
 import { IoSchoolOutline } from '../../components/Icons';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
+import { formatPriceNumber } from '../../utils/formatMoney';
 
 interface SellerFaqViewProps {
   settings: StoreSettings;
@@ -465,7 +466,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         question: '¿Hacen envíos?',
         answer: `Sí, hacemos envíos a ${zones.map((z) => z.name).join(' y ')}.${
           settings.minOrder?.delivery
-            ? ` Pedido mínimo para envío: ${curSym} ${settings.minOrder.delivery}.`
+            ? ` Pedido mínimo para envío: ${curSym} ${formatPriceNumber(Number(settings.minOrder.delivery), { trimZeroDecimals: true })}.`
             : ''
         }`,
       },
@@ -491,11 +492,11 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
             dt.costMode === 'gratis'
               ? 'gratis'
               : dt.costMode === 'fijo' && dt.fixedCost != null
-                ? `${curSym} ${dt.fixedCost}`
+                ? `${curSym} ${formatPriceNumber(Number(dt.fixedCost), { trimZeroDecimals: true })}`
                 : dt.costMode === 'rango' && dt.minCost != null
                   ? dt.maxCost != null
-                    ? `${curSym} ${dt.minCost} - ${curSym} ${dt.maxCost}`
-                    : `desde ${curSym} ${dt.minCost}`
+                    ? `${curSym} ${formatPriceNumber(Number(dt.minCost), { trimZeroDecimals: true })} - ${curSym} ${formatPriceNumber(Number(dt.maxCost), { trimZeroDecimals: true })}`
+                    : `desde ${curSym} ${formatPriceNumber(Number(dt.minCost), { trimZeroDecimals: true })}`
                   : 'a coordinar según destino';
 
           const promiseText =
@@ -510,11 +511,19 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                   : '';
 
           const extras: string[] = [];
-          if (dt.freeShippingFrom) extras.push(`gratis desde ${curSym} ${dt.freeShippingFrom}`);
+          if (dt.freeShippingFrom) {
+            extras.push(
+              `gratis desde ${curSym} ${formatPriceNumber(Number(dt.freeShippingFrom), { trimZeroDecimals: true })}`
+            );
+          }
           if (dt.paymentAhead) {
             extras.push(
               dt.allowPartialPayments && dt.partialPaymentMin
-                ? `requiere adelanto mínimo de ${dt.partialPaymentUnit === 'S/' ? `${curSym} ${dt.partialPaymentMin}` : `${dt.partialPaymentMin}%`}`
+                ? `requiere adelanto mínimo de ${
+                    dt.partialPaymentUnit === 'S/'
+                      ? `${curSym} ${formatPriceNumber(Number(dt.partialPaymentMin), { trimZeroDecimals: true })}`
+                      : `${dt.partialPaymentMin}%`
+                  }`
                 : 'pago por adelantado'
             );
           } else if (dt.paymentOnDelivery) {

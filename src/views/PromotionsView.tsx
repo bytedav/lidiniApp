@@ -82,6 +82,7 @@ import {
 } from '../routing/dashboardRoutes';
 import { createSessionSwrStore } from '../lib/swrStorage';
 import { resolveStorePermissions } from '../utils/rolePermissions';
+import { formatPriceNumber } from '../utils/formatMoney';
 
 export interface PromotionsViewProps {
   settings: StoreSettings;
@@ -316,7 +317,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       if (draft.discountMode === 'porcentaje') {
         return val > 0 ? `${val}% de descuento` : 'Descuento en productos';
       }
-      return val > 0 ? `S/ ${val.toFixed(2)} de descuento` : 'Descuento fijo';
+      return val > 0 ? `S/ ${formatPriceNumber(val)} de descuento` : 'Descuento fijo';
     }
     if (draft.type === 'por_cantidad') {
       const buy = Math.max(2, Number(draft.buyQuantity) || 2);
@@ -325,7 +326,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     }
     if (draft.type === 'regalo_compra') {
       const min = Number(draft.minPurchase) || 0;
-      return min > 0 ? `Regalo en pedidos desde S/ ${min}` : 'Regalo con compra';
+      return min > 0 ? `Regalo en pedidos desde S/ ${formatPriceNumber(min, { trimZeroDecimals: true })}` : 'Regalo con compra';
     }
     return 'Promoción especial';
   }, [draft]);
@@ -384,7 +385,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       mainLine =
         draft.discountMode === 'porcentaje'
           ? `¡Aprovecha ${val}% de descuento ${scopeText}!`
-          : `¡Aprovecha S/ ${val.toFixed(2)} de descuento ${scopeText}!`;
+          : `¡Aprovecha S/ ${formatPriceNumber(val)} de descuento ${scopeText}!`;
     } else if (draft.type === 'por_cantidad') {
       const buy = Math.max(2, Number(draft.buyQuantity) || 2);
       const pay = Math.max(1, Number(draft.payQuantity) || 1);
@@ -394,13 +395,13 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       const gift = draft.giftDescription.trim() || 'un regalo sorpresa';
       mainLine =
         min > 0
-          ? `¡Llévate ${gift} gratis en pedidos desde S/ ${min}!`
+          ? `¡Llévate ${gift} gratis en pedidos desde S/ ${formatPriceNumber(min, { trimZeroDecimals: true })}!`
           : `¡Llévate ${gift} gratis con tu pedido!`;
     }
 
     const extras: string[] = [];
     if (draft.showMinPurchase && Number(draft.minPurchase) > 0 && draft.type !== 'regalo_compra') {
-      extras.push(`Válido en compras desde S/ ${Number(draft.minPurchase).toFixed(2)}.`);
+      extras.push(`Válido en compras desde S/ ${formatPriceNumber(Number(draft.minPurchase))}.`);
     }
     if (draft.code.trim()) {
       extras.push(`Usa el código ${draft.code.trim().toUpperCase()}.`);
@@ -1431,7 +1432,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                                 )}
                               </span>
                               <span className="font-semibold text-slate-600 shrink-0 tabular-nums">
-                                S/ {Number(prod.price || 0).toFixed(2)}
+                                S/ {formatPriceNumber(prod.price || 0)}
                               </span>
                             </label>
                           );
@@ -1467,7 +1468,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                                 )}
                               </span>
                               <span className="font-semibold text-slate-600 shrink-0 tabular-nums">
-                                S/ {Number(prod.price || 0).toFixed(2)}
+                                S/ {formatPriceNumber(prod.price || 0)}
                               </span>
                             </label>
                           );
@@ -1862,7 +1863,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         badgeText = `-${val} %`;
       } else {
         discountedSamplePrice = Math.max(0, samplePrice - val);
-        badgeText = `-S/ ${val.toFixed(2)}`;
+        badgeText = `-S/ ${formatPriceNumber(val)}`;
       }
     } else if (draft.type === 'por_cantidad') {
       const buy = Math.max(2, Number(draft.buyQuantity) || 2);
@@ -1941,21 +1942,21 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   {draft.type === 'descuento' ? (
                     <div className="flex items-center gap-2 tabular-nums">
                       <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 line-through font-medium">
-                        S/ {samplePrice.toFixed(2)}
+                        S/ {formatPriceNumber(samplePrice)}
                       </span>
                       <span className="text-slate-400">→</span>
                       <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold">
-                        S/ {discountedSamplePrice.toFixed(2)}
+                        S/ {formatPriceNumber(discountedSamplePrice)}
                       </span>
                       <span className="text-slate-500 font-semibold">{badgeText}</span>
                     </div>
                   ) : draft.type === 'por_cantidad' ? (
                     <div className="flex items-center gap-2 tabular-nums">
                       <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold">
-                        S/ {(samplePrice * (Number(draft.payQuantity) || 1)).toFixed(2)}
+                        S/ {formatPriceNumber(samplePrice * (Number(draft.payQuantity) || 1))}
                       </span>
                       <span className="text-slate-500 font-semibold">
-                        ({badgeText} · c/u S/ {samplePrice.toFixed(2)})
+                        ({badgeText} · c/u S/ {formatPriceNumber(samplePrice)})
                       </span>
                     </div>
                   ) : (

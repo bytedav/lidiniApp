@@ -112,7 +112,7 @@ export const cajaModule: PlatformModule = {
         return {
           success: true,
           data: summary,
-          summary: `En Caja POS (${summary.periodDays === 1 ? 'hoy' : `últimos ${summary.periodDays} días`}): ${summary.ordersCount} venta(s) por ${summary.currency} ${summary.totalAmount.toFixed(2)}.`,
+          summary: `En Caja POS (${summary.periodDays === 1 ? 'hoy' : `últimos ${summary.periodDays} días`}): ${summary.ordersCount} venta(s) por ${summary.currency} ${Number(summary.totalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`,
         };
       },
     },

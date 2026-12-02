@@ -9,6 +9,7 @@ import {
   CrmContact,
 } from '../types';
 import { fetchWithAuthRetry } from './storeService';
+import { formatPriceNumber } from '../utils/formatMoney';
 
 export interface ParsedCsvContactRow {
   rowNumber: number;
@@ -78,10 +79,7 @@ export function formatShortDateEs(dateInput?: string | Date | null): string {
 export function formatCurrencyPen(amount?: number | null): string {
   const n = Number(amount || 0);
   if (!Number.isFinite(n)) return 'S/ 0.00';
-  return `S/ ${n.toLocaleString('es-PE', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return `S/ ${formatPriceNumber(n)}`;
 }
 
 export function formatOptInLabel(status?: ContactOptInStatus): string {

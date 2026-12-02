@@ -9,6 +9,7 @@ import {
   ShippingDeliveryTemplate,
   StoreSettings,
 } from '../../types';
+import { formatPriceNumber } from '../../utils/formatMoney';
 
 export type OrderTableTab = 'por-confirmar' | 'pagos-por-validar' | 'en-curso' | 'terminados';
 export type OrderBoardTab = 'por-confirmar' | 'en-curso' | 'completados' | 'cancelados';
@@ -410,7 +411,7 @@ export function getCurrencySymbol(currency?: string): string {
 export function formatMoney(amount: number | string | null | undefined, currency = 'PEN'): string {
   const num = Number(amount || 0);
   const sym = getCurrencySymbol(currency);
-  return `${sym} ${num.toFixed(2)}`;
+  return `${sym} ${formatPriceNumber(num)}`;
 }
 
 export function toOrderYMD(raw?: string | Date | null): string {

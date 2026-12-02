@@ -521,7 +521,7 @@ export async function buildToolImpactPreview(params: {
 
       return {
         previewSummary:
-          `Se generará el link de pago de Mercado Pago para el pedido ${orderNumLabel} (${customerLabel}) por S/ ${targetAmount.toFixed(2)}` +
+          `Se generará el link de pago de Mercado Pago para el pedido ${orderNumLabel} (${customerLabel}) por S/ ${targetAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` +
           `${sendToChatbot ? ' y se enviará al cliente por el chatbot de WhatsApp' : ''}.` +
           (warnings.length > 0 ? ` [${warnings.join('; ')}]` : ''),
         previewData: {

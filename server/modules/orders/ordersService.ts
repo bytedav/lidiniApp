@@ -593,7 +593,7 @@ export async function patchFullOrder(
       title: `Condición de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
       details:
         body.paymentCondition === 'parcial' && body.pendingPaymentAmount != null
-          ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toFixed(2)}`
+          ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
           : null,
     });
   }
@@ -717,7 +717,10 @@ export async function patchFullOrder(
     historyEvents.push({
       action: 'promotion_applied',
       title: `Promoción aplicada: ${String(body.promotionName)}`,
-      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toFixed(2)}` : null,
+      details:
+        nextDiscountAmount > 0
+          ? `Descuento S/ ${nextDiscountAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : null,
     });
   }
 
@@ -771,7 +774,7 @@ export async function patchFullOrder(
     historyEvents.push({
       action: 'items_updated',
       title: 'Productos y envío editados',
-      details: `${builtItems.reduce((s: number, i: { quantity: number }) => s + i.quantity, 0)} unidad(es) · Total S/ ${updateData.amount.toFixed(2)}`,
+      details: `${builtItems.reduce((s: number, i: { quantity: number }) => s + i.quantity, 0)} unidad(es) · Total S/ ${Number(updateData.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     });
   } else if (body.shippingCost !== undefined || body.discountAmount !== undefined) {
     const currentItemsSubtotal = existing.items.reduce(
@@ -1677,7 +1680,7 @@ export async function createFullOrder(
         return {
           ok: false,
           httpStatus: 400,
-          error: `El monto total del pedido (${parsedAmount.toFixed(2)}) no coincide con el cálculo esperado (${expectedAmount.toFixed(2)}).`,
+          error: `El monto total del pedido (${parsedAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) no coincide con el cálculo esperado (${expectedAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`,
         };
       }
       calculatedAmount = parsedAmount;

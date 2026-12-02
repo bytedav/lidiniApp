@@ -23,6 +23,7 @@ import {
   SaaSMetrics,
 } from '../../services/adminService';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../../utils/planMeta';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { SubTabsNav } from '../../components/SubTabsNav';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
 import { AnimatedNumber } from '../../components/dashboardblocks/animated-number';
@@ -189,14 +190,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={
                 <AnimatedNumber
                   value={Number(metrics.totalCirculatingBalance || 0)}
-                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  formatter={(v) => `S/ ${formatPriceNumber(v)}`}
                 />
               }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
                   Ingresos mes:{' '}
                   <b className="font-mono tabular-nums text-slate-800">
-                    S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}
+                    S/ {formatPriceNumber(metrics.revenueThisMonth || 0)}
                   </b>
                 </span>
               }
@@ -421,7 +422,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={
                 <AnimatedNumber
                   value={Number(metrics.revenueThisMonth || 0)}
-                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  formatter={(v) => `S/ ${formatPriceNumber(v)}`}
                 />
               }
               footer={
@@ -429,7 +430,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   <span className="text-slate-500 whitespace-nowrap">
                     Mes ant:{' '}
                     <b className="font-mono tabular-nums text-slate-700">
-                      S/ {Number(metrics.revenueLastMonth || 0).toFixed(2)}
+                      S/ {formatPriceNumber(metrics.revenueLastMonth || 0)}
                     </b>
                   </span>
                   {revenueDelta !== null && (
@@ -452,14 +453,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={
                 <AnimatedNumber
                   value={Number(metrics.revenueTotal || 0)}
-                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  formatter={(v) => `S/ ${formatPriceNumber(v)}`}
                 />
               }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
                   Últ. 30d:{' '}
                   <b className="font-mono tabular-nums text-slate-700">
-                    S/ {Number(metrics.revenueLast30Days || 0).toFixed(2)}
+                    S/ {formatPriceNumber(metrics.revenueLast30Days || 0)}
                   </b>
                 </span>
               }
@@ -472,14 +473,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={
                 <AnimatedNumber
                   value={Number(metrics.planSalesThisMonth || 0)}
-                  formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  formatter={(v) => `S/ ${formatPriceNumber(v)}`}
                 />
               }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
                   Bonos totales:{' '}
                   <b className="font-mono tabular-nums text-slate-700">
-                    S/ {Number(metrics.bonusesGrantedTotal || 0).toFixed(2)}
+                    S/ {formatPriceNumber(metrics.bonusesGrantedTotal || 0)}
                   </b>
                 </span>
               }
@@ -555,7 +556,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     axisLine={false}
                     tickLine={false}
                     width={54}
-                    tickFormatter={(v) => `S/${v}`}
+                    tickFormatter={(v) => `S/${formatPriceNumber(v, { trimZeroDecimals: true })}`}
                   />
                   <ChartTooltip
                     content={({ active, payload, label }) => {
@@ -568,13 +569,13 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                           payload={[
                             {
                               name: 'Recargas aprobadas',
-                              value: `S/ ${Number(entry?.revenue || 0).toFixed(2)}`,
+                              value: `S/ ${formatPriceNumber(entry?.revenue || 0)}`,
                               color: '#164e43',
                               dataKey: 'revenue',
                             } as any,
                             {
                               name: 'Venta de planes',
-                              value: `S/ ${Number(entry?.planSales || 0).toFixed(2)}`,
+                              value: `S/ ${formatPriceNumber(entry?.planSales || 0)}`,
                               color: '#34d399',
                               dataKey: 'planSales',
                             } as any,

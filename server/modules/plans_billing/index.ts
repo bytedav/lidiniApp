@@ -86,7 +86,7 @@ export const plansBillingModule: PlatformModule = {
         return {
           success: true,
           data,
-          summary: `Plan "${data.subscription.planName}" (${data.subscription.planIsActive ? 'activo' : 'inactivo'}), productos ${limitTxt}, saldo S/ ${data.balancePEN.toFixed(2)}.`,
+          summary: `Plan "${data.subscription.planName}" (${data.subscription.planIsActive ? 'activo' : 'inactivo'}), productos ${limitTxt}, saldo S/ ${Number(data.balancePEN || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`,
         };
       },
     },

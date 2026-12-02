@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { playNotificationSound } from '../utils/notificationSound';
+import { formatPriceNumber } from '../utils/formatMoney';
 import {
   PUSH_STATE_CHANGED_EVENT,
   disableStorePushNotifications,
@@ -2717,7 +2718,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                             Saldo
                           </span>
                           <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 tabular-nums leading-tight mt-0.5">
-                            <span>S/ {balance.toFixed(2)}</span>
+                            <span>S/ {formatPriceNumber(balance)}</span>
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
                                 pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
@@ -2880,7 +2881,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                               <span>Saldo</span>
                             </span>
                             <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                              S/ {balance.toFixed(2)}
+                              S/ {formatPriceNumber(balance)}
                             </span>
                           </button>
                         </div>

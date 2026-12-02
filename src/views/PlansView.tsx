@@ -13,6 +13,7 @@ import {
 } from '../services/storeService';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
+import { formatPriceNumber } from '../utils/formatMoney';
 import { notifyAction } from '../components/ActionToast';
 import { Confetti } from '../components/motion/confetti';
 import { Badge } from '../components/ui/badge';
@@ -363,7 +364,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     const totalPEN = checkoutPlan.totalPrice;
     if (userBalance < totalPEN) {
       setCheckoutError(
-        `Saldo insuficiente. Tu saldo es S/ ${userBalance.toFixed(2)} y el plan cuesta S/ ${totalPEN.toFixed(2)}.`
+        `Saldo insuficiente. Tu saldo es S/ ${formatPriceNumber(userBalance)} y el plan cuesta S/ ${formatPriceNumber(totalPEN)}.`
       );
       return;
     }
@@ -686,12 +687,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const getBillingSubline = (key: PlanKey) => {
     const p = plansConfig[key].pricing[billingCycle];
     if (billingCycle === 'mensual') {
-      return `1 pago de S/ ${p.totalPricePEN.toFixed(2)}`;
+      return `1 pago de S/ ${formatPriceNumber(p.totalPricePEN)}`;
     }
     if (billingCycle === 'trimestral') {
-      return `Pago trimestral · total S/ ${p.totalPricePEN.toFixed(2)}`;
+      return `Pago trimestral · total S/ ${formatPriceNumber(p.totalPricePEN)}`;
     }
-    return `Pago anual · total S/ ${p.totalPricePEN.toFixed(2)}`;
+    return `Pago anual · total S/ ${formatPriceNumber(p.totalPricePEN)}`;
   };
 
   return (
@@ -859,7 +860,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="text-center space-y-1 py-0.5">
                 <div className="flex items-baseline justify-center gap-1 tabular-nums">
                   <span className="text-2xl sm:text-3xl font-bold text-slate-900">
-                    S/ {plansConfig.inicial.pricing[billingCycle].monthlyRatePEN.toFixed(2)}
+                    S/ {formatPriceNumber(plansConfig.inicial.pricing[billingCycle].monthlyRatePEN)}
                   </span>
                   <span className="text-xs text-slate-500">/por mes</span>
                 </div>
@@ -955,7 +956,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="text-center space-y-1 py-0.5">
                 <div className="flex items-baseline justify-center gap-1 tabular-nums">
                   <span className="text-2xl sm:text-3xl font-bold text-slate-900">
-                    S/ {plansConfig.comercial.pricing[billingCycle].monthlyRatePEN.toFixed(2)}
+                    S/ {formatPriceNumber(plansConfig.comercial.pricing[billingCycle].monthlyRatePEN)}
                   </span>
                   <span className="text-xs text-slate-500">/por mes</span>
                 </div>
@@ -1047,7 +1048,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="text-center space-y-1 py-0.5">
                 <div className="flex items-baseline justify-center gap-1 tabular-nums">
                   <span className="text-2xl sm:text-3xl font-bold text-white">
-                    S/ {plansConfig.premium.pricing[billingCycle].monthlyRatePEN.toFixed(2)}
+                    S/ {formatPriceNumber(plansConfig.premium.pricing[billingCycle].monthlyRatePEN)}
                   </span>
                   <span className="text-xs text-emerald-100/70">/por mes</span>
                 </div>
@@ -1190,13 +1191,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <TableCell className="py-2 px-3 font-medium text-slate-700">Precio ({billingCycle})</TableCell>
                       <TableCell className="py-2 px-3 text-slate-500">S/ 0.00</TableCell>
                       <TableCell className="py-2 px-3 font-bold text-slate-900">
-                        S/ {plansConfig.inicial.pricing[billingCycle].monthlyRatePEN.toFixed(2)}/mes
+                        S/ {formatPriceNumber(plansConfig.inicial.pricing[billingCycle].monthlyRatePEN)}/mes
                       </TableCell>
                       <TableCell className="py-2 px-3 font-bold text-slate-900">
-                        S/ {plansConfig.comercial.pricing[billingCycle].monthlyRatePEN.toFixed(2)}/mes
+                        S/ {formatPriceNumber(plansConfig.comercial.pricing[billingCycle].monthlyRatePEN)}/mes
                       </TableCell>
                       <TableCell className="py-2 px-3 font-bold text-slate-900">
-                        S/ {plansConfig.premium.pricing[billingCycle].monthlyRatePEN.toFixed(2)}/mes
+                        S/ {formatPriceNumber(plansConfig.premium.pricing[billingCycle].monthlyRatePEN)}/mes
                       </TableCell>
                     </TableRow>
                     <TableRow>
@@ -1376,13 +1377,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <div className="space-y-1.5 text-xs border-t border-slate-200 pt-2.5 tabular-nums">
                       <div className="flex justify-between text-slate-600">
                         <span>Precio regular ({checkoutPlan.billingCycle}):</span>
-                        <span>S/ {checkoutPlan.originalPrice.toFixed(2)} PEN</span>
+                        <span>S/ {formatPriceNumber(checkoutPlan.originalPrice)} PEN</span>
                       </div>
                       {checkoutPlan.discountPercent > 0 && (
                         <div className="flex justify-between text-emerald-700 font-semibold">
                           <span>Descuento aplicado ({checkoutPlan.discountPercent}%):</span>
                           <span>
-                            - S/ {(checkoutPlan.originalPrice - checkoutPlan.totalPrice).toFixed(2)}{' '}
+                            - S/ {formatPriceNumber(checkoutPlan.originalPrice - checkoutPlan.totalPrice)}{' '}
                             PEN
                           </span>
                         </div>
@@ -1390,13 +1391,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       <div className="flex justify-between text-slate-600">
                         <span>Tarifa mensual equivalente:</span>
                         <span className="font-medium">
-                          S/ {checkoutPlan.monthlyRate.toFixed(2)} PEN / mes
+                          S/ {formatPriceNumber(checkoutPlan.monthlyRate)} PEN / mes
                         </span>
                       </div>
                       <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-bold">
                         <span className="text-sm">Total a pagar hoy:</span>
                         <span className="text-xl text-[#164e43]">
-                          S/ {checkoutPlan.totalPrice.toFixed(2)} PEN
+                          S/ {formatPriceNumber(checkoutPlan.totalPrice)} PEN
                         </span>
                       </div>
                     </div>
@@ -1414,7 +1415,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                           Mi Saldo
                         </span>
                         <span className="text-sm font-bold text-slate-900 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 tabular-nums">
-                          S/ {userBalance.toFixed(2)}
+                          S/ {formatPriceNumber(userBalance)}
                         </span>
                       </div>
 
@@ -1434,7 +1435,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                             <p className="text-xs text-amber-800 leading-snug tabular-nums">
                               Te faltan{' '}
                               <strong>
-                                S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN
+                                S/ {formatPriceNumber(checkoutPlan.totalPrice - userBalance)} PEN
                               </strong>
                               . Puedes recargar saldo en tu cuenta para activar este plan.
                             </p>
@@ -1528,7 +1529,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Importe pagado:</span>
                     <span className="font-bold text-[#164e43]">
-                      S/ {checkoutPlan.totalPrice.toFixed(2)} PEN
+                      S/ {formatPriceNumber(checkoutPlan.totalPrice)} PEN
                     </span>
                   </div>
                 </div>

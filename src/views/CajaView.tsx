@@ -19,6 +19,7 @@ import {
 } from './orders/orderHelpers';
 import { notifyAction } from '../components/ActionToast';
 import { resolveStorePermissions } from '../utils/rolePermissions';
+import { formatPriceNumber } from '../utils/formatMoney';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card } from '../components/ui/card';
@@ -179,12 +180,7 @@ const BarcodeScanIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-
 );
 
 function formatCajaMoney(amount: number): string {
-  const num = Number(amount || 0);
-  if (!Number.isFinite(num)) return '0';
-  if (Math.abs(num - Math.round(num)) < 0.005) {
-    return String(Math.round(num));
-  }
-  return num.toFixed(2);
+  return formatPriceNumber(amount, { trimZeroDecimals: true });
 }
 
 function formatPhoneDisplay(raw: string): string {
@@ -2551,7 +2547,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
           </div>
           <div className="flex-1 min-w-0 text-left">
             <div className="text-[0.8125rem] font-bold text-slate-950 tabular-nums">
-              Nuevo pedido · S/ {Number(saleToast.amount || 0).toFixed(2)}
+              Nuevo pedido · S/ {formatCajaMoney(saleToast.amount)}
             </div>
             <div className="hidden lg:block text-xs text-slate-500 truncate mt-0.5">
               {saleToast.customerName ? `de ${saleToast.customerName}` : 'Venta en Caja'}
@@ -3161,7 +3157,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 <IoBagHandleOutline className="w-4 h-4 text-white/90" />
                 <span>
                   {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} · S/{' '}
-                  {totalAmount.toFixed(2)}
+                  {formatPriceNumber(totalAmount)}
                 </span>
               </Badge>
             </div>

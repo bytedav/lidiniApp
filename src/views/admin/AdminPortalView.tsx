@@ -22,6 +22,7 @@ import {
 import { DashboardLayout } from '../../components/Header';
 import { notifyAction } from '../../components/ActionToast';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../../utils/planMeta';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { AdminShellSkeleton, Skeleton } from '../../components/Skeleton';
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
@@ -559,8 +560,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       );
       showToast(
         balanceMode === 'credit'
-          ? `Se acreditaron S/ ${(balanceAmount + effectiveBonus).toFixed(2)} a ${targetStore.businessName}`
-          : `Se descontaron S/ ${balanceAmount.toFixed(2)} de ${targetStore.businessName}`
+          ? `Se acreditaron S/ ${formatPriceNumber(balanceAmount + effectiveBonus)} a ${targetStore.businessName}`
+          : `Se descontaron S/ ${formatPriceNumber(balanceAmount)} de ${targetStore.businessName}`
       );
       skipNextModalRefreshRef.current = true;
       setStoreForBalance(null);
@@ -1394,7 +1395,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <div className="flex items-center justify-between text-xs bg-slate-50/75 border border-slate-200/80 rounded-xl px-3.5 py-2">
                   <span className="text-slate-500">Saldo actual:</span>
                   <span className="font-bold font-mono text-slate-900">
-                    S/ {Number(storeForBalance.balance || 0).toFixed(2)}
+                    S/ {formatPriceNumber(storeForBalance.balance || 0)}
                   </span>
                 </div>
 
@@ -1463,7 +1464,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       }`}
                     >
                       <span className="font-semibold">Saldo resultante:</span>
-                      <span className="font-bold font-mono">S/ {resulting.toFixed(2)}</span>
+                      <span className="font-bold font-mono">S/ {formatPriceNumber(resulting)}</span>
                     </div>
                   );
                 })()}
@@ -1678,14 +1679,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <div>
                     <span className="text-slate-500">Monto Solicitado: </span>
                     <span className="font-bold font-mono text-slate-800">
-                      S/ {Number(txForReview.amount || 0).toFixed(2)}
+                      S/ {formatPriceNumber(txForReview.amount || 0)}
                     </span>
                   </div>
                   {Number(txForReview.bonusAmount || 0) > 0 && (
                     <div>
                       <span className="text-slate-500">Bono: </span>
                       <span className="font-bold font-mono text-emerald-700">
-                        + S/ {Number(txForReview.bonusAmount).toFixed(2)}
+                        + S/ {formatPriceNumber(txForReview.bonusAmount)}
                       </span>
                     </div>
                   )}

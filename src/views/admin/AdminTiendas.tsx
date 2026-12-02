@@ -30,6 +30,7 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { getCanonicalPlanMeta } from '../../utils/planMeta';
+import { formatPriceNumber } from '../../utils/formatMoney';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -354,7 +355,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
         cell: ({ row }) => (
           <span className="font-bold font-mono tabular-nums text-slate-900 text-sm whitespace-nowrap">
-            S/ {Number(row.original.balance || 0).toFixed(2)}
+            S/ {formatPriceNumber(row.original.balance || 0)}
           </span>
         ),
       },
@@ -852,7 +853,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     Saldo actual
                   </span>
                   <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
-                    S/ {Number(selectedStore.balance || 0).toFixed(2)}
+                    S/ {formatPriceNumber(selectedStore.balance || 0)}
                   </div>
                 </div>
 
@@ -916,7 +917,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     <div>
                       <div className="text-xs text-slate-500">Ventas acumuladas</div>
                       <div className="font-bold font-mono tabular-nums text-slate-900">
-                        S/ {Number(storeInsight?.orderStats.totalSales || 0).toFixed(2)}
+                        S/ {formatPriceNumber(storeInsight?.orderStats.totalSales || 0)}
                       </div>
                     </div>
                   </div>
@@ -1395,11 +1396,11 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                                   : 'text-rose-700'
                               }`}
                             >
-                              {isPositive ? `+S/ ${amt.toFixed(2)}` : `-S/ ${Math.abs(amt).toFixed(2)}`}
+                              {isPositive ? `+S/ ${formatPriceNumber(amt)}` : `-S/ ${formatPriceNumber(Math.abs(amt))}`}
                             </div>
                             {bonus > 0 && (
                               <div className="text-xs font-mono tabular-nums text-emerald-600">
-                                +S/ {bonus.toFixed(2)} bono
+                                +S/ {formatPriceNumber(bonus)} bono
                               </div>
                             )}
                           </div>

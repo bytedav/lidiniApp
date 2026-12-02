@@ -164,7 +164,9 @@ export function formatOrderAmountForPush(amount: number, currency: string = 'PEN
     ARS: 'ARS ',
   };
   const prefix = symbols[code] ?? `${code} `;
-  return `${prefix} ${safeAmount.toFixed(2)}`.replace(/\s+/g, ' ').trim();
+  return `${prefix} ${safeAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function buildOrderPushPayload(

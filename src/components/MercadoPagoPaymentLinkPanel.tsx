@@ -17,6 +17,7 @@ import {
   StoreSettings,
 } from '../types';
 import { isMercadoPagoPaymentMethod } from '../views/orders/orderHelpers';
+import { formatPriceNumber } from '../utils/formatMoney';
 import { Alert, AlertDescription } from './ui/alert';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -86,7 +87,7 @@ function buildWhatsAppHref(params: {
   }
 
   const storeName = String(params.businessName || 'nuestra tienda').trim();
-  const amountLabel = `S/ ${Number(params.amount || 0).toFixed(2)}`;
+  const amountLabel = `S/ ${formatPriceNumber(params.amount)}`;
   const msg = `Hola, te compartimos tu link seguro de pago de Mercado Pago para tu pedido #${params.orderLabel} en ${storeName} (${amountLabel}): ${params.checkoutUrl}`;
   const base = waNumber ? `https://wa.me/${waNumber}` : 'https://wa.me/';
   return `${base}?text=${encodeURIComponent(msg)}`;
@@ -239,7 +240,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            Pedido #{orderDisplayNum} · S/ {Number(order.amount || 0).toFixed(2)}
+            Pedido #{orderDisplayNum} · S/ {formatPriceNumber(order.amount)}
           </p>
         </div>
 
@@ -279,7 +280,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
           <div className="flex items-center gap-2 min-w-0">
             <IoCheckmarkCircleOutline className="w-4 h-4 shrink-0" />
             <span className="font-semibold truncate">
-              Cobro confirmado en Mercado Pago (S/ {Number(currentPayment.amount || order.amount).toFixed(2)})
+              Cobro confirmado en Mercado Pago (S/ {formatPriceNumber(currentPayment.amount || order.amount)})
             </span>
           </div>
           {currentPayment.paidAt && (

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { HelpCircle, X } from 'lucide-react';
+import { formatPriceNumber } from '../utils/formatMoney';
 import {
   IoAddOutline,
   IoChevronBackOutline,
@@ -651,7 +652,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                           <span>Saldo y Recargas</span>
                         </span>
                         <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                          S/ {balance.toFixed(2)}
+                          S/ {formatPriceNumber(balance)}
                         </span>
                       </Button>
                     )}
@@ -1339,7 +1340,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                         Saldo
                       </div>
                       <div className="flex items-center justify-end gap-1.5 text-xs font-extrabold text-slate-900 tabular-nums">
-                        <span>S/ {balance.toFixed(2)}</span>
+                        <span>S/ {formatPriceNumber(balance)}</span>
                         <span className="size-2 rounded-full bg-[#10b981]" />
                       </div>
                     </Button>

@@ -13,6 +13,7 @@ import { ProductsTableSkeleton } from '../components/Skeleton';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import { resolveStorePermissions, type StoreAccessRole } from '../utils/rolePermissions';
 import { getCanonicalPlanMeta } from '../utils/planMeta';
+import { formatPriceNumber } from '../utils/formatMoney';
 import {
   lidiniSortableTableFeatures,
   type LidiniSortableColumnDef,
@@ -1972,12 +1973,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
               {Number(promoOriginalPrice) > 0 && (
                 <span className="text-xs text-slate-400 line-through">
-                  S/ {Number(promoOriginalPrice).toFixed(2)}
+                  S/ {formatPriceNumber(promoOriginalPrice)}
                 </span>
               )}
               <span className="text-sm font-bold text-[#1b4d3e]">
                 {promoSalePrice.trim() !== '' && Number.isFinite(Number(promoSalePrice))
-                  ? `S/ ${Number(promoSalePrice).toFixed(2)}`
+                  ? `S/ ${formatPriceNumber(promoSalePrice)}`
                   : 'S/ --'}
               </span>
             </div>
@@ -2235,13 +2236,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   isArchived ? 'text-slate-400 line-through' : 'text-slate-900'
                 }`}
               >
-                S/ {Number(prod.price || 0).toFixed(2)}
+                S/ {formatPriceNumber(prod.price)}
               </span>
               {prod.productType === 'Promocional:' &&
                 typeof prod.previousPrice === 'number' &&
                 prod.previousPrice > prod.price && (
                   <span className="text-xs md:text-[0.6875rem] text-slate-400 line-through tabular-nums whitespace-nowrap">
-                    S/ {prod.previousPrice.toFixed(2)}
+                    S/ {formatPriceNumber(prod.previousPrice)}
                   </span>
                 )}
             </div>
@@ -2299,7 +2300,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     <div className="flex flex-col text-left">
                       {lowestPrice !== null ? (
                         <span className="text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                          Desde {currencySymbol} {lowestPrice.toFixed(2)}
+                          Desde {currencySymbol} {formatPriceNumber(lowestPrice)}
                         </span>
                       ) : (
                         <span className="text-xs font-semibold text-slate-800 tabular-nums whitespace-nowrap">
@@ -2322,7 +2323,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   >
                     {lowestPrice !== null ? (
                       <span className="text-xs font-semibold text-slate-900 group-hover:text-[#164e43] tabular-nums whitespace-nowrap">
-                        Desde {currencySymbol} {lowestPrice.toFixed(2)}
+                        Desde {currencySymbol} {formatPriceNumber(lowestPrice)}
                       </span>
                     ) : (
                       <span className="text-xs font-semibold text-slate-800 group-hover:text-[#164e43] tabular-nums whitespace-nowrap">
@@ -3900,13 +3901,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 ) : (
                                   <div className="flex items-baseline gap-1.5 flex-wrap">
                                     <span className="text-sm font-semibold text-slate-900 tabular-nums">
-                                      S/ {Number(prod.price || 0).toFixed(2)}
+                                      S/ {formatPriceNumber(prod.price)}
                                     </span>
                                     {prod.productType === 'Promocional:' &&
                                       typeof prod.previousPrice === 'number' &&
                                       prod.previousPrice > prod.price && (
                                         <span className="text-xs text-slate-400 line-through tabular-nums">
-                                          S/ {prod.previousPrice.toFixed(2)}
+                                          S/ {formatPriceNumber(prod.previousPrice)}
                                         </span>
                                       )}
                                   </div>
@@ -3929,7 +3930,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                   tiers.length > 0
                                     ? `${tiers.length} tramo${tiers.length > 1 ? 's' : ''}`
                                     : '',
-                                  lowest !== null ? `Desde ${currencySymbol} ${lowest.toFixed(2)}` : '',
+                                  lowest !== null ? `Desde ${currencySymbol} ${formatPriceNumber(lowest)}` : '',
                                 ].filter(Boolean);
                                 if (!canManageCatalog && summaryParts.length === 0) {
                                   return null;
@@ -5794,12 +5795,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
                     {Number(promoOriginalPrice) > 0 && (
                       <span className="text-xs text-slate-400 line-through">
-                        S/ {Number(promoOriginalPrice).toFixed(2)}
+                        S/ {formatPriceNumber(promoOriginalPrice)}
                       </span>
                     )}
                     <span className="text-base font-bold text-[#1b4d3e]">
                       {promoSalePrice.trim() !== '' && Number.isFinite(Number(promoSalePrice))
-                        ? `S/ ${Number(promoSalePrice).toFixed(2)}`
+                        ? `S/ ${formatPriceNumber(promoSalePrice)}`
                         : 'S/ --'}
                     </span>
                   </div>
@@ -5951,7 +5952,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="text-right shrink-0">
                   <span className="text-xs md:text-[0.6875rem] text-slate-400 block">Precio base</span>
                   <span className="text-sm font-bold text-slate-900 tabular-nums">
-                    {currencySymbol} {Number(wholesaleModalProduct.price || 0).toFixed(2)}
+                    {currencySymbol} {formatPriceNumber(wholesaleModalProduct.price)}
                   </span>
                 </div>
               </div>
@@ -6061,7 +6062,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 {tier.minQuantity} unidades
                               </TableCell>
                               <TableCell className="py-2 px-3 font-semibold text-slate-900 tabular-nums">
-                                {currencySymbol} {Number(tier.unitPrice || 0).toFixed(2)}
+                                {currencySymbol} {formatPriceNumber(tier.unitPrice)}
                               </TableCell>
                               <TableCell className="py-2 px-3 text-emerald-700 font-medium tabular-nums">
                                 {pct > 0 ? `-${pct}%` : '—'}
@@ -6324,7 +6325,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <TableCell className="py-2 px-2.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {prod.productType === 'A consultar:'
                           ? 'A consultar'
-                          : `${currencySymbol} ${Number(prod.price || 0).toFixed(2)}`}
+                          : `${currencySymbol} ${formatPriceNumber(prod.price)}`}
                       </TableCell>
                       <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums whitespace-nowrap">
                         {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
@@ -6338,7 +6339,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               <div key={t.id} className="whitespace-nowrap">
                                 Desde {t.minQuantity} →{' '}
                                 <span className="font-semibold text-slate-900">
-                                  {currencySymbol} {Number(t.unitPrice || 0).toFixed(2)}
+                                  {currencySymbol} {formatPriceNumber(t.unitPrice)}
                                 </span>
                               </div>
                             ))}

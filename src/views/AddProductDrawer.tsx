@@ -21,6 +21,7 @@ import {
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { notifyAction } from '../components/ActionToast';
+import { formatPriceNumber } from '../utils/formatMoney';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -1758,11 +1759,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             </span>
                             <div className="flex items-center gap-2.5 shrink-0">
                               <span className="text-sm font-bold text-slate-900 tabular-nums">
-                                {currencySymbol}{' '}
-                                {Number(tier.unitPrice || 0).toLocaleString('es-PE', {
-                                  minimumFractionDigits: 2,
-                                  maximumFractionDigits: 2,
-                                })}
+                                {currencySymbol} {formatPriceNumber(tier.unitPrice)}
                               </span>
                               {!readOnly && (
                                 <button

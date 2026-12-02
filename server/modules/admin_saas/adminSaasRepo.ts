@@ -503,7 +503,9 @@ export async function adjustStoreBalanceInTransaction(
     const currentBalance = Number(store.balance) || 0;
     const nextBalance = Number((currentBalance + safeDelta).toFixed(2));
     if (nextBalance < 0) {
-      throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
+      throw new Error(
+        `El descuento excede el saldo actual (S/ ${currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+      );
     }
     if (!Number.isFinite(nextBalance) || Math.abs(nextBalance) > 99_999_999.99) {
       throw new Error('El saldo resultante supera el límite máximo permitido (S/ 99,999,999.99)');
@@ -974,7 +976,7 @@ export async function rejectRechargeTransaction(
     prisma.newsItem.create({
       data: {
         badge: params.effectiveBadge as any,
-        title: `Recarga Rechazada (S/ ${params.amount.toFixed(2)})`,
+        title: `Recarga Rechazada (S/ ${params.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
         description: params.newsDesc,
         targetAudience: 'todos',
         isPublished: true,

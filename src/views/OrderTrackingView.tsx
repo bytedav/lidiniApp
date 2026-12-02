@@ -13,6 +13,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { createSessionSwrStore } from '../lib/swrStorage';
+import { formatPriceNumber } from '../utils/formatMoney';
 
 const trackingSwrCache = createSessionSwrStore<TrackedOrderData>('order-tracking', {
   ttlMs: 15 * 60 * 1000,
@@ -95,7 +96,7 @@ const PAYMENT_CONDITION_LABELS: Record<string, string> = {
 function formatMoney(amount: number, currency: string): string {
   const c = (currency || 'PEN').toUpperCase();
   const symbol = c === 'USD' ? '$' : c === 'EUR' ? '€' : c === 'MXN' ? 'MX$' : c === 'COP' ? 'COP ' : 'S/ ';
-  return `${symbol}${Number(amount || 0).toFixed(2)}`;
+  return `${symbol}${formatPriceNumber(amount)}`;
 }
 
 function formatDate(iso: string): string {

@@ -86,7 +86,7 @@ export const reportsModule: PlatformModule = {
         return {
           success: true,
           data,
-          summary: `Reporte (${data.period}): ${data.ordersCount} pedido(s) válidos por ${data.currency} ${data.totalSales.toFixed(2)}, ticket promedio ${data.currency} ${data.averageTicket.toFixed(2)} y ${data.visitsCount} visita(s).`,
+          summary: `Reporte (${data.period}): ${data.ordersCount} pedido(s) válidos por ${data.currency} ${Number(data.totalSales || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ticket promedio ${data.currency} ${Number(data.averageTicket || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} y ${data.visitsCount} visita(s).`,
         };
       },
     },
