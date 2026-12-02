@@ -3284,6 +3284,19 @@ export default function App() {
   const isStorePlanDeactivated =
     !isFreePlan && subscription?.planIsActive === false;
 
+  const isPremiumPlan =
+    !isFreePlan &&
+    !isStorePlanDeactivated &&
+    !subscription?.isCancelled &&
+    String(
+      subscription?.planKey ||
+        subscription?.planConfigId ||
+        subscription?.planName ||
+        ''
+    )
+      .toLowerCase()
+      .includes('premium');
+
   const [supportConfigLoaded, setSupportConfigLoaded] = useState(false);
 
   const syncSupportConfig = (forceFresh = false) => {
@@ -4056,6 +4069,8 @@ export default function App() {
                     setSettings((prev) => ({ ...prev, ...patch }));
                   }}
                   onNavigateToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
+                  isPremiumPlan={isPremiumPlan}
+                  onNavigateToPlans={() => handleNavigateToTab('planes')}
                   defaultSubTab={settingsSubTab}
                   onActiveSubTabChange={(sub) => {
                     if (sub === 'cuenta-api-keys') {
@@ -4316,6 +4331,7 @@ export default function App() {
                     navigateDashboardRoute({ tab: 'integraciones', integrationsCategory: cat })
                   }
                   onNavigateToTab={(t, st) => handleNavigateToTab(t, st)}
+                  isPremiumPlan={isPremiumPlan}
                   onOpenHelp={() => setIsHelpModalOpen(true)}
                 />
               )}

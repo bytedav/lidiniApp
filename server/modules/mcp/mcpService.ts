@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
+import { resolveStorePlanSnapshot } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   getCachedStoreSummary,
@@ -188,6 +189,15 @@ export async function authenticateMcpRequest(
       return { ok: false, status: 403, error: 'La tienda asociada se encuentra suspendida.' };
     }
 
+    const planSnap = await resolveStorePlanSnapshot(prisma, keyRecord.store.id);
+    if (planSnap.planKey !== 'premium') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Las integraciones con clave API están disponibles solo en el Plan Premium.',
+      };
+    }
+
     const nowMs = Date.now();
     const prev = secretLastUsedCache.get(keyRecord.id) || 0;
     if (nowMs - prev > 60_000) {
@@ -346,6 +356,14 @@ export async function executeMcpTool(
     const parsed = mcpGetOrCreatePublishableKeyInputSchema.safeParse(rawArgs || {});
     if (!parsed.success) {
       return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || 'Argumentos inválidos.' };
+    }
+    const planSnap = await resolveStorePlanSnapshot(prisma, store.id);
+    if (planSnap.planKey !== 'premium') {
+      return {
+        ok: false,
+        code: -32003,
+        message: 'Las claves API (pk_live_) y Storefront Headless están disponibles solo en el Plan Premium.',
+      };
     }
     const rawOrigins = parsed.data.allowedOrigins || [];
     const normalizedOrigins: string[] = [];

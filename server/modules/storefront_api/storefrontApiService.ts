@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response, NextFunction } from 'express';
+import { resolveStorePlanSnapshot } from '../../core';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
 import { createFullOrder } from '../orders/ordersService';
@@ -318,6 +319,15 @@ export function createRequirePublishableKeyMiddleware(prisma: PrismaClient) {
       return res.status(403).json({
         success: false,
         error: 'Esta tienda se encuentra deshabilitada temporalmente.',
+      });
+    }
+
+    const planSnap = await resolveStorePlanSnapshot(prisma, keyRecord.store.id);
+    if (planSnap.planKey !== 'premium') {
+      return res.status(403).json({
+        success: false,
+        code: 'PREMIUM_REQUIRED',
+        error: 'Las integraciones con clave API están disponibles solo en el Plan Premium.',
       });
     }
 
@@ -1373,6 +1383,14 @@ export async function validateOAuthClientAndRedirectUri(
   const keyRecord = await findPublishableApiKeyInRepo(prisma, clientId, hashTokenSha256(clientId));
   if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt || keyRecord.store.isDisabled) {
     return { ok: false, status: 404, error: 'Tienda o client_id no encontrado o deshabilitado.' };
+  }
+  const planSnap = await resolveStorePlanSnapshot(prisma, keyRecord.store.id);
+  if (planSnap.planKey !== 'premium') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Storefront Headless y sus claves API están disponibles solo en el Plan Premium.',
+    };
   }
   const normalizedRedirectOrigin = normalizeAllowedOriginUrl(redirectUri);
   if (!normalizedRedirectOrigin) {

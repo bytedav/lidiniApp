@@ -311,7 +311,7 @@ Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL: \`${baseUrl}\`
 ## 1. Reglas de Seguridad
 
 1. En el frontend usa solo la llave pública \`pk_live_...\` en el header \`x-lidini-key\` (nunca \`sk_live_...\`).
-2. Autoriza los orígenes CORS del storefront en **Integraciones → Storefront Headless**.
+2. Gestiona tus claves API y orígenes CORS permitidos en **Configuración → Claves API** (disponible en **Plan Premium**).
 3. En \`POST /api/storefront/v1/orders\`, envía únicamente \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y datos de entrega/facturación; el servidor calcula precios, descuentos, envío y totales.
 4. Renueva sesiones expiradas (\`401\`) con \`POST /api/storefront/v1/auth/refresh\`.
 
