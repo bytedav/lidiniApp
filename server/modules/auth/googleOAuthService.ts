@@ -59,8 +59,13 @@ export function isDirectGoogleOAuthConfigured(): boolean {
 }
 
 export function isSupabaseClientAuthConfigured(): boolean {
-  const url = String(process.env.VITE_SUPABASE_URL || '').trim();
-  const key = String(process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
+  const key = String(
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      ''
+  ).trim();
   return Boolean(url && key && !url.includes('placeholder'));
 }
 

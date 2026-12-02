@@ -374,7 +374,8 @@ export async function upsertCustomerAccountFromAuthInRepo(
     markEmailVerified?: boolean;
   }
 ) {
-  return measureDb('storefrontApiRepo.upsertCustomerAccount', () =>
+  await ensureCustomerPasswordColumnsInRepo(prisma);
+  const runUpsert = () =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
       let existing = null as Awaited<ReturnType<typeof tx.customerAccount.findFirst>> | null;
@@ -397,21 +398,50 @@ export async function upsertCustomerAccountFromAuthInRepo(
 
       if (existing) {
         const patch: Record<string, any> = {};
-        if (input.phone && !existing.phone) patch.phone = input.phone;
-        if (input.markPhoneVerified && input.phone && (!existing.phoneVerifiedAt || existing.phone === input.phone)) {
+        if (input.phone && !existing.phone) {
+          const phoneTaken = await tx.customerAccount.findUnique({
+            where: { phone: input.phone },
+            select: { id: true },
+          });
+          if (!phoneTaken || phoneTaken.id === existing.id) {
+            patch.phone = input.phone;
+          }
+        }
+        if (
+          input.markPhoneVerified &&
+          input.phone &&
+          (!existing.phoneVerifiedAt || existing.phone === input.phone) &&
+          (existing.phone === input.phone || patch.phone === input.phone)
+        ) {
           patch.phoneVerifiedAt = existing.phoneVerifiedAt || now;
         }
         if (input.emailNormalized && !existing.emailNormalized) {
-          patch.emailNormalized = input.emailNormalized;
+          const emailTaken = await tx.customerAccount.findUnique({
+            where: { emailNormalized: input.emailNormalized },
+            select: { id: true },
+          });
+          if (!emailTaken || emailTaken.id === existing.id) {
+            patch.emailNormalized = input.emailNormalized;
+          }
         }
         if (
           input.markEmailVerified &&
           input.emailNormalized &&
-          (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized)
+          (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized) &&
+          (existing.emailNormalized === input.emailNormalized ||
+            patch.emailNormalized === input.emailNormalized)
         ) {
           patch.emailVerifiedAt = existing.emailVerifiedAt || now;
         }
-        if (input.googleSub && !existing.googleSub) patch.googleSub = input.googleSub;
+        if (input.googleSub && !existing.googleSub) {
+          const subTaken = await tx.customerAccount.findUnique({
+            where: { googleSub: input.googleSub },
+            select: { id: true },
+          });
+          if (!subTaken || subTaken.id === existing.id) {
+            patch.googleSub = input.googleSub;
+          }
+        }
         if (input.fullName && !String(existing.fullName || '').trim()) {
           patch.fullName = input.fullName.trim();
         }
@@ -439,8 +469,18 @@ export async function upsertCustomerAccountFromAuthInRepo(
           avatarUrl: input.avatarUrl || null,
         },
       });
-    })
-  );
+    });
+
+  return measureDb('storefrontApiRepo.upsertCustomerAccount', async () => {
+    try {
+      return await runUpsert();
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        return runUpsert();
+      }
+      throw err;
+    }
+  });
 }
 
 export async function ensureStoreCustomerLinkedInRepo(
@@ -453,7 +493,7 @@ export async function ensureStoreCustomerLinkedInRepo(
     email?: string | null;
   }
 ) {
-  return measureDb('storefrontApiRepo.ensureStoreCustomerLinked', () =>
+  const runLink = () =>
     prisma.$transaction(async (tx) => {
       const linked = await tx.storeCustomer.findUnique({
         where: {
@@ -519,21 +559,58 @@ export async function ensureStoreCustomerLinkedInRepo(
         });
       }
 
-      return tx.storeCustomer.create({
-        data: {
-          storeId: params.storeId,
-          customerAccountId: params.customerAccountId,
-          name: String(params.name || '').trim() || 'Cliente web',
-          phone: phoneDigits || null,
-          email: cleanEmail || null,
-          channel: 'whatsapp',
-          optInStatus: 'sin_confirmar',
-          optInSource: 'storefront_api',
-          lastActivityAt: new Date(),
-        },
-      });
-    })
-  );
+      try {
+        return await tx.storeCustomer.create({
+          data: {
+            storeId: params.storeId,
+            customerAccountId: params.customerAccountId,
+            name: String(params.name || '').trim() || 'Cliente web',
+            phone: phoneDigits || null,
+            email: cleanEmail || null,
+            channel: 'whatsapp',
+            optInStatus: 'sin_confirmar',
+            optInSource: 'storefront_api',
+            lastActivityAt: new Date(),
+          },
+        });
+      } catch (createErr: any) {
+        if (createErr?.code === 'P2002' && phoneDigits) {
+          return tx.storeCustomer.create({
+            data: {
+              storeId: params.storeId,
+              customerAccountId: params.customerAccountId,
+              name: String(params.name || '').trim() || 'Cliente web',
+              phone: null,
+              email: cleanEmail || null,
+              channel: 'whatsapp',
+              optInStatus: 'sin_confirmar',
+              optInSource: 'storefront_api',
+              lastActivityAt: new Date(),
+            },
+          });
+        }
+        throw createErr;
+      }
+    });
+
+  return measureDb('storefrontApiRepo.ensureStoreCustomerLinked', async () => {
+    try {
+      return await runLink();
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        const existing = await prisma.storeCustomer.findUnique({
+          where: {
+            storeId_customerAccountId: {
+              storeId: params.storeId,
+              customerAccountId: params.customerAccountId,
+            },
+          },
+        });
+        if (existing) return existing;
+      }
+      throw err;
+    }
+  });
 }
 
 export async function createCustomerSessionInRepo(
@@ -573,6 +650,7 @@ export async function rotateCustomerSessionAtomicInRepo(
     ipHash?: string | null;
   }
 ) {
+  await ensureCustomerPasswordColumnsInRepo(prisma);
   return measureDb('storefrontApiRepo.rotateSession', () =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -1008,10 +1086,28 @@ export async function consumeCustomerOAuthCodeAtomicInRepo(
   );
 }
 
+let ensureCustomerPasswordColumnsPromise: Promise<void> | null = null;
+
+async function ensureCustomerPasswordColumnsInRepo(prisma: PrismaClient): Promise<void> {
+  if (!ensureCustomerPasswordColumnsPromise) {
+    ensureCustomerPasswordColumnsPromise = prisma
+      .$executeRawUnsafe(
+        'ALTER TABLE "customer_accounts" ADD COLUMN IF NOT EXISTS "passwordHash" TEXT, ADD COLUMN IF NOT EXISTS "passwordUpdatedAt" TIMESTAMPTZ(6)'
+      )
+      .then(() => undefined)
+      .catch((err) => {
+        ensureCustomerPasswordColumnsPromise = null;
+        throw err;
+      });
+  }
+  return ensureCustomerPasswordColumnsPromise;
+}
+
 export async function findCustomerAccountByIdentifierInRepo(
   prisma: PrismaClient,
   params: { emailNormalized?: string | null; phone?: string | null }
 ) {
+  await ensureCustomerPasswordColumnsInRepo(prisma);
   return measureDb('storefrontApiRepo.findCustomerByIdentifier', () => {
     if (params.emailNormalized) {
       return prisma.customerAccount.findUnique({
@@ -1031,6 +1127,7 @@ export async function findCustomerAccountByIdInRepo(
   prisma: PrismaClient,
   customerAccountId: string
 ) {
+  await ensureCustomerPasswordColumnsInRepo(prisma);
   return measureDb('storefrontApiRepo.findCustomerById', () =>
     prisma.customerAccount.findUnique({
       where: { id: customerAccountId },
@@ -1047,37 +1144,45 @@ export async function createCustomerAccountWithPasswordInRepo(
     fullName?: string | null;
   }
 ) {
-  return measureDb('storefrontApiRepo.createCustomerWithPassword', () =>
-    prisma.$transaction(async (tx) => {
-      if (input.emailNormalized) {
-        const existingEmail = await tx.customerAccount.findUnique({
-          where: { emailNormalized: input.emailNormalized },
-        });
-        if (existingEmail) {
-          return { conflict: true as const, hasPassword: Boolean(existingEmail.passwordHash) };
+  await ensureCustomerPasswordColumnsInRepo(prisma);
+  try {
+    return await measureDb('storefrontApiRepo.createCustomerWithPassword', () =>
+      prisma.$transaction(async (tx) => {
+        if (input.emailNormalized) {
+          const existingEmail = await tx.customerAccount.findUnique({
+            where: { emailNormalized: input.emailNormalized },
+          });
+          if (existingEmail) {
+            return { conflict: true as const, hasPassword: Boolean(existingEmail.passwordHash) };
+          }
         }
-      }
-      if (input.phone) {
-        const existingPhone = await tx.customerAccount.findUnique({
-          where: { phone: input.phone },
-        });
-        if (existingPhone) {
-          return { conflict: true as const, hasPassword: Boolean(existingPhone.passwordHash) };
+        if (input.phone) {
+          const existingPhone = await tx.customerAccount.findUnique({
+            where: { phone: input.phone },
+          });
+          if (existingPhone) {
+            return { conflict: true as const, hasPassword: Boolean(existingPhone.passwordHash) };
+          }
         }
-      }
 
-      const account = await tx.customerAccount.create({
-        data: {
-          emailNormalized: input.emailNormalized || null,
-          phone: input.phone || null,
-          passwordHash: input.passwordHash,
-          passwordUpdatedAt: new Date(),
-          fullName: String(input.fullName || '').trim(),
-        },
-      });
-      return { conflict: false as const, account };
-    })
-  );
+        const account = await tx.customerAccount.create({
+          data: {
+            emailNormalized: input.emailNormalized || null,
+            phone: input.phone || null,
+            passwordHash: input.passwordHash,
+            passwordUpdatedAt: new Date(),
+            fullName: String(input.fullName || '').trim(),
+          },
+        });
+        return { conflict: false as const, account };
+      })
+    );
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      return { conflict: true as const, hasPassword: true };
+    }
+    throw err;
+  }
 }
 
 export async function updateCustomerAccountPasswordInRepo(
@@ -1085,6 +1190,7 @@ export async function updateCustomerAccountPasswordInRepo(
   customerAccountId: string,
   passwordHash: string
 ) {
+  await ensureCustomerPasswordColumnsInRepo(prisma);
   return measureDb('storefrontApiRepo.updateCustomerPassword', () =>
     prisma.customerAccount.update({
       where: { id: customerAccountId },

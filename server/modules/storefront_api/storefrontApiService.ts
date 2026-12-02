@@ -841,8 +841,15 @@ export async function verifySupabaseGoogleAccessTokenForCustomer(
     }
   | { ok: false; status: number; error: string }
 > {
-  const supabaseUrl = String(process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const supabaseKey = String(process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  const supabaseUrl = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const supabaseKey = String(
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      ''
+  ).trim();
   if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
     return { ok: false, status: 503, error: 'Autenticación con Google no configurada.' };
   }
