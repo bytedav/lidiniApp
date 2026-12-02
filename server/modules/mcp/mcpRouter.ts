@@ -95,7 +95,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
 
   // ---------------------------------------------------------------------------
   // 1. Descubrimiento OAuth 2.1 para MCP (RFC 9728 & RFC 8414)
-  //    authorization_servers apunta a https://accounts.lidini.com (OAUTH_ISSUER)
+  //    authorization_servers apunta a https://lidini.com (OAUTH_ISSUER)
   // ---------------------------------------------------------------------------
   const protectedResourcePaths = [
     '/.well-known/oauth-protected-resource',

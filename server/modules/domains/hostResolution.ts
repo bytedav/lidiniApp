@@ -45,8 +45,8 @@ export function resolveRequestHost(
 /**
  * Middleware de resolución por Host:
  * - Rechaza subdominios multi-nivel inválidos (a.b.lidini.com) con 404.
- * - Redirige la raíz lidini.com/ (y www.lidini.com/) hacia https://web.lidini.com.
- * - Permite hosts reservados (app, web, origin, connect, orders, wa, cdn...).
+ * - Mantiene el dominio raíz lidini.com/ (y www.lidini.com/) unificado para panel, auth, admin y marketplace.
+ * - Permite hosts reservados (api, origin, connect, wa, cdn...).
  * - Resuelve subdominios de tienda (*.lidini.com) y dominios propios contra store_domains.
  */
 export function createHostResolutionMiddleware(options?: {
@@ -63,13 +63,7 @@ export function createHostResolutionMiddleware(options?: {
       (res.locals as Record<string, unknown>).resolvedHost = context;
 
       const hostGroup = parseHostHeader(rawHost).group;
-      if (
-        hostGroup === 'accounts' ||
-        hostGroup === 'app' ||
-        hostGroup === 'admin' ||
-        hostGroup === 'api' ||
-        hostGroup === 'preview'
-      ) {
+      if (hostGroup === 'api' || hostGroup === 'preview') {
         return next();
       }
 

@@ -58,6 +58,15 @@ export const RESERVED: ReadonlySet<string> = new Set([
   'privacidad',
   'precios',
   'planes',
+  'marketplace',
+  'explore',
+  'explorar',
+  'deals',
+  'ofertas',
+  'categories',
+  'categorias',
+  'saved',
+  'cart',
 ]);
 
 export interface NameValidationResult {

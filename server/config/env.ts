@@ -401,8 +401,26 @@ export function validateEnv(
 
   if (data.WEBHOOK_BASE_URL && /\/api\/chatbot\/webhook/i.test(data.WEBHOOK_BASE_URL)) {
     warnings.push(
-      '[WEBHOOK_BASE_URL] Incluye "/api/chatbot/webhook"; define solo el origen base HTTPS (ej. https://app.tu-dominio.com).'
+      '[WEBHOOK_BASE_URL] Incluye "/api/chatbot/webhook"; define solo el origen base HTTPS (ej. https://api.lidini.com).'
     );
+  }
+
+  const platformUrlChecks: Array<[string, string | undefined]> = [
+    ['NEXT_PUBLIC_APP_URL', data.NEXT_PUBLIC_APP_URL],
+    ['APP_URL', data.APP_URL],
+    ['ADMIN_URL', data.ADMIN_URL],
+    ['ACCOUNTS_URL', data.ACCOUNTS_URL],
+    ['OAUTH_ISSUER', data.OAUTH_ISSUER],
+    ['PUBLIC_ORDERS_URL', data.PUBLIC_ORDERS_URL],
+    ['GOOGLE_REDIRECT_URI', data.GOOGLE_REDIRECT_URI],
+    ['MP_REDIRECT_URI', data.MP_REDIRECT_URI],
+  ];
+  for (const [envKey, envVal] of platformUrlChecks) {
+    if (envVal && /https?:\/\/(?:accounts|app|admin|web|orders)\.lidini\.com\b/i.test(envVal)) {
+      warnings.push(
+        `[${envKey}] Usa un subdominio legado deprecado (${envVal}); migra a https://lidini.com.`
+      );
+    }
   }
 
   if (data.MP_CLIENT_ID || data.MP_CLIENT_SECRET) {

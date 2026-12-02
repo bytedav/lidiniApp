@@ -42,91 +42,11 @@ function isStaticAssetPath(pathname: string): boolean {
   return false;
 }
 
-const ACCOUNTS_ALLOWED_UI_PATHS = new Set([
-  '/',
-  '/signin',
-  '/register',
-  '/forgot-password',
-  '/reset-password',
-  '/verify-email',
-  '/authorize',
-  '/oauth/authorize',
-  '/consent',
-  '/settings',
-  '/auth/callback',
-  '/auth/confirm',
-  '/auth/recovery',
-  '/auth/invite',
-  '/auth/email-change',
-]);
-
-function isAccountsPathAllowed(pathname: string): boolean {
-  if (ACCOUNTS_ALLOWED_UI_PATHS.has(pathname)) return true;
-  if (pathname === '/.well-known/openid-configuration') return true;
-  if (pathname === '/oauth/end_session') return true;
-  if (pathname.startsWith('/api/idp/')) return true;
-  if (pathname.startsWith('/api/storefront/v1/oauth/')) return true;
-  if (pathname.startsWith('/api/auth/google/')) return true;
-  if (pathname === '/api/auth/oauth/callback') return true;
-  if (pathname === '/api/app-version') return true;
-  return false;
-}
-
-function isAdminPathAllowed(pathname: string): boolean {
-  if (pathname === '/' || pathname === '/admin' || pathname.startsWith('/admin/')) return true;
-  if (pathname.startsWith('/api/admin/oidc/')) return true;
-  if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return true;
-  if (
-    pathname === '/api/app-version' ||
-    pathname === '/api/saas/config' ||
-    pathname === '/api/plans' ||
-    pathname === '/api/rubros' ||
-    pathname === '/api/news' ||
-    pathname === '/api/feedbacks' ||
-    pathname.startsWith('/api/media/') ||
-    pathname.startsWith('/api/r2/')
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function isAppBlockedPath(pathname: string): boolean {
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) return true;
-  if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return true;
-  if (pathname.startsWith('/api/admin/oidc/')) return true;
-  if (
-    pathname === '/signin' ||
-    pathname === '/login' ||
-    pathname === '/register' ||
-    pathname === '/signup' ||
-    pathname === '/forgot-password' ||
-    pathname === '/reset-password' ||
-    pathname === '/verify-email' ||
-    pathname === '/authorize' ||
-    pathname === '/consent' ||
-    pathname === '/settings' ||
-    pathname === '/mcp' ||
-    pathname.startsWith('/mcp/') ||
-    pathname === '/api/mcp' ||
-    pathname.startsWith('/api/mcp/') ||
-    pathname.startsWith('/oauth/') ||
-    pathname.startsWith('/webhooks/') ||
-    pathname.startsWith('/api/webhooks/') ||
-    pathname.startsWith('/api/storefront/v1/') ||
-    pathname.startsWith('/.well-known/') ||
-    pathname.startsWith('/api/idp/') ||
-    pathname.startsWith('/api/oauth/')
-  ) {
-    return true;
-  }
-  return false;
-}
-
 const API_HOST_ALLOWED_PREFIXES = [
   '/api/oauth/',
   '/api/mcp',
   '/api/storefront/',
+  '/api/marketplace/',
   '/api/webhooks/',
   '/api/orders',
   '/api/visits',
@@ -161,10 +81,26 @@ export function requireHostGroups(allowed: readonly HostGroup[]): express.Reques
   };
 }
 
-function applySecurityHeadersForGroup(
+function isSensitiveRootPlatformPath(pathname: string): boolean {
+  return (
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/signin' ||
+    pathname === '/register' ||
+    pathname === '/forgot-password' ||
+    pathname === '/reset-password' ||
+    pathname === '/verify-email' ||
+    pathname === '/authorize' ||
+    pathname === '/oauth/authorize' ||
+    pathname === '/consent'
+  );
+}
+
+function applySecurityHeadersForHost(
   req: express.Request,
   res: express.Response,
-  group: HostGroup
+  hostWithoutWww: string,
+  pathname: string
 ) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (isHttpsRequest(req)) {
@@ -174,8 +110,8 @@ function applySecurityHeadersForGroup(
     );
   }
 
-  // En accounts.* y admin.* aplicamos X-Frame-Options=DENY + CSP estricta (sin romper el iframe de AI Studio preview)
-  if (group === 'accounts' || group === 'admin') {
+  // En el dominio raíz productivo lidini.com protegemos rutas Auth/OIDC/Admin sin romper el iframe de preview
+  if (hostWithoutWww === 'lidini.com' && isSensitiveRootPlatformPath(pathname)) {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
@@ -219,6 +155,10 @@ function rewriteApiSubdomainUrl(req: express.Request): boolean {
     req.url = `/api${cleanPath}${querySuffix}`;
     return true;
   }
+  if (cleanPath.startsWith('/marketplace/')) {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
   if (cleanPath === '/orders' || cleanPath.startsWith('/orders/')) {
     req.url = `/api${cleanPath}${querySuffix}`;
     return true;
@@ -237,8 +177,8 @@ function rewriteApiSubdomainUrl(req: express.Request): boolean {
  * Middleware de separación de host:
  * - Lee Host / X-Forwarded-Host ignorando puerto y `www.`
  * - Reescribe internamente rutas técnicas en `api.*` (`/mcp` -> `/api/mcp`, `/oauth/*` -> `/api/oauth/*`)
- * - Mantiene el dominio raíz `lidini.com` y `preview` (*.run.app / localhost:3000) operativos de forma unificada
- * - Mantiene aislamiento de storefronts externos (*.lidini.com / dominios propios)
+ * - Mantiene el dominio raíz `lidini.com` y `preview` (*.run.app / localhost:3000) operativos de forma unificada (panel, auth, admin y marketplace)
+ * - Mantiene aislamiento de storefronts externos (*.lidini.com / dominios propios) en modo catálogo único
  */
 export function createHostRouterMiddleware(): express.RequestHandler {
   return (req, res, next) => {
@@ -250,10 +190,10 @@ export function createHostRouterMiddleware(): express.RequestHandler {
     (res.locals as Record<string, unknown>).hostGroup = group;
     res.setHeader('X-Lidini-Host-Group', group);
 
-    applySecurityHeadersForGroup(req, res, group);
-
     const pathname =
       req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path || '/';
+
+    applySecurityHeadersForHost(req, res, hostCtx.hostWithoutWww, pathname);
 
     if (group === 'preview') {
       return next();
@@ -274,57 +214,36 @@ export function createHostRouterMiddleware(): express.RequestHandler {
       return next();
     }
 
-    if (group === 'accounts') {
-      if (!isAccountsPathAllowed(pathname)) {
-        if (pathname.startsWith('/api/')) {
-          return res.status(404).json({
-            success: false,
-            error: 'Ruta no disponible.',
-          });
-        }
-        return res.status(404).type('html').send(render404Html());
-      }
-      return next();
-    }
-
-    if (group === 'admin') {
-      if (!isAdminPathAllowed(pathname)) {
-        if (pathname.startsWith('/api/')) {
-          return res.status(404).json({
-            success: false,
-            error: 'Ruta no disponible.',
-          });
-        }
-        return res.status(404).type('html').send(render404Html());
-      }
-      return next();
-    }
-
-    if (group === 'app') {
-      if (isAppBlockedPath(pathname)) {
-        if (pathname.startsWith('/api/') || pathname.startsWith('/.well-known/')) {
-          return res.status(404).json({
-            success: false,
-            error: 'Ruta no disponible.',
-          });
-        }
-        return res.status(404).type('html').send(render404Html());
-      }
-
-      return next();
-    }
-
-    // Storefronts (*.lidini.com o dominio propio) no deben exponer paneles internos ni IdP/admin APIs
+    // Storefronts (*.lidini.com o dominio propio) no deben exponer paneles internos, marketplace, IdP ni admin APIs
     if (
       pathname.startsWith('/admin') ||
       pathname.startsWith('/dashboard') ||
       pathname.startsWith('/api/admin') ||
       pathname.startsWith('/api/idp/') ||
       pathname.startsWith('/api/oauth/') ||
+      pathname.startsWith('/api/marketplace') ||
       pathname === '/signin' ||
       pathname === '/register' ||
       pathname === '/authorize' ||
-      pathname === '/consent'
+      pathname === '/consent' ||
+      pathname === '/marketplace' ||
+      pathname.startsWith('/marketplace/') ||
+      pathname === '/explore' ||
+      pathname.startsWith('/explore/') ||
+      pathname === '/explorar' ||
+      pathname.startsWith('/explorar/') ||
+      pathname === '/deals' ||
+      pathname.startsWith('/deals/') ||
+      pathname === '/ofertas' ||
+      pathname.startsWith('/ofertas/') ||
+      pathname === '/categories' ||
+      pathname.startsWith('/categories/') ||
+      pathname === '/categorias' ||
+      pathname.startsWith('/categorias/') ||
+      pathname === '/saved' ||
+      pathname.startsWith('/saved/') ||
+      pathname === '/m' ||
+      pathname.startsWith('/m/')
     ) {
       if (pathname.startsWith('/api/')) {
         return res.status(404).json({ success: false, error: 'Ruta API no encontrada' });

@@ -959,8 +959,8 @@ export async function handleDirectGoogleOAuthCallback(params: {
           ? nextHref
           : `${accountsOrigin}${nextHref.startsWith('/') ? nextHref : `/${nextHref}`}`;
 
-        // Si el callback corrió en el host configurado (ej. app.lidini.com) y el IdP vive en accounts.*,
-        // emitimos un ticket firmado de un solo uso (60s) para fijar la cookie host-only en accounts.*.
+        // Si el callback corrió en otro origen (ej. preview local) y el IdP vive en accountsOrigin (lidini.com),
+        // emitimos un ticket firmado de un solo uso (60s) para fijar la cookie de sesión IdP.
         if (currentOrigin.toLowerCase() !== accountsOrigin.toLowerCase()) {
           const handoffTicket = sealSignedEnvelope(IDP_GOOGLE_HANDOFF_PURPOSE, {
             jti: crypto.randomBytes(18).toString('base64url'),

@@ -161,7 +161,7 @@ export async function authenticateMcpRequest(
     };
   }
 
-  // Token OAuth 2.1 unificado emitido por accounts.lidini.com / api.lidini.com/oauth/token
+  // Token OAuth 2.1 unificado emitido por lidini.com / api.lidini.com/oauth/token
   if (candidate && candidate.split('.').length === 3) {
     const oidcCheck = await verifyOidcBearerToken(prisma, candidate);
     if (oidcCheck.ok) {

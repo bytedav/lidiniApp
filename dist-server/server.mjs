@@ -1,5 +1,5 @@
 // server.ts
-import express21 from "express";
+import express27 from "express";
 import http from "http";
 import compression from "compression";
 import path5 from "path";
@@ -318,6 +318,93 @@ function createDistributedRateLimiter(options) {
         return checkLocal(bucketKey, now);
       }
     }
+  };
+}
+var localLocks = /* @__PURE__ */ new Map();
+var localDedupKeys = /* @__PURE__ */ new Map();
+async function acquireDistributedLock(lockKey, ttlMs) {
+  const safeTtl = Math.max(1e3, Math.round(ttlMs));
+  const fullKey = `lidini:lock:${lockKey}`;
+  const token = `${INSTANCE_ID}:${crypto.randomUUID()}`;
+  const { pub } = ensureRedisClients();
+  if (pub && pub.status === "ready") {
+    try {
+      const ok = await pub.set(fullKey, token, "PX", safeTtl, "NX");
+      if (ok !== "OK") {
+        return { acquired: false, release: async () => {
+        } };
+      }
+      return {
+        acquired: true,
+        release: async () => {
+          try {
+            await pub.eval(
+              `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`,
+              1,
+              fullKey,
+              token
+            );
+          } catch {
+          }
+        }
+      };
+    } catch {
+    }
+  }
+  const now = Date.now();
+  const existingExp = localLocks.get(fullKey) || 0;
+  if (existingExp > now) {
+    return { acquired: false, release: async () => {
+    } };
+  }
+  localLocks.set(fullKey, now + safeTtl);
+  return {
+    acquired: true,
+    release: async () => {
+      localLocks.delete(fullKey);
+    }
+  };
+}
+async function checkAndSetDistributedDedupKey(namespace, key, ttlMs) {
+  const safeTtl = Math.max(500, Math.round(ttlMs));
+  const fullKey = `lidini:dedup:${namespace}:${key}`;
+  const { pub } = ensureRedisClients();
+  if (pub && pub.status === "ready") {
+    try {
+      const res = await pub.set(fullKey, "1", "PX", safeTtl, "NX");
+      return res !== "OK";
+    } catch {
+    }
+  }
+  const now = Date.now();
+  if (localDedupKeys.size > 5e3) {
+    for (const [k, exp] of localDedupKeys.entries()) {
+      if (exp <= now) localDedupKeys.delete(k);
+    }
+  }
+  const existing = localDedupKeys.get(fullKey) || 0;
+  if (existing > now) {
+    return true;
+  }
+  localDedupKeys.set(fullKey, now + safeTtl);
+  return false;
+}
+async function enqueueDistributedJob(queueName, payload) {
+  const { pub } = ensureRedisClients();
+  if (!pub || pub.status !== "ready") return false;
+  try {
+    await pub.rpush(`lidini:queue:${queueName}`, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function getDistributedStoreStatus() {
+  return {
+    redisConfigured: Boolean(getRedisUrl()),
+    pubStatus: pubClient?.status || "disabled",
+    subStatus: subClient?.status || "disabled",
+    instanceId: INSTANCE_ID
   };
 }
 async function shutdownDistributedStore() {
@@ -1089,7 +1176,7 @@ import Fastify from "fastify";
 import fastifyCompress from "@fastify/compress";
 
 // server/modules/admin_saas/adminSaasService.ts
-import { LRUCache as LRUCache6 } from "lru-cache";
+import { LRUCache as LRUCache5 } from "lru-cache";
 
 // server/chatbot/chatbotRealtime.ts
 var SSE_REALTIME_CHANNEL = "lidini:sse:events";
@@ -3552,6 +3639,7 @@ import { LRUCache as LRUCache2 } from "lru-cache";
 // lib/reserved.ts
 var LIDINI_ROOT_DOMAIN = "lidini.com";
 var RESERVED = /* @__PURE__ */ new Set([
+  "accounts",
   "app",
   "web",
   "www",
@@ -3905,7 +3993,7 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
         where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
         select: { id: true }
       }) : [];
-      const badZoneIds = new Set(collidingZones.map((z21) => z21.id));
+      const badZoneIds = new Set(collidingZones.map((z23) => z23.id));
       const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
         where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
         select: { id: true }
@@ -3914,23 +4002,23 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
       await tx.shippingZone.deleteMany({ where: { storeId } });
       const zones = buildZones(badZoneIds, badDtIds);
       if (zones.length === 0) return zones;
-      const zoneRows = zones.map((z21) => ({
-        id: z21.id,
+      const zoneRows = zones.map((z23) => ({
+        id: z23.id,
         storeId,
-        name: z21.name,
-        isActive: z21.isActive,
-        regions: z21.regions,
-        sortOrder: z21.sortOrder
+        name: z23.name,
+        isActive: z23.isActive,
+        regions: z23.regions,
+        sortOrder: z23.sortOrder
       }));
       const dtRows = [];
       const spRows = [];
       const phRows = [];
       const slotRows = [];
-      for (const z21 of zones) {
-        for (const dt of z21.deliveryTypes) {
+      for (const z23 of zones) {
+        for (const dt of z23.deliveryTypes) {
           dtRows.push({
             id: dt.id,
-            zoneId: z21.id,
+            zoneId: z23.id,
             template: dt.template,
             customName: dt.customName,
             isReady: dt.isReady,
@@ -4363,11 +4451,11 @@ function normalizeShippingDeliveryTypeForRead(dt) {
 }
 function normalizeShippingZonesForRead(zones) {
   if (!Array.isArray(zones)) return [];
-  return zones.map((z21) => {
-    if (!z21 || typeof z21 !== "object") return z21;
+  return zones.map((z23) => {
+    if (!z23 || typeof z23 !== "object") return z23;
     return {
-      ...z21,
-      deliveryTypes: Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
+      ...z23,
+      deliveryTypes: Array.isArray(z23.deliveryTypes) ? z23.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
     };
   });
 }
@@ -4437,8 +4525,8 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     "personalizado"
   ]);
   const validCostModes = /* @__PURE__ */ new Set(["gratis", "fijo", "rango", "transportista"]);
-  const candidateZoneIds = rawZones.map((z21) => String(z21?.id || "").trim()).filter(Boolean);
-  const candidateDtIds = rawZones.flatMap((z21) => Array.isArray(z21?.deliveryTypes) ? z21.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
+  const candidateZoneIds = rawZones.map((z23) => String(z23?.id || "").trim()).filter(Boolean);
+  const candidateDtIds = rawZones.flatMap((z23) => Array.isArray(z23?.deliveryTypes) ? z23.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
   const savedZones = await replaceStoreShippingZonesInTx(
     prisma2,
     storeId,
@@ -4449,15 +4537,15 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
       const usedZoneIds = /* @__PURE__ */ new Set();
       const usedDtIds = /* @__PURE__ */ new Set();
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-        const z21 = rawZones[zIdx];
-        if (!z21) continue;
-        const rawZoneId = String(z21.id || "").trim();
+        const z23 = rawZones[zIdx];
+        if (!z23) continue;
+        const rawZoneId = String(z23.id || "").trim();
         let zoneId = rawZoneId && !badZoneIds.has(rawZoneId) && !usedZoneIds.has(rawZoneId) ? rawZoneId : globalThis.crypto.randomUUID();
         while (badZoneIds.has(zoneId) || usedZoneIds.has(zoneId)) {
           zoneId = globalThis.crypto.randomUUID();
         }
         usedZoneIds.add(zoneId);
-        const dts = Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes : [];
+        const dts = Array.isArray(z23.deliveryTypes) ? z23.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
@@ -4533,9 +4621,9 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
         }
         normalizedZones.push({
           id: zoneId,
-          name: String(z21.name || "Zona").trim() || "Zona",
-          isActive: z21.isActive !== false,
-          regions: Array.isArray(z21.regions) ? z21.regions.map((r) => String(r)) : [],
+          name: String(z23.name || "Zona").trim() || "Zona",
+          isActive: z23.isActive !== false,
+          regions: Array.isArray(z23.regions) ? z23.regions.map((r) => String(r)) : [],
           sortOrder: zIdx,
           deliveryTypes: normalizedDts
         });
@@ -4544,12 +4632,12 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     }
   );
   return normalizeShippingZonesForRead(
-    savedZones.map((z21) => ({
-      id: z21.id,
-      name: z21.name,
-      isActive: z21.isActive,
-      regions: z21.regions,
-      deliveryTypes: z21.deliveryTypes.map((dt) => ({
+    savedZones.map((z23) => ({
+      id: z23.id,
+      name: z23.name,
+      isActive: z23.isActive,
+      regions: z23.regions,
+      deliveryTypes: z23.deliveryTypes.map((dt) => ({
         ...dt,
         deliverySchedules: dt.schedules.map((sp) => ({
           id: sp.id,
@@ -4635,12 +4723,12 @@ async function getShippingAndPaymentsSummaryForAgent(prisma2, storeId) {
         ranges: (d.ranges || []).map((r) => ({ open: r.open, close: r.close }))
       }))
     },
-    shippingZones: zones.map((z21) => ({
-      id: z21.id,
-      name: z21.name,
-      isActive: z21.isActive,
-      regions: z21.regions,
-      deliveryTypes: z21.deliveryTypes.map((dt) => {
+    shippingZones: zones.map((z23) => ({
+      id: z23.id,
+      name: z23.name,
+      isActive: z23.isActive,
+      regions: z23.regions,
+      deliveryTypes: z23.deliveryTypes.map((dt) => {
         const cleanCustomName = (dt.customName || "").trim();
         const fallbackName = DEFAULT_COURIER_CUSTOM_NAMES[dt.template] || (dt.template === "motorizado" ? "Motorizado" : dt.template === "recojo_tienda" ? "Recojo en tienda" : dt.template);
         return {
@@ -5166,11 +5254,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     recojo_tienda: "Recojo en tienda",
     personalizado: "Env\xEDo personalizado"
   };
-  const shippingZones = rawZones.filter((z21) => z21 && z21.isActive !== false).map((z21) => ({
-    id: String(z21.id || ""),
-    name: String(z21.name || "Zona").trim(),
-    regions: Array.isArray(z21.regions) ? z21.regions.map(String) : [],
-    deliveryTypes: (Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
+  const shippingZones = rawZones.filter((z23) => z23 && z23.isActive !== false).map((z23) => ({
+    id: String(z23.id || ""),
+    name: String(z23.name || "Zona").trim(),
+    regions: Array.isArray(z23.regions) ? z23.regions.map(String) : [],
+    deliveryTypes: (Array.isArray(z23.deliveryTypes) ? z23.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
       const tpl = String(dt.template || "personalizado");
       const isPickup = tpl === "recojo_tienda";
       const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
@@ -5216,7 +5304,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
         }))
       };
     })
-  })).filter((z21) => z21.deliveryTypes.length > 0);
+  })).filter((z23) => z23.deliveryTypes.length > 0);
   const rawPayCfg = fullStore?.paymentConfig;
   const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : []).filter((m) => m && m.isActive !== false && m.name).map((m) => ({
     id: String(m.id || m.methodKey || ""),
@@ -5302,11 +5390,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
 }
 function buildCompactStoreSummaryForPrompt(ctx) {
   const pickupPoints = [];
-  for (const z21 of ctx.shippingZones || []) {
-    for (const dt of z21.deliveryTypes || []) {
+  for (const z23 of ctx.shippingZones || []) {
+    for (const dt of z23.deliveryTypes || []) {
       if (dt.template === "recojo_tienda" || dt.pickupAddress || dt.pickupPointName) {
         pickupPoints.push({
-          name: dt.pickupPointName || dt.label || z21.name,
+          name: dt.pickupPointName || dt.label || z23.name,
           address: dt.pickupAddress || ctx.address || "",
           promise: dt.pickupPromiseText || "",
           hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.isOpen !== void 0 ? h.isOpen : h.enabled).length : 0
@@ -6234,6 +6322,11 @@ function startCustomDomainVerificationMonitor(prisma2) {
   const tick = async () => {
     if (running) return;
     running = true;
+    const lock = await acquireDistributedLock("domains:verify-tick", 1e5);
+    if (!lock.acquired) {
+      running = false;
+      return;
+    }
     try {
       const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma2);
       for (const sid of storeIdsWithCustom) {
@@ -6252,6 +6345,7 @@ function startCustomDomainVerificationMonitor(prisma2) {
       }
     } catch {
     } finally {
+      await lock.release();
       running = false;
     }
   };
@@ -6504,7 +6598,7 @@ function createDomainsRouter(deps) {
           success: true,
           kind: "root",
           host: resolved.host,
-          redirectUrl: "https://web.lidini.com"
+          redirectUrl: "https://lidini.com"
         });
       }
       if (resolved.kind === "reserved_subdomain") {
@@ -6586,6 +6680,86 @@ function createDomainsRouter(deps) {
   return router;
 }
 
+// lib/hostConfig.ts
+var PREVIEW_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
+function parseHostHeader(rawHostHeader) {
+  const first = String(rawHostHeader || "").split(",")[0].trim().toLowerCase();
+  let hostNoPort = first;
+  let port2 = "";
+  if (first && !first.startsWith("[")) {
+    const idx = first.lastIndexOf(":");
+    if (idx > 0 && /^\d+$/.test(first.slice(idx + 1))) {
+      hostNoPort = first.slice(0, idx);
+      port2 = first.slice(idx + 1);
+    }
+  }
+  hostNoPort = hostNoPort.replace(/\.+$/, "");
+  const hostWithoutWww = hostNoPort.startsWith("www.") ? hostNoPort.slice(4) : hostNoPort;
+  const isLocalSubdomain = hostWithoutWww === "api.localhost";
+  const isPlainLocal = !hostWithoutWww || hostWithoutWww === "localhost" || hostWithoutWww === "127.0.0.1" || hostWithoutWww === "0.0.0.0";
+  const isRootDomain = hostWithoutWww === "lidini.com";
+  const isPreview = isPlainLocal || isRootDomain || PREVIEW_SUFFIXES.some((suffix) => hostWithoutWww.endsWith(suffix));
+  let group = "storefront";
+  if (hostWithoutWww === "api.localhost" || hostWithoutWww.startsWith("api.")) {
+    group = "api";
+  } else if (isPreview) {
+    group = "preview";
+  }
+  return {
+    rawHost: first,
+    normalizedHost: hostNoPort,
+    hostWithoutWww,
+    port: port2,
+    group,
+    isLocalhost: isLocalSubdomain || isPlainLocal,
+    isPreview
+  };
+}
+function getEnvUrls(rawOrigin) {
+  const env = typeof process !== "undefined" && process.env ? process.env : {};
+  const metaEnv = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
+  const pick = (key) => String(env[key] || metaEnv[key] || "").trim().replace(/\/+$/, "");
+  if (rawOrigin) {
+    try {
+      const u = new URL(rawOrigin);
+      const parsed = parseHostHeader(u.host);
+      if (parsed.isLocalhost && parsed.group !== "preview") {
+        const p = u.port ? `:${u.port}` : ":3000";
+        const proto = u.protocol || "http:";
+        return {
+          oauthIssuer: pick("OAUTH_ISSUER") || `${proto}//localhost${p}`,
+          accountsUrl: pick("ACCOUNTS_URL") || `${proto}//localhost${p}`,
+          appUrl: pick("NEXT_PUBLIC_APP_URL") || pick("APP_URL") || `${proto}//localhost${p}`,
+          adminUrl: pick("ADMIN_URL") || `${proto}//localhost${p}`,
+          apiUrl: pick("API_URL") || `${proto}//api.localhost${p}`
+        };
+      }
+      if (parsed.isPreview) {
+        return {
+          oauthIssuer: pick("OAUTH_ISSUER") || u.origin,
+          accountsUrl: u.origin,
+          appUrl: u.origin,
+          adminUrl: u.origin,
+          apiUrl: pick("API_URL") || (parsed.hostWithoutWww === "lidini.com" ? "https://api.lidini.com" : u.origin)
+        };
+      }
+    } catch {
+    }
+  }
+  const oauthIssuer = pick("OAUTH_ISSUER") || "https://lidini.com";
+  return {
+    oauthIssuer,
+    accountsUrl: pick("ACCOUNTS_URL") || oauthIssuer,
+    appUrl: pick("NEXT_PUBLIC_APP_URL") || pick("APP_URL") || "https://lidini.com",
+    adminUrl: pick("ADMIN_URL") || "https://lidini.com",
+    apiUrl: pick("API_URL") || "https://api.lidini.com"
+  };
+}
+var FIRST_PARTY_CLIENTS = {
+  APP: "lidini-app",
+  ADMIN: "lidini-admin"
+};
+
 // server/modules/domains/hostResolution.ts
 var PREVIEW_HOST_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
 function isPreviewOrLocalHost(normalizedHost) {
@@ -6613,15 +6787,19 @@ function createHostResolutionMiddleware(options) {
       const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
       const context = resolveRequestHost(rawHost, rootDomain);
       res.locals.resolvedHost = context;
+      const hostGroup = parseHostHeader(rawHost).group;
+      if (hostGroup === "accounts" || hostGroup === "app" || hostGroup === "admin" || hostGroup === "api" || hostGroup === "preview") {
+        return next();
+      }
       if (context.classification.kind === "invalid_subdomain") {
         return res.status(404).send("Subdominio no encontrado");
       }
       if (context.isPlatformPreviewHost) {
         return next();
       }
-      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
+      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/.well-known/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
       if (!isApiOrAsset && req.method === "GET" && req.path === "/" && (context.classification.kind === "root" || context.classification.kind === "reserved_subdomain" && context.classification.subdomain === "www")) {
-        return res.redirect(302, `https://web.${rootDomain}`);
+        return next();
       }
       if (prisma2 && !isApiOrAsset && (context.classification.kind === "store_subdomain" || context.classification.kind === "custom_domain")) {
         const resolved = await resolveHostToStore(prisma2, context.normalizedHost);
@@ -9055,13 +9233,13 @@ function getCanonicalPaymentLabels(ctx, allowOnlineOverride) {
 }
 function getCanonicalDeliveryOptions(ctx) {
   const flat = [];
-  for (const z21 of ctx.shippingZones || []) {
-    for (const dt of z21.deliveryTypes || []) {
+  for (const z23 of ctx.shippingZones || []) {
+    for (const dt of z23.deliveryTypes || []) {
       flat.push({
         optionLabel: dt.label,
-        zoneId: z21.id,
-        zoneName: z21.name,
-        regions: Array.isArray(z21.regions) ? z21.regions : [],
+        zoneId: z23.id,
+        zoneName: z23.name,
+        regions: Array.isArray(z23.regions) ? z23.regions : [],
         dt
       });
     }
@@ -10035,8 +10213,8 @@ function collectAllowedContextUrls(ctx) {
       if (img) urls.push(img);
     }
   }
-  for (const z21 of ctx.shippingZones || []) {
-    for (const dt of z21.deliveryTypes || []) {
+  for (const z23 of ctx.shippingZones || []) {
+    for (const dt of z23.deliveryTypes || []) {
       if (dt.pickupMapsUrl) urls.push(dt.pickupMapsUrl);
     }
   }
@@ -10670,7 +10848,7 @@ ${otherNodes.map(formatNodeSummary).join("\n")}`
   const handoffIdHint = handoffNode?.id || "derivacion";
   const isAntiSpamEnabled = messagesCfg?.antiSpamEnabled !== false;
   const onlinePaymentAllowedForTurn = activeCheckoutVar ? Boolean(activeCheckoutVar.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
-  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z21) => z21.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
+  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z23) => z23.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
   const dynamicPayHint = [
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...onlinePaymentAllowedForTurn ? ["Mercado Pago"] : []
@@ -13756,9 +13934,9 @@ async function generateAiReminderMessage(params) {
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected ? ["Mercado Pago"] : []
   ];
-  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z21) => ({
-    zone: z21.name,
-    methods: z21.deliveryTypes.map((d) => ({
+  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z23) => ({
+    zone: z23.name,
+    methods: z23.deliveryTypes.map((d) => ({
       label: d.label,
       costMode: d.costMode,
       fixedCost: d.fixedCost,
@@ -17943,8 +18121,15 @@ var envBaseSchema = z4.object({
   VITE_SUPABASE_PUBLISHABLE_KEY: optionalString(),
   // Redis opcional
   REDIS_URL: optionalRedisUrl("REDIS_URL"),
-  // URLs públicas
+  // URLs públicas y subdominios
   APP_URL: optionalHttpUrl("APP_URL"),
+  NEXT_PUBLIC_APP_URL: optionalHttpUrl("NEXT_PUBLIC_APP_URL"),
+  ADMIN_URL: optionalHttpUrl("ADMIN_URL"),
+  ACCOUNTS_URL: optionalHttpUrl("ACCOUNTS_URL"),
+  API_URL: optionalHttpUrl("API_URL"),
+  OAUTH_ISSUER: optionalHttpUrl("OAUTH_ISSUER"),
+  OIDC_ENCRYPTION_SECRET: optionalString(),
+  ALLOWED_CORS_ORIGINS: optionalString(),
   PUBLIC_APP_URL: optionalHttpUrl("PUBLIC_APP_URL").transform((v) => v ?? "https://lidini.com"),
   PUBLIC_ORDERS_URL: optionalHttpUrl("PUBLIC_ORDERS_URL"),
   WEBHOOK_BASE_URL: optionalHttpUrl("WEBHOOK_BASE_URL"),
@@ -18028,7 +18213,19 @@ var envBaseSchema = z4.object({
   // Storefront Headless & Customer Auth (opcionales)
   CUSTOMER_JWT_SECRET: optionalString(),
   RESEND_API_KEY: optionalString(),
-  RESEND_FROM_EMAIL: optionalString()
+  RESEND_FROM_EMAIL: optionalString(),
+  // Separación de Microservicios (Fase 0/1: API + Chatbot Worker)
+  ENABLE_CHATBOT_WORKER: z4.preprocess(
+    (v) => {
+      const clean = emptyToUndefined(v);
+      return clean ? clean.toLowerCase() : "true";
+    },
+    z4.enum(["true", "false"]).transform((v) => v === "true")
+  ),
+  CHATBOT_WORKER_PORT: optionalInt("CHATBOT_WORKER_PORT", 1, 65535, 3001),
+  SERVICE_NAME: optionalString().transform((v) => v ?? "lidini-api"),
+  INTERNAL_API_BASE_URL: optionalHttpUrl("INTERNAL_API_BASE_URL"),
+  INTERNAL_SERVICE_SECRET: optionalString()
 });
 function validateEnv(rawEnv = process.env, options) {
   const isStrict = Boolean(options?.strict ?? rawEnv.NODE_ENV === "production");
@@ -18740,6 +18937,7 @@ function registerStoreDebounceCanceller(fn) {
     activeStoreDebounceCancellers.delete(fn);
   };
 }
+var CHATBOT_CONTROL_CHANNEL = "lidini:chatbot:control";
 function cancelAllChatbotDebounceForStore(storeId) {
   if (!storeId) return;
   for (const fn of activeStoreDebounceCancellers) {
@@ -18747,6 +18945,12 @@ function cancelAllChatbotDebounceForStore(storeId) {
       fn(storeId);
     } catch {
     }
+  }
+  if (distributedPubSub.isRedisEnabled()) {
+    void distributedPubSub.publish(CHATBOT_CONTROL_CHANNEL, {
+      action: "cancel_debounce",
+      storeId
+    });
   }
 }
 function inferChatbotMediaExtension(mimeType, mediaType) {
@@ -18821,14 +19025,7 @@ function buildOrderTrackingUrl(orderId, baseUrl) {
   const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, "");
   try {
     const u = new URL(/^https?:\/\//i.test(appRoot) ? appRoot : `https://${appRoot}`);
-    const host = u.hostname.toLowerCase();
-    const isLocalOrPreview = host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host.endsWith(".run.app");
-    if (isLocalOrPreview) {
-      return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
-    }
-    const ordersHost = host.startsWith("orders.") ? host : host.startsWith("www.") || host.startsWith("app.") ? `orders.${host.replace(/^(?:www|app)\./, "")}` : `orders.${host}`;
-    const portSuffix = u.port ? `:${u.port}` : "";
-    return `${u.protocol}//${ordersHost}${portSuffix}/?id=${encodeURIComponent(orderId)}`;
+    return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
   } catch {
     return `${appRoot}/?id=${encodeURIComponent(orderId)}`;
   }
@@ -18937,8 +19134,8 @@ function createChatbotRuntime(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
     isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
-    fetchFullStoreBySlug: fetchFullStoreBySlug3,
-    fetchFullStoreByOwner: fetchFullStoreByOwner3
+    fetchFullStoreBySlug: fetchFullStoreBySlug4,
+    fetchFullStoreByOwner: fetchFullStoreByOwner4
   } = deps;
   const requireChatbotManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const liteStoreCache = /* @__PURE__ */ new Map();
@@ -19060,6 +19257,19 @@ function createChatbotRuntime(deps) {
     seenWebhookFingerprints.set(fingerprint, now + 2e4);
     return false;
   }
+  async function isDuplicateWebhookDeliveryAsync(storeId, extMsgId, fingerprint) {
+    if (isDuplicateWebhookDelivery(storeId, extMsgId, fingerprint)) {
+      return true;
+    }
+    if (extMsgId) {
+      return checkAndSetDistributedDedupKey(
+        "webhook_ext",
+        `${storeId}:${extMsgId}`,
+        TEN_MINUTES_MS
+      );
+    }
+    return checkAndSetDistributedDedupKey("webhook_fp", fingerprint, 2e4);
+  }
   const pendingDebounceByKey = /* @__PURE__ */ new Map();
   const readyBatchesByKey = /* @__PURE__ */ new Map();
   const activeAiRunnerKeys = /* @__PURE__ */ new Set();
@@ -19166,7 +19376,7 @@ function createChatbotRuntime(deps) {
       }
       return null;
     }
-    const full = await fetchFullStoreBySlug3(key);
+    const full = await fetchFullStoreBySlug4(key);
     if (!full) return null;
     const lite = {
       id: full.id,
@@ -19190,7 +19400,7 @@ function createChatbotRuntime(deps) {
       }
       return null;
     }
-    const full = await fetchFullStoreByOwner3(userId, cleanEmail, extraUserId);
+    const full = await fetchFullStoreByOwner4(userId, cleanEmail, extraUserId);
     if (!full) return null;
     const lite = {
       id: full.id,
@@ -19208,7 +19418,7 @@ function createChatbotRuntime(deps) {
     if (hit && hit.expiresAt > Date.now()) {
       return hit.data;
     }
-    const full = await fetchFullStoreBySlug3(storeId);
+    const full = await fetchFullStoreBySlug4(storeId);
     if (full) {
       fullStoreCache2.set(storeId, { data: full, expiresAt: Date.now() + FULL_STORE_CHATBOT_TTL_MS });
     }
@@ -19621,6 +19831,17 @@ function createChatbotRuntime(deps) {
     }
   }
   registerStoreDebounceCanceller(cancelPendingDebounceForStore);
+  if (distributedPubSub.isRedisEnabled()) {
+    distributedPubSub.subscribe(
+      CHATBOT_CONTROL_CHANNEL,
+      (msg) => {
+        if (!msg?.storeId) return;
+        if (msg.action === "cancel_debounce") {
+          cancelPendingDebounceForStore(msg.storeId);
+        }
+      }
+    );
+  }
   function cleanupStoreState(storeId) {
     if (!storeId) return;
     cancelPendingDebounceForStore(storeId);
@@ -19654,6 +19875,7 @@ function createChatbotRuntime(deps) {
     invalidateStoreCache,
     runChatbotRetentionCleanup,
     isDuplicateWebhookDelivery,
+    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     cancelPendingDebounceForStore,
     cancelPendingDebounceForExcludedPhones,
@@ -20801,7 +21023,7 @@ var promotionsModule = {
 };
 
 // server/modules/auth/authService.ts
-import crypto10 from "node:crypto";
+import crypto12 from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { LRUCache as LRUCache3 } from "lru-cache";
 
@@ -22665,6 +22887,8 @@ function startMercadoPagoTokenRefreshMonitor(prisma2, invalidateStoreLookupCache
     if (!process.env.DATABASE_URL || !getConfiguredOAuthCreds()) {
       return;
     }
+    const lock = await acquireDistributedLock("mp:token-refresh", 55e3);
+    if (!lock.acquired) return;
     try {
       const stats = await refreshExpiringTokens(prisma2, invalidateStoreLookupCache2);
       if (stats.checked > 0 || stats.failed > 0 || stats.revoked > 0) {
@@ -22677,6 +22901,8 @@ function startMercadoPagoTokenRefreshMonitor(prisma2, invalidateStoreLookupCache
         "[MercadoPago TokenRefresh] Error en ciclo diario de renovaci\xF3n:",
         err?.message || "Error desconocido"
       );
+    } finally {
+      await lock.release();
     }
   };
   const initialJitterMs = 3e4 + Math.floor(Math.random() * 3e4);
@@ -23687,7 +23913,7 @@ async function resolveTargetFromDatabase(params) {
   return null;
 }
 async function processMercadoPagoOrderWebhookLocked(deps, params) {
-  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2 } = deps;
   const { mpOrderId, bodyExternalReference } = params;
   const resolvedTarget = await resolveTargetFromDatabase({
     prisma: prisma2,
@@ -24090,9 +24316,9 @@ async function processMercadoPagoOrderWebhookLocked(deps, params) {
   invalidateStoreLookupCache2?.(resolvedTarget.storeId);
   const eventPayload = txOutcome.statusChangedEventPayload;
   if (eventPayload) {
-    if (notifyOrderStatusChangeToWhatsapp) {
+    if (notifyOrderStatusChangeToWhatsapp2) {
       void Promise.resolve(
-        notifyOrderStatusChangeToWhatsapp(eventPayload.orderId, eventPayload.toStatus)
+        notifyOrderStatusChangeToWhatsapp2(eventPayload.orderId, eventPayload.toStatus)
       ).catch(() => {
       });
     }
@@ -24453,7 +24679,7 @@ var shippingPaymentsModule = {
             error: "STORE_NOT_FOUND"
           };
         }
-        const activeZones = data.shippingZones.filter((z21) => z21.isActive).length;
+        const activeZones = data.shippingZones.filter((z23) => z23.isActive).length;
         const activePayMethods = data.payments.manualMethods.filter((m) => m.isActive).length;
         return {
           success: true,
@@ -24677,29 +24903,6 @@ async function upsertDbUserSafe(prisma2, userId, cleanEmail, fullName) {
     return row;
   }).catch(async () => findDbUserByIdOrEmail(prisma2, userId, cleanEmail));
 }
-async function upsertUserProfileOnSignup(prisma2, params) {
-  const { userId, cleanEmail, fullName, phone, countryCode } = params;
-  return prisma2.user.upsert({
-    where: { id: userId },
-    update: {
-      email: cleanEmail,
-      fullName,
-      phone,
-      phoneCountryCode: countryCode || "+51",
-      isActive: true
-    },
-    create: {
-      id: userId,
-      email: cleanEmail,
-      fullName,
-      phone,
-      phoneCountryCode: countryCode || "+51",
-      role: "user",
-      isActive: true
-    },
-    select: USER_PROFILE_SELECT
-  }).catch(async () => findDbUserByIdOrEmail(prisma2, userId, cleanEmail));
-}
 async function updateUserPhoneInDb(prisma2, params) {
   const { userId, cleanEmail, phone, countryCode } = params;
   return prisma2.user.upsert({
@@ -24911,28 +25114,6 @@ async function checkRegisterPreconditions(prisma2, cleanUsername, cleanEmail) {
     freePlanId: fp?.id || null
   };
 }
-async function checkUserEmailExists(prisma2, cleanEmail) {
-  const normalizedEmail = cleanEmail.trim().toLowerCase();
-  if (!normalizedEmail) return false;
-  if (process.env.DATABASE_URL) {
-    try {
-      const rows = await prisma2.$queryRawUnsafe(
-        `SELECT (
-           EXISTS(SELECT 1 FROM "users" WHERE LOWER("email") = $1)
-           OR EXISTS(SELECT 1 FROM auth.users WHERE LOWER(email) = $1)
-         ) AS "exists"`,
-        normalizedEmail
-      );
-      return Boolean(rows?.[0]?.exists);
-    } catch {
-    }
-  }
-  const existing = await prisma2.user.findFirst({
-    where: { email: { equals: normalizedEmail, mode: "insensitive" } },
-    select: { id: true }
-  });
-  return Boolean(existing);
-}
 async function findRecoveryStoreForUser(prisma2, userId, cleanEmail) {
   const selectFields = {
     id: true,
@@ -24956,13 +25137,6 @@ async function findRecoveryStoreForUser(prisma2, userId, cleanEmail) {
   return prisma2.store.findFirst({
     where: { emailNormalized: cleanEmail.trim().toLowerCase(), deletedAt: null },
     select: selectFields
-  });
-}
-async function confirmAuthUserEmailByEmail(prisma2, cleanEmail) {
-  return prisma2.$executeRawUnsafe(
-    `UPDATE auth.users SET email_confirmed_at = COALESCE(email_confirmed_at, NOW()) WHERE LOWER(email) = $1;`,
-    cleanEmail
-  ).catch(() => {
   });
 }
 async function confirmAuthUserEmailById(prisma2, userId) {
@@ -25274,92 +25448,6 @@ async function createStoreAtomicOnRegister(prisma2, params) {
     await Promise.all(postCreateOps);
     return store;
   });
-}
-async function fetchPendingStoreAndSaasMetaForUser(prisma2, userId) {
-  return prisma2.$queryRawUnsafe(
-    `SELECT
-         (SELECT raw_user_meta_data FROM auth.users WHERE id = $1::uuid) AS "rawMeta",
-         (SELECT "welcomeBonusPEN" FROM "saas_settings" WHERE "id" = 'default' LIMIT 1) AS "welcomeBonusPEN",
-         (SELECT "id" FROM "plans" WHERE "planKey" = 'gratuito' LIMIT 1) AS "freePlanId"`,
-    userId
-  ).catch(() => []);
-}
-async function createPendingStoreOnLogin(prisma2, params) {
-  const {
-    userId,
-    cleanEmail,
-    pUsername,
-    pBusiness,
-    pCategory,
-    pCountry,
-    pWhatsapp,
-    pPhone,
-    bonusAmount,
-    freePlanId
-  } = params;
-  const createdRows = await prisma2.$queryRawUnsafe(
-    `WITH cfg AS (
-       SELECT set_config('app.allow_balance_update', 'true', true) AS ok
-     ),
-     s AS (
-       INSERT INTO "stores" (
-         "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
-         "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
-         "email", "emailNormalized", "highlightMessage", "primaryColor", "balance", "updatedAt"
-       )
-       SELECT
-         $1, $1, $3, $4, $5, $6,
-         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
-         $6,
-         $7, $8, true, $9, true,
-         $2, LOWER(BTRIM($2)), '\xA1Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
-       FROM cfg
-       RETURNING "id", "username", "businessName"
-     ),
-     sub AS (
-       INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
-       FROM s
-       ON CONFLICT ("storeId") DO NOTHING
-     ),
-     tx AS (
-       INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma.'
-       FROM s
-       WHERE $10::numeric > 0
-       ON CONFLICT ("id") DO NOTHING
-     ),
-     sched AS (
-       INSERT INTO "day_schedules" ("storeId", "day", "mode")
-       SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
-       FROM s
-       CROSS JOIN unnest($13::text[]) AS d(day)
-       ON CONFLICT ("storeId", "day") DO NOTHING
-     ),
-     cat AS (
-       INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-       SELECT $14, s.id, $6, 0
-       FROM s
-       WHERE $6 <> ''
-       ON CONFLICT ("storeId", "name") DO NOTHING
-     )
-     SELECT * FROM s`,
-    userId,
-    cleanEmail,
-    pUsername,
-    pBusiness,
-    `Bienvenido a ${pBusiness}. Explora nuestro cat\xE1logo y haz pedidos por WhatsApp.`,
-    pCategory,
-    pCountry,
-    pWhatsapp,
-    pPhone,
-    bonusAmount,
-    freePlanId,
-    (/* @__PURE__ */ new Date()).toISOString(),
-    ALL_DB_DAYS,
-    `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-  );
-  return createdRows?.[0] || null;
 }
 var LITE_BOOTSTRAP_STORE_SELECT = {
   id: true,
@@ -25879,6 +25967,1573 @@ function verifyStoreInviteToken(token) {
   }
 }
 
+// server/modules/oidc/oidcService.ts
+import crypto11 from "node:crypto";
+import QRCode from "qrcode";
+
+// server/modules/oidc/oidcCrypto.ts
+import crypto10 from "node:crypto";
+var EPHEMERAL_OIDC_SECRET = crypto10.randomBytes(32).toString("hex");
+var BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function getOidcSecretMaterial() {
+  const explicit = String(process.env.OIDC_ENCRYPTION_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MCP_OAUTH_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (explicit) return explicit;
+  const dbUrl = String(process.env.DATABASE_URL || "").trim();
+  if (dbUrl) {
+    return crypto10.createHmac("sha256", dbUrl).update("lidini-oidc-derived-secret-v1").digest("hex");
+  }
+  return EPHEMERAL_OIDC_SECRET;
+}
+function deriveAesKey() {
+  return crypto10.createHash("sha256").update(`lidini-oidc-aes-v1:${getOidcSecretMaterial()}`).digest();
+}
+function encryptOidcSecret(plaintext) {
+  const iv = crypto10.randomBytes(12);
+  const cipher = crypto10.createCipheriv("aes-256-gcm", deriveAesKey(), iv);
+  const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString("base64url")}:${tag.toString("base64url")}:${enc.toString("base64url")}`;
+}
+function decryptOidcSecret(payload) {
+  const parts = String(payload || "").split(":");
+  if (parts.length !== 4 || parts[0] !== "v1") {
+    throw new Error("Formato de secreto cifrado OIDC inv\xE1lido.");
+  }
+  const iv = Buffer.from(parts[1], "base64url");
+  const tag = Buffer.from(parts[2], "base64url");
+  const data = Buffer.from(parts[3], "base64url");
+  const decipher = crypto10.createDecipheriv("aes-256-gcm", deriveAesKey(), iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+}
+function hashOidcToken(rawToken) {
+  return crypto10.createHash("sha256").update(String(rawToken || "")).digest("hex");
+}
+function hashClientSecret(secret) {
+  const salt = crypto10.randomBytes(16).toString("hex");
+  const derived = crypto10.scryptSync(secret, salt, 32).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+function verifyClientSecretHash(secret, storedHash) {
+  if (!storedHash || !secret) return false;
+  const parts = storedHash.split(":");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  const actualBuf = crypto10.scryptSync(secret, salt, 32);
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  return actualBuf.length === expectedBuf.length && crypto10.timingSafeEqual(actualBuf, expectedBuf);
+}
+function verifyPkceS256(codeVerifier, codeChallenge) {
+  if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
+  if (!/^[A-Za-z0-9\-._~]+$/.test(codeVerifier)) return false;
+  const computed = crypto10.createHash("sha256").update(codeVerifier).digest("base64url");
+  const normalizedChallenge = String(codeChallenge || "").replace(/=+$/, "");
+  const a = Buffer.from(computed, "utf8");
+  const b = Buffer.from(normalizedChallenge, "utf8");
+  return a.length === b.length && crypto10.timingSafeEqual(a, b);
+}
+function generateRandomToken(prefix = "", bytes = 32) {
+  return `${prefix}${crypto10.randomBytes(bytes).toString("base64url")}`;
+}
+function base32Encode(buf) {
+  let bits = 0;
+  let value = 0;
+  let output = "";
+  for (let i = 0; i < buf.length; i++) {
+    value = value << 8 | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[value >>> bits - 5 & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[value << 5 - bits & 31];
+  }
+  return output;
+}
+function base32Decode(input) {
+  const clean = String(input || "").toUpperCase().replace(/=+$/, "").replace(/[^A-Z2-7]/g, "");
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(clean[i]);
+    if (idx === -1) continue;
+    value = value << 5 | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push(value >>> bits - 8 & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+function generateTotpSecret() {
+  return base32Encode(crypto10.randomBytes(20));
+}
+function buildTotpOtpAuthUri(params) {
+  const label = params.issuerLabel || "Lidini";
+  const account = encodeURIComponent(params.email);
+  const issuer = encodeURIComponent(label);
+  return `otpauth://totp/${issuer}:${account}?secret=${params.secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+}
+function hotpAtCounter(key, counter) {
+  const counterBuf = Buffer.alloc(8);
+  counterBuf.writeBigUInt64BE(BigInt(counter), 0);
+  const hmac = crypto10.createHmac("sha1", key).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 15;
+  const code = (hmac[offset] & 127) << 24 | (hmac[offset + 1] & 255) << 16 | (hmac[offset + 2] & 255) << 8 | hmac[offset + 3] & 255;
+  return String(code % 1e6).padStart(6, "0");
+}
+function verifyTotpCode(secret, rawCode, windowSteps = 1) {
+  const cleanCode = String(rawCode || "").replace(/\s+/g, "").trim();
+  if (!/^\d{6}$/.test(cleanCode)) return false;
+  const key = base32Decode(secret);
+  if (key.length === 0) return false;
+  const currentCounter = Math.floor(Date.now() / 1e3 / 30);
+  const providedBuf = Buffer.from(cleanCode, "utf8");
+  for (let delta = -windowSteps; delta <= windowSteps; delta++) {
+    const expected = hotpAtCounter(key, currentCounter + delta);
+    const expectedBuf = Buffer.from(expected, "utf8");
+    if (expectedBuf.length === providedBuf.length && crypto10.timingSafeEqual(expectedBuf, providedBuf)) {
+      return true;
+    }
+  }
+  return false;
+}
+function generateOidcRsaKeyPair() {
+  const kid = `lidini-rsa-${crypto10.randomBytes(6).toString("hex")}`;
+  const { publicKey, privateKey } = crypto10.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" }
+  });
+  const keyObj = crypto10.createPublicKey(publicKey);
+  const jwk = keyObj.export({ format: "jwk" });
+  const publicJwk = {
+    ...jwk,
+    kid,
+    use: "sig",
+    alg: "RS256"
+  };
+  return {
+    kid,
+    algorithm: "RS256",
+    publicJwk,
+    privatePem: privateKey,
+    privatePemEncrypted: encryptOidcSecret(privateKey)
+  };
+}
+function signRs256Jwt(payload, kid, privatePem) {
+  const header = Buffer.from(
+    JSON.stringify({ alg: "RS256", typ: "JWT", kid }),
+    "utf8"
+  ).toString("base64url");
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const signingInput = `${header}.${body}`;
+  const signature = crypto10.sign("RSA-SHA256", Buffer.from(signingInput, "utf8"), privatePem).toString("base64url");
+  return `${signingInput}.${signature}`;
+}
+function verifyRs256Jwt(token, keysByKid) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return null;
+    const [rawHeader, rawPayload, rawSig] = parts;
+    const header = JSON.parse(Buffer.from(rawHeader, "base64url").toString("utf8"));
+    if (!header || header.alg !== "RS256" || typeof header.kid !== "string") return null;
+    const jwk = keysByKid.get(header.kid);
+    if (!jwk) return null;
+    const pubKey = crypto10.createPublicKey({ key: jwk, format: "jwk" });
+    const ok = crypto10.verify(
+      "RSA-SHA256",
+      Buffer.from(`${rawHeader}.${rawPayload}`, "utf8"),
+      pubKey,
+      Buffer.from(rawSig, "base64url")
+    );
+    if (!ok) return null;
+    const payload = JSON.parse(Buffer.from(rawPayload, "base64url").toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1e3);
+    if (typeof payload.exp === "number" && payload.exp <= nowSec) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+function sealSignedEnvelope(purpose, payload) {
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto10.createHmac("sha256", getOidcSecretMaterial()).update(`${purpose}:${encoded}`).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+function openSignedEnvelope(purpose, raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const dot = raw.indexOf(".");
+  if (dot <= 0 || dot >= raw.length - 1) return null;
+  const encoded = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = crypto10.createHmac("sha256", getOidcSecretMaterial()).update(`${purpose}:${encoded}`).digest("base64url");
+  const a = Buffer.from(sig, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length || !crypto10.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+// server/modules/oidc/oidcRepo.ts
+var memClients = /* @__PURE__ */ new Map();
+var memIdpSessions = /* @__PURE__ */ new Map();
+var memAuthCodes = /* @__PURE__ */ new Map();
+var memTokens = /* @__PURE__ */ new Map();
+var memConsents = /* @__PURE__ */ new Map();
+var memAuditLogs = [];
+var memUsers = /* @__PURE__ */ new Map();
+var memSigningKeys = [];
+function buildDefaultFirstPartyClients() {
+  return [
+    {
+      id: "fp_lidini_app",
+      clientId: "lidini-app",
+      clientSecretHash: null,
+      name: "Lidini Panel Comercial",
+      logoUrl: "/icon.svg",
+      redirectUris: [
+        "https://lidini.com/api/auth/oidc/callback",
+        "http://localhost:3000/api/auth/oidc/callback"
+      ],
+      postLogoutRedirectUris: [
+        "https://lidini.com",
+        "https://lidini.com/",
+        "http://localhost:3000",
+        "http://localhost:3000/"
+      ],
+      allowedScopes: ["openid", "profile", "email", "offline_access"],
+      firstParty: true,
+      isDynamic: false,
+      isActive: true
+    },
+    {
+      id: "fp_lidini_admin",
+      clientId: "lidini-admin",
+      clientSecretHash: null,
+      name: "Lidini Super Admin",
+      logoUrl: "/icon.svg",
+      redirectUris: [
+        "https://lidini.com/api/admin/oidc/callback",
+        "http://localhost:3000/api/admin/oidc/callback"
+      ],
+      postLogoutRedirectUris: [
+        "https://lidini.com",
+        "https://lidini.com/",
+        "http://localhost:3000",
+        "http://localhost:3000/"
+      ],
+      allowedScopes: ["openid", "profile", "email", "offline_access", "admin:super"],
+      firstParty: true,
+      isDynamic: false,
+      isActive: true
+    }
+  ];
+}
+function ensureMemDefaults() {
+  for (const c of buildDefaultFirstPartyClients()) {
+    memClients.set(c.clientId, c);
+  }
+}
+ensureMemDefaults();
+function hasDb(prisma2) {
+  return Boolean(process.env.DATABASE_URL && prisma2?.oAuthClient);
+}
+async function ensureFirstPartyClientsInRepo(prisma2) {
+  ensureMemDefaults();
+  if (!hasDb(prisma2)) return;
+  for (const c of buildDefaultFirstPartyClients()) {
+    try {
+      await prisma2.oAuthClient.upsert({
+        where: { clientId: c.clientId },
+        update: {
+          name: c.name,
+          logoUrl: c.logoUrl,
+          redirectUris: c.redirectUris,
+          postLogoutRedirectUris: c.postLogoutRedirectUris,
+          allowedScopes: c.allowedScopes,
+          firstParty: true,
+          isActive: true
+        },
+        create: {
+          clientId: c.clientId,
+          clientSecretHash: null,
+          name: c.name,
+          logoUrl: c.logoUrl,
+          redirectUris: c.redirectUris,
+          postLogoutRedirectUris: c.postLogoutRedirectUris,
+          allowedScopes: c.allowedScopes,
+          firstParty: true,
+          isDynamic: false,
+          isActive: true
+        }
+      });
+    } catch {
+    }
+  }
+}
+async function findOAuthClientByIdInRepo(prisma2, clientId) {
+  ensureMemDefaults();
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.oAuthClient.findUnique({ where: { clientId } });
+      if (row) {
+        return {
+          id: row.id,
+          clientId: row.clientId,
+          clientSecretHash: row.clientSecretHash,
+          name: row.name,
+          logoUrl: row.logoUrl,
+          redirectUris: row.redirectUris || [],
+          postLogoutRedirectUris: row.postLogoutRedirectUris || [],
+          allowedScopes: row.allowedScopes || [],
+          firstParty: row.firstParty,
+          isDynamic: row.isDynamic,
+          isActive: row.isActive
+        };
+      }
+    } catch {
+    }
+  }
+  return memClients.get(clientId) || null;
+}
+async function createDynamicOAuthClientInRepo(prisma2, input) {
+  const clientSecretHash = input.plainClientSecret ? hashClientSecret(input.plainClientSecret) : null;
+  const record = {
+    id: `cli_${Date.now().toString(36)}`,
+    clientId: input.clientId,
+    clientSecretHash,
+    name: input.name,
+    logoUrl: input.logoUrl || null,
+    redirectUris: input.redirectUris,
+    postLogoutRedirectUris: input.postLogoutRedirectUris || [],
+    allowedScopes: input.allowedScopes,
+    firstParty: false,
+    isDynamic: true,
+    isActive: true
+  };
+  memClients.set(record.clientId, record);
+  if (hasDb(prisma2)) {
+    try {
+      const created = await prisma2.oAuthClient.create({
+        data: {
+          clientId: record.clientId,
+          clientSecretHash: record.clientSecretHash,
+          name: record.name,
+          logoUrl: record.logoUrl,
+          redirectUris: record.redirectUris,
+          postLogoutRedirectUris: record.postLogoutRedirectUris,
+          allowedScopes: record.allowedScopes,
+          firstParty: false,
+          isDynamic: true,
+          isActive: true
+        }
+      });
+      return {
+        ...record,
+        id: created.id
+      };
+    } catch {
+    }
+  }
+  return record;
+}
+async function getOrCreateSigningKeysInRepo(prisma2) {
+  if (hasDb(prisma2)) {
+    try {
+      const rows = await prisma2.oidcSigningKey.findMany({
+        where: { isActive: true },
+        orderBy: { createdAt: "desc" },
+        take: 3
+      });
+      if (rows.length > 0) {
+        const loaded = [];
+        const staleIds = [];
+        for (const r of rows) {
+          try {
+            loaded.push({
+              kid: r.kid,
+              algorithm: "RS256",
+              publicJwk: r.publicJwk,
+              privatePem: decryptOidcSecret(r.privatePemEncrypted)
+            });
+          } catch {
+            staleIds.push(r.id);
+          }
+        }
+        if (staleIds.length > 0) {
+          await prisma2.oidcSigningKey.updateMany({ where: { id: { in: staleIds } }, data: { isActive: false } }).catch(() => {
+          });
+        }
+        if (loaded.length > 0) {
+          memSigningKeys = loaded;
+          return loaded;
+        }
+      }
+      const generated = generateOidcRsaKeyPair();
+      await prisma2.oidcSigningKey.create({
+        data: {
+          kid: generated.kid,
+          algorithm: generated.algorithm,
+          publicJwk: generated.publicJwk,
+          privatePemEncrypted: generated.privatePemEncrypted,
+          isActive: true
+        }
+      });
+      const mat = {
+        kid: generated.kid,
+        algorithm: "RS256",
+        publicJwk: generated.publicJwk,
+        privatePem: generated.privatePem
+      };
+      memSigningKeys = [mat];
+      return memSigningKeys;
+    } catch {
+    }
+  }
+  if (memSigningKeys.length === 0) {
+    const generated = generateOidcRsaKeyPair();
+    memSigningKeys = [
+      {
+        kid: generated.kid,
+        algorithm: "RS256",
+        publicJwk: generated.publicJwk,
+        privatePem: generated.privatePem
+      }
+    ];
+  }
+  return memSigningKeys;
+}
+async function createIdpSessionInRepo(prisma2, input) {
+  const tokenHash = hashOidcToken(input.rawToken);
+  const now = /* @__PURE__ */ new Date();
+  const rec = {
+    id: `idp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    tokenHash,
+    userId: input.userId,
+    authTime: now,
+    mfaVerifiedAt: input.mfaVerifiedAt || null,
+    amr: input.amr,
+    userAgent: input.userAgent || null,
+    ipHash: input.ipHash || null,
+    expiresAt: input.expiresAt,
+    revokedAt: null
+  };
+  memIdpSessions.set(tokenHash, rec);
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.idpSession.create({
+        data: {
+          tokenHash,
+          userId: input.userId,
+          authTime: now,
+          mfaVerifiedAt: input.mfaVerifiedAt || null,
+          amr: input.amr,
+          userAgent: input.userAgent || null,
+          ipHash: input.ipHash || null,
+          expiresAt: input.expiresAt
+        }
+      });
+      rec.id = row.id;
+      memIdpSessions.set(tokenHash, rec);
+    } catch {
+    }
+  }
+  return rec;
+}
+async function findValidIdpSessionInRepo(prisma2, rawToken) {
+  if (!rawToken) return null;
+  const tokenHash = hashOidcToken(rawToken);
+  const now = /* @__PURE__ */ new Date();
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.idpSession.findUnique({ where: { tokenHash } });
+      if (row) {
+        if (row.revokedAt || row.expiresAt <= now) return null;
+        return {
+          id: row.id,
+          tokenHash: row.tokenHash,
+          userId: row.userId,
+          authTime: row.authTime,
+          mfaVerifiedAt: row.mfaVerifiedAt,
+          amr: row.amr || ["pwd"],
+          userAgent: row.userAgent,
+          ipHash: row.ipHash,
+          expiresAt: row.expiresAt,
+          revokedAt: row.revokedAt
+        };
+      }
+    } catch {
+    }
+  }
+  const mem = memIdpSessions.get(tokenHash);
+  if (!mem || mem.revokedAt || mem.expiresAt <= now) return null;
+  return mem;
+}
+async function upgradeIdpSessionMfaInRepo(prisma2, rawToken) {
+  const tokenHash = hashOidcToken(rawToken);
+  const now = /* @__PURE__ */ new Date();
+  const nextAmr = ["pwd", "otp"];
+  const mem = memIdpSessions.get(tokenHash);
+  if (mem) {
+    mem.mfaVerifiedAt = now;
+    mem.authTime = now;
+    mem.amr = nextAmr;
+  }
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.idpSession.update({
+        where: { tokenHash },
+        data: {
+          mfaVerifiedAt: now,
+          authTime: now,
+          amr: nextAmr
+        }
+      });
+      return {
+        id: row.id,
+        tokenHash: row.tokenHash,
+        userId: row.userId,
+        authTime: row.authTime,
+        mfaVerifiedAt: row.mfaVerifiedAt,
+        amr: row.amr,
+        userAgent: row.userAgent,
+        ipHash: row.ipHash,
+        expiresAt: row.expiresAt,
+        revokedAt: row.revokedAt
+      };
+    } catch {
+    }
+  }
+  return mem || null;
+}
+async function revokeIdpSessionByTokenInRepo(prisma2, rawToken) {
+  if (!rawToken) return;
+  const tokenHash = hashOidcToken(rawToken);
+  const mem = memIdpSessions.get(tokenHash);
+  if (mem) mem.revokedAt = /* @__PURE__ */ new Date();
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.idpSession.updateMany({
+        where: { tokenHash, revokedAt: null },
+        data: { revokedAt: /* @__PURE__ */ new Date() }
+      });
+    } catch {
+    }
+  }
+}
+async function revokeIdpSessionByIdInRepo(prisma2, sessionId, userId) {
+  for (const s of memIdpSessions.values()) {
+    if (s.id === sessionId && s.userId === userId) {
+      s.revokedAt = /* @__PURE__ */ new Date();
+    }
+  }
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.idpSession.updateMany({
+        where: { id: sessionId, userId, revokedAt: null },
+        data: { revokedAt: /* @__PURE__ */ new Date() }
+      });
+    } catch {
+    }
+  }
+}
+async function listUserIdpSessionsInRepo(prisma2, userId) {
+  const now = /* @__PURE__ */ new Date();
+  if (hasDb(prisma2)) {
+    try {
+      return await prisma2.idpSession.findMany({
+        where: { userId, revokedAt: null, expiresAt: { gt: now } },
+        orderBy: { authTime: "desc" },
+        select: { id: true, userAgent: true, authTime: true, mfaVerifiedAt: true, expiresAt: true }
+      });
+    } catch {
+    }
+  }
+  return Array.from(memIdpSessions.values()).filter((s) => s.userId === userId && !s.revokedAt && s.expiresAt > now).map((s) => ({
+    id: s.id,
+    userAgent: s.userAgent,
+    authTime: s.authTime,
+    mfaVerifiedAt: s.mfaVerifiedAt,
+    expiresAt: s.expiresAt
+  }));
+}
+async function createAuthorizationCodeInRepo(prisma2, input) {
+  const codeHash = hashOidcToken(input.rawCode);
+  const rec = {
+    id: `ac_${Date.now().toString(36)}`,
+    codeHash,
+    clientId: input.clientId,
+    userId: input.userId,
+    storeId: input.storeId,
+    redirectUri: input.redirectUri,
+    codeChallenge: input.codeChallenge,
+    codeChallengeMethod: input.codeChallengeMethod,
+    state: input.state,
+    nonce: input.nonce,
+    scope: input.scope,
+    resource: input.resource,
+    acr: input.acr,
+    amr: input.amr,
+    authTime: input.authTime,
+    expiresAt: input.expiresAt,
+    usedAt: null
+  };
+  memAuthCodes.set(codeHash, rec);
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.oAuthAuthorizationCode.create({
+        data: {
+          codeHash,
+          clientId: input.clientId,
+          userId: input.userId,
+          storeId: input.storeId,
+          redirectUri: input.redirectUri,
+          codeChallenge: input.codeChallenge,
+          codeChallengeMethod: input.codeChallengeMethod,
+          state: input.state,
+          nonce: input.nonce,
+          scope: input.scope,
+          resource: input.resource,
+          acr: input.acr,
+          amr: input.amr,
+          authTime: input.authTime,
+          expiresAt: input.expiresAt
+        }
+      });
+    } catch {
+    }
+  }
+}
+async function consumeAuthorizationCodeInRepo(prisma2, rawCode) {
+  const codeHash = hashOidcToken(rawCode);
+  const now = /* @__PURE__ */ new Date();
+  if (hasDb(prisma2)) {
+    try {
+      const updated = await prisma2.$transaction(async (tx) => {
+        const existing = await tx.oAuthAuthorizationCode.findUnique({ where: { codeHash } });
+        if (!existing || existing.usedAt || existing.expiresAt <= now) return null;
+        const countRes = await tx.oAuthAuthorizationCode.updateMany({
+          where: { id: existing.id, usedAt: null },
+          data: { usedAt: now }
+        });
+        if (countRes.count !== 1) return null;
+        return existing;
+      });
+      if (updated) {
+        return {
+          id: updated.id,
+          codeHash: updated.codeHash,
+          clientId: updated.clientId,
+          userId: updated.userId,
+          storeId: updated.storeId,
+          redirectUri: updated.redirectUri,
+          codeChallenge: updated.codeChallenge,
+          codeChallengeMethod: updated.codeChallengeMethod,
+          state: updated.state,
+          nonce: updated.nonce,
+          scope: updated.scope,
+          resource: updated.resource,
+          acr: updated.acr,
+          amr: updated.amr || ["pwd"],
+          authTime: updated.authTime,
+          expiresAt: updated.expiresAt,
+          usedAt: now
+        };
+      }
+    } catch {
+    }
+  }
+  const mem = memAuthCodes.get(codeHash);
+  if (!mem || mem.usedAt || mem.expiresAt <= now) return null;
+  mem.usedAt = now;
+  return mem;
+}
+async function persistOAuthTokenInRepo(prisma2, input) {
+  const tokenHash = hashOidcToken(input.rawToken);
+  const rec = {
+    id: `tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    tokenHash,
+    tokenType: input.tokenType,
+    familyId: input.familyId,
+    clientId: input.clientId,
+    userId: input.userId,
+    storeId: input.storeId,
+    scope: input.scope,
+    resource: input.resource,
+    rotatedFromId: input.rotatedFromId || null,
+    expiresAt: input.expiresAt,
+    revokedAt: null
+  };
+  memTokens.set(tokenHash, rec);
+  if (hasDb(prisma2)) {
+    try {
+      const created = await prisma2.oAuthToken.create({
+        data: {
+          tokenHash,
+          tokenType: input.tokenType,
+          familyId: input.familyId,
+          clientId: input.clientId,
+          userId: input.userId,
+          storeId: input.storeId,
+          scope: input.scope,
+          resource: input.resource,
+          rotatedFromId: input.rotatedFromId || null,
+          expiresAt: input.expiresAt
+        }
+      });
+      rec.id = created.id;
+      memTokens.set(tokenHash, rec);
+    } catch {
+    }
+  }
+  return rec;
+}
+async function findOAuthTokenByRawInRepo(prisma2, rawToken) {
+  const tokenHash = hashOidcToken(rawToken);
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.oAuthToken.findUnique({ where: { tokenHash } });
+      if (row) {
+        return {
+          id: row.id,
+          tokenHash: row.tokenHash,
+          tokenType: row.tokenType,
+          familyId: row.familyId,
+          clientId: row.clientId,
+          userId: row.userId,
+          storeId: row.storeId,
+          scope: row.scope,
+          resource: row.resource,
+          rotatedFromId: row.rotatedFromId,
+          expiresAt: row.expiresAt,
+          revokedAt: row.revokedAt
+        };
+      }
+    } catch {
+    }
+  }
+  return memTokens.get(tokenHash) || null;
+}
+async function revokeTokenFamilyInRepo(prisma2, familyId) {
+  const now = /* @__PURE__ */ new Date();
+  for (const t of memTokens.values()) {
+    if (t.familyId === familyId && !t.revokedAt) {
+      t.revokedAt = now;
+    }
+  }
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.oAuthToken.updateMany({
+        where: { familyId, revokedAt: null },
+        data: { revokedAt: now }
+      });
+    } catch {
+    }
+  }
+}
+async function revokeSingleOAuthTokenInRepo(prisma2, rawToken) {
+  const tokenHash = hashOidcToken(rawToken);
+  const now = /* @__PURE__ */ new Date();
+  const mem = memTokens.get(tokenHash);
+  if (mem) mem.revokedAt = now;
+  if (hasDb(prisma2)) {
+    try {
+      const existing = await prisma2.oAuthToken.findUnique({ where: { tokenHash } });
+      if (existing) {
+        await prisma2.oAuthToken.updateMany({
+          where: { tokenHash, revokedAt: null },
+          data: { revokedAt: now }
+        });
+        if (existing.tokenType === "refresh") {
+          await revokeTokenFamilyInRepo(prisma2, existing.familyId);
+        }
+        return {
+          id: existing.id,
+          tokenHash: existing.tokenHash,
+          tokenType: existing.tokenType,
+          familyId: existing.familyId,
+          clientId: existing.clientId,
+          userId: existing.userId,
+          storeId: existing.storeId,
+          scope: existing.scope,
+          resource: existing.resource,
+          rotatedFromId: existing.rotatedFromId,
+          expiresAt: existing.expiresAt,
+          revokedAt: now
+        };
+      }
+    } catch {
+    }
+  }
+  if (mem && mem.tokenType === "refresh") {
+    await revokeTokenFamilyInRepo(prisma2, mem.familyId);
+  }
+  return mem || null;
+}
+async function findActiveConsentInRepo(prisma2, userId, clientId) {
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.oAuthConsent.findUnique({
+        where: { userId_clientId: { userId, clientId } }
+      });
+      if (row && !row.revokedAt) {
+        return row;
+      }
+      return null;
+    } catch {
+    }
+  }
+  const mem = memConsents.get(`${userId}:${clientId}`);
+  return mem && !mem.revokedAt ? mem : null;
+}
+async function upsertConsentInRepo(prisma2, input) {
+  const now = /* @__PURE__ */ new Date();
+  const rec = {
+    id: `cns_${Date.now().toString(36)}`,
+    userId: input.userId,
+    clientId: input.clientId,
+    storeId: input.storeId || null,
+    scopes: input.scopes,
+    grantedAt: now,
+    revokedAt: null
+  };
+  memConsents.set(`${input.userId}:${input.clientId}`, rec);
+  if (hasDb(prisma2)) {
+    try {
+      const row = await prisma2.oAuthConsent.upsert({
+        where: { userId_clientId: { userId: input.userId, clientId: input.clientId } },
+        update: {
+          storeId: input.storeId || null,
+          scopes: input.scopes,
+          grantedAt: now,
+          revokedAt: null
+        },
+        create: {
+          userId: input.userId,
+          clientId: input.clientId,
+          storeId: input.storeId || null,
+          scopes: input.scopes,
+          grantedAt: now
+        }
+      });
+      return row;
+    } catch {
+    }
+  }
+  return rec;
+}
+async function listUserConsentsInRepo(prisma2, userId) {
+  if (hasDb(prisma2)) {
+    try {
+      const rows = await prisma2.oAuthConsent.findMany({
+        where: { userId, revokedAt: null },
+        include: { client: { select: { name: true, logoUrl: true } } },
+        orderBy: { grantedAt: "desc" }
+      });
+      return rows.map((r) => ({
+        clientId: r.clientId,
+        clientName: r.client?.name || r.clientId,
+        logoUrl: r.client?.logoUrl || null,
+        scopes: r.scopes || [],
+        grantedAt: r.grantedAt
+      }));
+    } catch {
+    }
+  }
+  const out = [];
+  for (const c of memConsents.values()) {
+    if (c.userId === userId && !c.revokedAt) {
+      const cli = memClients.get(c.clientId);
+      out.push({
+        clientId: c.clientId,
+        clientName: cli?.name || c.clientId,
+        logoUrl: cli?.logoUrl || null,
+        scopes: c.scopes,
+        grantedAt: c.grantedAt
+      });
+    }
+  }
+  return out;
+}
+async function revokeUserConsentInRepo(prisma2, userId, clientId) {
+  const now = /* @__PURE__ */ new Date();
+  const mem = memConsents.get(`${userId}:${clientId}`);
+  if (mem) mem.revokedAt = now;
+  for (const t of memTokens.values()) {
+    if (t.userId === userId && t.clientId === clientId && !t.revokedAt) {
+      t.revokedAt = now;
+    }
+  }
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.$transaction([
+        prisma2.oAuthConsent.updateMany({
+          where: { userId, clientId, revokedAt: null },
+          data: { revokedAt: now }
+        }),
+        prisma2.oAuthToken.updateMany({
+          where: { userId, clientId, revokedAt: null },
+          data: { revokedAt: now }
+        })
+      ]);
+    } catch {
+    }
+  }
+}
+async function findUserIdentityByIdInRepo(prisma2, userId) {
+  if (hasDb(prisma2)) {
+    try {
+      const u = await prisma2.user.findUnique({ where: { id: userId } });
+      if (u) {
+        const memPatch = memUsers.get(u.id);
+        const rawRole = String(u.role || "user").toLowerCase();
+        const accountRole = rawRole === "superadmin" || rawRole === "admin" || u.accountRole === "super_admin" ? "super_admin" : u.accountRole || "owner";
+        return {
+          id: u.id,
+          email: u.email,
+          fullName: u.fullName || "",
+          phone: u.phone || "",
+          phoneCountryCode: u.phoneCountryCode || "+51",
+          isActive: u.isActive,
+          role: rawRole,
+          accountRole,
+          mfaEnabled: Boolean(u.mfaEnabled ?? memPatch?.mfaEnabled ?? false),
+          mfaSecretEncrypted: u.mfaSecretEncrypted ?? memPatch?.mfaSecretEncrypted ?? null,
+          mfaVerifiedAt: u.mfaVerifiedAt ?? memPatch?.mfaVerifiedAt ?? null,
+          emailVerifiedAt: u.emailVerifiedAt ?? memPatch?.emailVerifiedAt ?? null
+        };
+      }
+    } catch {
+    }
+  }
+  const mem = memUsers.get(userId);
+  if (mem && mem.id && mem.email) {
+    return {
+      id: mem.id,
+      email: mem.email,
+      fullName: mem.fullName || "",
+      phone: mem.phone || "",
+      phoneCountryCode: mem.phoneCountryCode || "+51",
+      isActive: mem.isActive !== false,
+      role: mem.role || "user",
+      accountRole: mem.accountRole || "owner",
+      mfaEnabled: Boolean(mem.mfaEnabled),
+      mfaSecretEncrypted: mem.mfaSecretEncrypted || null,
+      mfaVerifiedAt: mem.mfaVerifiedAt || null,
+      emailVerifiedAt: mem.emailVerifiedAt || null
+    };
+  }
+  return null;
+}
+async function updateUserMfaInRepo(prisma2, userId, patch) {
+  const prev = memUsers.get(userId) || { id: userId };
+  memUsers.set(userId, { ...prev, ...patch });
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.user.update({
+        where: { id: userId },
+        data: {
+          ...patch.mfaEnabled !== void 0 ? { mfaEnabled: patch.mfaEnabled } : {},
+          ...patch.mfaSecretEncrypted !== void 0 ? { mfaSecretEncrypted: patch.mfaSecretEncrypted } : {},
+          ...patch.mfaVerifiedAt !== void 0 ? { mfaVerifiedAt: patch.mfaVerifiedAt } : {},
+          ...patch.accountRole !== void 0 ? { accountRole: patch.accountRole } : {}
+        }
+      });
+    } catch {
+    }
+  }
+}
+async function insertOAuthAuditLogInRepo(prisma2, input) {
+  memAuditLogs.unshift({
+    ...input,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  if (memAuditLogs.length > 500) memAuditLogs.length = 500;
+  if (hasDb(prisma2)) {
+    try {
+      await prisma2.oAuthAuditLog.create({
+        data: {
+          actorUserId: input.actorUserId || null,
+          clientId: input.clientId || null,
+          action: input.action,
+          targetType: input.targetType || null,
+          targetId: input.targetId || null,
+          ip: input.ip || null,
+          userAgent: input.userAgent || null,
+          metadata: input.metadata || void 0
+        }
+      });
+    } catch {
+    }
+  }
+}
+
+// server/modules/oidc/oidcService.ts
+var IDP_SESSION_COOKIE = "lidini_idp_session";
+var APP_SESSION_COOKIE = "lidini_app_session";
+var ADMIN_SESSION_COOKIE = "lidini_admin_session";
+var OIDC_TX_COOKIE = "lidini_oidc_tx";
+var ADMIN_OIDC_TX_COOKIE = "lidini_admin_oidc_tx";
+var AUTH_CODE_TTL_MS = 6e4;
+var ACCESS_TOKEN_TTL_SECONDS = 3600;
+var ID_TOKEN_TTL_SECONDS = 3600;
+var REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3600;
+var IDP_SESSION_TTL_MS = 7 * 24 * 3600 * 1e3;
+var ADMIN_REAUTH_MAX_AGE_SECONDS = 15 * 60;
+var OIDC_SUPPORTED_SCOPES = [
+  "openid",
+  "profile",
+  "email",
+  "offline_access",
+  "store:read",
+  "store:write",
+  "mcp:read",
+  "mcp:write",
+  "admin:super"
+];
+function getOidcIssuer() {
+  const configured = String(process.env.OAUTH_ISSUER || "").trim().replace(/\/+$/, "");
+  return configured || "https://lidini.com";
+}
+function getRequestOrigin(req) {
+  const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const proto = rawProto === "https" || req.secure ? "https" : "http";
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
+    const isLocal = /localhost|127\.0\.0\.1/i.test(rawHost);
+    return `${isLocal ? proto : rawProto || "https"}://${rawHost}`;
+  }
+  return getOidcIssuer();
+}
+function resolvePlatformUrlsForRequest(req) {
+  const reqOrigin = getRequestOrigin(req);
+  const urls = getEnvUrls(reqOrigin);
+  return {
+    ...urls,
+    issuer: getOidcIssuer()
+  };
+}
+function isHttpsRequest(req) {
+  const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  if (rawProto === "https" || req.secure) return true;
+  if (rawProto === "http") return false;
+  const hostCtx = parseHostGroupFromReq(req);
+  if (hostCtx.isLocalhost) return false;
+  return process.env.NODE_ENV === "production";
+}
+function resolveHostOnlySameSite(req) {
+  const isHttps = isHttpsRequest(req);
+  const hostCtx = parseHostGroupFromReq(req);
+  return isHttps && hostCtx.isPreview ? "none" : "lax";
+}
+function setHostOnlyCookie(req, res, name, value, maxAgeMs) {
+  res.cookie(name, value, {
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: resolveHostOnlySameSite(req),
+    path: "/",
+    maxAge: maxAgeMs
+  });
+}
+function clearHostOnlyCookie(req, res, name) {
+  res.clearCookie(name, {
+    httpOnly: true,
+    secure: isHttpsRequest(req),
+    sameSite: resolveHostOnlySameSite(req),
+    path: "/"
+  });
+}
+function getRequestClientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket?.remoteAddress || "unknown";
+}
+function getDiscoveryMetadata(req) {
+  const urls = resolvePlatformUrlsForRequest(req);
+  return {
+    issuer: urls.issuer,
+    authorization_endpoint: `${urls.accountsUrl}/authorize`,
+    token_endpoint: `${urls.apiUrl}/oauth/token`,
+    userinfo_endpoint: `${urls.apiUrl}/oauth/userinfo`,
+    jwks_uri: `${urls.apiUrl}/oauth/jwks`,
+    registration_endpoint: `${urls.apiUrl}/oauth/register`,
+    revocation_endpoint: `${urls.apiUrl}/oauth/revoke`,
+    end_session_endpoint: `${urls.accountsUrl}/oauth/end_session`,
+    scopes_supported: [...OIDC_SUPPORTED_SCOPES],
+    response_types_supported: ["code"],
+    response_modes_supported: ["query"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    subject_types_supported: ["public"],
+    id_token_signing_alg_values_supported: ["RS256"],
+    token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+    code_challenge_methods_supported: ["S256"],
+    claims_supported: [
+      "sub",
+      "iss",
+      "aud",
+      "exp",
+      "iat",
+      "auth_time",
+      "nonce",
+      "acr",
+      "amr",
+      "email",
+      "email_verified",
+      "name",
+      "role",
+      "mfa_enabled"
+    ],
+    acr_values_supported: ["urn:lidini:pwd", "urn:lidini:mfa"]
+  };
+}
+function getProtectedResourceMetadata(req) {
+  const urls = resolvePlatformUrlsForRequest(req);
+  return {
+    resource: `${urls.apiUrl}/mcp`,
+    authorization_servers: [urls.issuer],
+    scopes_supported: ["mcp:read", "mcp:write"],
+    bearer_methods_supported: ["header"],
+    resource_name: "Lidini MCP Server",
+    resource_documentation: `${urls.apiUrl}/mcp`
+  };
+}
+function validateRedirectToWhitelist(rawRedirectTo, req) {
+  const clean = String(rawRedirectTo || "").trim();
+  if (!clean) return null;
+  if (clean.startsWith("/") && !clean.startsWith("//")) {
+    try {
+      const u = new URL(clean, "https://lidini.local");
+      if (u.origin === "https://lidini.local") {
+        return `${u.pathname}${u.search}${u.hash}`;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const urls = resolvePlatformUrlsForRequest(req);
+    const allowedOrigins = new Set(
+      [urls.accountsUrl, urls.appUrl, urls.adminUrl, getRequestOrigin(req)].map((u) => {
+        try {
+          return new URL(u).origin.toLowerCase();
+        } catch {
+          return "";
+        }
+      }).filter(Boolean)
+    );
+    if (allowedOrigins.has(parsed.origin.toLowerCase())) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+function validateExactClientRedirectUri(client, redirectUri, req) {
+  const clean = String(redirectUri || "").trim();
+  if (!clean) return false;
+  if (client.redirectUris.includes(clean)) return true;
+  if (client.firstParty) {
+    const expectedPath = client.clientId === "lidini-admin" ? "/api/admin/oidc/callback" : "/api/auth/oidc/callback";
+    if (req) {
+      const origin = getRequestOrigin(req).replace(/\/+$/, "");
+      const urls = resolvePlatformUrlsForRequest(req);
+      const expectedOrigin = client.clientId === "lidini-admin" ? urls.adminUrl.replace(/\/+$/, "") : urls.appUrl.replace(/\/+$/, "");
+      if (clean === `${origin}${expectedPath}` || clean === `${expectedOrigin}${expectedPath}`) {
+        return true;
+      }
+    }
+    try {
+      const parsed = new URL(clean);
+      if (parsed.pathname !== expectedPath || parsed.search || parsed.hash) {
+        return false;
+      }
+      const host = parsed.hostname.toLowerCase();
+      const isLocal = host === "localhost" || host === "127.0.0.1";
+      if (parsed.protocol === "http:" && isLocal) {
+        return true;
+      }
+      if (parsed.protocol === "https:") {
+        if (isLocal || host === "lidini.com" || host.endsWith(".lidini.com") || host.endsWith(".run.app") || host.endsWith(".aistudio.dev") || host.endsWith(".web.app") || host.endsWith(".firebaseapp.com")) {
+          return true;
+        }
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+function normalizeRequestedScopes(rawScope, client) {
+  const requested = String(rawScope || "openid profile email").split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  const allowedSet = new Set(client.allowedScopes);
+  const filtered = requested.filter((s) => allowedSet.has(s));
+  if (filtered.length === 0) {
+    return client.allowedScopes.includes("openid") ? ["openid", "profile", "email"] : [...client.allowedScopes];
+  }
+  return Array.from(new Set(filtered));
+}
+function isScopeRequiringStore(scopes) {
+  return scopes.some((s) => s === "mcp:read" || s === "mcp:write" || s.startsWith("store:"));
+}
+async function getJwksDocument(prisma2) {
+  const keys = await getOrCreateSigningKeysInRepo(prisma2);
+  return {
+    keys: keys.map((k) => k.publicJwk)
+  };
+}
+async function issueOidcIdTokenAndAccessToken(params) {
+  const { prisma: prisma2, user, client, scope, storeId, resource, nonce, acr, amr, authTime } = params;
+  await ensureFirstPartyClientsInRepo(prisma2);
+  const keys = await getOrCreateSigningKeysInRepo(prisma2);
+  const signingKey = keys[0];
+  const issuer = getOidcIssuer();
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const authTimeSec = Math.floor(authTime.getTime() / 1e3);
+  const familyId = params.familyId || `fam_${crypto11.randomBytes(12).toString("hex")}`;
+  const jti = `jti_${crypto11.randomBytes(12).toString("hex")}`;
+  const accessToken = signRs256Jwt(
+    {
+      iss: issuer,
+      sub: user.id,
+      aud: resource || client.clientId,
+      client_id: client.clientId,
+      scope,
+      role: user.accountRole,
+      sid: storeId || void 0,
+      amr,
+      acr: acr || (amr.includes("otp") ? "urn:lidini:mfa" : "urn:lidini:pwd"),
+      auth_time: authTimeSec,
+      jti,
+      iat: nowSec,
+      exp: nowSec + ACCESS_TOKEN_TTL_SECONDS
+    },
+    signingKey.kid,
+    signingKey.privatePem
+  );
+  await persistOAuthTokenInRepo(prisma2, {
+    rawToken: accessToken,
+    tokenType: "access",
+    familyId,
+    clientId: client.clientId,
+    userId: user.id,
+    storeId: storeId || null,
+    scope,
+    resource: resource || null,
+    expiresAt: new Date((nowSec + ACCESS_TOKEN_TTL_SECONDS) * 1e3)
+  });
+  const scopes = scope.split(/\s+/).filter(Boolean);
+  let idToken;
+  if (scopes.includes("openid")) {
+    idToken = signRs256Jwt(
+      {
+        iss: issuer,
+        sub: user.id,
+        aud: client.clientId,
+        exp: nowSec + ID_TOKEN_TTL_SECONDS,
+        iat: nowSec,
+        auth_time: authTimeSec,
+        ...nonce ? { nonce } : {},
+        acr: acr || (amr.includes("otp") ? "urn:lidini:mfa" : "urn:lidini:pwd"),
+        amr,
+        role: user.accountRole,
+        mfa_enabled: user.mfaEnabled,
+        email: user.email,
+        email_verified: Boolean(user.emailVerifiedAt),
+        name: user.fullName || user.email
+      },
+      signingKey.kid,
+      signingKey.privatePem
+    );
+  }
+  let refreshToken;
+  if (scopes.includes("offline_access") || scopes.includes("mcp:read") || scopes.includes("mcp:write")) {
+    refreshToken = generateRandomToken("ldn_rt_", 36);
+    await persistOAuthTokenInRepo(prisma2, {
+      rawToken: refreshToken,
+      tokenType: "refresh",
+      familyId,
+      clientId: client.clientId,
+      userId: user.id,
+      storeId: storeId || null,
+      scope,
+      resource: resource || null,
+      rotatedFromId: params.rotatedFromId || null,
+      expiresAt: new Date((nowSec + REFRESH_TOKEN_TTL_SECONDS) * 1e3)
+    });
+  }
+  return {
+    access_token: accessToken,
+    token_type: "Bearer",
+    expires_in: ACCESS_TOKEN_TTL_SECONDS,
+    ...refreshToken ? { refresh_token: refreshToken } : {},
+    ...idToken ? { id_token: idToken } : {},
+    scope
+  };
+}
+async function verifyOidcBearerToken(prisma2, rawToken) {
+  const keys = await getOrCreateSigningKeysInRepo(prisma2);
+  const byKid = new Map(keys.map((k) => [k.kid, k.publicJwk]));
+  const claims = verifyRs256Jwt(
+    rawToken,
+    byKid
+  );
+  if (!claims || claims.iss !== getOidcIssuer()) {
+    return { ok: false, error: "Token OAuth inv\xE1lido o expirado." };
+  }
+  const stored = await findOAuthTokenByRawInRepo(prisma2, rawToken);
+  if (stored && (stored.revokedAt || stored.expiresAt <= /* @__PURE__ */ new Date())) {
+    return { ok: false, error: "El token OAuth fue revocado o expir\xF3." };
+  }
+  return { ok: true, claims };
+}
+function authenticateOAuthClient(client, providedSecret) {
+  if (!client.clientSecretHash) {
+    return true;
+  }
+  return verifyClientSecretHash(String(providedSecret || ""), client.clientSecretHash);
+}
+async function createAuthorizeCodeForSession(params) {
+  const rawCode = generateRandomToken("ldn_ac_", 32);
+  const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MS);
+  await createAuthorizationCodeInRepo(params.prisma, {
+    rawCode,
+    clientId: params.client.clientId,
+    userId: params.user.id,
+    storeId: params.storeId || null,
+    redirectUri: params.redirectUri,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: "S256",
+    state: params.state || null,
+    nonce: params.nonce || null,
+    scope: params.scope,
+    resource: params.resource || null,
+    acr: params.acrValues || (params.idpSession.amr.includes("otp") ? "urn:lidini:mfa" : "urn:lidini:pwd"),
+    amr: params.idpSession.amr,
+    authTime: params.idpSession.authTime,
+    expiresAt
+  });
+  const target = new URL(params.redirectUri);
+  target.searchParams.set("code", rawCode);
+  if (params.state) {
+    target.searchParams.set("state", params.state);
+  }
+  return { code: rawCode, redirectTo: target.toString() };
+}
+async function exchangeCodeGrant(params) {
+  const { prisma: prisma2, req, client, code, redirectUri, codeVerifier, resource } = params;
+  const authCode = await consumeAuthorizationCodeInRepo(prisma2, code);
+  if (!authCode) {
+    return { ok: false, error: "invalid_grant", description: "C\xF3digo expirado, inv\xE1lido o ya utilizado." };
+  }
+  if (authCode.clientId !== client.clientId) {
+    return { ok: false, error: "invalid_grant", description: "El c\xF3digo no pertenece a este client_id." };
+  }
+  if (authCode.redirectUri !== redirectUri) {
+    return { ok: false, error: "invalid_grant", description: "redirect_uri no coincide exactamente." };
+  }
+  if (!verifyPkceS256(codeVerifier, authCode.codeChallenge)) {
+    return { ok: false, error: "invalid_grant", description: "code_verifier PKCE S256 inv\xE1lido." };
+  }
+  const user = await findUserIdentityByIdInRepo(prisma2, authCode.userId);
+  if (!user || !user.isActive) {
+    return { ok: false, error: "invalid_grant", description: "Usuario inactivo o no encontrado." };
+  }
+  const tokens = await issueOidcIdTokenAndAccessToken({
+    prisma: prisma2,
+    user,
+    client,
+    scope: authCode.scope,
+    storeId: authCode.storeId,
+    resource: resource || authCode.resource,
+    nonce: authCode.nonce,
+    acr: authCode.acr,
+    amr: authCode.amr,
+    authTime: authCode.authTime
+  });
+  await insertOAuthAuditLogInRepo(prisma2, {
+    actorUserId: user.id,
+    clientId: client.clientId,
+    action: "TOKEN_ISSUED",
+    targetType: "oauth_client",
+    targetId: client.clientId,
+    ip: getRequestClientIp(req),
+    userAgent: req.headers["user-agent"] || null,
+    metadata: { grantType: "authorization_code", scope: authCode.scope, amr: authCode.amr }
+  });
+  return { ok: true, tokens };
+}
+async function exchangeRefreshGrant(params) {
+  const { prisma: prisma2, req, client, refreshToken, resource } = params;
+  const stored = await findOAuthTokenByRawInRepo(prisma2, refreshToken);
+  if (!stored || stored.tokenType !== "refresh") {
+    return { ok: false, error: "invalid_grant", description: "refresh_token inv\xE1lido." };
+  }
+  if (stored.clientId !== client.clientId) {
+    return { ok: false, error: "invalid_grant", description: "refresh_token no pertenece al cliente." };
+  }
+  if (stored.revokedAt) {
+    await revokeTokenFamilyInRepo(prisma2, stored.familyId);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: stored.userId,
+      clientId: client.clientId,
+      action: "REFRESH_TOKEN_REUSE_DETECTED",
+      targetType: "token_family",
+      targetId: stored.familyId,
+      ip: getRequestClientIp(req),
+      userAgent: req.headers["user-agent"] || null
+    });
+    return { ok: false, error: "invalid_grant", description: "refresh_token reutilizado o revocado." };
+  }
+  if (stored.expiresAt <= /* @__PURE__ */ new Date()) {
+    return { ok: false, error: "invalid_grant", description: "refresh_token expirado." };
+  }
+  await revokeSingleOAuthTokenInRepo(prisma2, refreshToken);
+  const user = await findUserIdentityByIdInRepo(prisma2, stored.userId);
+  if (!user || !user.isActive) {
+    return { ok: false, error: "invalid_grant", description: "Usuario inactivo o no encontrado." };
+  }
+  const tokens = await issueOidcIdTokenAndAccessToken({
+    prisma: prisma2,
+    user,
+    client,
+    scope: stored.scope,
+    storeId: stored.storeId,
+    resource: resource || stored.resource,
+    amr: user.mfaEnabled ? ["pwd", "otp"] : ["pwd"],
+    authTime: /* @__PURE__ */ new Date(),
+    familyId: stored.familyId,
+    rotatedFromId: stored.id
+  });
+  await insertOAuthAuditLogInRepo(prisma2, {
+    actorUserId: user.id,
+    clientId: client.clientId,
+    action: "TOKEN_REFRESHED",
+    targetType: "token_family",
+    targetId: stored.familyId,
+    ip: getRequestClientIp(req),
+    userAgent: req.headers["user-agent"] || null
+  });
+  return { ok: true, tokens };
+}
+async function generateMfaEnrollmentBundle(prisma2, user) {
+  const secret = generateTotpSecret();
+  const otpauthUri = buildTotpOtpAuthUri({
+    email: user.email,
+    secret,
+    issuerLabel: "Lidini"
+  });
+  const qrDataUrl = await QRCode.toDataURL(otpauthUri, { width: 220, margin: 2 });
+  await updateUserMfaInRepo(prisma2, user.id, {
+    mfaSecretEncrypted: encryptOidcSecret(secret),
+    mfaEnabled: user.mfaEnabled
+  });
+  return { secret, otpauthUri, qrDataUrl };
+}
+async function verifyAndActivateUserTotp(params) {
+  if (!params.user.mfaSecretEncrypted) {
+    return { ok: false, error: "Primero genera un c\xF3digo QR en configuraci\xF3n de seguridad." };
+  }
+  let plainSecret = "";
+  try {
+    plainSecret = decryptOidcSecret(params.user.mfaSecretEncrypted);
+  } catch {
+    return { ok: false, error: "No se pudo validar tu configuraci\xF3n de seguridad." };
+  }
+  if (!verifyTotpCode(plainSecret, params.code)) {
+    await insertOAuthAuditLogInRepo(params.prisma, {
+      actorUserId: params.user.id,
+      action: "MFA_VERIFICATION_FAILED",
+      ip: getRequestClientIp(params.req),
+      userAgent: params.req.headers["user-agent"] || null
+    });
+    return { ok: false, error: "El c\xF3digo de 6 d\xEDgitos no es v\xE1lido o expir\xF3." };
+  }
+  const now = /* @__PURE__ */ new Date();
+  await updateUserMfaInRepo(params.prisma, params.user.id, {
+    mfaEnabled: true,
+    mfaVerifiedAt: now
+  });
+  if (params.idpSessionToken) {
+    await upgradeIdpSessionMfaInRepo(params.prisma, params.idpSessionToken);
+  }
+  await insertOAuthAuditLogInRepo(params.prisma, {
+    actorUserId: params.user.id,
+    action: "MFA_VERIFIED",
+    ip: getRequestClientIp(params.req),
+    userAgent: params.req.headers["user-agent"] || null
+  });
+  return { ok: true };
+}
+function buildLocalOidcSessionCookieValue(hostGroup, payload) {
+  const purpose = hostGroup === "admin" ? "lidini_admin_session_v1" : "lidini_app_session_v1";
+  return sealSignedEnvelope(purpose, payload);
+}
+function readLocalOidcSessionFromReq(req, hostGroup) {
+  const cookieName = hostGroup === "admin" ? ADMIN_SESSION_COOKIE : APP_SESSION_COOKIE;
+  const purpose = hostGroup === "admin" ? "lidini_admin_session_v1" : "lidini_app_session_v1";
+  const raw = req.cookies?.[cookieName];
+  const parsed = openSignedEnvelope(purpose, raw);
+  if (!parsed) return null;
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof parsed.exp !== "number" || parsed.exp <= nowSec) return null;
+  return parsed;
+}
+function isAdminSessionReauthFresh(session) {
+  if (!session) return false;
+  if (session.role !== "super_admin") return false;
+  if (!session.mfaVerified || !Array.isArray(session.amr) || !session.amr.includes("otp")) {
+    return false;
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  return nowSec - session.authTime <= ADMIN_REAUTH_MAX_AGE_SECONDS;
+}
+function sealOidcTxCookie(payload) {
+  return sealSignedEnvelope("lidini_oidc_tx_v1", payload);
+}
+function openOidcTxCookie(req, cookieName = OIDC_TX_COOKIE) {
+  const raw = req.cookies?.[cookieName];
+  const parsed = openSignedEnvelope(
+    "lidini_oidc_tx_v1",
+    raw
+  );
+  if (!parsed) return null;
+  if (typeof parsed.exp !== "number" || parsed.exp <= Math.floor(Date.now() / 1e3)) {
+    return null;
+  }
+  return parsed;
+}
+function resolveIdpSessionTokenFromReq(req) {
+  return String(req.cookies?.[IDP_SESSION_COOKIE] || "").trim();
+}
+async function getActiveIdpContext(prisma2, req) {
+  const token = resolveIdpSessionTokenFromReq(req);
+  if (!token) return null;
+  const session = await findValidIdpSessionInRepo(prisma2, token);
+  if (!session) return null;
+  const user = await findUserIdentityByIdInRepo(prisma2, session.userId);
+  if (!user || !user.isActive) return null;
+  return { token, session, user };
+}
+function parseHostGroupFromReq(req) {
+  const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+  return parseHostHeader(rawHost);
+}
+
 // server/modules/auth/authService.ts
 var cachedJwks = null;
 var jwksFetchedAt = 0;
@@ -26125,6 +27780,52 @@ function createExpressSupabaseClient(req, res, options) {
   });
 }
 async function extractVerifiedUser(req, res) {
+  const hostCtx = parseHostGroupFromReq(req);
+  if (hostCtx.group === "admin") {
+    const adminOidc = readLocalOidcSessionFromReq(req, "admin");
+    if (!adminOidc) return null;
+    req.oidcSession = adminOidc;
+    req.oidcGroup = "admin";
+    return {
+      id: adminOidc.sub,
+      email: adminOidc.email,
+      user_metadata: { full_name: adminOidc.name },
+      app_metadata: { role: adminOidc.role }
+    };
+  }
+  if (hostCtx.group === "app") {
+    const appOidc = readLocalOidcSessionFromReq(req, "app");
+    if (appOidc) {
+      req.oidcSession = appOidc;
+      req.oidcGroup = "app";
+      return {
+        id: appOidc.sub,
+        email: appOidc.email,
+        user_metadata: { full_name: appOidc.name },
+        app_metadata: { role: appOidc.role }
+      };
+    }
+    return null;
+  }
+  if (hostCtx.group === "preview") {
+    const previewAdmin = readLocalOidcSessionFromReq(req, "admin");
+    const previewApp = readLocalOidcSessionFromReq(req, "app");
+    const isExplicitAdminPath = req.path.startsWith("/admin") || req.path.startsWith("/api/admin");
+    const isExplicitAppPath = req.path.startsWith("/auth") || req.path.startsWith("/api/auth");
+    const isAdminReferer = String(req.headers.referer || "").includes("/admin");
+    const useAdminSession = isExplicitAdminPath || !isExplicitAppPath && isAdminReferer && Boolean(previewAdmin);
+    const chosen = useAdminSession ? previewAdmin : previewApp;
+    if (chosen) {
+      req.oidcSession = chosen;
+      req.oidcGroup = useAdminSession ? "admin" : "app";
+      return {
+        id: chosen.sub,
+        email: chosen.email,
+        user_metadata: { full_name: chosen.name },
+        app_metadata: { role: chosen.role }
+      };
+    }
+  }
   const hasAuthCookie = Object.keys(req.cookies || {}).some(
     (k) => k.startsWith("sb-") || k.includes("auth-token") || k.includes("supabase")
   );
@@ -26204,7 +27905,7 @@ function createApiAuthContextMiddleware() {
       "Cache-Control",
       isCacheablePublicGet ? "public, max-age=15, stale-while-revalidate=30" : "no-store"
     );
-    if (p === "/auth/login" || p === "/auth/register" || p === "/auth/register-user" || p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/" || p.startsWith("/storefront/") || p === "/mcp" || p.startsWith("/mcp/")) {
+    if (p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/" || p.startsWith("/storefront/") || p === "/mcp" || p.startsWith("/mcp/")) {
       return next();
     }
     try {
@@ -26219,9 +27920,21 @@ function createApiAuthContextMiddleware() {
   };
 }
 async function getVerifiedAdminUser(prisma2, req, res) {
+  const hostCtx = parseHostGroupFromReq(req);
   const user = req._authChecked ? req.authUser : await extractVerifiedUser(req, res);
   if (!user) {
     return { authorized: false, error: "No autenticado o sesi\xF3n expirada", status: 401 };
+  }
+  const oidcSession = req.oidcSession;
+  if (hostCtx.group === "admin" || req.oidcGroup === "admin") {
+    if (!oidcSession || !isAdminSessionReauthFresh(oidcSession)) {
+      return {
+        authorized: false,
+        reauthRequired: true,
+        error: "Se requiere verificaci\xF3n MFA y reautenticaci\xF3n reciente.",
+        status: 401
+      };
+    }
   }
   const cleanEmail = (user.email || "").toLowerCase().trim();
   const cachedDbUser = getCachedDbUser(user.id);
@@ -26235,9 +27948,19 @@ async function getVerifiedAdminUser(prisma2, req, res) {
   if (dbUser.role !== "admin" && dbUser.role !== "superadmin") {
     return {
       authorized: false,
-      error: "Acceso denegado: Se requieren permisos de administrador",
+      error: "Acceso denegado: Se requieren permisos de super_admin",
       status: 403
     };
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    void insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: dbUser.id,
+      action: `ADMIN_${req.method}_${req.path}`,
+      targetType: "admin_route",
+      targetId: req.path,
+      ip: String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""),
+      userAgent: req.headers["user-agent"] || null
+    });
   }
   return { authorized: true, user: dbUser };
 }
@@ -26512,7 +28235,7 @@ async function completePendingStoreForUser(prisma2, auth, storeInput) {
     }
     const bonusAmount = isAdditional ? 0 : saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15;
     const resolvedFreePlanId = freePlanId || "plan_gratuito";
-    const newStoreId = existingUserStore ? crypto10.randomUUID() : auth.user.id;
+    const newStoreId = existingUserStore ? crypto12.randomUUID() : auth.user.id;
     const personalization = deriveStorePersonalization(cleanCategory, onboardingProfile);
     try {
       const newStore = await createStoreAtomicOnRegister(prisma2, {
@@ -26605,454 +28328,6 @@ async function completePendingStoreForUser(prisma2, auth, storeInput) {
   return {
     status: 404,
     body: { success: false, error: "Tienda no encontrada para este usuario." }
-  };
-}
-async function registerUserAndStore(params) {
-  const { prisma: prisma2, req, res, body } = params;
-  const {
-    businessName,
-    username,
-    category,
-    whatsappNumber,
-    personalPhone,
-    country,
-    email,
-    password
-  } = body || {};
-  if (!businessName || !username || !category || !whatsappNumber || !email || !password) {
-    return {
-      status: 400,
-      body: { success: false, error: "Por favor completa todos los campos requeridos." }
-    };
-  }
-  const cleanEmail = String(email).trim().toLowerCase();
-  const cleanPassword = String(password).trim();
-  const usernameCheck = validarNombre(String(username));
-  const cleanUsername = usernameCheck.normalized;
-  const cleanBusinessName = String(businessName).trim();
-  const cleanCategory = String(category).trim();
-  const cleanWhatsapp = String(whatsappNumber).trim();
-  const cleanPhone = String(personalPhone || whatsappNumber).trim();
-  const cleanCountry = String(country || "Per\xFA").trim();
-  if (!usernameCheck.valid) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: usernameCheck.error || "El nombre de usuario/enlace no es v\xE1lido."
-      }
-    };
-  }
-  if (cleanPassword.length < 8) {
-    return {
-      status: 400,
-      body: { success: false, error: "La contrase\xF1a debe tener al menos 8 caracteres." }
-    };
-  }
-  const { existingStore, existingStoreForEmail, userAlreadyExists, saasWelcomeBonus, freePlanId } = await checkRegisterPreconditions(prisma2, cleanUsername, cleanEmail);
-  const regStartedAt = Date.now();
-  const supabaseClient = createExpressSupabaseClient(req, res, {
-    ignoreRequestCookies: true,
-    skipCodeVerifierCookies: true
-  });
-  const formatStoreResponse = (s) => ({
-    id: s.id,
-    businessName: s.businessName,
-    username: s.username,
-    description: s.description || "",
-    category: s.category || "",
-    whatsappNumber: s.whatsappNumber || "",
-    personalPhone: s.personalPhone || "",
-    country: s.country || "Per\xFA",
-    email: s.email || cleanEmail,
-    balance: Number(s.balance) || 0,
-    primaryColor: s.primaryColor || "#1e5144",
-    highlightMessage: s.highlightMessage || "\xA1Bienvenido a nuestra tienda online!"
-  });
-  const recoverExistingUserSessionAndStore = async () => {
-    let signInData = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { data, error } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword }).catch(() => ({ data: null, error: null }));
-      if (data?.user && data?.session) {
-        signInData = data;
-        break;
-      }
-      const msg = (error?.message || "").toLowerCase();
-      if (attempt < 2 && (msg.includes("email not confirmed") || msg.includes("email_not_confirmed") || msg.includes("invalid login"))) {
-        await new Promise((r) => setTimeout(r, 900));
-        continue;
-      }
-      break;
-    }
-    if (!signInData?.user || !signInData?.session) return null;
-    let matchedStore = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      matchedStore = await findRecoveryStoreForUser(prisma2, signInData.user.id, cleanEmail);
-      if (matchedStore) break;
-      if (attempt < 2) await new Promise((r) => setTimeout(r, 850));
-    }
-    return { signInData, matchedStore };
-  };
-  const recentlyCreatedMatchingStore = existingStoreForEmail && existingStoreForEmail.username === cleanUsername && existingStoreForEmail.createdAt && Date.now() - new Date(existingStoreForEmail.createdAt).getTime() < 5 * 60 * 1e3 ? existingStoreForEmail : null;
-  if (recentlyCreatedMatchingStore) {
-    let { data: retrySignIn, error: retrySignInErr } = await supabaseClient.auth.signInWithPassword({
-      email: cleanEmail,
-      password: cleanPassword
-    });
-    if (retrySignInErr && (retrySignInErr.message || "").toLowerCase().includes("email not confirmed")) {
-      await confirmAuthUserEmailByEmail(prisma2, cleanEmail);
-      const retried = await supabaseClient.auth.signInWithPassword({
-        email: cleanEmail,
-        password: cleanPassword
-      });
-      retrySignIn = retried.data;
-      retrySignInErr = retried.error;
-    }
-    if (!retrySignInErr && retrySignIn?.session) {
-      console.log(
-        "[auth/register] Idempotent recovery -> /welcome:",
-        cleanEmail,
-        recentlyCreatedMatchingStore.username,
-        `${Date.now() - regStartedAt}ms`
-      );
-      return {
-        status: 200,
-        body: {
-          success: true,
-          store: formatStoreResponse(recentlyCreatedMatchingStore),
-          slug: recentlyCreatedMatchingStore.username,
-          session: retrySignIn.session
-        }
-      };
-    }
-  }
-  if (existingStore) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: `El nombre de usuario/enlace "${cleanUsername}" ya se encuentra registrado por otra tienda. Elige otro por favor.`
-      }
-    };
-  }
-  if (existingStoreForEmail) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: "Este correo electr\xF3nico ya tiene una tienda registrada. Por favor inicia sesi\xF3n con tu contrase\xF1a."
-      }
-    };
-  }
-  let userId;
-  let authSession = null;
-  if (userAlreadyExists) {
-    const { data: signInData, error: signInErr } = await supabaseClient.auth.signInWithPassword({
-      email: cleanEmail,
-      password: cleanPassword
-    });
-    if (signInErr || !signInData?.user) {
-      const errLower = (signInErr?.message || "").toLowerCase();
-      if (errLower.includes("email not confirmed") || errLower.includes("email_not_confirmed")) {
-        return {
-          status: 400,
-          body: {
-            success: false,
-            error: "Este correo ya tiene una cuenta pendiente de confirmaci\xF3n. Revisa tu bandeja o intenta iniciar sesi\xF3n."
-          }
-        };
-      }
-      return {
-        status: 400,
-        body: {
-          success: false,
-          error: "Este correo ya tiene una cuenta creada. Ingresa tu contrase\xF1a correcta para crear y activar tu tienda."
-        }
-      };
-    }
-    userId = signInData.user.id;
-    authSession = signInData.session;
-  } else {
-    const { data: authData, error: authError } = await supabaseClient.auth.signUp({
-      email: cleanEmail,
-      password: cleanPassword,
-      options: {
-        data: {
-          pending_store: {
-            username: cleanUsername,
-            businessName: cleanBusinessName,
-            category: cleanCategory,
-            country: cleanCountry,
-            whatsapp: cleanWhatsapp,
-            phone: cleanPhone
-          }
-        }
-      }
-    });
-    if (authError) {
-      const errLower = (authError.message || "").toLowerCase();
-      if (errLower.includes("database error saving new user") || errLower.includes("already") || errLower.includes("duplicate")) {
-        await new Promise((r) => setTimeout(r, 800));
-        const recovered = await recoverExistingUserSessionAndStore();
-        if (recovered?.matchedStore) {
-          console.log(
-            "[auth/register] Recovered authError race -> /welcome:",
-            cleanEmail,
-            recovered.matchedStore.username
-          );
-          return {
-            status: 200,
-            body: {
-              success: true,
-              store: formatStoreResponse(recovered.matchedStore),
-              slug: recovered.matchedStore.username,
-              session: recovered.signInData.session
-            }
-          };
-        }
-        if (recovered?.signInData?.user) {
-          userId = recovered.signInData.user.id;
-          authSession = recovered.signInData.session;
-        } else {
-          return {
-            status: 400,
-            body: {
-              success: false,
-              error: authError.message || "Error al crear la cuenta en el servicio de autenticaci\xF3n."
-            }
-          };
-        }
-      } else {
-        return {
-          status: 400,
-          body: {
-            success: false,
-            error: authError.message || "Error al crear la cuenta en el servicio de autenticaci\xF3n."
-          }
-        };
-      }
-    } else if (!authData?.user) {
-      return {
-        status: 400,
-        body: {
-          success: false,
-          error: "No se pudo crear la cuenta de usuario."
-        }
-      };
-    } else if (!authData.user.identities || authData.user.identities.length === 0) {
-      const recovered = await recoverExistingUserSessionAndStore();
-      if (recovered?.matchedStore) {
-        console.log(
-          "[auth/register] Recovered concurrent signup -> /welcome:",
-          cleanEmail,
-          recovered.matchedStore.username
-        );
-        return {
-          status: 200,
-          body: {
-            success: true,
-            store: formatStoreResponse(recovered.matchedStore),
-            slug: recovered.matchedStore.username,
-            session: recovered.signInData.session
-          }
-        };
-      }
-      if (recovered?.signInData?.user && recovered?.signInData?.session) {
-        userId = recovered.signInData.user.id;
-        authSession = recovered.signInData.session;
-      } else {
-        console.warn("[auth/register] Email already registered (identities empty):", cleanEmail);
-        return {
-          status: 400,
-          body: {
-            success: false,
-            error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n con tu contrase\xF1a."
-          }
-        };
-      }
-    } else {
-      userId = authData.user.id;
-      authSession = authData.session ?? null;
-      if (!authSession) {
-        await confirmAuthUserEmailById(prisma2, userId);
-        const { data: signInData } = await supabaseClient.auth.signInWithPassword({
-          email: cleanEmail,
-          password: cleanPassword
-        }).catch(() => ({ data: null }));
-        if (signInData?.session) {
-          authSession = signInData.session;
-        }
-      }
-    }
-  }
-  const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15;
-  const resolvedFreePlanId = freePlanId || "plan_gratuito";
-  let newStore;
-  try {
-    newStore = await createStoreAtomicOnRegister(prisma2, {
-      userId,
-      cleanEmail,
-      cleanUsername,
-      cleanBusinessName,
-      cleanCategory,
-      cleanCountry,
-      cleanWhatsapp,
-      cleanPhone,
-      bonusAmount,
-      resolvedFreePlanId
-    });
-  } catch (txErr) {
-    if (txErr?.code === "P2002" || txErr?.meta?.code === "23505" || /unique constraint|duplicate key/i.test(String(txErr?.message || ""))) {
-      const concurrentStore = await findConcurrentStoreByUserId(prisma2, userId);
-      if (concurrentStore) {
-        primeUserCache({ id: userId, email: cleanEmail, role: "user", isActive: true });
-        console.log(
-          "[auth/register] Recovered store creation race -> /welcome:",
-          cleanEmail,
-          concurrentStore.username
-        );
-        return {
-          status: 200,
-          body: {
-            success: true,
-            store: formatStoreResponse(concurrentStore),
-            slug: concurrentStore.username,
-            session: authSession
-          }
-        };
-      }
-    }
-    throw txErr;
-  }
-  primeUserCache({ id: userId, email: cleanEmail, role: "user", isActive: true });
-  console.log(
-    "[auth/register] Success -> /welcome:",
-    cleanEmail,
-    newStore.username,
-    `${Date.now() - regStartedAt}ms`
-  );
-  return {
-    status: 200,
-    body: {
-      success: true,
-      store: formatStoreResponse(newStore),
-      slug: newStore.username,
-      session: authSession
-    }
-  };
-}
-async function registerUserAccount(params) {
-  const { prisma: prisma2, req, res, body } = params;
-  const cleanName = String(body.fullName || "").trim();
-  const cleanEmail = String(body.email || "").trim().toLowerCase();
-  const cleanPassword = String(body.password || "").trim();
-  const rawPhone = String(body.phone || "").trim();
-  const cleanCountryCode = String(body.countryCode || "+51").trim();
-  const fullPhone = rawPhone ? rawPhone.startsWith("+") ? rawPhone : `${cleanCountryCode} ${rawPhone}`.trim() : "";
-  if (cleanName.length < 2 || !cleanEmail || !cleanEmail.includes("@")) {
-    return {
-      status: 400,
-      body: { success: false, error: "Por favor completa tu nombre y un correo electr\xF3nico v\xE1lido." }
-    };
-  }
-  if (cleanPassword.length < 8) {
-    return {
-      status: 400,
-      body: { success: false, error: "La contrase\xF1a debe tener al menos 8 caracteres." }
-    };
-  }
-  const alreadyExists = await checkUserEmailExists(prisma2, cleanEmail);
-  if (alreadyExists) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n."
-      }
-    };
-  }
-  const supabaseClient = createExpressSupabaseClient(req, res, {
-    ignoreRequestCookies: true,
-    skipCodeVerifierCookies: true
-  });
-  const { data: authData, error: authError } = await supabaseClient.auth.signUp({
-    email: cleanEmail,
-    password: cleanPassword,
-    options: {
-      data: {
-        full_name: cleanName,
-        name: cleanName,
-        ...fullPhone ? { phone: fullPhone } : {}
-      }
-    }
-  });
-  if (authError) {
-    const errLower = (authError.message || "").toLowerCase();
-    if (errLower.includes("already") || errLower.includes("duplicate")) {
-      return {
-        status: 400,
-        body: {
-          success: false,
-          error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n."
-        }
-      };
-    }
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: authError.message || "No se pudo crear la cuenta de usuario."
-      }
-    };
-  }
-  if (!authData?.user) {
-    return {
-      status: 400,
-      body: { success: false, error: "No se pudo crear la cuenta de usuario." }
-    };
-  }
-  if (!authData.user.identities || authData.user.identities.length === 0) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n."
-      }
-    };
-  }
-  const userId = authData.user.id;
-  let authSession = authData.session ?? null;
-  if (!authSession) {
-    await confirmAuthUserEmailById(prisma2, userId);
-    const { data: signInData } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword }).catch(() => ({ data: null }));
-    if (signInData?.session) {
-      authSession = signInData.session;
-    }
-  }
-  const dbUser = await upsertUserProfileOnSignup(prisma2, {
-    userId,
-    cleanEmail,
-    fullName: cleanName,
-    phone: fullPhone,
-    countryCode: cleanCountryCode
-  });
-  if (dbUser) {
-    primeUserCache(dbUser, userId);
-  }
-  const hasPhone = fullPhone.replace(/\D/g, "").length >= 6;
-  return {
-    status: 200,
-    body: {
-      success: true,
-      user: dbUser || { id: userId, email: cleanEmail, role: "user", isActive: true },
-      email: cleanEmail,
-      fullName: cleanName,
-      phone: fullPhone,
-      phoneCountryCode: cleanCountryCode,
-      hasPhone,
-      hasCompletedOnboarding: false,
-      session: authSession
-    }
   };
 }
 function buildUserOnboardingFlags(dbUser, authUser) {
@@ -27156,122 +28431,6 @@ async function saveOnboardingProgressForUser(prisma2, auth, input) {
         completedSteps: profile.completedSteps || 0,
         completedAt: profile.completedAt ? profile.completedAt.toISOString() : null
       }
-    }
-  };
-}
-async function loginUserAndLoadStore(params) {
-  const { prisma: prisma2, req, res, email, password } = params;
-  const cleanEmail = String(email).trim().toLowerCase();
-  const supabaseClient = createExpressSupabaseClient(req, res, {
-    ignoreRequestCookies: true,
-    skipCodeVerifierCookies: true
-  });
-  const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
-    email: cleanEmail,
-    password: String(password).trim()
-  });
-  if (authError || !authData?.user) {
-    return {
-      status: 401,
-      body: {
-        success: false,
-        error: authError?.message || "Correo o contrase\xF1a incorrectos."
-      }
-    };
-  }
-  const user = authData.user;
-  let [dbUser, fullStore] = await Promise.all([
-    findDbUserByIdOrEmail(prisma2, user.id, cleanEmail),
-    fetchFullStoreByOwner(prisma2, user.id, cleanEmail)
-  ]);
-  if (!dbUser) {
-    dbUser = await upsertDbUserSafe(prisma2, user.id, cleanEmail);
-  }
-  if (dbUser) {
-    primeUserCache(dbUser);
-  }
-  if (!fullStore && dbUser && dbUser.id !== user.id) {
-    fullStore = await fetchFullStoreByOwner(prisma2, user.id, cleanEmail, dbUser.id);
-  }
-  let store = fullStore ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName } : null;
-  if (!store) {
-    const metaRows = await fetchPendingStoreAndSaasMetaForUser(prisma2, user.id);
-    const pendingStore = metaRows?.[0]?.rawMeta?.pending_store;
-    if (pendingStore && pendingStore.businessName) {
-      try {
-        const pUsername = String(pendingStore.username || "").toLowerCase().trim().replace(/[^a-z0-9_-]/g, "") || `tienda-${Date.now().toString(36)}`;
-        const pBusiness = String(pendingStore.businessName || "Mi Tienda").trim();
-        const pCategory = String(pendingStore.category || "General").trim();
-        const pWhatsapp = String(pendingStore.whatsapp || "").trim();
-        const pPhone = String(pendingStore.phone || pWhatsapp).trim();
-        const pCountry = String(pendingStore.country || "Per\xFA").trim();
-        const bonusAmount = metaRows?.[0]?.welcomeBonusPEN != null ? Math.max(0, Number(metaRows[0].welcomeBonusPEN) || 0) : 15;
-        const freePlanId = metaRows?.[0]?.freePlanId || "plan_gratuito";
-        store = await createPendingStoreOnLogin(prisma2, {
-          userId: user.id,
-          cleanEmail,
-          pUsername,
-          pBusiness,
-          pCategory,
-          pCountry,
-          pWhatsapp,
-          pPhone,
-          bonusAmount,
-          freePlanId
-        });
-        if (store?.username) {
-          fullStore = await fetchFullStoreBySlug(prisma2, store.username);
-        }
-      } catch (e) {
-        console.warn("Auto-creation of pending_store failed during login:", e?.message);
-      }
-    }
-  }
-  const { stores, memberStoreRoles, storeCreationQuota } = await findUserStoresAndQuota(
-    prisma2,
-    user.id,
-    cleanEmail,
-    dbUser?.id
-  );
-  if (!fullStore && stores.length > 0) {
-    const firstActive = stores.find((s) => s.membershipStatus === "active");
-    if (firstActive?.username) {
-      fullStore = await fetchFullStoreBySlug(prisma2, firstActive.username);
-      if (fullStore) {
-        store = {
-          id: fullStore.id,
-          username: fullStore.username,
-          businessName: fullStore.businessName
-        };
-      }
-    }
-  }
-  if (dbUser) {
-    primeUserCache({ ...dbUser, memberStoreRoles }, user.id);
-  }
-  const isAdmin = dbUser?.role === "admin" || dbUser?.role === "superadmin";
-  const slug = store?.username || "";
-  const currentUserAccessRole = store ? fullStore?.userId === user.id || fullStore?.userId === dbUser?.id ? "Propietario" : memberStoreRoles[store.id] || (isAdmin ? "Admin" : "Propietario") : "Propietario";
-  const responseFullStore = fullStore ? redactStorePayloadForAccessRole(
-    { ...fullStore, currentUserAccessRole },
-    currentUserAccessRole
-  ) : void 0;
-  const onboardingFlags = buildUserOnboardingFlags(dbUser, user);
-  return {
-    status: 200,
-    body: {
-      success: true,
-      user: dbUser || { id: user.id, email: user.email, role: "user" },
-      store,
-      stores,
-      storeCreationQuota,
-      currentUserAccessRole,
-      fullStore: responseFullStore,
-      slug,
-      isAdmin,
-      noStore: !slug && !isAdmin && stores.length === 0,
-      ...onboardingFlags,
-      session: authData.session
     }
   };
 }
@@ -27583,6 +28742,8 @@ function logoutAuthSession(req, res) {
     });
     res.clearCookie(name, { path: "/" });
   }
+  clearHostOnlyCookie(req, res, APP_SESSION_COOKIE);
+  clearHostOnlyCookie(req, res, ADMIN_SESSION_COOKIE);
 }
 async function getStoreAccessSummaryForAgent(prisma2, storeId) {
   const store = await findStoreAccessSummary(prisma2, storeId);
@@ -27993,7 +29154,7 @@ function serializePublicStorefront(store) {
   } = store;
   const activePublicPromotions = Array.isArray(rawPromotions) ? rawPromotions.filter((p) => p && p.isActive !== false) : [];
   const activePublicZones = normalizeShippingZonesForRead(
-    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z21) => z21 && z21.isActive !== false) : []
+    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z23) => z23 && z23.isActive !== false) : []
   );
   const sanitizedPublicPaymentConfig = rawPaymentConfig ? {
     onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
@@ -28255,7 +29416,7 @@ async function getMiWebLiveContext(prisma2, storeId) {
   const outOfStockCount = visibleProds.filter((p) => p.productType === "Sin stock:").length;
   const consultCount = visibleProds.filter((p) => p.productType === "A consultar:").length;
   const deliveryTypesCount = shippingZonesList.reduce(
-    (sum, z21) => sum + (z21.deliveryTypes?.length || 0),
+    (sum, z23) => sum + (z23.deliveryTypes?.length || 0),
     0
   );
   const promoCodes = promotionsList.map((pr) => pr.code ? String(pr.code).trim().toUpperCase() : "").filter(Boolean);
@@ -28457,7 +29618,7 @@ function createMiWebRouter(deps) {
     isStoreOwnerOnly: isStoreOwnerOnly2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
-    fetchFullStoreBySlug: fetchFullStoreBySlug3,
+    fetchFullStoreBySlug: fetchFullStoreBySlug4,
     selfPauseReason
   } = deps;
   const requireWebManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
@@ -28465,7 +29626,7 @@ function createMiWebRouter(deps) {
   const serviceDeps = {
     prisma: prisma2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
-    fetchFullStoreBySlug: fetchFullStoreBySlug3,
+    fetchFullStoreBySlug: fetchFullStoreBySlug4,
     selfPauseReason
   };
   async function resolveAuthAndStore(req, res, cleanSlug, options = {}) {
@@ -31100,7 +32261,7 @@ function mapSqlRowToFullStore(r) {
     domains: Array.isArray(r.domains) ? r.domains : []
   };
 }
-async function fetchFullStoreBySlug(prisma2, cleanSlug) {
+async function fetchFullStoreBySlug2(prisma2, cleanSlug) {
   if (!process.env.DATABASE_URL) return null;
   const key = (cleanSlug || "").toLowerCase().trim();
   if (!key) return null;
@@ -31371,7 +32532,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
   storeSectionsInFlight.set(cacheKey, task);
   return task;
 }
-async function fetchFullStoreByOwner(prisma2, userId, cleanEmail, extraUserId) {
+async function fetchFullStoreByOwner2(prisma2, userId, cleanEmail, extraUserId) {
   if (!process.env.DATABASE_URL) return null;
   try {
     const row = await findFullStoreByOwnerRaw(prisma2, userId, cleanEmail, extraUserId);
@@ -31956,6 +33117,38 @@ async function saveStoreWorkspaceSettings(params) {
       connectedAt: validConnectedAt
     };
   }).filter((si) => Boolean(si.providerKey) && !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey)) : void 0;
+  if (apiKeys !== void 0) {
+    const planSnap = await resolveStorePlanSnapshot(prisma2, store.id, { skipCache: true });
+    if (planSnap.planKey !== "premium") {
+      const existingKeys = await prisma2.storeApiKey.findMany({
+        where: { storeId: store.id },
+        select: { id: true, keyHash: true, active: true, allowedOrigins: true }
+      });
+      const existingById = new Map(existingKeys.map((k) => [k.id, k]));
+      const existingByHash = new Map(existingKeys.map((k) => [k.keyHash, k]));
+      const attemptsRestrictedChange = apiKeys.some((ak) => {
+        const prev = ak.id && existingById.get(ak.id) || ak.keyHash && existingByHash.get(ak.keyHash) || void 0;
+        if (!prev) return true;
+        if (ak.active && !prev.active) return true;
+        if (ak.allowedOrigins !== void 0) {
+          const prevOrigins = [...prev.allowedOrigins || []].sort().join("|");
+          const nextOrigins = [...ak.allowedOrigins || []].sort().join("|");
+          if (prevOrigins !== nextOrigins) return true;
+        }
+        return false;
+      });
+      if (attemptsRestrictedChange) {
+        return {
+          status: 403,
+          body: {
+            success: false,
+            code: "PREMIUM_REQUIRED",
+            error: "Las integraciones con clave API est\xE1n disponibles solo en el Plan Premium."
+          }
+        };
+      }
+    }
+  }
   const syncRes = await saveWorkspaceSettingsInRepo(prisma2, {
     storeId: store.id,
     actorUserId: auth.dbUser?.id || auth.user?.id || null,
@@ -32216,27 +33409,6 @@ import { Router as Router2 } from "express";
 
 // server/modules/auth/authSchemas.ts
 import { z as z8 } from "zod";
-var registerAuthRequestSchema = z8.object({
-  businessName: z8.string().trim().min(1),
-  username: z8.string().trim().min(1),
-  category: z8.string().trim().min(1),
-  whatsappNumber: z8.string().trim().min(1),
-  personalPhone: z8.string().optional().nullable(),
-  country: z8.string().optional().nullable(),
-  email: z8.string().trim().min(1),
-  password: z8.string().trim().min(1)
-});
-var registerUserOnlySchema = z8.object({
-  fullName: z8.string().trim().min(2).max(120),
-  email: z8.string().trim().email().max(180),
-  phone: z8.string().trim().max(32).optional().nullable(),
-  countryCode: z8.string().trim().max(12).optional().nullable(),
-  password: z8.string().trim().min(8).max(128)
-});
-var loginAuthRequestSchema = z8.object({
-  email: z8.string().trim().min(1),
-  password: z8.string().trim().min(1)
-});
 var capturePhoneSchema = z8.object({
   phone: z8.string().trim().min(6).max(32),
   countryCode: z8.string().trim().min(2).max(12).default("+51")
@@ -32275,9 +33447,281 @@ var authStoreAccessSummaryToolArgsSchema = z8.object({});
 // server/modules/auth/authRouter.ts
 import { Router } from "express";
 
+// server/middleware/hostRouter.ts
+var STATIC_OR_VITE_PREFIXES = [
+  "/assets/",
+  "/uploads/",
+  "/@vite/",
+  "/@fs/",
+  "/@id/",
+  "/@react-refresh",
+  "/src/",
+  "/node_modules/",
+  "/dev-dist/"
+];
+var STATIC_ROOT_FILES = /* @__PURE__ */ new Set([
+  "/favicon.ico",
+  "/icon.svg",
+  "/apple-touch-icon.png",
+  "/pwa-192x192.png",
+  "/pwa-512x512.png",
+  "/pwa-maskable-512x512.png",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/sw-push.js",
+  "/registerSW.js",
+  "/robots.txt",
+  "/sitemap.xml"
+]);
+function isStaticAssetPath(pathname) {
+  if (STATIC_ROOT_FILES.has(pathname)) return true;
+  if (/^\/workbox-[^/]+\.js$/i.test(pathname)) return true;
+  if (STATIC_OR_VITE_PREFIXES.some((p) => pathname.startsWith(p))) return true;
+  if (/\.(?:js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|woff2?|ttf|eot|json)$/i.test(pathname)) {
+    if (!pathname.startsWith("/api/") && !pathname.startsWith("/.well-known/")) {
+      return true;
+    }
+  }
+  return false;
+}
+var ACCOUNTS_ALLOWED_UI_PATHS = /* @__PURE__ */ new Set([
+  "/",
+  "/signin",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/authorize",
+  "/oauth/authorize",
+  "/consent",
+  "/settings",
+  "/auth/callback",
+  "/auth/confirm",
+  "/auth/recovery",
+  "/auth/invite",
+  "/auth/email-change"
+]);
+function isAccountsPathAllowed(pathname) {
+  if (ACCOUNTS_ALLOWED_UI_PATHS.has(pathname)) return true;
+  if (pathname === "/.well-known/openid-configuration") return true;
+  if (pathname === "/oauth/end_session") return true;
+  if (pathname.startsWith("/api/idp/")) return true;
+  if (pathname.startsWith("/api/storefront/v1/oauth/")) return true;
+  if (pathname.startsWith("/api/auth/google/")) return true;
+  if (pathname === "/api/auth/oauth/callback") return true;
+  if (pathname === "/api/app-version") return true;
+  return false;
+}
+function isAdminPathAllowed(pathname) {
+  if (pathname === "/" || pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  if (pathname.startsWith("/api/admin/oidc/")) return true;
+  if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) return true;
+  if (pathname === "/api/app-version" || pathname === "/api/saas/config" || pathname === "/api/plans" || pathname === "/api/rubros" || pathname === "/api/news" || pathname === "/api/feedbacks" || pathname.startsWith("/api/media/") || pathname.startsWith("/api/r2/")) {
+    return true;
+  }
+  return false;
+}
+function isAppBlockedPath(pathname) {
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) return true;
+  if (pathname.startsWith("/api/admin/oidc/")) return true;
+  if (pathname === "/signin" || pathname === "/login" || pathname === "/register" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/reset-password" || pathname === "/verify-email" || pathname === "/authorize" || pathname === "/consent" || pathname === "/settings" || pathname === "/mcp" || pathname.startsWith("/mcp/") || pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || pathname.startsWith("/oauth/") || pathname.startsWith("/webhooks/") || pathname.startsWith("/api/webhooks/") || pathname.startsWith("/api/storefront/v1/") || pathname.startsWith("/.well-known/") || pathname.startsWith("/api/idp/") || pathname.startsWith("/api/oauth/")) {
+    return true;
+  }
+  return false;
+}
+var API_HOST_ALLOWED_PREFIXES = [
+  "/api/oauth/",
+  "/api/mcp",
+  "/api/storefront/",
+  "/api/webhooks/",
+  "/api/orders",
+  "/api/visits",
+  "/api/chatbot/webhook",
+  "/api/payments/mercadopago/oauth/callback",
+  "/api/app-version"
+];
+function isAllowedApiSubdomainPath(cleanPath) {
+  return cleanPath === "/.well-known/openid-configuration" || cleanPath.startsWith("/.well-known/oauth-protected-resource") || cleanPath.startsWith("/.well-known/oauth-authorization-server") || API_HOST_ALLOWED_PREFIXES.some(
+    (prefix) => prefix.endsWith("/") ? cleanPath.startsWith(prefix) : cleanPath === prefix || cleanPath.startsWith(`${prefix}/`)
+  );
+}
+function requireHostGroups(allowed) {
+  const allowedSet = new Set(allowed);
+  return (req, res, next) => {
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+    const hostCtx = parseHostHeader(rawHost);
+    if (!allowedSet.has(hostCtx.group)) {
+      return res.status(404).json({
+        success: false,
+        error: "Ruta no disponible en este servicio."
+      });
+    }
+    return next();
+  };
+}
+function applySecurityHeadersForGroup(req, res, group) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (isHttpsRequest(req)) {
+    res.setHeader(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains; preload"
+    );
+  }
+  if (group === "accounts" || group === "admin") {
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "object-src 'none'",
+        "frame-ancestors 'none'",
+        "form-action 'self' https:",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "img-src 'self' data: blob: https:",
+        "connect-src 'self' https: wss:"
+      ].join("; ")
+    );
+  }
+}
+function rewriteApiSubdomainUrl(req) {
+  const url = req.url || "/";
+  const qIdx = url.indexOf("?");
+  const rawPath = qIdx === -1 ? url : url.slice(0, qIdx);
+  const querySuffix = qIdx === -1 ? "" : url.slice(qIdx);
+  const cleanPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
+  if (cleanPath === "/mcp" || cleanPath.startsWith("/mcp/")) {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
+  if (cleanPath.startsWith("/oauth/")) {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
+  if (cleanPath.startsWith("/webhooks/")) {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
+  if (cleanPath.startsWith("/storefront/")) {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
+  if (cleanPath === "/orders" || cleanPath.startsWith("/orders/")) {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
+  if (cleanPath === "/visits") {
+    req.url = `/api${cleanPath}${querySuffix}`;
+    return true;
+  }
+  if (isAllowedApiSubdomainPath(cleanPath)) {
+    return true;
+  }
+  return false;
+}
+function createHostRouterMiddleware() {
+  return (req, res, next) => {
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+    const hostCtx = parseHostHeader(rawHost);
+    const group = hostCtx.group;
+    res.locals.hostContext = hostCtx;
+    res.locals.hostGroup = group;
+    res.setHeader("X-Lidini-Host-Group", group);
+    applySecurityHeadersForGroup(req, res, group);
+    const pathname = req.path.length > 1 ? req.path.replace(/\/+$/, "") : req.path || "/";
+    if (group === "preview") {
+      return next();
+    }
+    if (group === "api") {
+      const allowedApi = rewriteApiSubdomainUrl(req);
+      if (!allowedApi) {
+        return res.status(404).json({
+          success: false,
+          error: "Ruta no disponible."
+        });
+      }
+      return next();
+    }
+    if (isStaticAssetPath(pathname)) {
+      return next();
+    }
+    if (group === "accounts") {
+      if (!isAccountsPathAllowed(pathname)) {
+        if (pathname.startsWith("/api/")) {
+          return res.status(404).json({
+            success: false,
+            error: "Ruta no disponible."
+          });
+        }
+        return res.status(404).type("html").send(render404Html());
+      }
+      return next();
+    }
+    if (group === "admin") {
+      if (!isAdminPathAllowed(pathname)) {
+        if (pathname.startsWith("/api/")) {
+          return res.status(404).json({
+            success: false,
+            error: "Ruta no disponible."
+          });
+        }
+        return res.status(404).type("html").send(render404Html());
+      }
+      return next();
+    }
+    if (group === "app") {
+      if (isAppBlockedPath(pathname)) {
+        if (pathname.startsWith("/api/") || pathname.startsWith("/.well-known/")) {
+          return res.status(404).json({
+            success: false,
+            error: "Ruta no disponible."
+          });
+        }
+        return res.status(404).type("html").send(render404Html());
+      }
+      return next();
+    }
+    if (pathname.startsWith("/admin") || pathname.startsWith("/dashboard") || pathname.startsWith("/api/admin") || pathname.startsWith("/api/idp/") || pathname.startsWith("/api/oauth/") || pathname === "/signin" || pathname === "/register" || pathname === "/authorize" || pathname === "/consent") {
+      if (pathname.startsWith("/api/")) {
+        return res.status(404).json({ success: false, error: "Ruta API no encontrada" });
+      }
+      return res.status(404).type("html").send(render404Html());
+    }
+    return next();
+  };
+}
+function render404Html() {
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>P\xE1gina no encontrada \xB7 Lidini</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; }
+    .box { max-width: 440px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; text-align: center; }
+    .code { font-size: 13px; letter-spacing: 0.08em; color: #34d399; font-weight: 700; margin-bottom: 8px; }
+    h1 { font-size: 20px; margin: 0 0 10px; }
+    p { font-size: 14px; color: #94a3b8; margin: 0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="code">404</div>
+    <h1>P\xE1gina no encontrada</h1>
+    <p>Esta direcci\xF3n no est\xE1 disponible aqu\xED.</p>
+  </div>
+</body>
+</html>`;
+}
+
 // server/modules/auth/googleOAuthService.ts
-import crypto13 from "node:crypto";
-import { LRUCache as LRUCache5 } from "lru-cache";
+import crypto15 from "node:crypto";
+import { LRUCache as LRUCache4 } from "lru-cache";
 
 // server/modules/storefront_api/storefrontApiRepo.ts
 async function findPublishableApiKeyInRepo(prisma2, rawKey, keyHash) {
@@ -32593,129 +34037,158 @@ async function verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, params) {
   );
 }
 async function upsertCustomerAccountFromAuthInRepo(prisma2, input) {
-  return measureDb(
-    "storefrontApiRepo.upsertCustomerAccount",
-    () => prisma2.$transaction(async (tx) => {
-      const now = /* @__PURE__ */ new Date();
-      let existing = null;
-      if (input.googleSub) {
-        existing = await tx.customerAccount.findUnique({
-          where: { googleSub: input.googleSub }
+  await ensureCustomerPasswordColumnsInRepo(prisma2);
+  const runUpsert = () => prisma2.$transaction(async (tx) => {
+    const now = /* @__PURE__ */ new Date();
+    let existing = null;
+    if (input.googleSub) {
+      existing = await tx.customerAccount.findUnique({
+        where: { googleSub: input.googleSub }
+      });
+    }
+    if (!existing && input.emailNormalized) {
+      existing = await tx.customerAccount.findUnique({
+        where: { emailNormalized: input.emailNormalized }
+      });
+    }
+    if (!existing && input.phone) {
+      existing = await tx.customerAccount.findUnique({
+        where: { phone: input.phone }
+      });
+    }
+    if (existing) {
+      const patch = {};
+      if (input.phone && !existing.phone) {
+        const phoneTaken = await tx.customerAccount.findUnique({
+          where: { phone: input.phone },
+          select: { id: true }
         });
-      }
-      if (!existing && input.emailNormalized) {
-        existing = await tx.customerAccount.findUnique({
-          where: { emailNormalized: input.emailNormalized }
-        });
-      }
-      if (!existing && input.phone) {
-        existing = await tx.customerAccount.findUnique({
-          where: { phone: input.phone }
-        });
-      }
-      if (existing) {
-        const patch = {};
-        if (input.phone && !existing.phone) patch.phone = input.phone;
-        if (input.markPhoneVerified && input.phone && (!existing.phoneVerifiedAt || existing.phone === input.phone)) {
-          patch.phoneVerifiedAt = existing.phoneVerifiedAt || now;
+        if (!phoneTaken || phoneTaken.id === existing.id) {
+          patch.phone = input.phone;
         }
-        if (input.emailNormalized && !existing.emailNormalized) {
+      }
+      if (input.markPhoneVerified && input.phone && (!existing.phoneVerifiedAt || existing.phone === input.phone) && (existing.phone === input.phone || patch.phone === input.phone)) {
+        patch.phoneVerifiedAt = existing.phoneVerifiedAt || now;
+      }
+      if (input.emailNormalized && !existing.emailNormalized) {
+        const emailTaken = await tx.customerAccount.findUnique({
+          where: { emailNormalized: input.emailNormalized },
+          select: { id: true }
+        });
+        if (!emailTaken || emailTaken.id === existing.id) {
           patch.emailNormalized = input.emailNormalized;
         }
-        if (input.markEmailVerified && input.emailNormalized && (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized)) {
-          patch.emailVerifiedAt = existing.emailVerifiedAt || now;
-        }
-        if (input.googleSub && !existing.googleSub) patch.googleSub = input.googleSub;
-        if (input.fullName && !String(existing.fullName || "").trim()) {
-          patch.fullName = input.fullName.trim();
-        }
-        if (input.avatarUrl && !existing.avatarUrl) {
-          patch.avatarUrl = input.avatarUrl;
-        }
-        if (Object.keys(patch).length > 0) {
-          return tx.customerAccount.update({
-            where: { id: existing.id },
-            data: patch
-          });
-        }
-        return existing;
       }
-      return tx.customerAccount.create({
-        data: {
-          phone: input.phone || null,
-          phoneVerifiedAt: input.markPhoneVerified && input.phone ? now : null,
-          emailNormalized: input.emailNormalized || null,
-          emailVerifiedAt: input.markEmailVerified && input.emailNormalized ? now : null,
-          googleSub: input.googleSub || null,
-          fullName: String(input.fullName || "").trim(),
-          avatarUrl: input.avatarUrl || null
+      if (input.markEmailVerified && input.emailNormalized && (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized) && (existing.emailNormalized === input.emailNormalized || patch.emailNormalized === input.emailNormalized)) {
+        patch.emailVerifiedAt = existing.emailVerifiedAt || now;
+      }
+      if (input.googleSub && !existing.googleSub) {
+        const subTaken = await tx.customerAccount.findUnique({
+          where: { googleSub: input.googleSub },
+          select: { id: true }
+        });
+        if (!subTaken || subTaken.id === existing.id) {
+          patch.googleSub = input.googleSub;
         }
-      });
-    })
-  );
-}
-async function ensureStoreCustomerLinkedInRepo(prisma2, params) {
-  return measureDb(
-    "storefrontApiRepo.ensureStoreCustomerLinked",
-    () => prisma2.$transaction(async (tx) => {
-      const linked = await tx.storeCustomer.findUnique({
-        where: {
-          storeId_customerAccountId: {
-            storeId: params.storeId,
-            customerAccountId: params.customerAccountId
-          }
-        }
-      });
-      if (linked) {
-        const patch = { lastActivityAt: /* @__PURE__ */ new Date() };
-        if (params.name && !String(linked.name || "").trim()) patch.name = params.name.trim();
-        if (params.phone && !String(linked.phone || "").trim()) patch.phone = params.phone;
-        if (params.email && !String(linked.email || "").trim()) patch.email = params.email;
-        return tx.storeCustomer.update({
-          where: { id: linked.id },
+      }
+      if (input.fullName && !String(existing.fullName || "").trim()) {
+        patch.fullName = input.fullName.trim();
+      }
+      if (input.avatarUrl && !existing.avatarUrl) {
+        patch.avatarUrl = input.avatarUrl;
+      }
+      if (Object.keys(patch).length > 0) {
+        return tx.customerAccount.update({
+          where: { id: existing.id },
           data: patch
         });
       }
-      const phoneDigits = String(params.phone || "").replace(/\D/g, "");
-      const cleanEmail = String(params.email || "").trim().toLowerCase();
-      let candidate = null;
-      if (phoneDigits.length >= 7) {
-        candidate = await tx.storeCustomer.findFirst({
-          where: {
-            storeId: params.storeId,
-            customerAccountId: null,
-            OR: [
-              { phone: phoneDigits },
-              { phone: `+${phoneDigits}` },
-              ...phoneDigits.length > 8 ? [{ phone: { endsWith: phoneDigits.slice(-9) } }] : []
-            ]
-          },
-          orderBy: { createdAt: "asc" }
-        });
+      return existing;
+    }
+    return tx.customerAccount.create({
+      data: {
+        phone: input.phone || null,
+        phoneVerifiedAt: input.markPhoneVerified && input.phone ? now : null,
+        emailNormalized: input.emailNormalized || null,
+        emailVerifiedAt: input.markEmailVerified && input.emailNormalized ? now : null,
+        googleSub: input.googleSub || null,
+        fullName: String(input.fullName || "").trim(),
+        avatarUrl: input.avatarUrl || null
       }
-      if (!candidate && cleanEmail) {
-        candidate = await tx.storeCustomer.findFirst({
-          where: {
-            storeId: params.storeId,
-            customerAccountId: null,
-            email: { equals: cleanEmail, mode: "insensitive" }
-          },
-          orderBy: { createdAt: "asc" }
-        });
+    });
+  });
+  return measureDb("storefrontApiRepo.upsertCustomerAccount", async () => {
+    try {
+      return await runUpsert();
+    } catch (err) {
+      if (err?.code === "P2002") {
+        return runUpsert();
       }
-      if (candidate) {
-        return tx.storeCustomer.update({
-          where: { id: candidate.id },
-          data: {
-            customerAccountId: params.customerAccountId,
-            lastActivityAt: /* @__PURE__ */ new Date(),
-            ...params.name && !String(candidate.name || "").trim() ? { name: params.name.trim() } : {},
-            ...phoneDigits && !String(candidate.phone || "").trim() ? { phone: phoneDigits } : {},
-            ...cleanEmail && !String(candidate.email || "").trim() ? { email: cleanEmail } : {}
-          }
-        });
+      throw err;
+    }
+  });
+}
+async function ensureStoreCustomerLinkedInRepo(prisma2, params) {
+  const runLink = () => prisma2.$transaction(async (tx) => {
+    const linked = await tx.storeCustomer.findUnique({
+      where: {
+        storeId_customerAccountId: {
+          storeId: params.storeId,
+          customerAccountId: params.customerAccountId
+        }
       }
-      return tx.storeCustomer.create({
+    });
+    if (linked) {
+      const patch = { lastActivityAt: /* @__PURE__ */ new Date() };
+      if (params.name && !String(linked.name || "").trim()) patch.name = params.name.trim();
+      if (params.phone && !String(linked.phone || "").trim()) patch.phone = params.phone;
+      if (params.email && !String(linked.email || "").trim()) patch.email = params.email;
+      return tx.storeCustomer.update({
+        where: { id: linked.id },
+        data: patch
+      });
+    }
+    const phoneDigits = String(params.phone || "").replace(/\D/g, "");
+    const cleanEmail = String(params.email || "").trim().toLowerCase();
+    let candidate = null;
+    if (phoneDigits.length >= 7) {
+      candidate = await tx.storeCustomer.findFirst({
+        where: {
+          storeId: params.storeId,
+          customerAccountId: null,
+          OR: [
+            { phone: phoneDigits },
+            { phone: `+${phoneDigits}` },
+            ...phoneDigits.length > 8 ? [{ phone: { endsWith: phoneDigits.slice(-9) } }] : []
+          ]
+        },
+        orderBy: { createdAt: "asc" }
+      });
+    }
+    if (!candidate && cleanEmail) {
+      candidate = await tx.storeCustomer.findFirst({
+        where: {
+          storeId: params.storeId,
+          customerAccountId: null,
+          email: { equals: cleanEmail, mode: "insensitive" }
+        },
+        orderBy: { createdAt: "asc" }
+      });
+    }
+    if (candidate) {
+      return tx.storeCustomer.update({
+        where: { id: candidate.id },
+        data: {
+          customerAccountId: params.customerAccountId,
+          lastActivityAt: /* @__PURE__ */ new Date(),
+          ...params.name && !String(candidate.name || "").trim() ? { name: params.name.trim() } : {},
+          ...phoneDigits && !String(candidate.phone || "").trim() ? { phone: phoneDigits } : {},
+          ...cleanEmail && !String(candidate.email || "").trim() ? { email: cleanEmail } : {}
+        }
+      });
+    }
+    try {
+      return await tx.storeCustomer.create({
         data: {
           storeId: params.storeId,
           customerAccountId: params.customerAccountId,
@@ -32728,8 +34201,43 @@ async function ensureStoreCustomerLinkedInRepo(prisma2, params) {
           lastActivityAt: /* @__PURE__ */ new Date()
         }
       });
-    })
-  );
+    } catch (createErr) {
+      if (createErr?.code === "P2002" && phoneDigits) {
+        return tx.storeCustomer.create({
+          data: {
+            storeId: params.storeId,
+            customerAccountId: params.customerAccountId,
+            name: String(params.name || "").trim() || "Cliente web",
+            phone: null,
+            email: cleanEmail || null,
+            channel: "whatsapp",
+            optInStatus: "sin_confirmar",
+            optInSource: "storefront_api",
+            lastActivityAt: /* @__PURE__ */ new Date()
+          }
+        });
+      }
+      throw createErr;
+    }
+  });
+  return measureDb("storefrontApiRepo.ensureStoreCustomerLinked", async () => {
+    try {
+      return await runLink();
+    } catch (err) {
+      if (err?.code === "P2002") {
+        const existing = await prisma2.storeCustomer.findUnique({
+          where: {
+            storeId_customerAccountId: {
+              storeId: params.storeId,
+              customerAccountId: params.customerAccountId
+            }
+          }
+        });
+        if (existing) return existing;
+      }
+      throw err;
+    }
+  });
 }
 async function createCustomerSessionInRepo(prisma2, data) {
   return measureDb(
@@ -32748,6 +34256,7 @@ async function createCustomerSessionInRepo(prisma2, data) {
   );
 }
 async function rotateCustomerSessionAtomicInRepo(prisma2, params) {
+  await ensureCustomerPasswordColumnsInRepo(prisma2);
   return measureDb(
     "storefrontApiRepo.rotateSession",
     () => prisma2.$transaction(async (tx) => {
@@ -32797,6 +34306,17 @@ async function revokeCustomerSessionByHashInRepo(prisma2, tokenHash, storeId) {
   }).catch(() => {
   });
 }
+async function revokeAllCustomerSessionsInRepo(prisma2, customerAccountId, storeId) {
+  const res = await prisma2.customerSession.updateMany({
+    where: {
+      customerAccountId,
+      storeId,
+      revokedAt: null
+    },
+    data: { revokedAt: /* @__PURE__ */ new Date() }
+  });
+  return res.count;
+}
 async function findCustomerProfileInRepo(prisma2, customerAccountId, storeId) {
   return measureDb("storefrontApiRepo.findCustomerProfile", async () => {
     const [account, storeCustomer] = await Promise.all([
@@ -32824,6 +34344,7 @@ async function findCustomerProfileInRepo(prisma2, customerAccountId, storeId) {
           email: true,
           docType: true,
           docNumber: true,
+          optInStatus: true,
           ordersCount: true,
           totalSpent: true,
           lastOrderAt: true
@@ -32839,6 +34360,38 @@ async function updateCustomerProfileInRepo(prisma2, params) {
     () => prisma2.$transaction(async (tx) => {
       const accountPatch = {};
       if (params.fullName !== void 0) accountPatch.fullName = params.fullName;
+      if (params.email !== void 0) {
+        const cleanEmail = params.email.trim().toLowerCase();
+        if (cleanEmail) {
+          const emailTaken = await tx.customerAccount.findUnique({
+            where: { emailNormalized: cleanEmail },
+            select: { id: true }
+          });
+          if (emailTaken && emailTaken.id !== params.customerAccountId) {
+            const conflictErr = new Error("Ese correo ya pertenece a otra cuenta.");
+            conflictErr.code = "EMAIL_IN_USE";
+            throw conflictErr;
+          }
+          accountPatch.emailNormalized = cleanEmail;
+        }
+      }
+      if (params.phone !== void 0) {
+        const cleanPhone = params.phone.trim();
+        if (cleanPhone) {
+          const phoneTaken = await tx.customerAccount.findUnique({
+            where: { phone: cleanPhone },
+            select: { id: true }
+          });
+          if (phoneTaken && phoneTaken.id !== params.customerAccountId) {
+            const conflictErr = new Error("Ese tel\xE9fono ya pertenece a otra cuenta.");
+            conflictErr.code = "PHONE_IN_USE";
+            throw conflictErr;
+          }
+          accountPatch.phone = cleanPhone;
+        } else {
+          accountPatch.phone = null;
+        }
+      }
       if (Object.keys(accountPatch).length > 0) {
         await tx.customerAccount.update({
           where: { id: params.customerAccountId },
@@ -32847,10 +34400,15 @@ async function updateCustomerProfileInRepo(prisma2, params) {
       }
       const scPatch = { lastActivityAt: /* @__PURE__ */ new Date() };
       if (params.fullName !== void 0) scPatch.name = params.fullName;
-      if (params.email !== void 0) scPatch.email = params.email.toLowerCase();
-      if (params.phone !== void 0) scPatch.phone = params.phone;
+      if (params.email !== void 0) scPatch.email = params.email.trim().toLowerCase() || null;
+      if (params.phone !== void 0) scPatch.phone = params.phone.trim() || null;
       if (params.docType !== void 0) scPatch.docType = params.docType;
       if (params.docNumber !== void 0) scPatch.docNumber = params.docNumber;
+      if (params.marketingEmailOptIn !== void 0) {
+        scPatch.optInStatus = params.marketingEmailOptIn ? "confirmado" : "de_baja";
+        scPatch.optInSource = "storefront_profile";
+        scPatch.optInAt = /* @__PURE__ */ new Date();
+      }
       await tx.storeCustomer.updateMany({
         where: {
           id: params.storeCustomerId,
@@ -33094,7 +34652,20 @@ async function consumeCustomerOAuthCodeAtomicInRepo(prisma2, params) {
     })
   );
 }
+var ensureCustomerPasswordColumnsPromise = null;
+async function ensureCustomerPasswordColumnsInRepo(prisma2) {
+  if (!ensureCustomerPasswordColumnsPromise) {
+    ensureCustomerPasswordColumnsPromise = prisma2.$executeRawUnsafe(
+      'ALTER TABLE "customer_accounts" ADD COLUMN IF NOT EXISTS "passwordHash" TEXT, ADD COLUMN IF NOT EXISTS "passwordUpdatedAt" TIMESTAMPTZ(6)'
+    ).then(() => void 0).catch((err) => {
+      ensureCustomerPasswordColumnsPromise = null;
+      throw err;
+    });
+  }
+  return ensureCustomerPasswordColumnsPromise;
+}
 async function findCustomerAccountByIdentifierInRepo(prisma2, params) {
+  await ensureCustomerPasswordColumnsInRepo(prisma2);
   return measureDb("storefrontApiRepo.findCustomerByIdentifier", () => {
     if (params.emailNormalized) {
       return prisma2.customerAccount.findUnique({
@@ -33110,6 +34681,7 @@ async function findCustomerAccountByIdentifierInRepo(prisma2, params) {
   });
 }
 async function findCustomerAccountByIdInRepo(prisma2, customerAccountId) {
+  await ensureCustomerPasswordColumnsInRepo(prisma2);
   return measureDb(
     "storefrontApiRepo.findCustomerById",
     () => prisma2.customerAccount.findUnique({
@@ -33118,39 +34690,48 @@ async function findCustomerAccountByIdInRepo(prisma2, customerAccountId) {
   );
 }
 async function createCustomerAccountWithPasswordInRepo(prisma2, input) {
-  return measureDb(
-    "storefrontApiRepo.createCustomerWithPassword",
-    () => prisma2.$transaction(async (tx) => {
-      if (input.emailNormalized) {
-        const existingEmail = await tx.customerAccount.findUnique({
-          where: { emailNormalized: input.emailNormalized }
+  await ensureCustomerPasswordColumnsInRepo(prisma2);
+  try {
+    return await measureDb(
+      "storefrontApiRepo.createCustomerWithPassword",
+      () => prisma2.$transaction(async (tx) => {
+        if (input.emailNormalized) {
+          const existingEmail = await tx.customerAccount.findUnique({
+            where: { emailNormalized: input.emailNormalized }
+          });
+          if (existingEmail) {
+            return { conflict: true, hasPassword: Boolean(existingEmail.passwordHash) };
+          }
+        }
+        if (input.phone) {
+          const existingPhone = await tx.customerAccount.findUnique({
+            where: { phone: input.phone }
+          });
+          if (existingPhone) {
+            return { conflict: true, hasPassword: Boolean(existingPhone.passwordHash) };
+          }
+        }
+        const account = await tx.customerAccount.create({
+          data: {
+            emailNormalized: input.emailNormalized || null,
+            phone: input.phone || null,
+            passwordHash: input.passwordHash,
+            passwordUpdatedAt: /* @__PURE__ */ new Date(),
+            fullName: String(input.fullName || "").trim()
+          }
         });
-        if (existingEmail) {
-          return { conflict: true, hasPassword: Boolean(existingEmail.passwordHash) };
-        }
-      }
-      if (input.phone) {
-        const existingPhone = await tx.customerAccount.findUnique({
-          where: { phone: input.phone }
-        });
-        if (existingPhone) {
-          return { conflict: true, hasPassword: Boolean(existingPhone.passwordHash) };
-        }
-      }
-      const account = await tx.customerAccount.create({
-        data: {
-          emailNormalized: input.emailNormalized || null,
-          phone: input.phone || null,
-          passwordHash: input.passwordHash,
-          passwordUpdatedAt: /* @__PURE__ */ new Date(),
-          fullName: String(input.fullName || "").trim()
-        }
-      });
-      return { conflict: false, account };
-    })
-  );
+        return { conflict: false, account };
+      })
+    );
+  } catch (err) {
+    if (err?.code === "P2002") {
+      return { conflict: true, hasPassword: true };
+    }
+    throw err;
+  }
 }
 async function updateCustomerAccountPasswordInRepo(prisma2, customerAccountId, passwordHash) {
+  await ensureCustomerPasswordColumnsInRepo(prisma2);
   return measureDb(
     "storefrontApiRepo.updateCustomerPassword",
     () => prisma2.customerAccount.update({
@@ -33163,101 +34744,12 @@ async function updateCustomerAccountPasswordInRepo(prisma2, customerAccountId, p
     })
   );
 }
-async function listCustomerPasskeysInRepo(prisma2, customerAccountId) {
-  return measureDb(
-    "storefrontApiRepo.listCustomerPasskeys",
-    () => prisma2.customerPasskey.findMany({
-      where: { customerAccountId },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        credentialId: true,
-        deviceType: true,
-        backedUp: true,
-        transports: true,
-        rpId: true,
-        friendlyName: true,
-        lastUsedAt: true,
-        createdAt: true
-      }
-    })
-  );
-}
-async function countCustomerPasskeysInRepo(prisma2, customerAccountId) {
-  return measureDb(
-    "storefrontApiRepo.countCustomerPasskeys",
-    () => prisma2.customerPasskey.count({
-      where: { customerAccountId }
-    })
-  );
-}
-async function findCustomerPasskeyByCredentialIdInRepo(prisma2, credentialId) {
-  return measureDb(
-    "storefrontApiRepo.findPasskeyByCredentialId",
-    () => prisma2.customerPasskey.findUnique({
-      where: { credentialId },
-      include: { customerAccount: true }
-    })
-  );
-}
-async function createCustomerPasskeyInRepo(prisma2, data) {
-  return measureDb(
-    "storefrontApiRepo.createCustomerPasskey",
-    () => prisma2.customerPasskey.create({
-      data: {
-        customerAccountId: data.customerAccountId,
-        credentialId: data.credentialId,
-        publicKey: data.publicKey,
-        counter: BigInt(data.counter),
-        deviceType: data.deviceType,
-        backedUp: data.backedUp,
-        transports: data.transports,
-        rpId: data.rpId,
-        friendlyName: (data.friendlyName || "").trim().slice(0, 80),
-        lastUsedAt: /* @__PURE__ */ new Date()
-      },
-      select: {
-        id: true,
-        credentialId: true,
-        deviceType: true,
-        backedUp: true,
-        friendlyName: true,
-        createdAt: true
-      }
-    })
-  );
-}
-async function updateCustomerPasskeyCounterInRepo(prisma2, passkeyId, newCounter) {
-  await prisma2.customerPasskey.update({
-    where: { id: passkeyId },
-    data: {
-      counter: BigInt(newCounter),
-      lastUsedAt: /* @__PURE__ */ new Date()
-    }
-  }).catch(() => {
-  });
-}
-async function deleteCustomerPasskeyInRepo(prisma2, customerAccountId, passkeyId) {
-  return measureDb("storefrontApiRepo.deleteCustomerPasskey", async () => {
-    const res = await prisma2.customerPasskey.deleteMany({
-      where: { id: passkeyId, customerAccountId }
-    });
-    return res.count > 0;
-  });
-}
 
 // server/modules/storefront_api/storefrontApiService.ts
-import crypto12 from "node:crypto";
-import { LRUCache as LRUCache4 } from "lru-cache";
-import {
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse
-} from "@simplewebauthn/server";
+import crypto14 from "node:crypto";
 
 // server/modules/orders/ordersService.ts
-import crypto11 from "node:crypto";
+import crypto13 from "node:crypto";
 
 // server/modules/orders/ordersRepo.ts
 async function generateNextStoreOrderNumberInRepo(prisma2, storeId) {
@@ -34032,7 +35524,7 @@ var VALID_DB_STATUSES = /* @__PURE__ */ new Set([
   "Historico"
 ]);
 async function applyOrderStatusTransition(deps, params) {
-  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2 } = deps;
   const { existing, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment, actor } = params;
   if (existing.workflowStage === "finalizado") {
     return {
@@ -34087,8 +35579,8 @@ async function applyOrderStatusTransition(deps, params) {
     }
   });
   invalidateStoreLookupCache(updated.storeId);
-  if (notifyOrderStatusChangeToWhatsapp) {
-    void notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
+  if (notifyOrderStatusChangeToWhatsapp2) {
+    void notifyOrderStatusChangeToWhatsapp2(updated.id, cleanStatus);
   }
   void domainEventBus.emit(
     "order.status_changed",
@@ -34109,7 +35601,7 @@ async function applyOrderStatusTransition(deps, params) {
   return { ok: true, order: serializeFullOrder(updated), cleanStatus };
 }
 async function bulkApplyOrdersStatusTransition(deps, params) {
-  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2 } = deps;
   const { targetOrders, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment } = params;
   const nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : null;
   let normalizedBulkStatus = "";
@@ -34186,8 +35678,8 @@ async function bulkApplyOrdersStatusTransition(deps, params) {
     for (const upd of updatedRaw) {
       const meta = metaByOrderId.get(upd.id);
       if (!meta) continue;
-      if (notifyOrderStatusChangeToWhatsapp) {
-        void notifyOrderStatusChangeToWhatsapp(upd.id, meta.resolvedStatus);
+      if (notifyOrderStatusChangeToWhatsapp2) {
+        void notifyOrderStatusChangeToWhatsapp2(upd.id, meta.resolvedStatus);
       }
       void domainEventBus.emit(
         "order.status_changed",
@@ -34868,7 +36360,7 @@ async function createFullOrder(prisma2, params) {
     const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
     let shippingCost = 0;
     if (!freeShippingFromPromo && shouldLoadShippingZones) {
-      const allReadyTypes = prefetchedActiveZones.flatMap((z21) => z21.deliveryTypes || []);
+      const allReadyTypes = prefetchedActiveZones.flatMap((z23) => z23.deliveryTypes || []);
       const matchedDeliveryType = allReadyTypes.find((dt) => {
         const tplName = normalizeStr(dt.template);
         const customName = normalizeStr(dt.customName);
@@ -34972,7 +36464,7 @@ async function createFullOrder(prisma2, params) {
     }
   }
   const cleanOrderId = typeof providedOrderId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim()) ? providedOrderId.trim() : void 0;
-  const resolvedOrderId = cleanOrderId || crypto11.randomUUID();
+  const resolvedOrderId = cleanOrderId || crypto13.randomUUID();
   const orderNumber = generatedOrderNumber;
   let normalizedPaidAmount = 0;
   let normalizedPendingPayment = calculatedAmount;
@@ -35578,24 +37070,24 @@ var CUSTOMER_JWT_TTL_SECONDS = 30 * 60;
 var CUSTOMER_REFRESH_TTL_DAYS = 30;
 var OTP_TTL_MS = 10 * 60 * 1e3;
 var OAUTH_CODE_TTL_MS = 5 * 60 * 1e3;
-var EPHEMERAL_FALLBACK_SECRET = crypto12.randomBytes(32).toString("hex");
+var EPHEMERAL_FALLBACK_SECRET = crypto14.randomBytes(32).toString("hex");
 function getCustomerJwtSecret() {
   const explicit = String(process.env.CUSTOMER_JWT_SECRET || "").trim();
   if (explicit.length >= 32) {
-    return crypto12.createHash("sha256").update(`lidini-cust-jwt-v1:${explicit}`).digest();
+    return crypto14.createHash("sha256").update(`lidini-cust-jwt-v1:${explicit}`).digest();
   }
   const baseSecret = String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
-  return crypto12.createHash("sha256").update(`lidini-cust-jwt-v1:${baseSecret}`).digest();
+  return crypto14.createHash("sha256").update(`lidini-cust-jwt-v1:${baseSecret}`).digest();
 }
 function getOtpPepper() {
   const baseSecret = String(process.env.CUSTOMER_JWT_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
-  return crypto12.createHash("sha256").update(`lidini-cust-otp-v1:${baseSecret}`).digest("hex");
+  return crypto14.createHash("sha256").update(`lidini-cust-otp-v1:${baseSecret}`).digest("hex");
 }
 function hashTokenSha256(raw) {
-  return crypto12.createHash("sha256").update(raw).digest("hex");
+  return crypto14.createHash("sha256").update(raw).digest("hex");
 }
 function hashIpAddress(ip) {
-  return crypto12.createHmac("sha256", getOtpPepper()).update(ip).digest("hex").slice(0, 32);
+  return crypto14.createHmac("sha256", getOtpPepper()).update(ip).digest("hex").slice(0, 32);
 }
 function getClientIp(req) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
@@ -35625,7 +37117,7 @@ function signCustomerJwt(claims) {
   );
   const signingInput = `${header}.${payload}`;
   const sig = base64UrlEncode(
-    crypto12.createHmac("sha256", getCustomerJwtSecret()).update(signingInput).digest()
+    crypto14.createHmac("sha256", getCustomerJwtSecret()).update(signingInput).digest()
   );
   return {
     accessToken: `${signingInput}.${sig}`,
@@ -35641,11 +37133,11 @@ function verifyCustomerJwt(token, expectedStoreId) {
     const header = JSON.parse(base64UrlDecode(headerB64).toString("utf8"));
     if (header?.alg !== "HS256" || header?.typ !== "JWT") return null;
     const expectedSig = base64UrlEncode(
-      crypto12.createHmac("sha256", getCustomerJwtSecret()).update(`${headerB64}.${payloadB64}`).digest()
+      crypto14.createHmac("sha256", getCustomerJwtSecret()).update(`${headerB64}.${payloadB64}`).digest()
     );
     const a = Buffer.from(sigB64, "utf8");
     const b = Buffer.from(expectedSig, "utf8");
-    if (a.length !== b.length || !crypto12.timingSafeEqual(a, b)) return null;
+    if (a.length !== b.length || !crypto14.timingSafeEqual(a, b)) return null;
     const payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
     const nowSec = Math.floor(Date.now() / 1e3);
     if (payload?.aud !== CUSTOMER_JWT_AUDIENCE) return null;
@@ -35676,13 +37168,13 @@ function normalizeEmailDestination(raw) {
   return clean;
 }
 function hashOtpCode(storeId, channel, destination, code) {
-  return crypto12.createHmac("sha256", getOtpPepper()).update(`${storeId}:${channel}:${destination}:${code}`).digest("hex");
+  return crypto14.createHmac("sha256", getOtpPepper()).update(`${storeId}:${channel}:${destination}:${code}`).digest("hex");
 }
-function verifyPkceS256(codeVerifier, codeChallenge) {
-  const computed = base64UrlEncode(crypto12.createHash("sha256").update(codeVerifier).digest());
+function verifyPkceS2562(codeVerifier, codeChallenge) {
+  const computed = base64UrlEncode(crypto14.createHash("sha256").update(codeVerifier).digest());
   const a = Buffer.from(computed, "utf8");
   const b = Buffer.from(codeChallenge, "utf8");
-  return a.length === b.length && crypto12.timingSafeEqual(a, b);
+  return a.length === b.length && crypto14.timingSafeEqual(a, b);
 }
 function isOriginAllowedForKey(req, requestOrigin, allowedOrigins) {
   if (!requestOrigin) {
@@ -35700,7 +37192,13 @@ function isOriginAllowedForKey(req, requestOrigin, allowedOrigins) {
       return { allowed: true, normalizedOrigin: normalized };
     }
   }
-  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
+  const appOrigins = [
+    process.env.APP_URL,
+    process.env.PUBLIC_APP_URL,
+    process.env.ACCOUNTS_URL,
+    process.env.API_URL,
+    process.env.ADMIN_URL
+  ].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
   if (appOrigins.includes(normalized)) {
     return { allowed: true, normalizedOrigin: normalized };
   }
@@ -35759,6 +37257,14 @@ function createRequirePublishableKeyMiddleware(prisma2) {
         error: "Esta tienda se encuentra deshabilitada temporalmente."
       });
     }
+    const planSnap = await resolveStorePlanSnapshot(prisma2, keyRecord.store.id);
+    if (planSnap.planKey !== "premium") {
+      return res.status(403).json({
+        success: false,
+        code: "PREMIUM_REQUIRED",
+        error: "Las integraciones con clave API est\xE1n disponibles solo en el Plan Premium."
+      });
+    }
     const originCheck = isOriginAllowedForKey(
       req,
       requestOrigin,
@@ -35767,7 +37273,7 @@ function createRequirePublishableKeyMiddleware(prisma2) {
     if (!originCheck.allowed) {
       return res.status(403).json({
         success: false,
-        error: "Origen no autorizado para esta llave p\xFAblica. Agr\xE9galo en Configuraci\xF3n \u2192 Claves API \u2192 Or\xEDgenes permitidos."
+        error: "Origen no autorizado para esta llave p\xFAblica. Agr\xE9galo en Integraciones \u2192 Storefront Headless \u2192 Or\xEDgenes permitidos."
       });
     }
     if (originCheck.normalizedOrigin && requestOrigin) {
@@ -35911,7 +37417,7 @@ async function issueCustomerSessionTokens(prisma2, params) {
     phone: params.account.phone || void 0,
     email: params.account.emailNormalized || void 0
   });
-  const refreshToken = `rt_ldn_${crypto12.randomBytes(32).toString("base64url")}`;
+  const refreshToken = `rt_ldn_${crypto14.randomBytes(32).toString("base64url")}`;
   const refreshExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
   await createCustomerSessionInRepo(prisma2, {
     tokenHash: hashTokenSha256(refreshToken),
@@ -35982,7 +37488,7 @@ async function sendStorefrontOtp(prisma2, params) {
       body: { success: false, error: "L\xEDmite temporal de env\xEDos alcanzado en esta tienda." }
     };
   }
-  const code = String(crypto12.randomInt(1e5, 1e6));
+  const code = String(crypto14.randomInt(1e5, 1e6));
   const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, code);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
   const challenge = await createOtpChallengeInRepo(prisma2, {
@@ -36133,8 +37639,98 @@ async function loginCustomerWithGoogleIdToken(prisma2, params) {
     }
   };
 }
+async function verifySupabaseGoogleAccessTokenForCustomer(accessToken) {
+  const supabaseUrl = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const supabaseKey = String(
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || ""
+  ).trim();
+  if (!supabaseUrl || !supabaseKey || supabaseUrl.includes("placeholder")) {
+    return { ok: false, status: 503, error: "Autenticaci\xF3n con Google no configurada." };
+  }
+  try {
+    const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${accessToken}`
+      },
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (!resp.ok) {
+      return { ok: false, status: 401, error: "Sesi\xF3n de Google inv\xE1lida o expirada." };
+    }
+    const user = await resp.json().catch(() => null);
+    const identities = Array.isArray(user?.identities) ? user.identities : [];
+    const googleIdentity = identities.find(
+      (i) => String(i?.provider || "").toLowerCase() === "google"
+    );
+    const appProvider = String(user?.app_metadata?.provider || "").toLowerCase();
+    const appProviders = Array.isArray(user?.app_metadata?.providers) ? user.app_metadata.providers.map((p) => String(p).toLowerCase()) : [];
+    if (!googleIdentity && appProvider !== "google" && !appProviders.includes("google")) {
+      return {
+        ok: false,
+        status: 401,
+        error: "La sesi\xF3n verificada no corresponde a una cuenta de Google."
+      };
+    }
+    const cleanEmail = normalizeEmailDestination(user?.email || "");
+    const emailVerified = Boolean(
+      user?.email_confirmed_at || user?.confirmed_at || user?.user_metadata?.email_verified === true || googleIdentity?.identity_data?.email_verified === true
+    );
+    const sub = String(
+      googleIdentity?.id || googleIdentity?.identity_data?.sub || user?.user_metadata?.sub || user?.id || ""
+    ).trim();
+    if (!sub || !cleanEmail || !emailVerified) {
+      return {
+        ok: false,
+        status: 401,
+        error: "Tu cuenta de Google debe tener un correo verificado."
+      };
+    }
+    const fullName = String(
+      user?.user_metadata?.full_name || user?.user_metadata?.name || googleIdentity?.identity_data?.full_name || googleIdentity?.identity_data?.name || ""
+    ).trim();
+    const avatarUrl = typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : null;
+    return {
+      ok: true,
+      sub,
+      emailNormalized: cleanEmail,
+      fullName,
+      avatarUrl
+    };
+  } catch {
+    return { ok: false, status: 502, error: "No se pudo verificar la sesi\xF3n con Google." };
+  }
+}
+async function loginCustomerWithSupabaseGoogleToken(prisma2, params) {
+  const verified = await verifySupabaseGoogleAccessTokenForCustomer(params.supabaseAccessToken);
+  if (!verified.ok) {
+    return { status: verified.status, body: { success: false, error: verified.error } };
+  }
+  const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
+    googleSub: verified.sub,
+    emailNormalized: verified.emailNormalized,
+    markEmailVerified: true,
+    fullName: verified.fullName,
+    avatarUrl: verified.avatarUrl
+  });
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account,
+    storeId: params.store.id,
+    fullNameHint: verified.fullName,
+    req: params.req
+  });
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload
+    }
+  };
+}
 async function refreshCustomerSession(prisma2, params) {
-  const newRefreshToken = `rt_ldn_${crypto12.randomBytes(32).toString("base64url")}`;
+  const newRefreshToken = `rt_ldn_${crypto14.randomBytes(32).toString("base64url")}`;
   const newExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
   const account = await rotateCustomerSessionAtomicInRepo(prisma2, {
     oldTokenHash: hashTokenSha256(params.refreshToken),
@@ -36186,6 +37782,14 @@ async function logoutCustomerSession(prisma2, storeId, refreshToken) {
     await revokeCustomerSessionByHashInRepo(prisma2, hashTokenSha256(refreshToken), storeId);
   }
   return { status: 200, body: { success: true } };
+}
+async function logoutAllCustomerSessions(prisma2, claims) {
+  const revokedCount = await revokeAllCustomerSessionsInRepo(
+    prisma2,
+    claims.customerAccountId,
+    claims.storeId
+  );
+  return { status: 200, body: { success: true, revokedCount } };
 }
 async function getPublicStoreOverviewForStorefront(prisma2, store) {
   const pub = await fetchPublicStorefrontBySlug(prisma2, store.username || store.id);
@@ -36332,6 +37936,7 @@ async function getCustomerMe(prisma2, claims) {
     avatarUrl: account.avatarUrl,
     docType: storeCustomer.docType || null,
     docNumber: storeCustomer.docNumber || null,
+    marketingEmailOptIn: storeCustomer.optInStatus === "confirmado",
     ordersCount: storeCustomer.ordersCount,
     totalSpent: Number(storeCustomer.totalSpent || 0),
     lastOrderAt: storeCustomer.lastOrderAt
@@ -36436,7 +38041,7 @@ async function createServerAuthoritativeStorefrontOrder(prisma2, params) {
     additionalFieldValues: params.body.additionalFieldValues
   };
   const baseUrl = process.env.APP_URL || process.env.PUBLIC_APP_URL || `${params.req.protocol}://${params.req.get("host")}`;
-  return createFullOrder(prisma2, {
+  const res = await createFullOrder(prisma2, {
     targetStore: {
       id: params.store.id,
       userId: params.store.userId,
@@ -36451,6 +38056,184 @@ async function createServerAuthoritativeStorefrontOrder(prisma2, params) {
     req: params.req,
     baseUrl
   });
+  if (res.ok && typeof params.body.marketingEmailOptIn === "boolean" && params.customerClaims?.storeCustomerId) {
+    await prisma2.storeCustomer.updateMany({
+      where: {
+        id: params.customerClaims.storeCustomerId,
+        storeId: params.store.id
+      },
+      data: {
+        optInStatus: params.body.marketingEmailOptIn ? "confirmado" : "de_baja",
+        optInSource: "storefront_checkout",
+        optInAt: /* @__PURE__ */ new Date()
+      }
+    }).catch(() => {
+    });
+  }
+  return res;
+}
+var PROMO_REASON_LABELS = {
+  PROMOTION_NOT_FOUND: "El c\xF3digo promocional no existe o ya no est\xE1 activo.",
+  PROMOTION_NOT_STARTED: "Esta promoci\xF3n a\xFAn no ha iniciado.",
+  PROMOTION_EXPIRED: "Este c\xF3digo promocional ha expirado.",
+  FIRST_PURCHASE_ONLY: "Este c\xF3digo solo aplica para tu primera compra.",
+  MAX_TOTAL_USES_REACHED: "Este c\xF3digo alcanz\xF3 el l\xEDmite m\xE1ximo de usos.",
+  MAX_CUSTOMER_USES_REACHED: "Ya utilizaste este c\xF3digo el m\xE1ximo de veces permitido.",
+  NO_ELIGIBLE_ITEMS: "Ning\xFAn producto de tu carrito aplica para este c\xF3digo.",
+  MIN_PURCHASE_NOT_MET: "Tu compra a\xFAn no alcanza el monto m\xEDnimo requerido para este cup\xF3n."
+};
+async function quoteStorefrontCheckout(prisma2, params) {
+  const productIds = Array.from(new Set(params.body.items.map((it) => String(it.productId).trim())));
+  const [dbProducts, activeZones] = await Promise.all([
+    findPublicAvailableStoreProductsInRepo(prisma2, params.store.id, productIds),
+    findActiveShippingZonesWithTypesInRepo(prisma2, params.store.id)
+  ]);
+  const productMap = /* @__PURE__ */ new Map();
+  for (const p of dbProducts) productMap.set(p.id, p);
+  const totalQtyByProduct = /* @__PURE__ */ new Map();
+  for (const it of params.body.items) {
+    const pid = String(it.productId).trim();
+    const qty = Math.min(1e3, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+  }
+  const isWholesaleEnabled = Boolean(params.store.moduleMayoristas);
+  let subtotal = 0;
+  const lineItems = [];
+  const evaluableItems = [];
+  for (const it of params.body.items) {
+    const pid = String(it.productId).trim();
+    const dbProduct = productMap.get(pid);
+    if (!dbProduct || dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:" || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
+      return {
+        ok: false,
+        status: 400,
+        error: `Uno de los productos de tu carrito ya no est\xE1 disponible.`
+      };
+    }
+    const qty = Math.min(1e3, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
+    const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
+    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+      const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
+      return {
+        ok: false,
+        status: 400,
+        error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
+      };
+    }
+    const optionMap = /* @__PURE__ */ new Map();
+    for (const v of dbProduct.variants || []) {
+      for (const opt of v.options || []) {
+        if (opt.visible !== false) {
+          optionMap.set(opt.id, {
+            price: Number(opt.price) || 0,
+            name: opt.name,
+            imageUrl: opt.imageUrl || null
+          });
+        }
+      }
+    }
+    const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(new Set(it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id)))) : [];
+    const optionsDelta = requestedOptionIds.reduce((s, id) => s + (optionMap.get(id)?.price || 0), 0);
+    let baseProductPrice = Number(dbProduct.price) || 0;
+    const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
+    if (isWholesaleEnabled && rawTiers.length > 0) {
+      let bestTierQty = 0;
+      for (const t of rawTiers) {
+        const tMin = Number(t?.minQuantity) || 0;
+        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+          bestTierQty = tMin;
+          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+        }
+      }
+    }
+    const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
+    const lineTotal = Number((unitPrice * qty).toFixed(2));
+    subtotal += lineTotal;
+    const optionImage = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+    lineItems.push({
+      productId: dbProduct.id,
+      name: dbProduct.name,
+      unitPrice,
+      lineTotal,
+      quantity: qty,
+      imageUrl: optionImage || Array.isArray(dbProduct.images) && dbProduct.images[0] || null,
+      variantLabels: requestedOptionIds.map((id) => optionMap.get(id)?.name || "").filter(Boolean)
+    });
+    evaluableItems.push({
+      productId: dbProduct.id,
+      categoryId: dbProduct.categoryId ?? null,
+      price: unitPrice,
+      quantity: qty
+    });
+  }
+  subtotal = Number(subtotal.toFixed(2));
+  let discountAmount = 0;
+  let freeShippingFromPromo = false;
+  let promotionId = null;
+  let promotionName = null;
+  let couponError = null;
+  let giftDescription = null;
+  const cleanCode = String(params.body.couponCode || "").trim();
+  const cleanPromoId = String(params.body.promotionId || "").trim();
+  if (cleanCode || cleanPromoId) {
+    const promoEval = await evaluatePromotionForOrder(prisma2, {
+      storeId: params.store.id,
+      couponCode: cleanCode || null,
+      promotionId: cleanPromoId || null,
+      items: evaluableItems,
+      itemsSubtotal: subtotal,
+      customerId: params.customerClaims?.storeCustomerId || null,
+      customerPhone: params.body.customerPhone ? String(params.body.customerPhone).trim() : null
+    });
+    if (promoEval.applied) {
+      discountAmount = Number(promoEval.discountAmount.toFixed(2));
+      freeShippingFromPromo = promoEval.freeShipping;
+      promotionId = promoEval.promotionId;
+      promotionName = promoEval.promotionName;
+      giftDescription = promoEval.giftDescription;
+    } else if (promoEval.reason) {
+      couponError = PROMO_REASON_LABELS[promoEval.reason] || "No se pudo aplicar el c\xF3digo promocional.";
+    }
+  }
+  const discountedSubtotal = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+  const normalizeStr = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const normalizedDelivery = normalizeStr(params.body.deliveryMethod);
+  const normalizedCarrier = normalizeStr(params.body.shippingCarrier);
+  let shippingCost = 0;
+  if (!freeShippingFromPromo && normalizedDelivery !== "retiro en tienda") {
+    const allTypes = activeZones.flatMap((z23) => z23.deliveryTypes || []);
+    const matched = allTypes.find((dt) => {
+      const tpl = normalizeStr(dt.template);
+      const custom = normalizeStr(dt.customName);
+      return normalizedCarrier && (tpl === normalizedCarrier || custom === normalizedCarrier || normalizedCarrier.includes(tpl)) || normalizedDelivery && (tpl === normalizedDelivery || custom && (normalizedDelivery === custom || normalizedDelivery.includes(custom)));
+    });
+    if (matched) {
+      if (matched.costMode === "gratis") {
+        shippingCost = 0;
+      } else if (matched.costMode === "fijo") {
+        const freeFrom = Number(matched.freeShippingFrom || 0);
+        shippingCost = freeFrom > 0 && discountedSubtotal >= freeFrom ? 0 : Math.max(0, Number(matched.fixedCost) || 0);
+      }
+    }
+  }
+  const total = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
+  return {
+    ok: true,
+    quote: {
+      currency: params.store.currency || "PEN",
+      items: lineItems,
+      subtotal,
+      discountAmount,
+      promotionId,
+      promotionName,
+      freeShipping: freeShippingFromPromo,
+      giftDescription,
+      couponError,
+      shippingCost,
+      total
+    }
+  };
 }
 async function validateOAuthClientAndRedirectUri(prisma2, clientId, redirectUri) {
   if (!clientId.startsWith("pk_live_")) {
@@ -36459,6 +38242,14 @@ async function validateOAuthClientAndRedirectUri(prisma2, clientId, redirectUri)
   const keyRecord = await findPublishableApiKeyInRepo(prisma2, clientId, hashTokenSha256(clientId));
   if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt || keyRecord.store.isDisabled) {
     return { ok: false, status: 404, error: "Tienda o client_id no encontrado o deshabilitado." };
+  }
+  const planSnap = await resolveStorePlanSnapshot(prisma2, keyRecord.store.id);
+  if (planSnap.planKey !== "premium") {
+    return {
+      ok: false,
+      status: 403,
+      error: "Storefront Headless y sus claves API est\xE1n disponibles solo en el Plan Premium."
+    };
   }
   const normalizedRedirectOrigin = normalizeAllowedOriginUrl(redirectUri);
   if (!normalizedRedirectOrigin) {
@@ -36490,7 +38281,7 @@ async function validateOAuthClientAndRedirectUri(prisma2, clientId, redirectUri)
   };
 }
 async function issueCustomerOAuthAuthorizationCode(prisma2, params) {
-  const rawCode = `ldn_ac_${crypto12.randomBytes(28).toString("base64url")}`;
+  const rawCode = `ldn_ac_${crypto14.randomBytes(28).toString("base64url")}`;
   await createCustomerOAuthCodeInRepo(prisma2, {
     codeHash: hashTokenSha256(rawCode),
     storeId: params.storeId,
@@ -36528,7 +38319,7 @@ async function exchangeCustomerOAuthCode(prisma2, params) {
       body: { success: false, error: "C\xF3digo de autorizaci\xF3n inv\xE1lido, expirado o ya utilizado." }
     };
   }
-  if (codeRow.codeChallengeMethod !== "S256" || !verifyPkceS256(params.codeVerifier, codeRow.codeChallenge)) {
+  if (codeRow.codeChallengeMethod !== "S256" || !verifyPkceS2562(params.codeVerifier, codeRow.codeChallenge)) {
     return {
       status: 401,
       body: { success: false, error: "Verificaci\xF3n PKCE (code_verifier) fallida." }
@@ -36549,8 +38340,8 @@ async function exchangeCustomerOAuthCode(prisma2, params) {
   };
 }
 function hashCustomerPassword(password) {
-  const salt = crypto12.randomBytes(16);
-  const derived = crypto12.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  const salt = crypto14.randomBytes(16);
+  const derived = crypto14.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
   return `scrypt$16384$8$1$${salt.toString("base64url")}$${derived.toString("base64url")}`;
 }
 var DUMMY_CUSTOMER_PASSWORD_HASH = hashCustomerPassword("lidini-timing-guard-placeholder");
@@ -36560,7 +38351,7 @@ function verifyCustomerPassword(password, storedHash) {
       const [, nStr2, rStr2, pStr2, saltStr2, hashStr2] = DUMMY_CUSTOMER_PASSWORD_HASH.split("$");
       const salt2 = Buffer.from(saltStr2, "base64url");
       const expected2 = Buffer.from(hashStr2, "base64url");
-      crypto12.scryptSync(password, salt2, expected2.length, {
+      crypto14.scryptSync(password, salt2, expected2.length, {
         N: Number(nStr2),
         r: Number(rStr2),
         p: Number(pStr2)
@@ -36576,8 +38367,8 @@ function verifyCustomerPassword(password, storedHash) {
     if (!N || !r || !p) return false;
     const salt = Buffer.from(saltStr, "base64url");
     const expected = Buffer.from(hashStr, "base64url");
-    const actual = crypto12.scryptSync(password, salt, expected.length, { N, r, p });
-    return actual.length === expected.length && crypto12.timingSafeEqual(actual, expected);
+    const actual = crypto14.scryptSync(password, salt, expected.length, { N, r, p });
+    return actual.length === expected.length && crypto14.timingSafeEqual(actual, expected);
   } catch {
     return false;
   }
@@ -36626,7 +38417,7 @@ async function registerCustomerAccountWithPassword(prisma2, params) {
       status: 409,
       body: {
         success: false,
-        error: created.hasPassword ? "Ya existe una cuenta con ese correo o tel\xE9fono. Inicia sesi\xF3n con tu contrase\xF1a." : "Ya existe una cuenta asociada a ese correo o tel\xE9fono. Inicia sesi\xF3n con Google o Passkey."
+        error: created.hasPassword ? "Ya existe una cuenta con ese correo o tel\xE9fono. Inicia sesi\xF3n con tu contrase\xF1a." : "Ya existe una cuenta asociada a ese correo o tel\xE9fono. Inicia sesi\xF3n con Google."
       }
     };
   }
@@ -36667,7 +38458,7 @@ async function authenticateCustomerWithPassword(prisma2, params) {
       status: 401,
       body: {
         success: false,
-        error: "Correo/tel\xE9fono o contrase\xF1a incorrectos. Si creaste tu cuenta con Google o Passkey, usa esa opci\xF3n."
+        error: "Correo/tel\xE9fono o contrase\xF1a incorrectos. Si creaste tu cuenta con Google, usa esa opci\xF3n."
       }
     };
   }
@@ -36691,263 +38482,90 @@ async function setCustomerAccountPassword(prisma2, params) {
   await updateCustomerAccountPasswordInRepo(prisma2, account.id, newHash);
   return { status: 200, body: { success: true } };
 }
-function issuePasskeySetupToken(customerAccountId, storeId) {
-  const payload = base64UrlEncode(
-    JSON.stringify({
-      sub: customerAccountId,
-      sid: storeId,
-      purpose: "passkey_setup",
-      exp: Math.floor(Date.now() / 1e3) + 5 * 60
-    })
-  );
-  const sig = base64UrlEncode(
-    crypto12.createHmac("sha256", getCustomerJwtSecret()).update(`pksetup:${payload}`).digest()
-  );
-  return `${payload}.${sig}`;
-}
-function verifyPasskeySetupToken(token) {
-  try {
-    const parts = String(token || "").trim().split(".");
-    if (parts.length !== 2) return null;
-    const [payloadB64, sigB64] = parts;
-    if (!payloadB64 || !sigB64) return null;
-    const expectedSig = base64UrlEncode(
-      crypto12.createHmac("sha256", getCustomerJwtSecret()).update(`pksetup:${payloadB64}`).digest()
-    );
-    const a = Buffer.from(sigB64, "utf8");
-    const b = Buffer.from(expectedSig, "utf8");
-    if (a.length !== b.length || !crypto12.timingSafeEqual(a, b)) return null;
-    const payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
-    if (payload?.purpose !== "passkey_setup") return null;
-    if (typeof payload?.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1e3)) {
-      return null;
-    }
-    if (!payload?.sub || !payload?.sid) return null;
-    return { customerAccountId: String(payload.sub), storeId: String(payload.sid) };
-  } catch {
-    return null;
-  }
-}
-var webAuthnChallengeStore = new LRUCache4({
-  max: 5e3,
-  ttl: 5 * 60 * 1e3
-});
-function resolveWebAuthnRpAndOrigin(req) {
-  const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-  const proto = forwardedProto === "https" || req.secure ? "https" : "http";
-  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
-  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
-    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
-    const effectiveProto = isLocal ? proto : forwardedProto || "https";
-    const parsed = new URL(`${effectiveProto}://${rawHost}`);
-    return {
-      rpID: parsed.hostname,
-      expectedOrigin: parsed.origin
-    };
-  }
-  const appUrlRaw = String(process.env.APP_URL || "").trim();
-  if (appUrlRaw) {
-    try {
-      const parsed = new URL(appUrlRaw);
-      return { rpID: parsed.hostname, expectedOrigin: parsed.origin };
-    } catch {
-    }
-  }
-  return {
-    rpID: "localhost",
-    expectedOrigin: `http://localhost:${process.env.PORT || 3e3}`
-  };
-}
-async function beginPasskeyAuthenticationForOAuth(prisma2, params) {
-  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
-  let allowCredentials;
-  if (params.identifier && params.identifier.trim()) {
-    const parsedId = parseCustomerIdentifier(params.identifier);
-    if (parsedId.ok) {
-      const acc = await findCustomerAccountByIdentifierInRepo(
-        prisma2,
-        parsedId.kind === "email" ? { emailNormalized: parsedId.emailNormalized } : { phone: parsedId.phone }
-      );
-      if (acc) {
-        const keys = await listCustomerPasskeysInRepo(prisma2, acc.id);
-        const matching = keys.filter((k) => k.rpId === rpID);
-        if (matching.length > 0) {
-          allowCredentials = matching.map((k) => ({
-            id: k.credentialId,
-            transports: k.transports || []
-          }));
-        }
-      }
-    }
-  }
-  const options = await generateAuthenticationOptions({
-    rpID,
-    allowCredentials,
-    userVerification: "preferred",
-    timeout: 6e4
-  });
-  const challengeId = crypto12.randomBytes(24).toString("base64url");
-  webAuthnChallengeStore.set(challengeId, {
-    challenge: options.challenge,
-    kind: "login",
-    rpID,
-    expectedOrigin,
-    storeId: params.storeId
-  });
-  return { challengeId, options };
-}
-async function verifyPasskeyAuthenticationForOAuth(prisma2, params) {
-  const entry = webAuthnChallengeStore.get(params.challengeId);
-  webAuthnChallengeStore.delete(params.challengeId);
-  if (!entry || entry.kind !== "login" || entry.storeId !== params.storeId) {
-    return {
-      ok: false,
-      status: 400,
-      error: "El desaf\xEDo de Passkey expir\xF3 o no es v\xE1lido. Int\xE9ntalo nuevamente."
-    };
-  }
-  const credentialId = String(params.credential?.id || "").trim();
-  if (!credentialId) {
-    return { ok: false, status: 400, error: "Credencial Passkey inv\xE1lida." };
-  }
-  const passkeyRow = await findCustomerPasskeyByCredentialIdInRepo(prisma2, credentialId);
-  if (!passkeyRow || !passkeyRow.customerAccount) {
-    return {
-      ok: false,
-      status: 401,
-      error: "No encontramos una cuenta asociada a este Passkey en este dominio."
-    };
-  }
-  try {
-    const verification = await verifyAuthenticationResponse({
-      response: params.credential,
-      expectedChallenge: entry.challenge,
-      expectedOrigin: entry.expectedOrigin,
-      expectedRPID: entry.rpID,
-      credential: {
-        id: passkeyRow.credentialId,
-        publicKey: new Uint8Array(passkeyRow.publicKey),
-        counter: Number(passkeyRow.counter),
-        transports: passkeyRow.transports || []
-      },
-      requireUserVerification: false
-    });
-    if (!verification.verified) {
-      return { ok: false, status: 401, error: "No se pudo verificar tu Passkey." };
-    }
-    await updateCustomerPasskeyCounterInRepo(
-      prisma2,
-      passkeyRow.id,
-      verification.authenticationInfo.newCounter
-    );
-    return { ok: true, account: passkeyRow.customerAccount };
-  } catch (err) {
-    return {
-      ok: false,
-      status: 401,
-      error: err?.message ? "No se pudo verificar el Passkey del dispositivo." : "Verificaci\xF3n Passkey fallida."
-    };
-  }
-}
-async function beginPasskeyRegistration(prisma2, params) {
-  const account = await findCustomerAccountByIdInRepo(prisma2, params.customerAccountId);
-  if (!account) return null;
-  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
-  const existingKeys = await listCustomerPasskeysInRepo(prisma2, account.id);
-  const userName = account.emailNormalized || account.phone || `comprador-${account.id.slice(0, 8)}`;
-  const userDisplayName = account.fullName?.trim() || userName;
-  const options = await generateRegistrationOptions({
-    rpName: "Lidini",
-    rpID,
-    userID: new TextEncoder().encode(account.id),
-    userName,
-    userDisplayName,
-    timeout: 6e4,
-    attestationType: "none",
-    excludeCredentials: existingKeys.filter((k) => k.rpId === rpID).map((k) => ({
-      id: k.credentialId,
-      transports: k.transports || []
-    })),
-    authenticatorSelection: {
-      residentKey: "required",
-      requireResidentKey: true,
-      userVerification: "preferred"
-    }
-  });
-  const challengeId = crypto12.randomBytes(24).toString("base64url");
-  webAuthnChallengeStore.set(challengeId, {
-    challenge: options.challenge,
-    kind: "register",
-    rpID,
-    expectedOrigin,
-    storeId: params.storeId,
-    customerAccountId: account.id
-  });
-  return { challengeId, options };
-}
-async function verifyPasskeyRegistration(prisma2, params) {
-  const entry = webAuthnChallengeStore.get(params.challengeId);
-  webAuthnChallengeStore.delete(params.challengeId);
-  if (!entry || entry.kind !== "register" || entry.customerAccountId !== params.customerAccountId || entry.storeId !== params.storeId) {
-    return {
-      ok: false,
-      status: 400,
-      error: "El registro de Passkey expir\xF3 o no es v\xE1lido. Intenta nuevamente."
-    };
-  }
-  try {
-    const verification = await verifyRegistrationResponse({
-      response: params.credential,
-      expectedChallenge: entry.challenge,
-      expectedOrigin: entry.expectedOrigin,
-      expectedRPID: entry.rpID,
-      requireUserVerification: false
-    });
-    if (!verification.verified || !verification.registrationInfo) {
-      return { ok: false, status: 400, error: "No se pudo validar el Passkey." };
-    }
-    const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
-    const saved = await createCustomerPasskeyInRepo(prisma2, {
-      customerAccountId: params.customerAccountId,
-      credentialId: credential.id,
-      publicKey: Buffer.from(credential.publicKey),
-      counter: credential.counter,
-      deviceType: credentialDeviceType,
-      backedUp: credentialBackedUp,
-      transports: credential.transports || [],
-      rpId: entry.rpID,
-      friendlyName: params.friendlyName || "Este dispositivo"
-    });
-    return { ok: true, passkey: saved };
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      error: "No se pudo registrar el Passkey en este dispositivo."
-    };
-  }
-}
 
 // server/modules/auth/googleOAuthService.ts
 var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 var GOOGLE_CALLBACK_PATH = "/api/auth/google/callback";
 var GOOGLE_STATE_TTL_MS = 10 * 60 * 1e3;
-var googleOAuthStateStore = new LRUCache5({
+var GOOGLE_OAUTH_STATE_PURPOSE = "lidini_google_oauth_state_v1";
+var IDP_GOOGLE_HANDOFF_PURPOSE = "lidini_idp_google_handoff_v1";
+var googleOAuthStateStore = new LRUCache4({
   max: 2e3,
   ttl: GOOGLE_STATE_TTL_MS
 });
+function sealGoogleOAuthState(entry) {
+  const jti = entry.jti || crypto15.randomBytes(18).toString("base64url");
+  const payload = {
+    ...entry,
+    jti,
+    exp: Math.floor((entry.createdAt + GOOGLE_STATE_TTL_MS) / 1e3)
+  };
+  googleOAuthStateStore.set(hashStateToken(jti), payload);
+  return sealSignedEnvelope(GOOGLE_OAUTH_STATE_PURPOSE, payload);
+}
+async function consumeGoogleOAuthState(rawState) {
+  if (!rawState) return void 0;
+  const legacyHash = hashStateToken(rawState);
+  const legacyEntry = googleOAuthStateStore.get(legacyHash);
+  if (legacyEntry) {
+    googleOAuthStateStore.delete(legacyHash);
+    return legacyEntry;
+  }
+  const sealed = openSignedEnvelope(
+    GOOGLE_OAUTH_STATE_PURPOSE,
+    rawState
+  );
+  if (!sealed || !sealed.jti) return void 0;
+  if (typeof sealed.exp === "number" && sealed.exp <= Math.floor(Date.now() / 1e3)) {
+    return void 0;
+  }
+  const jtiHash = hashStateToken(sealed.jti);
+  googleOAuthStateStore.delete(jtiHash);
+  const isDuplicate = await checkAndSetDistributedDedupKey(
+    "google_oauth_state",
+    sealed.jti,
+    GOOGLE_STATE_TTL_MS
+  ).catch(() => false);
+  if (isDuplicate) {
+    return void 0;
+  }
+  return sealed;
+}
 function getConfiguredGoogleCredentials() {
   const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
   const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || "").trim();
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret };
 }
-function isDirectGoogleOAuthConfigured() {
-  return Boolean(getConfiguredGoogleCredentials());
+function isSupabaseClientAuthConfigured() {
+  const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+  const key = String(
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || ""
+  ).trim();
+  return Boolean(url && key && !url.includes("placeholder"));
+}
+function shouldUseDirectGoogleOAuth(req) {
+  if (!getConfiguredGoogleCredentials()) return false;
+  const reqOrigin = resolveOriginFromRequest(req);
+  const reqParsed = parseSafeHttpOrigin(reqOrigin);
+  const configuredRedirect = parseSafeHttpOrigin(process.env.GOOGLE_REDIRECT_URI);
+  const isPreviewOrLocal = !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
+  if (isPreviewOrLocal) {
+    if (configuredRedirect && reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase()) {
+      return true;
+    }
+    return process.env.GOOGLE_OAUTH_ALLOW_PREVIEW_DIRECT === "true";
+  }
+  return true;
+}
+function getCustomerGoogleOAuthMode(req) {
+  if (shouldUseDirectGoogleOAuth(req)) return "direct_google";
+  if (isSupabaseClientAuthConfigured()) return "supabase_fallback";
+  return null;
 }
 function hashStateToken(rawState) {
-  return crypto13.createHash("sha256").update(rawState).digest("hex");
+  return crypto15.createHash("sha256").update(rawState).digest("hex");
 }
 function parseSafeHttpOrigin(raw) {
   const clean = String(raw || "").trim();
@@ -36971,15 +38589,17 @@ function resolveOriginFromRequest(req) {
   const appUrl = parseSafeHttpOrigin(process.env.APP_URL);
   return appUrl ? appUrl.origin : `http://localhost:${process.env.PORT || 3e3}`;
 }
-function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin) {
+function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin, preferAccountsHost) {
   const reqOrigin = resolveOriginFromRequest(req);
   const reqParsed = parseSafeHttpOrigin(reqOrigin);
-  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL);
+  const urls = resolvePlatformUrlsForRequest(req);
+  const accountsParsed = parseSafeHttpOrigin(urls.accountsUrl);
+  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL || urls.appUrl);
   const clientParsed = parseSafeHttpOrigin(clientOrigin);
-  let returnOrigin = reqOrigin;
+  let returnOrigin = preferAccountsHost && accountsParsed ? accountsParsed.origin : reqOrigin;
   if (clientParsed) {
     const allowedHosts = new Set(
-      [reqParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
+      [reqParsed?.host, accountsParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
     );
     if (allowedHosts.has(clientParsed.host.toLowerCase())) {
       returnOrigin = clientParsed.origin;
@@ -36993,8 +38613,9 @@ function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin) {
       returnOrigin
     };
   }
+  const callbackBase = preferAccountsHost && accountsParsed ? accountsParsed.origin : returnOrigin;
   return {
-    redirectUri: `${returnOrigin.replace(/\/+$/, "")}${GOOGLE_CALLBACK_PATH}`,
+    redirectUri: `${callbackBase.replace(/\/+$/, "")}${GOOGLE_CALLBACK_PATH}`,
     returnOrigin
   };
 }
@@ -37084,14 +38705,15 @@ function buildDirectGoogleCallbackHtml(params) {
         }
       } catch (e) {}
       try {
+        var baseReturn = targetOrigin || window.location.origin;
         if (payload && payload.error) {
           var errQs = new URLSearchParams({
             error: String(payload.error || 'oauth_error'),
             error_description: String(payload.errorDescription || '')
           });
-          window.location.replace('/auth/callback?' + errQs.toString());
+          window.location.replace(baseReturn.replace(//+$/, '') + '/auth/callback?' + errQs.toString());
         } else {
-          window.location.replace('/auth/callback');
+          window.location.replace(baseReturn.replace(//+$/, '') + '/auth/callback');
         }
       } catch (e) {}
     })();
@@ -37099,9 +38721,17 @@ function buildDirectGoogleCallbackHtml(params) {
 </body>
 </html>`;
 }
-function buildCustomerOAuthRedirectHtml(params) {
+function buildCustomerOAuthCallbackResponseHtml(params) {
   const safeHref = escapeHtml2(params.redirectTo);
   const serializedTarget = serializeForScript(params.redirectTo);
+  const serializedOrigin = serializeForScript(params.returnOrigin);
+  const serializedPayload = serializeForScript({
+    type: "LIDINI_CUSTOMER_GOOGLE_OAUTH_CALLBACK",
+    ok: params.ok,
+    redirectTo: params.ok ? params.redirectTo : void 0,
+    error: params.error || (!params.ok ? params.subtitle : void 0)
+  });
+  const isPopupJson = params.isPopup ? "true" : "false";
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -37166,6 +38796,18 @@ function buildCustomerOAuthRedirectHtml(params) {
   </div>
   <script>
     (function () {
+      var payload = ${serializedPayload};
+      var targetOrigin = ${serializedOrigin} || window.location.origin;
+      var isPopup = ${isPopupJson};
+      try {
+        if (isPopup && window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, targetOrigin);
+          window.setTimeout(function () {
+            try { window.close(); } catch (e) {}
+          }, 200);
+          return;
+        }
+      } catch (e) {}
       var target = ${serializedTarget};
       try {
         var parsed = new URL(target);
@@ -37197,17 +38839,17 @@ function verifyGoogleIdTokenNonce(idToken, rawNonce) {
     const padded = parts[1].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((parts[1].length + 3) % 4);
     const payload = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
     const tokenNonce = typeof payload?.nonce === "string" ? payload.nonce : "";
-    const expectedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
+    const expectedNonce = crypto15.createHash("sha256").update(rawNonce).digest("hex");
     const a = Buffer.from(tokenNonce, "utf8");
     const b = Buffer.from(expectedNonce, "utf8");
-    return a.length === b.length && crypto13.timingSafeEqual(a, b);
+    return a.length === b.length && crypto15.timingSafeEqual(a, b);
   } catch {
     return false;
   }
 }
 function startDirectGoogleOAuth(params) {
   const creds = getConfiguredGoogleCredentials();
-  if (!creds) {
+  if (!creds || !shouldUseDirectGoogleOAuth(params.req)) {
     return {
       status: 200,
       body: {
@@ -37216,20 +38858,22 @@ function startDirectGoogleOAuth(params) {
       }
     };
   }
+  const isIdp = params.purpose === "idp_oidc";
   const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
     params.req,
-    params.clientOrigin
+    params.clientOrigin,
+    isIdp
   );
-  const rawState = crypto13.randomBytes(32).toString("base64url");
-  const stateHash = hashStateToken(rawState);
-  const rawNonce = crypto13.randomBytes(32).toString("base64url");
-  const hashedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
-  googleOAuthStateStore.set(stateHash, {
-    purpose: "merchant",
+  const rawNonce = crypto15.randomBytes(32).toString("base64url");
+  const hashedNonce = crypto15.createHash("sha256").update(rawNonce).digest("hex");
+  const safeIdpReturn = isIdp ? validateRedirectToWhitelist(params.idpReturnPath, params.req) || "/settings" : void 0;
+  const rawState = sealGoogleOAuthState({
+    purpose: isIdp ? "idp_oidc" : "merchant",
     isPopup: Boolean(params.isPopup),
     rawNonce,
     redirectUri,
     returnOrigin,
+    idpReturnPath: safeIdpReturn,
     createdAt: Date.now()
   });
   const authUrl = new URL(GOOGLE_AUTH_URL);
@@ -37253,20 +38897,26 @@ function startDirectGoogleOAuth(params) {
 }
 function startCustomerDirectGoogleOAuth(params) {
   const creds = getConfiguredGoogleCredentials();
-  if (!creds) {
+  if (!creds || !shouldUseDirectGoogleOAuth(params.req)) {
+    if (isSupabaseClientAuthConfigured()) {
+      return { ok: true, mode: "supabase_fallback" };
+    }
     return {
       ok: false,
       status: 503,
-      error: "Google OAuth a\xFAn no est\xE1 configurado en este servidor. Usa tu correo o tel\xE9fono con contrase\xF1a o Passkey."
+      error: "El acceso con Google no est\xE1 disponible en este momento. Usa tu correo o tel\xE9fono con contrase\xF1a."
     };
   }
-  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(params.req);
-  const rawState = crypto13.randomBytes(32).toString("base64url");
-  const stateHash = hashStateToken(rawState);
-  const rawNonce = crypto13.randomBytes(32).toString("base64url");
-  const hashedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
-  googleOAuthStateStore.set(stateHash, {
+  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
+    params.req,
+    params.clientOrigin,
+    true
+  );
+  const rawNonce = crypto15.randomBytes(32).toString("base64url");
+  const hashedNonce = crypto15.createHash("sha256").update(rawNonce).digest("hex");
+  const rawState = sealGoogleOAuthState({
     purpose: "customer_oauth",
+    isPopup: Boolean(params.isPopup),
     rawNonce,
     redirectUri,
     returnOrigin,
@@ -37281,7 +38931,7 @@ function startCustomerDirectGoogleOAuth(params) {
   authUrl.searchParams.set("state", rawState);
   authUrl.searchParams.set("nonce", hashedNonce);
   authUrl.searchParams.set("prompt", "select_account");
-  return { ok: true, authUrl: authUrl.toString() };
+  return { ok: true, mode: "direct_google", authUrl: authUrl.toString() };
 }
 async function handleDirectGoogleOAuthCallback(params) {
   const { prisma: prisma2, req, res } = params;
@@ -37290,23 +38940,23 @@ async function handleDirectGoogleOAuthCallback(params) {
   const state = typeof req.query.state === "string" ? req.query.state.trim() : "";
   const error = typeof req.query.error === "string" ? req.query.error.trim() : "";
   const errorDescription = typeof req.query.error_description === "string" ? req.query.error_description.trim() : "";
-  const stateHash = state ? hashStateToken(state) : "";
-  const stateEntry = stateHash ? googleOAuthStateStore.get(stateHash) : void 0;
-  if (stateHash) {
-    googleOAuthStateStore.delete(stateHash);
-  }
+  const stateEntry = await consumeGoogleOAuthState(state);
   const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
   if (stateEntry?.purpose === "customer_oauth" && stateEntry.customerOAuth) {
     const custCtx = stateEntry.customerOAuth;
+    const isCustPopup = Boolean(stateEntry.isPopup);
     if (error) {
       const msg = error === "access_denied" ? "Cancelaste el inicio de sesi\xF3n con Google." : "No se pudo completar el inicio de sesi\xF3n con Google.";
       return {
         status: 200,
-        html: buildCustomerOAuthRedirectHtml({
+        html: buildCustomerOAuthCallbackResponseHtml({
           ok: false,
+          isPopup: isCustPopup,
           title: "Volviendo a Lidini",
           subtitle: msg,
-          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+          returnOrigin,
+          error: msg
         })
       };
     }
@@ -37315,11 +38965,14 @@ async function handleDirectGoogleOAuthCallback(params) {
       const msg = "La autorizaci\xF3n con Google expir\xF3. Int\xE9ntalo nuevamente.";
       return {
         status: 400,
-        html: buildCustomerOAuthRedirectHtml({
+        html: buildCustomerOAuthCallbackResponseHtml({
           ok: false,
+          isPopup: isCustPopup,
           title: "Sesi\xF3n expirada",
           subtitle: msg,
-          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+          returnOrigin,
+          error: msg
         })
       };
     }
@@ -37343,11 +38996,14 @@ async function handleDirectGoogleOAuthCallback(params) {
         const msg = "No se pudo validar la respuesta de Google. Int\xE9ntalo nuevamente.";
         return {
           status: 400,
-          html: buildCustomerOAuthRedirectHtml({
+          html: buildCustomerOAuthCallbackResponseHtml({
             ok: false,
+            isPopup: isCustPopup,
             title: "Error validando Google",
             subtitle: msg,
-            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+            returnOrigin,
+            error: msg
           })
         };
       }
@@ -37355,11 +39011,14 @@ async function handleDirectGoogleOAuthCallback(params) {
         const msg = "La verificaci\xF3n de seguridad de Google fall\xF3. Intenta nuevamente.";
         return {
           status: 401,
-          html: buildCustomerOAuthRedirectHtml({
+          html: buildCustomerOAuthCallbackResponseHtml({
             ok: false,
+            isPopup: isCustPopup,
             title: "Verificaci\xF3n fallida",
             subtitle: msg,
-            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+            returnOrigin,
+            error: msg
           })
         };
       }
@@ -37367,11 +39026,14 @@ async function handleDirectGoogleOAuthCallback(params) {
       if (!verified.ok) {
         return {
           status: verified.status,
-          html: buildCustomerOAuthRedirectHtml({
+          html: buildCustomerOAuthCallbackResponseHtml({
             ok: false,
+            isPopup: isCustPopup,
             title: "Cuenta de Google no v\xE1lida",
             subtitle: verified.error,
-            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, verified.error)
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, verified.error),
+            returnOrigin,
+            error: verified.error
           })
         };
       }
@@ -37393,11 +39055,13 @@ async function handleDirectGoogleOAuthCallback(params) {
       });
       return {
         status: 200,
-        html: buildCustomerOAuthRedirectHtml({
+        html: buildCustomerOAuthCallbackResponseHtml({
           ok: true,
+          isPopup: isCustPopup,
           title: "Acceso autorizado",
           subtitle: "Tu cuenta de Google fue verificada. Volviendo a la tienda...",
-          redirectTo: issued.redirectTo
+          redirectTo: issued.redirectTo,
+          returnOrigin
         })
       };
     } catch (err) {
@@ -37405,11 +39069,14 @@ async function handleDirectGoogleOAuthCallback(params) {
       const msg = "Ocurri\xF3 un error al conectar con Google. Int\xE9ntalo nuevamente.";
       return {
         status: 500,
-        html: buildCustomerOAuthRedirectHtml({
+        html: buildCustomerOAuthCallbackResponseHtml({
           ok: false,
+          isPopup: isCustPopup,
           title: "Error de conexi\xF3n",
           subtitle: msg,
-          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+          returnOrigin,
+          error: msg
         })
       };
     }
@@ -37457,14 +39124,14 @@ async function handleDirectGoogleOAuthCallback(params) {
       html: buildDirectGoogleCallbackHtml({
         ok: false,
         isPopup: Boolean(stateEntry?.isPopup),
-        title: "Configuraci\xF3n incompleta",
-        subtitle: "Faltan las credenciales de Google en el servidor.",
+        title: "Inicio con Google no disponible",
+        subtitle: "Intenta iniciar sesi\xF3n con tu correo y contrase\xF1a.",
         returnOrigin,
         payload: {
           type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
           error: "oauth_not_configured",
           errorCode: "oauth_not_configured",
-          errorDescription: "Google OAuth directo no est\xE1 configurado en el servidor."
+          errorDescription: "El inicio de sesi\xF3n con Google no est\xE1 disponible en este momento."
         }
       })
     };
@@ -37528,7 +39195,7 @@ async function handleDirectGoogleOAuthCallback(params) {
             type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
             error: "supabase_id_token_error",
             errorCode: "supabase_id_token_error",
-            errorDescription: authErr?.message || "No se pudo vincular tu cuenta de Google con Supabase. Int\xE9ntalo nuevamente."
+            errorDescription: "No se pudo vincular tu cuenta de Google. Int\xE9ntalo nuevamente."
           }
         })
       };
@@ -37545,6 +39212,63 @@ async function handleDirectGoogleOAuthCallback(params) {
       if (dbUser) {
         invalidateUserCache(user.id);
         primeUserCache(dbUser, user.id);
+      }
+      if (stateEntry.purpose === "idp_oidc") {
+        const actorId = dbUser?.id || user.id;
+        const urls = resolvePlatformUrlsForRequest(req);
+        const accountsOrigin = new URL(urls.accountsUrl).origin.replace(/\/+$/, "");
+        const currentOrigin = resolveOriginFromRequest(req).replace(/\/+$/, "");
+        const nextHref = stateEntry.idpReturnPath || "/settings";
+        const resolvedRedirect = nextHref.startsWith("http") ? nextHref : `${accountsOrigin}${nextHref.startsWith("/") ? nextHref : `/${nextHref}`}`;
+        if (currentOrigin.toLowerCase() !== accountsOrigin.toLowerCase()) {
+          const handoffTicket = sealSignedEnvelope(IDP_GOOGLE_HANDOFF_PURPOSE, {
+            jti: crypto15.randomBytes(18).toString("base64url"),
+            userId: actorId,
+            next: resolvedRedirect,
+            exp: Math.floor(Date.now() / 1e3) + 60
+          });
+          const completeUrl = `${accountsOrigin}/api/idp/google/complete?ticket=${encodeURIComponent(
+            handoffTicket
+          )}`;
+          return {
+            status: 200,
+            html: buildCustomerOAuthCallbackResponseHtml({
+              ok: true,
+              isPopup: Boolean(stateEntry.isPopup),
+              title: "Sesi\xF3n iniciada con Google",
+              subtitle: "Redirigiendo a tu cuenta de Lidini...",
+              redirectTo: completeUrl,
+              returnOrigin: accountsOrigin
+            })
+          };
+        }
+        const rawSessionToken = generateRandomToken("ldn_idp_", 36);
+        await createIdpSessionInRepo(prisma2, {
+          rawToken: rawSessionToken,
+          userId: actorId,
+          amr: ["pwd", "google"],
+          userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
+          ipHash: hashOidcToken(getRequestClientIp(req)),
+          expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
+        });
+        setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+        await insertOAuthAuditLogInRepo(prisma2, {
+          actorUserId: actorId,
+          action: "IDP_GOOGLE_SIGNIN",
+          ip: getRequestClientIp(req),
+          userAgent: req.headers["user-agent"] || null
+        });
+        return {
+          status: 200,
+          html: buildCustomerOAuthCallbackResponseHtml({
+            ok: true,
+            isPopup: Boolean(stateEntry.isPopup),
+            title: "Sesi\xF3n iniciada con Google",
+            subtitle: "Redirigiendo de vuelta a Lidini...",
+            redirectTo: resolvedRedirect,
+            returnOrigin: accountsOrigin
+          })
+        };
       }
     }
     return {
@@ -37589,11 +39313,12 @@ function createAuthRouter(deps) {
   const {
     prisma: prisma2,
     enforceIpRateLimit: enforceIpRateLimit2,
-    authRegisterRateLimiter: authRegisterRateLimiter2,
     authLoginRateLimiter: authLoginRateLimiter2
   } = deps;
   const router = Router();
-  router.get("/api/auth/onboarding", async (req, res) => {
+  const appOrPreview = requireHostGroups(["app", "preview"]);
+  const googleOAuthHosts = requireHostGroups(["accounts", "app", "preview"]);
+  router.get("/api/auth/onboarding", appOrPreview, async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -37606,7 +39331,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al cargar el onboarding." });
     }
   });
-  router.post("/api/auth/capture-phone", async (req, res) => {
+  router.post("/api/auth/capture-phone", appOrPreview, async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -37623,7 +39348,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu tel\xE9fono." });
     }
   });
-  router.post("/api/auth/onboarding", async (req, res) => {
+  router.post("/api/auth/onboarding", appOrPreview, async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -37640,7 +39365,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu progreso." });
     }
   });
-  router.post("/api/auth/complete-store", async (req, res) => {
+  router.post("/api/auth/complete-store", appOrPreview, async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -37663,7 +39388,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al completar el registro." });
     }
   });
-  router.get("/api/auth/store-invitations/preview", async (req, res) => {
+  router.get("/api/auth/store-invitations/preview", appOrPreview, async (req, res) => {
     try {
       const token = String(req.query.token || "").trim();
       if (!token || token.length > 2048) {
@@ -37679,7 +39404,7 @@ function createAuthRouter(deps) {
       });
     }
   });
-  router.post("/api/auth/store-invitations/accept-token", async (req, res) => {
+  router.post("/api/auth/store-invitations/accept-token", appOrPreview, async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -37699,7 +39424,7 @@ function createAuthRouter(deps) {
       });
     }
   });
-  router.post("/api/auth/store-invitations/:memberId/respond", async (req, res) => {
+  router.post("/api/auth/store-invitations/:memberId/respond", appOrPreview, async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -37720,89 +39445,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al responder a la invitaci\xF3n." });
     }
   });
-  router.post("/api/auth/register", async (req, res) => {
-    if (!enforceIpRateLimit2(
-      authRegisterRateLimiter2,
-      req,
-      res,
-      "register",
-      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
-    )) {
-      return;
-    }
-    try {
-      const parsed = registerAuthRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Por favor completa todos los campos requeridos." });
-      }
-      const result = await registerUserAndStore({
-        prisma: prisma2,
-        req,
-        res,
-        body: parsed.data
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in /api/auth/register:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al registrar comercio" });
-    }
-  });
-  router.post("/api/auth/register-user", async (req, res) => {
-    if (!enforceIpRateLimit2(
-      authRegisterRateLimiter2,
-      req,
-      res,
-      "register",
-      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
-    )) {
-      return;
-    }
-    try {
-      const parsed = registerUserOnlySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Por favor completa tu nombre, correo v\xE1lido y contrase\xF1a (m\xEDn. 8 caracteres)." });
-      }
-      const result = await registerUserAccount({
-        prisma: prisma2,
-        req,
-        res,
-        body: parsed.data
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in /api/auth/register-user:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al registrar usuario" });
-    }
-  });
-  router.post("/api/auth/login", async (req, res) => {
-    if (!enforceIpRateLimit2(
-      authLoginRateLimiter2,
-      req,
-      res,
-      "login",
-      "Demasiados intentos de inicio de sesi\xF3n. Espera un minuto e intenta nuevamente."
-    )) {
-      return;
-    }
-    try {
-      const parsed = loginAuthRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Por favor ingresa tu e-mail y contrase\xF1a." });
-      }
-      const result = await loginUserAndLoadStore({
-        prisma: prisma2,
-        req,
-        res,
-        email: parsed.data.email,
-        password: parsed.data.password
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in /api/auth/login:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al iniciar sesi\xF3n" });
-    }
-  });
-  router.get("/api/auth/me", async (req, res) => {
+  router.get("/api/auth/me", appOrPreview, async (req, res) => {
     try {
       const tAuth0 = performance.now();
       const user = req._authChecked ? req.authUser : await extractVerifiedUser(req, res);
@@ -37831,7 +39474,7 @@ function createAuthRouter(deps) {
       });
     }
   });
-  router.post("/api/auth/google/start", (req, res) => {
+  router.post("/api/auth/google/start", googleOAuthHosts, (req, res) => {
     if (!enforceIpRateLimit2(
       authLoginRateLimiter2,
       req,
@@ -37843,17 +39486,19 @@ function createAuthRouter(deps) {
     }
     const clientOrigin = typeof req.body?.origin === "string" ? req.body.origin : void 0;
     const isPopup = typeof req.body?.isPopup === "boolean" ? req.body.isPopup : false;
-    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup });
+    const purpose = req.body?.mode === "idp_oidc" ? "idp_oidc" : "merchant";
+    const idpReturnPath = typeof req.body?.redirectTo === "string" ? req.body.redirectTo : void 0;
+    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup, purpose, idpReturnPath });
     return res.status(result.status).json(result.body);
   });
-  router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], async (req, res) => {
+  router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], googleOAuthHosts, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const result = await handleDirectGoogleOAuthCallback({ prisma: prisma2, req, res });
     return res.status(result.status).type("html").send(result.html);
   });
-  router.get(["/api/auth/oauth/callback", "/api/auth/oauth/callback/"], (req, res) => {
+  router.get(["/api/auth/oauth/callback", "/api/auth/oauth/callback/"], googleOAuthHosts, (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -37865,7 +39510,7 @@ function createAuthRouter(deps) {
     });
     return res.status(200).type("html").send(html);
   });
-  router.post("/api/auth/logout", (req, res) => {
+  router.post("/api/auth/logout", appOrPreview, (req, res) => {
     logoutAuthSession(req, res);
     return res.json({ success: true });
   });
@@ -37897,8 +39542,6 @@ var authModule = {
     isStoreAdminSuspended,
     redactStorePayloadForAccessRole,
     completePendingStoreForUser,
-    registerUserAndStore,
-    loginUserAndLoadStore,
     getCurrentAuthSession,
     logoutAuthSession,
     getStoreAccessSummaryForAgent
@@ -38119,7 +39762,7 @@ function createStoreSettingsRouter(deps) {
             }
           );
         }
-        const fullStore = await fetchFullStoreBySlug(prisma2, cleanSlug);
+        const fullStore = await fetchFullStoreBySlug2(prisma2, cleanSlug);
         if (!fullStore) {
           return res.status(404).json({ error: "Tienda no encontrada" });
         }
@@ -38404,9 +40047,9 @@ var storeSettingsModule = {
     invalidateStoreLookupCache,
     invalidateRubrosCache,
     getActiveRubros,
-    fetchFullStoreBySlug,
+    fetchFullStoreBySlug: fetchFullStoreBySlug2,
     fetchPublicStorefrontBySlug,
-    fetchFullStoreByOwner,
+    fetchFullStoreByOwner: fetchFullStoreByOwner2,
     updateStoreSettings,
     getStoreProfileSummary,
     updateStoreProfileForAgent
@@ -42139,7 +43782,7 @@ var saasConfigCache = null;
 var saasConfigInFlight = null;
 var newsGlobalCache = null;
 var newsGlobalInFlight = null;
-var adminMetricsCache = new LRUCache6({
+var adminMetricsCache = new LRUCache5({
   max: 5,
   ttl: ADMIN_METRICS_CACHE_TTL_MS
 });
@@ -43735,11 +45378,11 @@ function createOrdersRouter(deps) {
     maskPersonName: maskPersonName2,
     maskPhoneNumber: maskPhoneNumber2,
     maskShippingAddress: maskShippingAddress2,
-    notifyOrderStatusChangeToWhatsapp
+    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2
   } = deps;
   const serviceDeps = {
     prisma: prisma2,
-    notifyOrderStatusChangeToWhatsapp
+    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2
   };
   router.get("/api/orders", async (req, res) => {
     try {
@@ -44379,7 +46022,7 @@ function sendConditionalFastifyJson(req, reply, payload, options) {
   }
   return reply.send(payload);
 }
-function getRequestClientIp(req) {
+function getRequestClientIp2(req) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   return forwarded || req.ip || req.socket?.remoteAddress || "unknown";
 }
@@ -44556,7 +46199,7 @@ async function createHotPublicFastifyRouter(deps) {
     }
   });
   fastify.get("/api/orders/track/:orderId", async (req, reply) => {
-    const clientIp = getRequestClientIp(req);
+    const clientIp = getRequestClientIp2(req);
     const rate = publicOrderTrackRateLimiter2.check(`track:${clientIp}`);
     if (!rate.allowed) {
       reply.header("Retry-After", String(rate.retryAfterSeconds));
@@ -44632,6 +46275,14 @@ async function createHotPublicFastifyRouter(deps) {
       if (method !== "GET" && method !== "HEAD") return false;
       const pathname = extractPathname(req.url);
       if (!pathname.startsWith("/api/")) return false;
+      const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+      const hostCtx = parseHostHeader(rawHost);
+      if (hostCtx.group === "accounts" || hostCtx.group === "admin") {
+        return false;
+      }
+      if (hostCtx.group === "app" && pathname !== "/api/app-version") {
+        return false;
+      }
       if (pathname === "/api/app-version" || pathname === "/api/rubros" || pathname === "/api/plans" || pathname === "/api/saas/config" || pathname === "/api/news") {
         return true;
       }
@@ -44657,8 +46308,276 @@ async function createHotPublicFastifyRouter(deps) {
   };
 }
 
-// server/chatbot/chatbotRouter.ts
+// server/core/outbox.ts
+function hasOutboxDelegate(client) {
+  return Boolean(
+    process.env.DATABASE_URL && client?.outboxEvent && typeof client.outboxEvent.create === "function"
+  );
+}
+async function flushPendingOutboxEvents(prisma2, batchSize = 50) {
+  if (!hasOutboxDelegate(prisma2)) {
+    return { scanned: 0, published: 0, failed: 0 };
+  }
+  let rows = [];
+  try {
+    rows = await prisma2.outboxEvent.findMany({
+      where: {
+        publishedAt: null,
+        attempts: { lt: 10 }
+      },
+      orderBy: { createdAt: "asc" },
+      take: batchSize
+    });
+  } catch {
+    return { scanned: 0, published: 0, failed: 0 };
+  }
+  let published = 0;
+  let failed = 0;
+  for (const row of rows) {
+    try {
+      await domainEventBus.emit(
+        row.eventType,
+        row.payload,
+        row.emitterModule || "outbox-relay"
+      );
+      await prisma2.outboxEvent.update({
+        where: { id: row.id },
+        data: {
+          publishedAt: /* @__PURE__ */ new Date(),
+          attempts: Number(row.attempts || 0) + 1,
+          lastError: null
+        }
+      });
+      published += 1;
+    } catch (err) {
+      failed += 1;
+      await prisma2.outboxEvent.update({
+        where: { id: row.id },
+        data: {
+          attempts: Number(row.attempts || 0) + 1,
+          lastError: String(err?.message || err).slice(0, 500)
+        }
+      }).catch(() => {
+      });
+    }
+  }
+  return { scanned: rows.length, published, failed };
+}
+function startOutboxRelay(prisma2, intervalMs = 5e3) {
+  let stopped = false;
+  const tick = async () => {
+    if (stopped || !process.env.DATABASE_URL) return;
+    const lock = await acquireDistributedLock("lock:outbox-relay", Math.max(4e3, intervalMs - 500));
+    if (!lock.acquired) return;
+    try {
+      await flushPendingOutboxEvents(prisma2, 50);
+    } finally {
+      await lock.release();
+    }
+  };
+  const timer = setInterval(() => void tick(), intervalMs);
+  timer.unref?.();
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
+
+// server/core/serviceAuth.ts
+import crypto16 from "node:crypto";
+var EPHEMERAL_DEV_SERVICE_SECRET = crypto16.randomBytes(32).toString("hex");
+function getInternalServiceSecret() {
+  const configured = String(process.env.INTERNAL_SERVICE_SECRET || "").trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    const fallback = String(
+      process.env.OIDC_ENCRYPTION_SECRET || process.env.PRIVATE_MEDIA_SECRET || ""
+    ).trim();
+    if (fallback) return fallback;
+  }
+  return EPHEMERAL_DEV_SERVICE_SECRET;
+}
+function base64UrlDecode2(input) {
+  const pad = input.length % 4 === 0 ? "" : "=".repeat(4 - input.length % 4);
+  const b64 = input.replace(/-/g, "+").replace(/_/g, "/") + pad;
+  return Buffer.from(b64, "base64");
+}
+function verifyInternalServiceToken(token, expectedAudience = "lidini-internal-api") {
+  try {
+    const parts = String(token || "").trim().split(".");
+    if (parts.length !== 3) {
+      return { ok: false, error: "INVALID_SERVICE_TOKEN_FORMAT" };
+    }
+    const [headerB64, payloadB64, sigB64] = parts;
+    const signingInput = `${headerB64}.${payloadB64}`;
+    const expectedSig = crypto16.createHmac("sha256", getInternalServiceSecret()).update(signingInput).digest();
+    const providedSig = base64UrlDecode2(sigB64);
+    if (providedSig.length !== expectedSig.length || !crypto16.timingSafeEqual(providedSig, expectedSig)) {
+      return { ok: false, error: "INVALID_SERVICE_TOKEN_SIGNATURE" };
+    }
+    const claims = JSON.parse(base64UrlDecode2(payloadB64).toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1e3);
+    if (claims.iss !== "lidini-internal" || claims.aud !== expectedAudience) {
+      return { ok: false, error: "INVALID_SERVICE_TOKEN_AUDIENCE" };
+    }
+    if (!claims.sub || typeof claims.exp !== "number" || claims.exp < nowSec - 5) {
+      return { ok: false, error: "EXPIRED_SERVICE_TOKEN" };
+    }
+    return { ok: true, claims };
+  } catch {
+    return { ok: false, error: "SERVICE_TOKEN_VERIFICATION_FAILED" };
+  }
+}
+function requireInternalServiceAuth(expectedAudience = "lidini-internal-api") {
+  return (req, res, next) => {
+    const rawHeader = String(req.headers["x-internal-service-token"] || "").trim() || String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+    if (!rawHeader) {
+      return res.status(401).json({
+        success: false,
+        error: "Se requiere token de autenticaci\xF3n interna entre servicios."
+      });
+    }
+    const verified = verifyInternalServiceToken(rawHeader, expectedAudience);
+    if (!verified.ok) {
+      return res.status(403).json({
+        success: false,
+        error: `Token interno inv\xE1lido: ${verified.error}`
+      });
+    }
+    req.internalService = verified.claims;
+    req.correlationId = String(req.headers["x-correlation-id"] || "").trim() || verified.claims.correlationId || crypto16.randomUUID();
+    res.setHeader("X-Correlation-Id", req.correlationId);
+    return next();
+  };
+}
+
+// server/modules/internal/internalRouter.ts
 import express8 from "express";
+function createInternalRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express8.Router();
+  router.use("/internal/v1", requireInternalServiceAuth());
+  router.get("/internal/v1/health", (req, res) => {
+    return res.json({
+      ok: true,
+      caller: req.internalService?.sub || "unknown",
+      correlationId: req.correlationId,
+      distributed: getDistributedStoreStatus(),
+      eventBus: domainEventBus.getMetrics(),
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  });
+  router.get("/internal/v1/stores/:storeId/snapshot", async (req, res) => {
+    const storeId = String(req.params.storeId || "").trim();
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: "storeId requerido" });
+    }
+    try {
+      const [store, planSnapshot] = await Promise.all([
+        prisma2.store.findUnique({
+          where: { id: storeId },
+          select: {
+            id: true,
+            userId: true,
+            username: true,
+            businessName: true,
+            isDisabled: true,
+            disabledReason: true,
+            country: true,
+            deletedAt: true
+          }
+        }),
+        resolveStorePlanSnapshot(prisma2, storeId)
+      ]);
+      if (!store || store.deletedAt) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      }
+      return res.json({
+        success: true,
+        store,
+        planSnapshot
+      });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error consultando snapshot de tienda"
+      });
+    }
+  });
+  router.get("/internal/v1/catalog/:storeId/summary", async (req, res) => {
+    const storeId = String(req.params.storeId || "").trim();
+    if (!storeId) {
+      return res.status(400).json({ success: false, error: "storeId requerido" });
+    }
+    try {
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+      const onlyAvailable = String(req.query.onlyAvailable || "true") !== "false";
+      const search = req.query.search ? String(req.query.search) : void 0;
+      const items = await listCatalogProducts(prisma2, storeId, {
+        search,
+        onlyAvailable,
+        limit
+      });
+      return res.json({ success: true, count: items.length, items });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error consultando cat\xE1logo interno"
+      });
+    }
+  });
+  router.post("/internal/v1/orders/create", async (req, res) => {
+    const storeId = String(req.body?.storeId || "").trim();
+    const orderBody = req.body?.order;
+    if (!storeId || !orderBody || typeof orderBody !== "object") {
+      return res.status(400).json({
+        success: false,
+        error: "Se requieren storeId y order en el cuerpo."
+      });
+    }
+    try {
+      const store = await prisma2.store.findUnique({
+        where: { id: storeId },
+        select: {
+          id: true,
+          userId: true,
+          isDisabled: true,
+          username: true,
+          businessName: true
+        }
+      });
+      if (!store) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      }
+      const result = await createFullOrder(prisma2, {
+        targetStore: store,
+        isOwnerOrAdminCaller: Boolean(req.body?.isOwnerOrAdminCaller),
+        body: orderBody,
+        req,
+        baseUrl: typeof req.body?.baseUrl === "string" ? req.body.baseUrl : void 0
+      });
+      if (!result.ok) {
+        return res.status(result.httpStatus).json({
+          success: false,
+          error: result.error
+        });
+      }
+      return res.status(201).json({
+        success: true,
+        order: result.order
+      });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error creando pedido interno"
+      });
+    }
+  });
+  return router;
+}
+
+// server/chatbot/chatbotRouter.ts
+import express9 from "express";
 
 // server/push/pushService.ts
 import * as webpushModule from "web-push";
@@ -48814,7 +50733,7 @@ ${JSON.stringify(userPayload)}`,
 }
 
 // server/modules/chatbot/webhookHandler.ts
-import crypto14 from "node:crypto";
+import crypto17 from "node:crypto";
 var EVOLUTION_MESSAGE_WRAPPER_KEYS = [
   "ephemeralMessage",
   "EphemeralMessage",
@@ -49094,7 +51013,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
     seenIncomingMediaTokens,
     seenIncomingMediaHashes,
     seenFallbackMediaKeys,
-    isDuplicateWebhookDelivery,
+    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     getStoreLiteBySlugOrId,
     enqueueCustomerMessage,
@@ -49118,7 +51037,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
       ).trim();
       const expectedBuf = Buffer.from(evoCfg.webhookSecret, "utf8");
       const incomingBuf = Buffer.from(incomingSecret, "utf8");
-      if (expectedBuf.length !== incomingBuf.length || !crypto14.timingSafeEqual(expectedBuf, incomingBuf)) {
+      if (expectedBuf.length !== incomingBuf.length || !crypto17.timingSafeEqual(expectedBuf, incomingBuf)) {
         return res.status(401).json({ success: false, error: "Invalid webhook secret" });
       }
       const body = req.body || {};
@@ -49395,7 +51314,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
         const cleanText = String(text || "").trim();
         const canonicalKey = getCanonicalQueueKey(store.id, customerPhone, realPhone);
         const dedupFingerprint = `${canonicalKey}:${isFromMe ? "me" : "in"}:${msgTimestampMs}:${mediaType || "text"}:${cleanText}`;
-        if (isDuplicateWebhookDelivery(store.id, extMsgId, dedupFingerprint)) {
+        if (await isDuplicateWebhookDeliveryAsync(store.id, extMsgId, dedupFingerprint)) {
           return res.status(200).json({ received: true, ignored: "duplicate_webhook" });
         }
         const editWrapper = rawMsg.editedMessage || rawMsg.EditedMessage || null;
@@ -49508,7 +51427,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
             }
           }
           if (buffer && buffer.length > 0) {
-            const mediaSha256 = crypto14.createHash("sha256").update(buffer).digest("hex");
+            const mediaSha256 = crypto17.createHash("sha256").update(buffer).digest("hex");
             const contentKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaSha256}:${cleanText}`;
             if (checkAndMarkTimedKey(
               seenIncomingMediaHashes,
@@ -49948,7 +51867,7 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
       return res.status(500).json({ success: false, error: err?.message || "Error al desconectar instancia WhatsApp" });
     }
   });
-  async function notifyOrderStatusChangeToWhatsapp(orderId, newStatus) {
+  async function notifyOrderStatusChangeToWhatsapp2(orderId, newStatus) {
     try {
       if (!process.env.DATABASE_URL) return;
       const isRejectionStatus = newStatus === "Rechazado";
@@ -50080,9 +51999,12 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
     }, 5e3);
     bootCleanupTimer.unref?.();
     const runCheck = async () => {
-      await runChatbotRetentionCleanup(true);
-      if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
+      if (!process.env.DATABASE_URL) return;
+      const lock = await acquireDistributedLock("chatbot:health-check", 55e3);
+      if (!lock.acquired) return;
       try {
+        await runChatbotRetentionCleanup(true);
+        if (!getEvolutionConfig().isConfigured) return;
         const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma2);
         for (const row of connectedConfigs) {
           if (!row.evolutionInstanceName) continue;
@@ -50130,6 +52052,8 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
         }
       } catch (err) {
         console.warn("[Chatbot HealthCheck]", err?.message || err);
+      } finally {
+        await lock.release();
       }
     };
     const timer = setInterval(() => {
@@ -50141,6 +52065,11 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
     const runAutoResumeSweep = async () => {
       if (autoResumeSweepRunning) return;
       autoResumeSweepRunning = true;
+      const lock = await acquireDistributedLock("chatbot:auto-resume", 5e4);
+      if (!lock.acquired) {
+        autoResumeSweepRunning = false;
+        return;
+      }
       try {
         const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma2, /* @__PURE__ */ new Date());
         for (const storeId of dueStoreIds) {
@@ -50163,6 +52092,7 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
       } catch (err) {
         console.warn("[Chatbot AutoResume]", err?.message || err);
       } finally {
+        await lock.release();
         autoResumeSweepRunning = false;
       }
     };
@@ -50172,7 +52102,7 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
     autoResumeTimer.unref?.();
   }
   return {
-    notifyOrderStatusChangeToWhatsapp,
+    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2,
     startChatbotHealthMonitor
   };
 }
@@ -50180,20 +52110,20 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
 // server/chatbot/chatbotRouter.ts
 function createChatbotModule(deps) {
   getAiProvider();
-  const router = express8.Router();
-  const adminRouter = express8.Router();
+  const router = express9.Router();
+  const adminRouter = express9.Router();
   const runtime = createChatbotRuntime(deps);
   const { processIncomingCustomerMessage } = createChatbotAiOrchestrator(runtime);
   registerChatbotChannelRoutes(router, runtime);
   registerChatbotInboxRoutes(router, runtime);
   registerChatbotAgentConfigRoutes(router, runtime);
   const handleWebhook = createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage);
-  const { notifyOrderStatusChangeToWhatsapp, startChatbotHealthMonitor } = registerChatbotAdminAndMonitor(adminRouter, runtime);
+  const { notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2, startChatbotHealthMonitor } = registerChatbotAdminAndMonitor(adminRouter, runtime);
   return {
     router,
     adminRouter,
     handleWebhook,
-    notifyOrderStatusChangeToWhatsapp,
+    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2,
     startChatbotHealthMonitor,
     cleanupStoreState: runtime.cleanupStoreState,
     invalidateStoreCache: runtime.invalidateStoreCache
@@ -52402,13 +54332,13 @@ var crmUpdateContactToolArgsSchema = z12.object({
 var crmListSegmentsAndTagsToolArgsSchema = z12.object({});
 
 // server/modules/crm/crmRouter.ts
-import express12 from "express";
+import express13 from "express";
 
 // server/modules/crm/contactsRoutes.ts
-import express9 from "express";
+import express10 from "express";
 function createCrmContactsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth, publishStoreEvent: publishStoreEvent2 } = shared;
-  const router = express9.Router();
+  const router = express10.Router();
   router.get("/", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res);
@@ -52575,10 +54505,10 @@ function createCrmContactsRoutes(shared) {
 }
 
 // server/modules/crm/customFieldsRoutes.ts
-import express10 from "express";
+import express11 from "express";
 function createCrmCustomFieldsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth } = shared;
-  const router = express10.Router();
+  const router = express11.Router();
   router.post("/columns", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
@@ -52629,10 +54559,10 @@ function createCrmCustomFieldsRoutes(shared) {
 }
 
 // server/modules/crm/segmentsRoutes.ts
-import express11 from "express";
+import express12 from "express";
 function createCrmSegmentsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth } = shared;
-  const router = express11.Router();
+  const router = express12.Router();
   router.post("/segments", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
@@ -52678,7 +54608,7 @@ function createCrmRouter(deps) {
     publishStoreEvent: publishStoreEvent2
   } = deps;
   const requireCrmManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
-  const router = express12.Router();
+  const router = express13.Router();
   async function resolveStoreAndAuth(req, res, options = {}) {
     const rawSlug = String(req.query.storeSlug || req.body?.storeSlug || "").trim();
     if (!rawSlug) {
@@ -52980,9 +54910,9 @@ var cajaSalesSummaryToolArgsSchema = z13.object({
 });
 
 // server/modules/caja/cajaRouter.ts
-import express13 from "express";
+import express14 from "express";
 function createCajaRouter(deps) {
-  const router = express13.Router();
+  const router = express14.Router();
   const {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
@@ -53517,7 +55447,7 @@ var reportsTopSellingToolArgsSchema = z14.object({
 });
 
 // server/modules/reports/reportsRouter.ts
-import express14 from "express";
+import express15 from "express";
 function createReportsRouter(deps) {
   const {
     prisma: prisma2,
@@ -53527,7 +55457,7 @@ function createReportsRouter(deps) {
     enforceIpRateLimit: enforceIpRateLimit2,
     publicVisitRateLimiter: publicVisitRateLimiter2
   } = deps;
-  const router = express14.Router();
+  const router = express15.Router();
   router.post("/api/visits", async (req, res) => {
     if (!enforceIpRateLimit2(
       publicVisitRateLimiter2,
@@ -53884,7 +55814,7 @@ var updateAdminStoreModulesRequestSchema = z15.object({
 });
 
 // server/modules/admin_saas/adminSaasRouter.ts
-import express15 from "express";
+import express16 from "express";
 
 // server/modules/admin_saas/storesRoutes.ts
 function registerAdminStoresRoutes(router, ctx) {
@@ -54923,7 +56853,7 @@ function buildAuditContext(req, adminUser) {
   };
 }
 function createAdminSaasRouter(deps) {
-  const router = express15.Router();
+  const router = express16.Router();
   const ctx = {
     ...deps,
     buildAuditContext
@@ -55027,7 +56957,7 @@ var adminSaasModule = {
 // server/modules/media_r2/mediaR2Service.ts
 import path3 from "path";
 import fs2 from "fs";
-import crypto15 from "node:crypto";
+import crypto18 from "node:crypto";
 import {
   DeleteObjectCommand as DeleteObjectCommand2,
   DeleteObjectsCommand as DeleteObjectsCommand2,
@@ -55571,7 +57501,7 @@ async function deleteUnreferencedMediaUrls(prisma2, candidateUrls) {
 }
 async function uploadToStorage(prisma2, buffer, originalName, mimeType, folder, oldUrl, options) {
   const validated = validateUploadAsset(buffer, folder, mimeType, originalName);
-  const fileName = `${crypto15.randomUUID()}${validated.ext}`;
+  const fileName = `${crypto18.randomUUID()}${validated.ext}`;
   const key = validated.isPublic ? `${validated.folder}/${fileName}` : `private/${validated.folder}/${fileName}`;
   const { s3, config } = getS3Client();
   if (validated.isPublic) {
@@ -56025,7 +57955,7 @@ var privateMediaQuerySchema = z16.object({
 var mediaR2StatusToolArgsSchema = z16.object({});
 
 // server/modules/media_r2/mediaR2Router.ts
-import express16 from "express";
+import express17 from "express";
 import multer2 from "multer";
 var upload = multer2({
   storage: multer2.memoryStorage(),
@@ -56057,12 +57987,12 @@ var privateMediaUserRateLimiter = new SlidingWindowRateLimiter({
   maxHits: 120
 });
 function createMediaR2Router(deps) {
-  const router = express16.Router();
+  const router = express17.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3 } = deps;
-  router.use("/uploads/products", express16.static(localPublicProductsDir));
-  router.use("/uploads/design", express16.static(localPublicDesignDir));
-  router.use("/uploads/catalog", express16.static(localPublicCatalogDir));
-  router.use("/uploads/faq-media", express16.static(localPublicFaqMediaDir));
+  router.use("/uploads/products", express17.static(localPublicProductsDir));
+  router.use("/uploads/design", express17.static(localPublicDesignDir));
+  router.use("/uploads/catalog", express17.static(localPublicCatalogDir));
+  router.use("/uploads/faq-media", express17.static(localPublicFaqMediaDir));
   router.use("/uploads", (_req, res) => {
     return res.status(403).json({ success: false, error: "Acceso denegado" });
   });
@@ -56264,7 +58194,7 @@ var mediaR2Module = {
 };
 
 // server/modules/storefront_api/storefrontApiRouter.ts
-import express17 from "express";
+import express18 from "express";
 
 // server/modules/storefront_api/storefrontApiSchemas.ts
 import { z as z17 } from "zod";
@@ -56289,11 +58219,12 @@ var storefrontLogoutSchema = z17.object({
   refreshToken: z17.string().trim().min(20).max(512).optional()
 });
 var storefrontPatchMeSchema = z17.object({
-  fullName: z17.string().trim().min(1, "El nombre no puede estar vac\xEDo.").max(120).optional(),
+  fullName: z17.string().trim().max(120).optional(),
   email: z17.string().trim().email("Correo electr\xF3nico inv\xE1lido.").max(160).optional(),
-  phone: z17.string().trim().min(6).max(30).optional(),
+  phone: z17.union([z17.string().trim().max(30), z17.literal("")]).optional(),
   docType: z17.string().trim().max(20).optional(),
-  docNumber: z17.string().trim().max(30).optional()
+  docNumber: z17.string().trim().max(30).optional(),
+  marketingEmailOptIn: z17.boolean().optional()
 });
 var storefrontAddressCreateSchema = z17.object({
   label: z17.string().trim().min(1).max(50).default("Casa"),
@@ -56337,7 +58268,16 @@ var storefrontCreateOrderSchema = z17.object({
   couponCode: z17.string().trim().max(60).optional(),
   promotionId: z17.string().trim().max(80).optional(),
   notes: z17.string().trim().max(500).optional(),
+  marketingEmailOptIn: z17.boolean().optional(),
   additionalFieldValues: z17.record(z17.string(), z17.any()).optional()
+});
+var storefrontCheckoutQuoteSchema = z17.object({
+  items: z17.array(storefrontOrderItemSchema).min(1, "Agrega al menos 1 producto al carrito.").max(100),
+  couponCode: z17.string().trim().max(60).optional(),
+  promotionId: z17.string().trim().max(80).optional(),
+  deliveryMethod: z17.string().trim().max(80).optional(),
+  shippingCarrier: z17.string().trim().max(80).optional(),
+  customerPhone: z17.string().trim().max(30).optional()
 });
 var oauthPkceBaseSchema = z17.object({
   client_id: z17.string().trim().min(10).max(160),
@@ -56358,9 +58298,15 @@ var oauthOtpVerifySchema = oauthPkceBaseSchema.extend({
   fullName: z17.string().trim().max(120).optional()
 });
 var oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
-  idToken: z17.string().trim().min(20).max(4096)
+  idToken: z17.string().trim().min(20).max(4096).optional(),
+  supabaseAccessToken: z17.string().trim().min(20).max(8192).optional()
+}).refine((val) => Boolean(val.idToken || val.supabaseAccessToken), {
+  message: "Token de Google requerido."
 });
-var oauthGoogleStartSchema = oauthPkceBaseSchema;
+var oauthGoogleStartSchema = oauthPkceBaseSchema.extend({
+  origin: z17.string().trim().max(300).optional(),
+  isPopup: z17.boolean().optional()
+});
 var storefrontPasswordRegisterSchema = z17.object({
   identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
   password: z17.string().min(8, "La contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga."),
@@ -56383,22 +58329,6 @@ var oauthPasswordLoginSchema = oauthPkceBaseSchema.extend({
   identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
   password: z17.string().min(1, "Ingresa tu contrase\xF1a.").max(128)
 });
-var oauthPasskeyLoginOptionsSchema = oauthPkceBaseSchema.extend({
-  identifier: z17.string().trim().max(160).optional()
-});
-var oauthPasskeyLoginVerifySchema = oauthPkceBaseSchema.extend({
-  challengeId: z17.string().trim().min(16).max(256),
-  credential: z17.record(z17.string(), z17.any())
-});
-var oauthPasskeyRegisterOptionsSchema = z17.object({
-  passkeySetupToken: z17.string().trim().min(20).max(1024)
-});
-var oauthPasskeyRegisterVerifySchema = z17.object({
-  passkeySetupToken: z17.string().trim().min(20).max(1024),
-  challengeId: z17.string().trim().min(16).max(256),
-  credential: z17.record(z17.string(), z17.any()),
-  friendlyName: z17.string().trim().max(80).optional()
-});
 var oauthTokenExchangeSchema = z17.object({
   grant_type: z17.literal("authorization_code"),
   code: z17.string().trim().min(16).max(256),
@@ -56408,10 +58338,11 @@ var oauthTokenExchangeSchema = z17.object({
 });
 
 // server/modules/storefront_api/storefrontSkillTemplate.ts
-function buildStorefrontSdkSource(defaultBaseUrl = "https://app.lidini.com") {
-  return `// lib/lidiniClient.ts \u2014 SDK ligero para Storefronts Headless en Lidini
+function buildStorefrontSdkSource(defaultBaseUrl = "https://api.lidini.com", defaultAccountsUrl = "https://lidini.com") {
+  return `// lib/lidiniClient.ts \u2014 SDK para Storefronts Headless en Lidini
 export interface LidiniClientOptions {
   baseUrl?: string;
+  accountsUrl?: string;
   publishableKey: string;
   getTokens?: () => { accessToken?: string | null; refreshToken?: string | null } | null;
   setTokens?: (tokens: { accessToken: string; refreshToken: string } | null) => void;
@@ -56438,7 +58369,7 @@ export interface LidiniCreateOrderPayload {
     quantity: number;
     variantOptionIds?: string[];
   }>;
-  customerName: string;
+  customerName?: string;
   customerPhone?: string;
   customerEmail?: string;
   customerDocType?: string;
@@ -56451,13 +58382,20 @@ export interface LidiniCreateOrderPayload {
   shippingCity?: string;
   shippingRegion?: string;
   deliveryInstructions?: string;
+  billingType?: string;
+  billingCountry?: string;
+  billingName?: string;
+  billingDocType?: string;
+  billingDocNumber?: string;
   couponCode?: string;
   promotionId?: string;
   notes?: string;
+  additionalFieldValues?: Record<string, unknown>;
 }
 
 export function createLidiniClient(opts: LidiniClientOptions) {
   const baseUrl = (opts.baseUrl || '${defaultBaseUrl}').replace(/\\/+$/, '');
+  const accountsUrl = (opts.accountsUrl || '${defaultAccountsUrl}').replace(/\\/+$/, '');
   const publishableKey = opts.publishableKey;
   let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
 
@@ -56612,7 +58550,7 @@ export function createLidiniClient(opts: LidiniClientOptions) {
           ...(state ? { state } : {}),
         });
         return {
-          authorizeUrl: \`\${baseUrl}/oauth/authorize?\${qs.toString()}\`,
+          authorizeUrl: \`\${accountsUrl}/oauth/authorize?\${qs.toString()}\`,
           codeVerifier,
         };
       },
@@ -56683,7 +58621,8 @@ export function createLidiniClient(opts: LidiniClientOptions) {
 `;
 }
 function buildStorefrontSkillMarkdown(ctx) {
-  const baseUrl = (ctx.baseUrl || "https://app.lidini.com").replace(/\/+$/, "");
+  const baseUrl = (ctx.baseUrl || "https://api.lidini.com").replace(/\/+$/, "");
+  const accountsUrl = (ctx.accountsUrl || "https://lidini.com").replace(/\/+$/, "");
   const storeSlug = ctx.storeSlug || "mi-tienda";
   const storeName = ctx.storeName || storeSlug;
   const currency = ctx.currency || "PEN";
@@ -56693,31 +58632,33 @@ function buildStorefrontSkillMarkdown(ctx) {
 ## 4. Mini-SDK (\`lib/lidiniClient.ts\`)
 
 \`\`\`ts
-${buildStorefrontSdkSource(baseUrl)}\`\`\`
+${buildStorefrontSdkSource(baseUrl, accountsUrl)}\`\`\`
 ` : "";
   return `---
 name: lidini-headless-storefront
-description: Contrato oficial para conectar un storefront headless a Lidini (${storeName}).
+description: Contrato API y SDK para storefronts headless conectados a Lidini (${storeName}).
 ---
 
-# Storefront Headless de Lidini \u2014 ${storeName}
+# Storefront Headless \u2014 ${storeName}
 
-Tienda: \`${storeSlug}\` \xB7 Moneda: \`${currency}\` \xB7 Base URL: \`${baseUrl}\`
+Tienda: \`${storeSlug}\` \xB7 Moneda: \`${currency}\` \xB7 API URL: \`${baseUrl}\` \xB7 Identity URL: \`${accountsUrl}\`
 
 ## 1. Reglas de Seguridad
 
-1. Usa \xFAnicamente la llave p\xFAblica \`pk_live_...\` en el header \`x-lidini-key\` desde el frontend (nunca \`sk_live_...\`).
-2. Configura los or\xEDgenes CORS permitidos en **Configuraci\xF3n \u2192 Claves API**.
-3. En \`POST /api/storefront/v1/orders\`, env\xEDa solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, descuentos, env\xEDo y totales.
-4. Usa \`POST /api/storefront/v1/auth/refresh\` al recibir \`401\` y consulta pedidos del comprador v\xEDa \`GET /api/storefront/v1/my-orders\`.
+1. En el frontend usa solo la llave p\xFAblica \`pk_live_...\` en el header \`x-lidini-key\` (nunca \`sk_live_...\`).
+2. Gestiona tus claves API y or\xEDgenes CORS permitidos en **Configuraci\xF3n \u2192 Claves API** (disponible en **Plan Premium**).
+3. En \`POST /api/storefront/v1/orders\`, env\xEDa \xFAnicamente \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y datos de entrega/facturaci\xF3n; el servidor calcula precios, descuentos, env\xEDo y totales.
+4. Renueva sesiones expiradas (\`401\`) con \`POST /api/storefront/v1/auth/refresh\`.
 
 ## 2. Variables de Entorno
 
 \`\`\`env
 VITE_LIDINI_API_URL=${baseUrl}
+VITE_LIDINI_ACCOUNTS_URL=${accountsUrl}
 VITE_LIDINI_PUBLISHABLE_KEY=${pk}
 
 NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
+NEXT_PUBLIC_LIDINI_ACCOUNTS_URL=${accountsUrl}
 NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 \`\`\`
 
@@ -56725,24 +58666,25 @@ NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 
 Header obligatorio: \`x-lidini-key: ${pk}\`
 
-### Cat\xE1logo y Tienda
+### Cat\xE1logo
 - \`GET /api/storefront/v1/store\`
 - \`GET /api/storefront/v1/products?category=&search=&featured=\`
 - \`GET /api/storefront/v1/products/:id\`
 
 ### Autenticaci\xF3n del Comprador
-- OAuth PKCE (recomendado \u2014 incluye **Google, Passkeys / Face ID y correo/tel\xE9fono + contrase\xF1a** sin registrar tu dominio en Google): redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
-- \`POST /api/storefront/v1/auth/password/register\` \u2192 \`{ identifier, password, fullName? }\`
+- **OAuth PKCE (recomendado):** flujo alojado \xABContinuar con Lidini\xBB (Google y correo o WhatsApp con contrase\xF1a) en \`${accountsUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando el \`code\` en \`POST ${baseUrl}/api/storefront/v1/oauth/token\` \u2192 \`{ grant_type: 'authorization_code', code, code_verifier, client_id, redirect_uri }\`.
+- \`POST /api/storefront/v1/auth/password/register\` \u2192 \`{ identifier, password, fullName? }\` *(correo o WhatsApp; contrase\xF1a m\xEDn. 8 caracteres)*
 - \`POST /api/storefront/v1/auth/password/login\` \u2192 \`{ identifier, password }\`
 - \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* \u2192 \`{ newPassword, currentPassword? }\`
+- \`POST /api/storefront/v1/auth/google\` \u2192 \`{ idToken }\` *(login directo con Google ID Token)*
 - \`POST /api/storefront/v1/auth/refresh\` \u2192 \`{ refreshToken }\`
 - \`POST /api/storefront/v1/auth/logout\` \u2192 \`{ refreshToken? }\`
 
 ### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
-- \`GET | PATCH /api/storefront/v1/me\`
+- \`GET | PATCH /api/storefront/v1/me\` \u2192 \`{ fullName?, email?, phone?, docType?, docNumber? }\`
 - \`GET | POST /api/storefront/v1/me/addresses\` \xB7 \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
-- \`GET /api/storefront/v1/my-orders\` \xB7 \`GET /api/storefront/v1/my-orders/:orderId\`
-- \`POST /api/storefront/v1/orders\` *(opcionalmente sin Bearer en modo invitado)*
+- \`GET /api/storefront/v1/my-orders?limit=&offset=\` \xB7 \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/orders\` *(Bearer opcional para compras como invitado)*
 ${sdkSection}`;
 }
 
@@ -56751,19 +58693,29 @@ function resolveRequestBaseUrl(req) {
   const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
   if (envUrl) return envUrl.replace(/\/+$/, "");
   const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
-  const host = req.get("host") || "app.lidini.com";
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim() || "lidini.com";
   return `${proto}://${host}`;
 }
 function isSelfPlatformOrigin(req, requestOrigin) {
   const normalized = normalizeAllowedOriginUrl(requestOrigin);
   if (!normalized) return false;
-  const host = req.get("host");
   const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
-  if (host) {
+  const candidateHosts = [req.headers["x-forwarded-host"], req.get("host")].flatMap((h) => typeof h === "string" ? h.split(",") : []).map((h) => h.trim()).filter(Boolean);
+  for (const host of candidateHosts) {
     const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
     if (selfOrigin && selfOrigin === normalized) return true;
+    const httpsOrigin = normalizeAllowedOriginUrl(`https://${host}`);
+    if (httpsOrigin && httpsOrigin === normalized) return true;
   }
-  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
+  const urls = resolvePlatformUrlsForRequest(req);
+  const appOrigins = [
+    process.env.APP_URL,
+    process.env.PUBLIC_APP_URL,
+    urls.accountsUrl,
+    urls.appUrl,
+    urls.adminUrl,
+    urls.apiUrl
+  ].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
   return appOrigins.includes(normalized);
 }
 function applyOAuthCors(res, origin) {
@@ -56775,7 +58727,7 @@ function applyOAuthCors(res, origin) {
 }
 function createStorefrontApiRouter(deps) {
   const { prisma: prisma2 } = deps;
-  const router = express17.Router();
+  const router = express18.Router();
   router.get("/api/storefront/skill.md", async (req, res) => {
     try {
       const storeQuery = String(req.query.store || "").trim().toLowerCase();
@@ -56795,8 +58747,10 @@ function createStorefrontApiRouter(deps) {
           }
         });
       }
+      const urls = resolvePlatformUrlsForRequest(req);
       const md = buildStorefrontSkillMarkdown({
-        baseUrl: resolveRequestBaseUrl(req),
+        baseUrl: urls.apiUrl || resolveRequestBaseUrl(req),
+        accountsUrl: urls.accountsUrl,
         storeSlug: storeInfo?.username || storeQuery || null,
         storeName: storeInfo?.businessName || null,
         currency: storeInfo?.currency || "PEN",
@@ -56841,6 +58795,7 @@ function createStorefrontApiRouter(deps) {
       if (!check.ok) {
         return res.status(check.status).json({ success: false, error: check.error });
       }
+      const googleMode = getCustomerGoogleOAuthMode(req);
       return res.json({
         success: true,
         store: {
@@ -56852,7 +58807,8 @@ function createStorefrontApiRouter(deps) {
         },
         redirectOrigin: check.redirectOrigin,
         scope: parsed.data.scope,
-        googleEnabled: isDirectGoogleOAuthConfigured()
+        googleEnabled: Boolean(googleMode),
+        ...googleMode ? { googleMode } : {}
       });
     } catch (err) {
       console.error("Error en OAuth client-info:", err);
@@ -56965,9 +58921,13 @@ function createStorefrontApiRouter(deps) {
       if (!clientCheck.ok) {
         return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
       }
-      const loginRes = await loginCustomerWithGoogleIdToken(prisma2, {
+      const loginRes = parsed.data.idToken ? await loginCustomerWithGoogleIdToken(prisma2, {
         store: clientCheck.store,
         idToken: parsed.data.idToken,
+        req
+      }) : await loginCustomerWithSupabaseGoogleToken(prisma2, {
+        store: clientCheck.store,
+        supabaseAccessToken: String(parsed.data.supabaseAccessToken || ""),
         req
       });
       if (loginRes.status !== 200 || !loginRes.account) {
@@ -57016,6 +58976,8 @@ function createStorefrontApiRouter(deps) {
       }
       const started = startCustomerDirectGoogleOAuth({
         req,
+        clientOrigin: parsed.data.origin || origin || void 0,
+        isPopup: Boolean(parsed.data.isPopup),
         customerOAuth: {
           storeId: clientCheck.store.id,
           clientId: parsed.data.client_id,
@@ -57029,7 +58991,11 @@ function createStorefrontApiRouter(deps) {
       if (!started.ok) {
         return res.status(started.status).json({ success: false, error: started.error });
       }
-      return res.json({ success: true, authUrl: started.authUrl });
+      return res.json({
+        success: true,
+        mode: started.mode,
+        ...started.mode === "direct_google" ? { authUrl: started.authUrl } : {}
+      });
     } catch (err) {
       console.error("Error en OAuth google/start:", err);
       return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n con Google." });
@@ -57075,14 +59041,11 @@ function createStorefrontApiRouter(deps) {
         scope: parsed.data.scope,
         state: parsed.data.state
       });
-      const passkeySetupToken = issuePasskeySetupToken(regRes.account.id, clientCheck.store.id);
       return res.status(201).json({
         success: true,
         code: issued.code,
         state: parsed.data.state || null,
-        redirectTo: issued.redirectTo,
-        hasPasskey: false,
-        passkeySetupToken
+        redirectTo: issued.redirectTo
       });
     } catch (err) {
       console.error("Error en OAuth password/register:", err);
@@ -57118,96 +59081,9 @@ function createStorefrontApiRouter(deps) {
       if (authRes.status !== 200 || !authRes.account) {
         return res.status(authRes.status).json(authRes.body);
       }
-      const [issued, passkeyCount] = await Promise.all([
-        issueCustomerOAuthAuthorizationCode(prisma2, {
-          storeId: clientCheck.store.id,
-          customerAccountId: authRes.account.id,
-          redirectUri: parsed.data.redirect_uri,
-          codeChallenge: parsed.data.code_challenge,
-          codeChallengeMethod: parsed.data.code_challenge_method,
-          scope: parsed.data.scope,
-          state: parsed.data.state
-        }),
-        countCustomerPasskeysInRepo(prisma2, authRes.account.id)
-      ]);
-      return res.json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo,
-        hasPasskey: passkeyCount > 0,
-        passkeySetupToken: passkeyCount === 0 ? issuePasskeySetupToken(authRes.account.id, clientCheck.store.id) : void 0
-      });
-    } catch (err) {
-      console.error("Error en OAuth password/login:", err);
-      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/passkey/login-options", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
-      }
-      const parsed = oauthPasskeyLoginOptionsSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth inv\xE1lidos."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const data = await beginPasskeyAuthenticationForOAuth(prisma2, {
-        storeId: clientCheck.store.id,
-        identifier: parsed.data.identifier,
-        req
-      });
-      return res.json({ success: true, ...data });
-    } catch (err) {
-      console.error("Error en OAuth passkey/login-options:", err);
-      return res.status(500).json({ success: false, error: "No se pudo preparar el acceso con Passkey." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/passkey/login-verify", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
-      }
-      const parsed = oauthPasskeyLoginVerifySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Respuesta Passkey inv\xE1lida."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const verified = await verifyPasskeyAuthenticationForOAuth(prisma2, {
-        storeId: clientCheck.store.id,
-        challengeId: parsed.data.challengeId,
-        credential: parsed.data.credential,
-        req
-      });
-      if (!verified.ok) {
-        return res.status(verified.status).json({ success: false, error: verified.error });
-      }
       const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
         storeId: clientCheck.store.id,
-        customerAccountId: verified.account.id,
+        customerAccountId: authRes.account.id,
         redirectUri: parsed.data.redirect_uri,
         codeChallenge: parsed.data.code_challenge,
         codeChallengeMethod: parsed.data.code_challenge_method,
@@ -57221,72 +59097,8 @@ function createStorefrontApiRouter(deps) {
         redirectTo: issued.redirectTo
       });
     } catch (err) {
-      console.error("Error en OAuth passkey/login-verify:", err);
-      return res.status(500).json({ success: false, error: "No se pudo verificar el Passkey." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/passkey/register-options", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
-      }
-      const parsed = oauthPasskeyRegisterOptionsSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Token de configuraci\xF3n requerido." });
-      }
-      const setup = verifyPasskeySetupToken(parsed.data.passkeySetupToken);
-      if (!setup) {
-        return res.status(401).json({
-          success: false,
-          error: "La sesi\xF3n para activar Passkey expir\xF3. Contin\xFAa a la tienda."
-        });
-      }
-      const data = await beginPasskeyRegistration(prisma2, {
-        customerAccountId: setup.customerAccountId,
-        storeId: setup.storeId,
-        req
-      });
-      if (!data) {
-        return res.status(404).json({ success: false, error: "Cuenta no encontrada." });
-      }
-      return res.json({ success: true, ...data });
-    } catch (err) {
-      console.error("Error en OAuth passkey/register-options:", err);
-      return res.status(500).json({ success: false, error: "No se pudo iniciar el registro de Passkey." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/passkey/register-verify", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
-      }
-      const parsed = oauthPasskeyRegisterVerifySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Datos de Passkey inv\xE1lidos." });
-      }
-      const setup = verifyPasskeySetupToken(parsed.data.passkeySetupToken);
-      if (!setup) {
-        return res.status(401).json({
-          success: false,
-          error: "La sesi\xF3n para activar Passkey expir\xF3."
-        });
-      }
-      const result = await verifyPasskeyRegistration(prisma2, {
-        customerAccountId: setup.customerAccountId,
-        storeId: setup.storeId,
-        challengeId: parsed.data.challengeId,
-        credential: parsed.data.credential,
-        friendlyName: parsed.data.friendlyName
-      });
-      if (!result.ok) {
-        return res.status(result.status).json({ success: false, error: result.error });
-      }
-      return res.status(201).json({ success: true, passkey: result.passkey });
-    } catch (err) {
-      console.error("Error en OAuth passkey/register-verify:", err);
-      return res.status(500).json({ success: false, error: "No se pudo guardar el Passkey." });
+      console.error("Error en OAuth password/login:", err);
+      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
     }
   });
   router.post("/api/storefront/v1/oauth/token", async (req, res) => {
@@ -57330,7 +59142,7 @@ function createStorefrontApiRouter(deps) {
       return res.status(500).json({ success: false, error: "Error intercambiando c\xF3digo OAuth." });
     }
   });
-  const v1 = express17.Router();
+  const v1 = express18.Router();
   v1.use(createRequirePublishableKeyMiddleware(prisma2));
   v1.get("/store", async (req, res) => {
     try {
@@ -57701,40 +59513,6 @@ function createStorefrontApiRouter(deps) {
       return res.status(500).json({ success: false, error: "Error eliminando direcci\xF3n." });
     }
   });
-  v1.get("/me/passkeys", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const passkeys = await listCustomerPasskeysInRepo(
-        prisma2,
-        req.storefrontCustomer.customerAccountId
-      );
-      return res.json({ success: true, passkeys });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/me/passkeys:", err);
-      return res.status(500).json({ success: false, error: "Error listando Passkeys." });
-    }
-  });
-  v1.delete("/me/passkeys/:id", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const deleted = await deleteCustomerPasskeyInRepo(
-        prisma2,
-        req.storefrontCustomer.customerAccountId,
-        String(req.params.id || "")
-      );
-      if (!deleted) {
-        return res.status(404).json({ success: false, error: "Passkey no encontrado." });
-      }
-      return res.json({ success: true });
-    } catch (err) {
-      console.error("Error en DELETE /storefront/v1/me/passkeys/:id:", err);
-      return res.status(500).json({ success: false, error: "Error eliminando Passkey." });
-    }
-  });
   v1.get("/my-orders", requireCustomerAuth, async (req, res) => {
     try {
       if (!req.storefrontCustomer) {
@@ -57809,7 +59587,7 @@ function createStorefrontApiRouter(deps) {
 var storefrontApiModule = {
   key: "storefront_api",
   name: "Storefront Headless API v1 y Customer Auth",
-  description: "Expone cat\xE1logo p\xFAblico, checkout server-authoritative, OTP WhatsApp/Email, Google Sign-In, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.",
+  description: "Expone cat\xE1logo p\xFAblico, checkout server-authoritative, autenticaci\xF3n con contrase\xF1a y Google, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.",
   version: "1.0.0",
   requiresPlan: null,
   defaultEnabled: true,
@@ -57826,7 +59604,7 @@ var storefrontApiModule = {
 };
 
 // server/modules/mcp/mcpRouter.ts
-import express18 from "express";
+import express19 from "express";
 
 // server/modules/mcp/mcpSchemas.ts
 import { z as z18 } from "zod";
@@ -57865,20 +59643,6 @@ var mcpOAuthRegisterSchema = z18.object({
   ),
   scope: z18.preprocess(emptyStrToUndefined, z18.string().trim().max(500).optional())
 });
-var mcpOAuthAuthorizeQuerySchema = z18.object({
-  client_id: z18.string().trim().min(10).max(4e3),
-  redirect_uri: z18.string().trim().min(8).max(1e3),
-  response_type: z18.literal("code"),
-  code_challenge: z18.string().trim().min(43).max(128).regex(/^[A-Za-z0-9_-]+=*$/, "code_challenge debe usar codificaci\xF3n base64url v\xE1lida."),
-  code_challenge_method: z18.literal("S256"),
-  state: z18.string().trim().max(4096).optional(),
-  scope: z18.string().trim().max(500).optional(),
-  resource: z18.string().trim().max(1e3).optional()
-});
-var mcpOAuthDecisionSchema = mcpOAuthAuthorizeQuerySchema.extend({
-  action: z18.enum(["approve", "deny"]),
-  storeId: z18.string().trim().min(1).max(120).optional()
-});
 var mcpOAuthTokenSchema = z18.object({
   grant_type: z18.enum(["authorization_code", "refresh_token"]),
   code: z18.string().trim().max(4e3).optional(),
@@ -57896,10 +59660,10 @@ var mcpOAuthRevokeSchema = z18.object({
 });
 
 // server/modules/mcp/mcpService.ts
-import crypto18 from "node:crypto";
+import crypto21 from "node:crypto";
 
 // server/modules/mcp/mcpRepo.ts
-import crypto16 from "node:crypto";
+import crypto19 from "node:crypto";
 async function findSecretApiKeyInRepo(prisma2, keyHash) {
   return measureDb(
     "mcpRepo.findSecretApiKey",
@@ -58133,9 +59897,9 @@ async function getOrCreatePublishableKeyInRepo(prisma2, storeId, params) {
         const originsChanged = mergedOrigins.length !== (existing.allowedOrigins || []).length || mergedOrigins.some((o, idx) => o !== (existing.allowedOrigins || [])[idx]);
         if (needsNewRaw || originsChanged) {
           if (needsNewRaw) {
-            rawKey2 = `pk_live_${crypto16.randomBytes(18).toString("hex")}`;
+            rawKey2 = `pk_live_${crypto19.randomBytes(18).toString("hex")}`;
           }
-          const keyHash2 = crypto16.createHash("sha256").update(rawKey2).digest("hex");
+          const keyHash2 = crypto19.createHash("sha256").update(rawKey2).digest("hex");
           updated = await tx.storeApiKey.update({
             where: { id: existing.id },
             data: {
@@ -58162,8 +59926,8 @@ async function getOrCreatePublishableKeyInRepo(prisma2, storeId, params) {
           }
         };
       }
-      const rawKey = `pk_live_${crypto16.randomBytes(18).toString("hex")}`;
-      const keyHash = crypto16.createHash("sha256").update(rawKey).digest("hex");
+      const rawKey = `pk_live_${crypto19.randomBytes(18).toString("hex")}`;
+      const keyHash = crypto19.createHash("sha256").update(rawKey).digest("hex");
       const created = await tx.storeApiKey.create({
         data: {
           storeId,
@@ -58377,8 +60141,8 @@ async function verifyUserStoreAccessForMcpTokenInRepo(prisma2, params) {
 }
 
 // server/modules/mcp/mcpOAuthService.ts
-import crypto17 from "node:crypto";
-var EPHEMERAL_FALLBACK_SECRET2 = crypto17.randomBytes(32).toString("hex");
+import crypto20 from "node:crypto";
+var EPHEMERAL_FALLBACK_SECRET2 = crypto20.randomBytes(32).toString("hex");
 var MCP_CLIENT_PREFIX = "ldn_mcp_cli_";
 var MCP_CLIENT_SECRET_PREFIX = "ldn_mcp_sec_";
 var MCP_AUTH_CODE_PREFIX = "ldn_mcp_ac_";
@@ -58406,7 +60170,7 @@ function base64UrlEncode2(input) {
 }
 function signEnvelope(purpose, payload) {
   const encoded = base64UrlEncode2(JSON.stringify(payload));
-  const sig = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
+  const sig = crypto20.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
   return `${encoded}.${sig}`;
 }
 function verifyEnvelope(purpose, prefix, rawToken) {
@@ -58416,10 +60180,10 @@ function verifyEnvelope(purpose, prefix, rawToken) {
   if (dotIdx <= 0 || dotIdx >= body.length - 1) return null;
   const encoded = body.slice(0, dotIdx);
   const providedSig = body.slice(dotIdx + 1);
-  const expectedSig = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
+  const expectedSig = crypto20.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
   const a = Buffer.from(providedSig, "utf8");
   const b = Buffer.from(expectedSig, "utf8");
-  if (a.length !== b.length || !crypto17.timingSafeEqual(a, b)) {
+  if (a.length !== b.length || !crypto20.timingSafeEqual(a, b)) {
     return null;
   }
   try {
@@ -58430,13 +60194,13 @@ function verifyEnvelope(purpose, prefix, rawToken) {
     return null;
   }
 }
-function verifyPkceS2562(codeVerifier, codeChallenge) {
+function verifyPkceS2563(codeVerifier, codeChallenge) {
   if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
-  const computed = crypto17.createHash("sha256").update(codeVerifier).digest("base64url");
+  const computed = crypto20.createHash("sha256").update(codeVerifier).digest("base64url");
   const normalizedChallenge = codeChallenge.replace(/=+$/, "");
   const a = Buffer.from(computed, "utf8");
   const b = Buffer.from(normalizedChallenge, "utf8");
-  return a.length === b.length && crypto17.timingSafeEqual(a, b);
+  return a.length === b.length && crypto20.timingSafeEqual(a, b);
 }
 function isPrivateOrReservedNonLoopbackIp(hostname) {
   const h = hostname.toLowerCase();
@@ -58487,9 +60251,9 @@ function resolveMcpOrigin(req) {
     const proto = rawProto === "http" || rawProto === "https" ? rawProto : req.protocol === "http" || req.protocol === "https" ? req.protocol : "https";
     return `${proto}://${rawHost}`.replace(/\/+$/, "");
   }
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  const envUrl = String(process.env.API_URL || process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
   if (envUrl) return envUrl.replace(/\/+$/, "");
-  return "https://app.lidini.com";
+  return "https://api.lidini.com";
 }
 function normalizeMcpScopes(rawScope) {
   const requested = String(rawScope || "").split(/\s+/).map((s) => s.trim()).filter(Boolean);
@@ -58502,7 +60266,7 @@ function normalizeMcpScopes(rawScope) {
   return Array.from(new Set(allowed)).join(" ");
 }
 function deriveClientSecret(clientId) {
-  const mac = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`mcp_client_secret:${clientId}`).digest("base64url");
+  const mac = crypto20.createHmac("sha256", getMcpSigningSecret()).update(`mcp_client_secret:${clientId}`).digest("base64url");
   return `${MCP_CLIENT_SECRET_PREFIX}${mac}`;
 }
 function registerMcpOAuthClient(input) {
@@ -58541,7 +60305,7 @@ function registerMcpOAuthClient(input) {
   const scope = normalizeMcpScopes(input.scope);
   const payload = {
     v: 1,
-    jti: crypto17.randomBytes(12).toString("base64url"),
+    jti: crypto20.randomBytes(12).toString("base64url"),
     name: clientName,
     uris: uniqueUris,
     authMethod,
@@ -58621,26 +60385,7 @@ function verifyMcpClientAuthentication(client, providedSecret) {
   const expected = deriveClientSecret(client.clientId);
   const a = Buffer.from(providedSecret, "utf8");
   const b = Buffer.from(expected, "utf8");
-  return a.length === b.length && crypto17.timingSafeEqual(a, b);
-}
-function issueMcpAuthorizationCode(params) {
-  const nowSec = Math.floor(Date.now() / 1e3);
-  const payload = {
-    v: 1,
-    jti: crypto17.randomBytes(16).toString("base64url"),
-    uid: params.userId,
-    sid: params.storeId,
-    cid: params.clientId,
-    ru: params.redirectUri,
-    cc: params.codeChallenge,
-    ccm: "S256",
-    sc: normalizeMcpScopes(params.scope),
-    ...params.resource ? { res: params.resource } : {},
-    iat: nowSec,
-    exp: nowSec + MCP_AUTH_CODE_TTL_SECONDS
-  };
-  const code = `${MCP_AUTH_CODE_PREFIX}${signEnvelope("mcp_code", payload)}`;
-  return { code, redirectTo: "" };
+  return a.length === b.length && crypto20.timingSafeEqual(a, b);
 }
 async function consumeAndVerifyMcpAuthorizationCode(params) {
   const payload = verifyEnvelope(
@@ -58678,7 +60423,7 @@ async function consumeAndVerifyMcpAuthorizationCode(params) {
       error: "redirect_uri no coincide con la solicitud de autorizaci\xF3n."
     };
   }
-  if (payload.ccm !== "S256" || !verifyPkceS2562(params.codeVerifier.trim(), payload.cc)) {
+  if (payload.ccm !== "S256" || !verifyPkceS2563(params.codeVerifier.trim(), payload.cc)) {
     return {
       ok: false,
       errorCode: "invalid_grant",
@@ -58706,12 +60451,12 @@ async function consumeAndVerifyMcpAuthorizationCode(params) {
 function issueMcpTokens(params) {
   const nowSec = Math.floor(Date.now() / 1e3);
   const scope = normalizeMcpScopes(params.scope);
-  const familyId = params.familyId || crypto17.randomBytes(12).toString("base64url");
+  const familyId = params.familyId || crypto20.randomBytes(12).toString("base64url");
   const accessPayload = {
     v: 1,
     typ: "access",
     aud: "lidini-mcp",
-    jti: crypto17.randomBytes(16).toString("base64url"),
+    jti: crypto20.randomBytes(16).toString("base64url"),
     fam: familyId,
     uid: params.userId,
     sid: params.storeId,
@@ -58725,7 +60470,7 @@ function issueMcpTokens(params) {
     v: 1,
     typ: "refresh",
     aud: "lidini-mcp",
-    jti: crypto17.randomBytes(16).toString("base64url"),
+    jti: crypto20.randomBytes(16).toString("base64url"),
     fam: familyId,
     uid: params.userId,
     sid: params.storeId,
@@ -58918,6 +60663,51 @@ async function authenticateMcpRequest(deps, req, res) {
       error: "Los tokens de comprador no tienen acceso al servidor MCP."
     };
   }
+  if (candidate && candidate.split(".").length === 3) {
+    const oidcCheck = await verifyOidcBearerToken(prisma2, candidate);
+    if (oidcCheck.ok) {
+      const scopes = String(oidcCheck.claims.scope || "").split(/\s+/).filter(Boolean);
+      if (!scopes.includes("mcp:read") && !scopes.includes("mcp:write") && !scopes.includes("store:read")) {
+        return {
+          ok: false,
+          status: 403,
+          error: "El token OAuth no incluye alcances mcp:read o mcp:write."
+        };
+      }
+      let targetStoreId = String(oidcCheck.claims.sid || req.headers["x-lidini-store"] || "").trim();
+      if (!targetStoreId) {
+        const manageable = await listManageableStoresForUserInRepo(prisma2, {
+          userId: oidcCheck.claims.sub,
+          dbUserId: oidcCheck.claims.sub,
+          cleanEmail: "",
+          isAdmin: oidcCheck.claims.role === "super_admin"
+        });
+        if (manageable.length === 1) {
+          targetStoreId = manageable[0].id;
+        }
+      }
+      if (!targetStoreId) {
+        return {
+          ok: false,
+          status: 400,
+          error: "El token no tiene una tienda asociada ni se indic\xF3 el header x-lidini-store."
+        };
+      }
+      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma2, {
+        userId: oidcCheck.claims.sub,
+        storeId: targetStoreId
+      });
+      if (!accessCheck.ok) {
+        return { ok: false, status: accessCheck.status, error: accessCheck.error };
+      }
+      return {
+        ok: true,
+        authMode: "oauth_token",
+        scope: oidcCheck.claims.scope,
+        store: accessCheck.store
+      };
+    }
+  }
   if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
     const tokenCheck = await verifyMcpAccessToken(candidate);
     if (!tokenCheck.ok) {
@@ -58938,13 +60728,21 @@ async function authenticateMcpRequest(deps, req, res) {
     };
   }
   if (candidate.startsWith("sk_live_") || candidate.startsWith("ldn_live_")) {
-    const keyHash = crypto18.createHash("sha256").update(candidate).digest("hex");
+    const keyHash = crypto21.createHash("sha256").update(candidate).digest("hex");
     const keyRecord = await findSecretApiKeyInRepo(prisma2, keyHash);
     if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
       return { ok: false, status: 401, error: "Llave secreta inv\xE1lida o revocada." };
     }
     if (keyRecord.store.isDisabled) {
       return { ok: false, status: 403, error: "La tienda asociada se encuentra suspendida." };
+    }
+    const planSnap = await resolveStorePlanSnapshot(prisma2, keyRecord.store.id);
+    if (planSnap.planKey !== "premium") {
+      return {
+        ok: false,
+        status: 403,
+        error: "Las integraciones con clave API est\xE1n disponibles solo en el Plan Premium."
+      };
     }
     const nowMs = Date.now();
     const prev = secretLastUsedCache.get(keyRecord.id) || 0;
@@ -59014,13 +60812,12 @@ async function authenticateMcpRequest(deps, req, res) {
   };
 }
 function resolveBaseUrlForMcp(req) {
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
-  if (envUrl) return envUrl.replace(/\/+$/, "");
-  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
-  const host = req.get("host") || "app.lidini.com";
-  return `${proto}://${host}`;
+  return resolvePlatformUrlsForRequest(req).apiUrl.replace(/\/+$/, "");
 }
-async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
+function resolveAccountsUrlForMcp(req) {
+  return resolvePlatformUrlsForRequest(req).accountsUrl.replace(/\/+$/, "");
+}
+async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl, accountsUrl = (process.env.ACCOUNTS_URL || process.env.OAUTH_ISSUER || "https://lidini.com").replace(/\/+$/, "")) {
   if (toolName === "lidini_get_store_overview") {
     const parsed = mcpGetStoreOverviewInputSchema.safeParse(rawArgs || {});
     if (!parsed.success) {
@@ -59083,6 +60880,14 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
     if (!parsed.success) {
       return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
     }
+    const planSnap = await resolveStorePlanSnapshot(prisma2, store.id);
+    if (planSnap.planKey !== "premium") {
+      return {
+        ok: false,
+        code: -32003,
+        message: "Las claves API (pk_live_) y Storefront Headless est\xE1n disponibles solo en el Plan Premium."
+      };
+    }
     const rawOrigins = parsed.data.allowedOrigins || [];
     const normalizedOrigins = [];
     const rejectedOrigins = [];
@@ -59106,8 +60911,10 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
       rejectedOrigins,
       envSnippet: {
         VITE_LIDINI_API_URL: baseUrl,
+        VITE_LIDINI_ACCOUNTS_URL: accountsUrl,
         VITE_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
         NEXT_PUBLIC_LIDINI_API_URL: baseUrl,
+        NEXT_PUBLIC_LIDINI_ACCOUNTS_URL: accountsUrl,
         NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey
       }
     };
@@ -59130,8 +60937,9 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
     const pk = keyRes?.publicKey || null;
     const contracts = {
       baseUrl,
+      accountsUrl,
       storefrontApiBase: `${baseUrl}/api/storefront/v1`,
-      oauthAuthorizeUrl: `${baseUrl}/oauth/authorize`,
+      oauthAuthorizeUrl: `${accountsUrl}/oauth/authorize`,
       publishableKey: pk,
       allowedOrigins: keyRes?.allowedOrigins || [],
       requiredHeaders: {
@@ -59139,9 +60947,9 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
         Authorization: "Bearer <customerJwt> (solo en rutas autenticadas del comprador)"
       },
       securityRules: [
-        "Nunca exponer sk_live_ ni credenciales de administrador en c\xF3digo navegador.",
-        "Todos los totales y descuentos en POST /api/storefront/v1/orders los calcula el servidor desde PostgreSQL.",
-        "Los pedidos del comprador deben consultarse \xFAnicamente mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT."
+        "Nunca exponer sk_live_ ni credenciales de administrador en el navegador.",
+        "Totales, env\xEDo y descuentos en POST /api/storefront/v1/orders los calcula el servidor.",
+        "Los pedidos del comprador se consultan mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT."
       ],
       endpoints: [
         { method: "GET", path: "/api/storefront/v1/store", auth: "pk_live_" },
@@ -59150,9 +60958,10 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
         { method: "POST", path: "/api/storefront/v1/auth/password/register", auth: "pk_live_", body: { identifier: "email | phone", password: "string (min 8)", fullName: "string?" } },
         { method: "POST", path: "/api/storefront/v1/auth/password/login", auth: "pk_live_", body: { identifier: "email | phone", password: "string" } },
         { method: "POST", path: "/api/storefront/v1/auth/password/set", auth: "pk_live_ + Bearer customerJwt", body: { newPassword: "string (min 8)", currentPassword: "string?" } },
+        { method: "POST", path: "/api/storefront/v1/auth/google", auth: "pk_live_", body: { idToken: "string" } },
         { method: "POST", path: "/api/storefront/v1/auth/refresh", auth: "pk_live_", body: { refreshToken: "string" } },
         { method: "POST", path: "/api/storefront/v1/auth/logout", auth: "pk_live_", body: { refreshToken: "string?" } },
-        { method: "POST", path: "/api/storefront/v1/oauth/token", auth: "PKCE (Google, Passkeys, Contrase\xF1a)", body: { grant_type: "authorization_code", code: "string", code_verifier: "string", client_id: "pk_live_...", redirect_uri: "url" } },
+        { method: "POST", path: "/api/storefront/v1/oauth/token", auth: "PKCE (Google, Contrase\xF1a)", body: { grant_type: "authorization_code", code: "string", code_verifier: "string", client_id: "pk_live_...", redirect_uri: "url" } },
         { method: "GET", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
         { method: "PATCH", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
         { method: "GET", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
@@ -59163,9 +60972,10 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
         { method: "GET", path: "/api/storefront/v1/my-orders/:orderId", auth: "pk_live_ + Bearer customerJwt" },
         { method: "POST", path: "/api/storefront/v1/orders", auth: "pk_live_ (+ Bearer customerJwt opcional)" }
       ],
-      sdkSource: buildStorefrontSdkSource(baseUrl),
+      sdkSource: buildStorefrontSdkSource(baseUrl, accountsUrl),
       skillMarkdown: buildStorefrontSkillMarkdown({
         baseUrl,
+        accountsUrl,
         storeSlug: store.username,
         storeName: store.businessName,
         currency: store.currency,
@@ -59257,7 +61067,8 @@ async function handleMcpJsonRpc(prisma2, store, rpc, req, authScope) {
       }
     }
     const baseUrl = resolveBaseUrlForMcp(req);
-    const exec = await executeMcpTool(prisma2, store, toolName, args, baseUrl);
+    const accountsUrl = resolveAccountsUrlForMcp(req);
+    const exec = await executeMcpTool(prisma2, store, toolName, args, baseUrl, accountsUrl);
     if (!exec.ok) {
       return {
         status: 200,
@@ -59327,84 +61138,47 @@ function setMcpEndpointCorsHeaders(req, res) {
   res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
 }
 function setWwwAuthenticateHeader(req, res) {
-  const origin = resolveMcpOrigin(req);
+  const urls = resolvePlatformUrlsForRequest(req);
   res.setHeader(
     "WWW-Authenticate",
-    `Bearer realm="lidini-mcp", resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp", scope="${MCP_SUPPORTED_SCOPES.join(" ")}"`
+    `Bearer realm="lidini-mcp", resource_metadata="${urls.apiUrl}/.well-known/oauth-protected-resource", scope="${MCP_SUPPORTED_SCOPES.join(" ")}"`
   );
 }
-function isSameOriginConsentRequest(req) {
-  const origin = String(req.headers.origin || "").trim();
-  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
-  if (origin) {
-    if (!host) return false;
-    try {
-      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-    return true;
-  }
-  const hasCsrfHeader = String(req.headers["x-requested-with"] || "").toLowerCase() === "xmlhttprequest";
-  return hasCsrfHeader;
-}
 function createMcpRouter(deps) {
-  const router = express18.Router();
+  const router = express19.Router();
+  const apiOnly = requireHostGroups(["api", "preview"]);
   const protectedResourcePaths = [
     "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-protected-resource/api/mcp"
   ];
-  router.options(protectedResourcePaths, (_req, res) => {
+  router.options(protectedResourcePaths, apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
-  router.get(protectedResourcePaths, (req, res) => {
+  router.get(protectedResourcePaths, apiOnly, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader("Cache-Control", "no-store");
-    const origin = resolveMcpOrigin(req);
-    return res.json({
-      resource: `${origin}/api/mcp`,
-      authorization_servers: [origin],
-      scopes_supported: [...MCP_SUPPORTED_SCOPES],
-      bearer_methods_supported: ["header"],
-      resource_name: "Lidini MCP Server"
-    });
+    return res.json(getProtectedResourceMetadata(req));
   });
   const authServerMetadataPaths = [
     "/.well-known/oauth-authorization-server",
-    "/.well-known/oauth-authorization-server/api/mcp",
-    "/.well-known/openid-configuration"
+    "/.well-known/oauth-authorization-server/api/mcp"
   ];
-  router.options(authServerMetadataPaths, (_req, res) => {
+  router.options(authServerMetadataPaths, apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
-  router.get(authServerMetadataPaths, (req, res) => {
+  router.get(authServerMetadataPaths, apiOnly, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader("Cache-Control", "no-store");
-    const origin = resolveMcpOrigin(req);
-    return res.json({
-      issuer: origin,
-      authorization_endpoint: `${origin}/mcp/oauth/authorize`,
-      token_endpoint: `${origin}/api/mcp/oauth/token`,
-      registration_endpoint: `${origin}/api/mcp/oauth/register`,
-      revocation_endpoint: `${origin}/api/mcp/oauth/revoke`,
-      scopes_supported: [...MCP_SUPPORTED_SCOPES],
-      response_types_supported: ["code"],
-      response_modes_supported: ["query"],
-      grant_types_supported: ["authorization_code", "refresh_token"],
-      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
-      code_challenge_methods_supported: ["S256"],
-      service_documentation: `${origin}/api/mcp`
-    });
+    return res.json(getDiscoveryMetadata(req));
   });
-  router.options("/api/mcp/oauth/register", (_req, res) => {
+  router.options("/api/mcp/oauth/register", apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
-  router.post("/api/mcp/oauth/register", (req, res) => {
+  router.post("/api/mcp/oauth/register", apiOnly, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader("Cache-Control", "no-store");
     const rl = mcpOAuthRegisterRateLimiter.check(`mcp-dcr:${getClientIp2(req)}`);
@@ -59431,175 +61205,11 @@ function createMcpRouter(deps) {
     }
     return res.status(201).json(registered.registration);
   });
-  router.get("/api/mcp/oauth/authorize/context", async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const parsed = mcpOAuthAuthorizeQuerySchema.safeParse({
-        client_id: req.query.client_id,
-        redirect_uri: req.query.redirect_uri,
-        response_type: req.query.response_type || "code",
-        code_challenge: req.query.code_challenge,
-        code_challenge_method: req.query.code_challenge_method || "S256",
-        state: typeof req.query.state === "string" ? req.query.state : void 0,
-        scope: typeof req.query.scope === "string" ? req.query.scope : void 0,
-        resource: typeof req.query.resource === "string" ? req.query.resource : void 0
-      });
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth PKCE inv\xE1lidos."
-        });
-      }
-      const clientCheck = verifyRegisteredMcpClient(
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(400).json({ success: false, error: clientCheck.error });
-      }
-      const clientSummary = {
-        clientId: clientCheck.client.clientId,
-        clientName: clientCheck.client.name,
-        redirectOrigin: clientCheck.client.redirectOrigin || "",
-        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope)
-      };
-      if (!deps.getVerifiedAuth) {
-        return res.status(503).json({
-          success: false,
-          error: "Servicio de autenticaci\xF3n no disponible."
-        });
-      }
-      const auth = await deps.getVerifiedAuth(req, res);
-      if (!auth?.authenticated || !auth.user) {
-        return res.json({
-          success: true,
-          authenticated: false,
-          client: clientSummary,
-          stores: []
-        });
-      }
-      const cleanEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
-      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
-        userId: auth.user.id,
-        dbUserId: auth.dbUser?.id || null,
-        cleanEmail,
-        isAdmin: Boolean(auth.isAdmin)
-      });
-      return res.json({
-        success: true,
-        authenticated: true,
-        user: {
-          email: cleanEmail,
-          fullName: String(auth.dbUser?.fullName || "").trim() || cleanEmail
-        },
-        client: clientSummary,
-        stores
-      });
-    } catch (err) {
-      console.error("Error en GET /api/mcp/oauth/authorize/context:", err);
-      return res.status(500).json({
-        success: false,
-        error: "Error al verificar la solicitud de autorizaci\xF3n MCP."
-      });
-    }
-  });
-  router.post("/api/mcp/oauth/authorize/decision", async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      if (!isSameOriginConsentRequest(req)) {
-        return res.status(403).json({
-          success: false,
-          error: "Solicitud de autorizaci\xF3n rechazada por pol\xEDtica de origen."
-        });
-      }
-      if (!deps.getVerifiedAuth) {
-        return res.status(503).json({
-          success: false,
-          error: "Servicio de autenticaci\xF3n no disponible."
-        });
-      }
-      const auth = await deps.getVerifiedAuth(req, res);
-      if (!auth?.authenticated || !auth.user) {
-        return res.status(401).json({
-          success: false,
-          error: "Inicia sesi\xF3n en Lidini para autorizar este conector."
-        });
-      }
-      const parsed = mcpOAuthDecisionSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de autorizaci\xF3n inv\xE1lidos."
-        });
-      }
-      const clientCheck = verifyRegisteredMcpClient(
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(400).json({ success: false, error: clientCheck.error });
-      }
-      const target = new URL(parsed.data.redirect_uri);
-      if (parsed.data.action === "deny") {
-        target.searchParams.set("error", "access_denied");
-        target.searchParams.set("error_description", "El usuario deneg\xF3 el acceso.");
-        if (parsed.data.state) {
-          target.searchParams.set("state", parsed.data.state);
-        }
-        return res.json({ success: true, redirectTo: target.toString() });
-      }
-      const cleanEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
-      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
-        userId: auth.user.id,
-        dbUserId: auth.dbUser?.id || null,
-        cleanEmail,
-        isAdmin: Boolean(auth.isAdmin)
-      });
-      if (stores.length === 0) {
-        return res.status(403).json({
-          success: false,
-          error: "No tienes ninguna tienda activa donde seas propietario o administrador."
-        });
-      }
-      const chosenStore = parsed.data.storeId ? stores.find((s) => s.id === parsed.data.storeId) : stores.length === 1 ? stores[0] : void 0;
-      if (!chosenStore) {
-        return res.status(403).json({
-          success: false,
-          error: "Selecciona una tienda v\xE1lida sobre la que tengas permisos de administraci\xF3n."
-        });
-      }
-      const ownerOrDbUserId = String(auth.dbUser?.id || auth.user.id);
-      const issued = issueMcpAuthorizationCode({
-        userId: ownerOrDbUserId,
-        storeId: chosenStore.id,
-        clientId: clientCheck.client.clientId,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope),
-        resource: parsed.data.resource
-      });
-      target.searchParams.set("code", issued.code);
-      if (parsed.data.state) {
-        target.searchParams.set("state", parsed.data.state);
-      }
-      return res.json({
-        success: true,
-        redirectTo: target.toString(),
-        store: chosenStore
-      });
-    } catch (err) {
-      console.error("Error en POST /api/mcp/oauth/authorize/decision:", err);
-      return res.status(500).json({
-        success: false,
-        error: "Error al procesar la autorizaci\xF3n MCP."
-      });
-    }
-  });
-  router.options(["/api/mcp/oauth/token", "/api/mcp/oauth/revoke"], (_req, res) => {
+  router.options(["/api/mcp/oauth/token", "/api/mcp/oauth/revoke"], apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
-  router.post("/api/mcp/oauth/token", async (req, res) => {
+  router.post("/api/mcp/oauth/token", apiOnly, async (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Pragma", "no-cache");
@@ -59732,7 +61342,7 @@ function createMcpRouter(deps) {
       });
     }
   });
-  router.post("/api/mcp/oauth/revoke", async (req, res) => {
+  router.post("/api/mcp/oauth/revoke", apiOnly, async (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -59749,11 +61359,11 @@ function createMcpRouter(deps) {
       return res.status(200).json({ success: true });
     }
   });
-  router.options("/api/mcp", (req, res) => {
+  router.options("/api/mcp", apiOnly, (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     return res.status(204).end();
   });
-  router.get("/api/mcp", async (req, res) => {
+  router.get("/api/mcp", apiOnly, async (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     res.setHeader("Cache-Control", "no-store");
     const accept = String(req.headers.accept || "").toLowerCase();
@@ -59798,11 +61408,11 @@ function createMcpRouter(deps) {
       tools: MCP_TOOL_DEFINITIONS.map((t) => ({ name: t.name, description: t.description }))
     });
   });
-  router.delete("/api/mcp", (req, res) => {
+  router.delete("/api/mcp", apiOnly, (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     return res.status(204).end();
   });
-  router.post("/api/mcp", async (req, res) => {
+  router.post("/api/mcp", apiOnly, async (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -59892,7 +61502,7 @@ var mcpModule = {
           },
           "lidini_get_store_overview",
           {},
-          process.env.APP_URL || "https://app.lidini.com"
+          process.env.API_URL || "https://api.lidini.com"
         );
         return res.ok ? { success: true, data: res.data, summary: "Resumen de tienda obtenido." } : { success: false, summary: res.message, error: "MCP_ERROR" };
       }
@@ -59931,7 +61541,7 @@ var mcpModule = {
           },
           "lidini_list_products_and_categories",
           args,
-          process.env.APP_URL || "https://app.lidini.com"
+          process.env.API_URL || "https://api.lidini.com"
         );
         return res.ok ? { success: true, data: res.data, summary: "Cat\xE1logo listado." } : { success: false, summary: res.message, error: "MCP_ERROR" };
       }
@@ -59970,7 +61580,7 @@ var mcpModule = {
           },
           "lidini_get_or_create_publishable_key",
           args,
-          process.env.APP_URL || "https://app.lidini.com"
+          process.env.API_URL || "https://api.lidini.com"
         );
         return res.ok ? { success: true, data: res.data, summary: "Llave p\xFAblica pk_live_ lista." } : { success: false, summary: res.message, error: "MCP_ERROR" };
       }
@@ -59995,7 +61605,7 @@ var mcpModule = {
           },
           "lidini_get_api_contracts",
           {},
-          process.env.APP_URL || "https://app.lidini.com"
+          process.env.API_URL || "https://api.lidini.com"
         );
         return res.ok ? { success: true, data: res.data, summary: "Contratos API y SKILL.md generados." } : { success: false, summary: res.message, error: "MCP_ERROR" };
       }
@@ -60233,7 +61843,7 @@ async function searchPlatformHelp(params) {
 }
 
 // server/agent/confirmationStore.ts
-import crypto19 from "node:crypto";
+import crypto22 from "node:crypto";
 var CONFIRMATION_TTL_MS = 15 * 60 * 1e3;
 var pendingConfirmations = /* @__PURE__ */ new Map();
 var pendingConfirmationsCache = createDistributedCache({
@@ -60275,7 +61885,7 @@ function resolveActorRoleForMode(mode) {
 }
 async function recordAiActionLog(prisma2, input) {
   const record = {
-    id: input.id || crypto19.randomUUID(),
+    id: input.id || crypto22.randomUUID(),
     storeId: input.storeId,
     userId: input.userId || null,
     actorRole: input.actorRole,
@@ -60528,7 +62138,7 @@ async function buildToolImpactPreview(params) {
       const data = spRes.data || null;
       if (toolName === "shipping_toggle_zone") {
         const zone = (data?.shippingZones || []).find(
-          (z21) => z21.id === args.zoneIdentifier || String(z21.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
+          (z23) => z23.id === args.zoneIdentifier || String(z23.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
         );
         const beforeJson2 = zone ? {
           kind: "shipping_zone",
@@ -60666,7 +62276,7 @@ async function createPendingConfirmation(params) {
   const preview = await buildToolImpactPreview(params);
   const createdAt = /* @__PURE__ */ new Date();
   const expiresAtMs = createdAt.getTime() + CONFIRMATION_TTL_MS;
-  const confirmationId = crypto19.randomUUID();
+  const confirmationId = crypto22.randomUUID();
   const publicEntry = {
     confirmationId,
     storeId: params.storeId,
@@ -61743,7 +63353,7 @@ ${sanitized.cleanText}` : sanitized.cleanText;
 }
 
 // server/agent/agentRouter.ts
-import express19 from "express";
+import express20 from "express";
 import { z as z19 } from "zod";
 var agentChatBodySchema = z19.object({
   mode: z19.enum(["ventas", "administracion"]).default("administracion"),
@@ -61801,7 +63411,7 @@ var STAFF_READONLY_PERMISSIONS = [
   "auth:read"
 ];
 function createAgentRouter(deps) {
-  const router = express19.Router();
+  const router = express20.Router();
   const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
   async function resolveOwnerStore(req, res, requestedStoreId, options = {}) {
     const cleanRequestedId = String(
@@ -62028,7 +63638,7 @@ function createAgentRouter(deps) {
 }
 
 // server/push/pushRouter.ts
-import express20 from "express";
+import express21 from "express";
 import { z as z20 } from "zod";
 var subscribeBodySchema = z20.object({
   storeId: z20.string().trim().min(1).optional(),
@@ -62100,7 +63710,7 @@ async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   });
 }
 function createPushRouter(deps) {
-  const router = express20.Router();
+  const router = express21.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3, getCachedStoreSummary: getCachedStoreSummary3, isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2 } = deps;
   router.get("/api/push/vapid-public-key", async (req, res) => {
     try {
@@ -62306,6 +63916,2244 @@ function createPushRouter(deps) {
   return router;
 }
 
+// server/modules/public_storefront/publicStorefrontRouter.ts
+import express22 from "express";
+var REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1e3;
+function getRefreshCookieName(storeId) {
+  const safeId = String(storeId || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 20);
+  return `lidini_crt_${safeId || "store"}`;
+}
+function isHttpsRequest2(req) {
+  if (req.secure) return true;
+  const proto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
+  return proto.split(",").some((p) => p.trim() === "https");
+}
+function setCustomerRefreshCookie(req, res, storeId, refreshToken) {
+  const isHttps = isHttpsRequest2(req);
+  const name = getRefreshCookieName(storeId);
+  res.cookie(name, refreshToken, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
+    ...isHttps ? { partitioned: true } : {},
+    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+    path: "/"
+  });
+}
+function clearCustomerRefreshCookie(req, res, storeId) {
+  const isHttps = isHttpsRequest2(req);
+  const name = getRefreshCookieName(storeId);
+  res.clearCookie(name, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
+    ...isHttps ? { partitioned: true } : {},
+    path: "/"
+  });
+}
+function passesSameOriginCookieGuard(req) {
+  const xRequestedWith = String(req.headers["x-requested-with"] || "").trim();
+  if (xRequestedWith === "XMLHttpRequest") return true;
+  const originHeader = String(req.headers.origin || "").trim();
+  if (!originHeader) return false;
+  try {
+    const originHost = new URL(originHeader).host.toLowerCase();
+    const requestHosts = [req.headers["x-forwarded-host"], req.get("host")].flatMap((v) => typeof v === "string" ? v.split(",") : []).map((v) => v.trim().toLowerCase()).filter(Boolean);
+    return requestHosts.includes(originHost);
+  } catch {
+    return false;
+  }
+}
+function createPublicStorefrontRouter(deps) {
+  const { prisma: prisma2, publicOrderCreateRateLimiter: publicOrderCreateRateLimiter2 } = deps;
+  const router = express22.Router();
+  const resolvePublicStore = async (req, res, next) => {
+    try {
+      const rawSlug = String(req.params.slug || "").trim().toLowerCase();
+      if (!rawSlug) {
+        return res.status(400).json({ success: false, error: "Tienda no especificada." });
+      }
+      const store = await prisma2.store.findFirst({
+        where: {
+          deletedAt: null,
+          OR: [{ username: rawSlug }, { id: rawSlug }]
+        },
+        select: {
+          id: true,
+          username: true,
+          userId: true,
+          businessName: true,
+          logoUrl: true,
+          currency: true,
+          country: true,
+          isDisabled: true,
+          moduleMayoristas: true
+        }
+      });
+      if (!store) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      if (store.isDisabled) {
+        return res.status(403).json({
+          success: false,
+          error: "Esta tienda se encuentra temporalmente inactiva."
+        });
+      }
+      req.storefrontStore = {
+        id: store.id,
+        username: store.username,
+        userId: store.userId,
+        businessName: store.businessName,
+        logoUrl: store.logoUrl,
+        currency: store.currency || "PEN",
+        country: store.country || "Per\xFA",
+        isDisabled: store.isDisabled,
+        moduleMayoristas: Boolean(store.moduleMayoristas)
+      };
+      next();
+    } catch (err) {
+      console.error("[PublicStorefront] Error resolviendo tienda:", err);
+      return res.status(500).json({ success: false, error: "Error cargando la tienda." });
+    }
+  };
+  router.use("/api/public/store/:slug", resolvePublicStore);
+  router.get("/api/public/store/:slug/overview", async (req, res) => {
+    try {
+      const store = await getPublicStoreOverviewForStorefront(prisma2, req.storefrontStore);
+      if (!store) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      res.setHeader("Cache-Control", "no-cache");
+      return res.json({ success: true, store });
+    } catch (err) {
+      console.error("[PublicStorefront] overview error:", err);
+      return res.status(500).json({ success: false, error: "Error cargando datos de la tienda." });
+    }
+  });
+  router.get("/api/public/store/:slug/catalog", async (req, res) => {
+    try {
+      const category = typeof req.query.category === "string" ? req.query.category : void 0;
+      const search = typeof req.query.search === "string" ? req.query.search : void 0;
+      const featuredOnly = req.query.featured === "true" || req.query.featured === "1";
+      const catalog = await getStorefrontCatalog(prisma2, req.storefrontStore.id, {
+        category,
+        search,
+        featuredOnly
+      });
+      return res.json({ success: true, ...catalog });
+    } catch (err) {
+      console.error("[PublicStorefront] catalog error:", err);
+      return res.status(500).json({ success: false, error: "Error cargando el cat\xE1logo." });
+    }
+  });
+  router.post("/api/public/store/:slug/auth/register", async (req, res) => {
+    try {
+      const parsed = storefrontPasswordRegisterSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
+        });
+      }
+      const regRes = await registerCustomerAccountWithPassword(prisma2, {
+        store: req.storefrontStore,
+        identifier: parsed.data.identifier,
+        password: parsed.data.password,
+        fullName: parsed.data.fullName,
+        req
+      });
+      if (regRes.status !== 201 || !regRes.account) {
+        return res.status(regRes.status).json(regRes.body);
+      }
+      const session = await issueCustomerSessionTokens(prisma2, {
+        account: regRes.account,
+        storeId: req.storefrontStore.id,
+        fullNameHint: parsed.data.fullName,
+        req
+      });
+      setCustomerRefreshCookie(req, res, req.storefrontStore.id, session.refreshToken);
+      return res.status(201).json({
+        success: true,
+        accessToken: session.accessToken,
+        expiresIn: session.expiresIn,
+        customer: session.customer
+      });
+    } catch (err) {
+      console.error("[PublicStorefront] auth/register error:", err);
+      return res.status(500).json({ success: false, error: "No se pudo completar el registro." });
+    }
+  });
+  router.post("/api/public/store/:slug/auth/login", async (req, res) => {
+    try {
+      const parsed = storefrontPasswordLoginSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Ingresa tu correo/tel\xE9fono y contrase\xF1a."
+        });
+      }
+      const authRes = await authenticateCustomerWithPassword(prisma2, {
+        identifier: parsed.data.identifier,
+        password: parsed.data.password,
+        req
+      });
+      if (authRes.status !== 200 || !authRes.account) {
+        return res.status(authRes.status).json(authRes.body);
+      }
+      const session = await issueCustomerSessionTokens(prisma2, {
+        account: authRes.account,
+        storeId: req.storefrontStore.id,
+        req
+      });
+      setCustomerRefreshCookie(req, res, req.storefrontStore.id, session.refreshToken);
+      return res.json({
+        success: true,
+        accessToken: session.accessToken,
+        expiresIn: session.expiresIn,
+        customer: session.customer
+      });
+    } catch (err) {
+      console.error("[PublicStorefront] auth/login error:", err);
+      return res.status(500).json({ success: false, error: "Error iniciando sesi\xF3n." });
+    }
+  });
+  router.post("/api/public/store/:slug/auth/refresh", async (req, res) => {
+    try {
+      if (!passesSameOriginCookieGuard(req)) {
+        return res.status(403).json({ success: false, error: "Origen no autorizado." });
+      }
+      const storeId = req.storefrontStore.id;
+      const cookieName = getRefreshCookieName(storeId);
+      const rawRefresh = String((req.cookies || {})[cookieName] || "").trim();
+      if (!rawRefresh) {
+        return res.json({ success: false, authenticated: false });
+      }
+      const rotated = await refreshCustomerSession(prisma2, {
+        store: req.storefrontStore,
+        refreshToken: rawRefresh,
+        req
+      });
+      if (rotated.status !== 200 || !rotated.body?.refreshToken) {
+        clearCustomerRefreshCookie(req, res, storeId);
+        return res.json({ success: false, authenticated: false });
+      }
+      setCustomerRefreshCookie(req, res, storeId, rotated.body.refreshToken);
+      return res.json({
+        success: true,
+        authenticated: true,
+        accessToken: rotated.body.accessToken,
+        expiresIn: rotated.body.expiresIn,
+        customer: rotated.body.customer
+      });
+    } catch (err) {
+      console.error("[PublicStorefront] auth/refresh error:", err);
+      return res.status(500).json({ success: false, error: "Error renovando sesi\xF3n." });
+    }
+  });
+  router.post("/api/public/store/:slug/auth/logout", async (req, res) => {
+    try {
+      if (!passesSameOriginCookieGuard(req)) {
+        return res.status(403).json({ success: false, error: "Origen no autorizado." });
+      }
+      const storeId = req.storefrontStore.id;
+      const cookieName = getRefreshCookieName(storeId);
+      const rawRefresh = String((req.cookies || {})[cookieName] || "").trim();
+      await logoutCustomerSession(prisma2, storeId, rawRefresh || void 0);
+      clearCustomerRefreshCookie(req, res, storeId);
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("[PublicStorefront] auth/logout error:", err);
+      return res.status(500).json({ success: false, error: "Error cerrando sesi\xF3n." });
+    }
+  });
+  router.post(
+    "/api/public/store/:slug/auth/logout-all",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const result = await logoutAllCustomerSessions(prisma2, req.storefrontCustomer);
+        clearCustomerRefreshCookie(req, res, req.storefrontStore.id);
+        return res.status(result.status).json(result.body);
+      } catch (err) {
+        console.error("[PublicStorefront] auth/logout-all error:", err);
+        return res.status(500).json({ success: false, error: "Error cerrando sesiones." });
+      }
+    }
+  );
+  router.get("/api/public/store/:slug/me", requireCustomerAuth, async (req, res) => {
+    try {
+      const profile = await getCustomerMe(prisma2, req.storefrontCustomer);
+      if (!profile) {
+        return res.status(404).json({ success: false, error: "Perfil no encontrado." });
+      }
+      return res.json({ success: true, customer: profile });
+    } catch (err) {
+      console.error("[PublicStorefront] GET /me error:", err);
+      return res.status(500).json({ success: false, error: "Error cargando perfil." });
+    }
+  });
+  router.patch("/api/public/store/:slug/me", requireCustomerAuth, async (req, res) => {
+    try {
+      const parsed = storefrontPatchMeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de perfil inv\xE1lidos."
+        });
+      }
+      const patchData = { ...parsed.data };
+      if (patchData.phone !== void 0) {
+        const trimmedPhone = patchData.phone.trim();
+        if (trimmedPhone) {
+          const norm = normalizePhoneE164(trimmedPhone);
+          if (!norm) {
+            return res.status(400).json({
+              success: false,
+              error: "Ingresa un n\xFAmero de tel\xE9fono v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)."
+            });
+          }
+          patchData.phone = norm;
+        } else {
+          patchData.phone = "";
+        }
+      }
+      const customer = await patchCustomerMe(prisma2, req.storefrontCustomer, patchData);
+      return res.json({ success: true, customer });
+    } catch (err) {
+      if (err?.code === "EMAIL_IN_USE" || err?.code === "PHONE_IN_USE") {
+        return res.status(409).json({ success: false, error: err.message });
+      }
+      console.error("[PublicStorefront] PATCH /me error:", err);
+      return res.status(500).json({ success: false, error: "No se pudo actualizar el perfil." });
+    }
+  });
+  router.get(
+    "/api/public/store/:slug/me/addresses",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const addresses = await listCustomerAddressesInRepo(
+          prisma2,
+          req.storefrontCustomer.customerAccountId
+        );
+        return res.json({ success: true, addresses });
+      } catch (err) {
+        console.error("[PublicStorefront] GET /me/addresses error:", err);
+        return res.status(500).json({ success: false, error: "Error cargando direcciones." });
+      }
+    }
+  );
+  router.post(
+    "/api/public/store/:slug/me/addresses",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const parsed = storefrontAddressCreateSchema.safeParse(req.body || {});
+        if (!parsed.success) {
+          return res.status(400).json({
+            success: false,
+            error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
+          });
+        }
+        const address = await createCustomerAddressInRepo(
+          prisma2,
+          req.storefrontCustomer.customerAccountId,
+          parsed.data
+        );
+        return res.status(201).json({ success: true, address });
+      } catch (err) {
+        console.error("[PublicStorefront] POST /me/addresses error:", err);
+        return res.status(500).json({ success: false, error: "No se pudo guardar la direcci\xF3n." });
+      }
+    }
+  );
+  router.patch(
+    "/api/public/store/:slug/me/addresses/:addressId",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const parsed = storefrontAddressPatchSchema.safeParse(req.body || {});
+        if (!parsed.success) {
+          return res.status(400).json({
+            success: false,
+            error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
+          });
+        }
+        const address = await updateCustomerAddressInRepo(
+          prisma2,
+          req.storefrontCustomer.customerAccountId,
+          String(req.params.addressId),
+          parsed.data
+        );
+        if (!address) {
+          return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
+        }
+        return res.json({ success: true, address });
+      } catch (err) {
+        console.error("[PublicStorefront] PATCH /me/addresses error:", err);
+        return res.status(500).json({ success: false, error: "No se pudo actualizar la direcci\xF3n." });
+      }
+    }
+  );
+  router.delete(
+    "/api/public/store/:slug/me/addresses/:addressId",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const deleted = await deleteCustomerAddressInRepo(
+          prisma2,
+          req.storefrontCustomer.customerAccountId,
+          String(req.params.addressId)
+        );
+        if (!deleted) {
+          return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
+        }
+        return res.json({ success: true });
+      } catch (err) {
+        console.error("[PublicStorefront] DELETE /me/addresses error:", err);
+        return res.status(500).json({ success: false, error: "No se pudo eliminar la direcci\xF3n." });
+      }
+    }
+  );
+  router.get(
+    "/api/public/store/:slug/my-orders",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+        const offset = Math.max(0, Number(req.query.offset) || 0);
+        const orders = await listMyStoreOrders(prisma2, req.storefrontCustomer, limit, offset);
+        return res.json({ success: true, orders });
+      } catch (err) {
+        console.error("[PublicStorefront] GET /my-orders error:", err);
+        return res.status(500).json({ success: false, error: "Error cargando tus pedidos." });
+      }
+    }
+  );
+  router.get(
+    "/api/public/store/:slug/my-orders/:orderId",
+    requireCustomerAuth,
+    async (req, res) => {
+      try {
+        const order = await getMyStoreOrderDetail(
+          prisma2,
+          req.storefrontCustomer,
+          String(req.params.orderId)
+        );
+        if (!order) {
+          return res.status(404).json({ success: false, error: "Pedido no encontrado." });
+        }
+        return res.json({ success: true, order });
+      } catch (err) {
+        console.error("[PublicStorefront] GET /my-orders/:orderId error:", err);
+        return res.status(500).json({ success: false, error: "Error cargando el pedido." });
+      }
+    }
+  );
+  router.post(
+    "/api/public/store/:slug/checkout/quote",
+    optionalCustomerAuth,
+    async (req, res) => {
+      try {
+        const parsed = storefrontCheckoutQuoteSchema.safeParse(req.body || {});
+        if (!parsed.success) {
+          return res.status(400).json({
+            success: false,
+            error: parsed.error.issues[0]?.message || "Carrito inv\xE1lido para cotizar."
+          });
+        }
+        const quoteRes = await quoteStorefrontCheckout(prisma2, {
+          store: req.storefrontStore,
+          customerClaims: req.storefrontCustomer,
+          body: parsed.data
+        });
+        if (!quoteRes.ok) {
+          return res.status(quoteRes.status).json({ success: false, error: quoteRes.error });
+        }
+        return res.json({ success: true, quote: quoteRes.quote });
+      } catch (err) {
+        console.error("[PublicStorefront] checkout/quote error:", err);
+        return res.status(500).json({ success: false, error: "Error calculando resumen del pedido." });
+      }
+    }
+  );
+  router.post(
+    "/api/public/store/:slug/orders",
+    optionalCustomerAuth,
+    async (req, res) => {
+      try {
+        if (publicOrderCreateRateLimiter2) {
+          const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+          const ip = forwarded || req.socket?.remoteAddress || "unknown";
+          const rateCheck = publicOrderCreateRateLimiter2.check(`pub-order:${ip}`);
+          if (!rateCheck.allowed) {
+            res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
+            return res.status(429).json({
+              success: false,
+              error: "Demasiadas solicitudes. Intenta de nuevo en unos segundos."
+            });
+          }
+        }
+        const parsed = storefrontCreateOrderSchema.safeParse(req.body || {});
+        if (!parsed.success) {
+          return res.status(400).json({
+            success: false,
+            error: parsed.error.issues[0]?.message || "Datos del pedido inv\xE1lidos."
+          });
+        }
+        const result = await createServerAuthoritativeStorefrontOrder(prisma2, {
+          store: req.storefrontStore,
+          customerClaims: req.storefrontCustomer,
+          body: parsed.data,
+          req
+        });
+        if (!result.ok) {
+          return res.status(result.httpStatus || 400).json({
+            success: false,
+            error: result.error
+          });
+        }
+        bumpStoreEtagVersion(`orders:${req.storefrontStore.id}`);
+        bumpStoreEtagVersion(`customers:${req.storefrontStore.id}`);
+        const latestPayment = Array.isArray(result.order?.onlinePayments) ? result.order.onlinePayments[0] || null : null;
+        return res.status(201).json({
+          success: true,
+          order: result.order,
+          checkoutUrl: latestPayment?.checkoutUrl || null,
+          onlinePayment: latestPayment
+        });
+      } catch (err) {
+        console.error("[PublicStorefront] POST /orders error:", err);
+        return res.status(500).json({
+          success: false,
+          error: "No se pudo procesar el pedido. Intenta nuevamente."
+        });
+      }
+    }
+  );
+  return router;
+}
+
+// server/modules/oidc/oidcShared.ts
+import crypto23 from "node:crypto";
+function parseBasicAuth(req) {
+  const auth = String(req.headers.authorization || "").trim();
+  if (!auth.toLowerCase().startsWith("basic ")) return {};
+  try {
+    const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8");
+    const idx = decoded.indexOf(":");
+    if (idx === -1) return {};
+    return {
+      clientId: decodeURIComponent(decoded.slice(0, idx)),
+      clientSecret: decodeURIComponent(decoded.slice(idx + 1))
+    };
+  } catch {
+    return {};
+  }
+}
+function isOriginInCorsWhitelist(req, originHeader) {
+  if (!originHeader) return true;
+  let parsedOrigin;
+  try {
+    parsedOrigin = new URL(originHeader);
+  } catch {
+    return false;
+  }
+  const normalizedOrigin = parsedOrigin.origin.toLowerCase();
+  const urls = getEnvUrls(getRequestOrigin(req));
+  const builtinAllowed = new Set(
+    [urls.accountsUrl, urls.appUrl, urls.adminUrl, urls.apiUrl].map((u) => {
+      try {
+        return new URL(u).origin.toLowerCase();
+      } catch {
+        return "";
+      }
+    }).filter(Boolean)
+  );
+  if (builtinAllowed.has(normalizedOrigin)) return true;
+  const envList = String(process.env.ALLOWED_CORS_ORIGINS || "").split(",").map((s) => s.trim().toLowerCase().replace(/\/+$/, "")).filter(Boolean);
+  if (envList.includes(normalizedOrigin)) return true;
+  const host = parsedOrigin.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost") || host === "lidini.com" || host.endsWith(".lidini.com") || host.endsWith(".run.app") || host.endsWith(".aistudio.dev")) {
+    return true;
+  }
+  return false;
+}
+function applyApiOAuthCors(req, res) {
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+  if (!origin) return true;
+  if (!isOriginInCorsWhitelist(req, origin)) {
+    return false;
+  }
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Accept, X-Requested-With"
+  );
+  res.setHeader("Access-Control-Max-Age", "600");
+  return true;
+}
+function isSafeRedirectUriForDcr(rawUri) {
+  try {
+    const u = new URL(rawUri.trim());
+    if (u.hash || u.username || u.password) return null;
+    const h = u.hostname.toLowerCase();
+    const isLoopback = h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+    if (u.protocol === "https:" || u.protocol === "http:" && isLoopback) {
+      return u.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+function createFirstPartyOidcHandlers(cfg) {
+  const { prisma: prisma2, group, clientId, callbackPath, defaultNextPath, txCookieName, sessionCookieName, scope } = cfg;
+  const handleLogin = (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const urls = resolvePlatformUrlsForRequest(req);
+    const currentOrigin = getRequestOrigin(req);
+    const redirectUri = `${currentOrigin.replace(/\/+$/, "")}${callbackPath}`;
+    const rawNext = typeof req.query.next === "string" ? req.query.next.trim() : "";
+    const nextPath = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : defaultNextPath;
+    const codeVerifier = crypto23.randomBytes(32).toString("base64url");
+    const codeChallenge = crypto23.createHash("sha256").update(codeVerifier).digest("base64url");
+    const state = crypto23.randomBytes(24).toString("base64url");
+    const nonce = crypto23.randomBytes(24).toString("base64url");
+    const txSealed = sealOidcTxCookie({
+      clientId,
+      redirectUri,
+      codeVerifier,
+      state,
+      nonce,
+      nextPath,
+      exp: Math.floor(Date.now() / 1e3) + 600
+    });
+    setHostOnlyCookie(req, res, txCookieName, txSealed, 6e5);
+    const authorizeUrl = new URL(`${urls.accountsUrl}/authorize`);
+    authorizeUrl.searchParams.set("client_id", clientId);
+    authorizeUrl.searchParams.set("redirect_uri", redirectUri);
+    authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("scope", scope);
+    authorizeUrl.searchParams.set("code_challenge", codeChallenge);
+    authorizeUrl.searchParams.set("code_challenge_method", "S256");
+    authorizeUrl.searchParams.set("state", state);
+    authorizeUrl.searchParams.set("nonce", nonce);
+    if (group === "admin") {
+      authorizeUrl.searchParams.set("acr_values", "urn:lidini:mfa");
+      if (req.query.reauth === "1") {
+        authorizeUrl.searchParams.set("prompt", "login");
+      }
+    }
+    return res.redirect(302, authorizeUrl.toString());
+  };
+  const renderOidcCallbackErrorHtml = (req, title, description) => {
+    const urls = resolvePlatformUrlsForRequest(req);
+    const loginPath = group === "admin" ? "/api/admin/oidc/login" : "/api/auth/oidc/login";
+    const retryUrl = `${loginPath}?next=${encodeURIComponent(defaultNextPath)}`;
+    const accountsSigninUrl = `${urls.accountsUrl.replace(/\/+$/, "")}/signin`;
+    const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${esc(title)} \xB7 Lidini</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f0f4f9; color: #1f1f1f; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; }
+    .card { max-width: 420px; width: 100%; background: #ffffff; border: 1px solid #dadce0; border-radius: 16px; padding: 28px 24px; text-align: center; }
+    .logo { width: 40px; height: 40px; border-radius: 10px; background: #164e43; color: #ffffff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; font-size: 16px; }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+    p { font-size: 14px; color: #444746; line-height: 1.5; margin: 0 0 20px; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    a.primary { display: inline-flex; align-items: center; justify-content: center; height: 40px; border-radius: 9999px; background: #0b57d0; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 500; padding: 0 20px; }
+    a.secondary { display: inline-flex; align-items: center; justify-content: center; height: 38px; border-radius: 9999px; color: #0b57d0; text-decoration: none; font-size: 13px; font-weight: 500; padding: 0 16px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">L</div>
+    <h1>${esc(title)}</h1>
+    <p>${esc(description)}</p>
+    <div class="actions">
+      <a class="primary" href="${esc(retryUrl)}">Reintentar inicio de sesi\xF3n</a>
+      <a class="secondary" href="${esc(accountsSigninUrl)}">Ir a Lidini Accounts</a>
+    </div>
+  </div>
+</body>
+</html>`;
+  };
+  const handleCallback = async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const error = typeof req.query.error === "string" ? req.query.error : "";
+      const code = typeof req.query.code === "string" ? req.query.code : "";
+      const state = typeof req.query.state === "string" ? req.query.state : "";
+      const tx = openOidcTxCookie(req, txCookieName);
+      clearHostOnlyCookie(req, res, txCookieName);
+      if (error) {
+        return res.status(403).type("html").send(
+          renderOidcCallbackErrorHtml(
+            req,
+            "Acceso no completado",
+            `No se pudo completar el inicio de sesi\xF3n (${error}).`
+          )
+        );
+      }
+      if (!tx || !code || !state || tx.clientId !== clientId) {
+        return res.status(400).type("html").send(
+          renderOidcCallbackErrorHtml(
+            req,
+            "Solicitud vencida",
+            "Tu solicitud de inicio de sesi\xF3n venci\xF3 o fue abierta en otra pesta\xF1a. Int\xE9ntalo nuevamente."
+          )
+        );
+      }
+      const a = Buffer.from(state, "utf8");
+      const b = Buffer.from(tx.state, "utf8");
+      if (a.length !== b.length || !crypto23.timingSafeEqual(a, b)) {
+        return res.status(400).type("html").send(
+          renderOidcCallbackErrorHtml(
+            req,
+            "Sesi\xF3n de acceso inv\xE1lida",
+            "La verificaci\xF3n de seguridad no coincide. Intenta iniciar sesi\xF3n otra vez."
+          )
+        );
+      }
+      const client = await findOAuthClientByIdInRepo(prisma2, tx.clientId);
+      if (!client) {
+        return res.status(400).type("html").send(
+          renderOidcCallbackErrorHtml(
+            req,
+            "Aplicaci\xF3n no disponible",
+            "No encontramos la configuraci\xF3n de acceso para esta aplicaci\xF3n."
+          )
+        );
+      }
+      const exchanged = await exchangeCodeGrant({
+        prisma: prisma2,
+        req,
+        client,
+        code,
+        redirectUri: tx.redirectUri,
+        codeVerifier: tx.codeVerifier
+      });
+      if (!exchanged.ok || !exchanged.tokens.id_token) {
+        return res.status(401).type("html").send(
+          renderOidcCallbackErrorHtml(
+            req,
+            "No se pudo validar tu acceso",
+            exchanged.ok ? "No se pudo completar la verificaci\xF3n." : exchanged.description
+          )
+        );
+      }
+      const keys = await getOrCreateSigningKeysInRepo(prisma2);
+      const byKid = new Map(keys.map((k) => [k.kid, k.publicJwk]));
+      const idClaims = verifyRs256Jwt(exchanged.tokens.id_token, byKid);
+      if (!idClaims || idClaims.iss !== getOidcIssuer() || idClaims.nonce !== tx.nonce) {
+        return res.status(401).type("html").send(
+          renderOidcCallbackErrorHtml(
+            req,
+            "Verificaci\xF3n inv\xE1lida",
+            "La validaci\xF3n de tu sesi\xF3n expir\xF3. Int\xE9ntalo nuevamente."
+          )
+        );
+      }
+      const amr = Array.isArray(idClaims.amr) ? idClaims.amr : ["pwd"];
+      const mfaVerified = amr.includes("otp");
+      const authTime = typeof idClaims.auth_time === "number" ? idClaims.auth_time : Math.floor(Date.now() / 1e3);
+      const sessionPayload = {
+        sid: crypto23.randomBytes(12).toString("hex"),
+        sub: idClaims.sub,
+        email: idClaims.email,
+        name: idClaims.name || idClaims.email,
+        role: idClaims.role,
+        clientId: tx.clientId,
+        amr,
+        mfaVerified,
+        authTime,
+        idToken: exchanged.tokens.id_token,
+        exp: Math.floor(Date.now() / 1e3) + 12 * 3600
+      };
+      if (group === "admin" || clientId === FIRST_PARTY_CLIENTS.ADMIN) {
+        if (idClaims.role !== "super_admin") {
+          return res.status(403).type("html").send(
+            renderOidcCallbackErrorHtml(
+              req,
+              "Acceso restringido",
+              "Esta cuenta no tiene permisos de administrador."
+            )
+          );
+        }
+        if (!isAdminSessionReauthFresh(sessionPayload)) {
+          return res.status(403).type("html").send(
+            renderOidcCallbackErrorHtml(
+              req,
+              "Verificaci\xF3n requerida",
+              "Necesitas completar la verificaci\xF3n en dos pasos para acceder."
+            )
+          );
+        }
+      }
+      const sealed = buildLocalOidcSessionCookieValue(group, sessionPayload);
+      setHostOnlyCookie(req, res, sessionCookieName, sealed, 12 * 3600 * 1e3);
+      await insertOAuthAuditLogInRepo(prisma2, {
+        actorUserId: idClaims.sub,
+        clientId: tx.clientId,
+        action: group === "admin" ? "ADMIN_OIDC_SESSION_CREATED" : "APP_OIDC_SESSION_CREATED",
+        ip: getRequestClientIp(req),
+        userAgent: req.headers["user-agent"] || null,
+        metadata: { role: idClaims.role, amr }
+      });
+      const target = tx.nextPath.startsWith("/") && !tx.nextPath.startsWith("//") ? tx.nextPath : defaultNextPath;
+      return res.redirect(302, target);
+    } catch (err) {
+      console.error(`[OIDC Callback Error:${group}]`, err);
+      return res.status(500).type("html").send(
+        renderOidcCallbackErrorHtml(
+          req,
+          "Error iniciando sesi\xF3n",
+          "Ocurri\xF3 un problema temporal al completar tu acceso. Intenta nuevamente."
+        )
+      );
+    }
+  };
+  const handleSession = (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const session = readLocalOidcSessionFromReq(req, group);
+    if (!session) {
+      return res.json({ authenticated: false, user: null, group });
+    }
+    const reauthRequired = group === "admin" ? !isAdminSessionReauthFresh(session) : false;
+    return res.json({
+      authenticated: true,
+      group,
+      user: {
+        id: session.sub,
+        email: session.email,
+        fullName: session.name,
+        accountRole: session.role
+      },
+      mfaVerified: session.mfaVerified,
+      amr: session.amr,
+      authTime: session.authTime,
+      reauthRequired
+    });
+  };
+  const handleLogout = (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const hostCtx = parseHostGroupFromReq(req);
+    clearHostOnlyCookie(req, res, sessionCookieName);
+    clearHostOnlyCookie(req, res, txCookieName);
+    const urls = resolvePlatformUrlsForRequest(req);
+    const postLogout = group === "admin" ? hostCtx.group === "preview" ? `${urls.accountsUrl}/signin` : urls.adminUrl : hostCtx.group === "preview" ? `${urls.accountsUrl}/signin` : urls.appUrl;
+    const endSessionUrl = `${urls.accountsUrl}/oauth/end_session?post_logout_redirect_uri=${encodeURIComponent(postLogout)}`;
+    return res.json({ success: true, endSessionUrl });
+  };
+  return { handleLogin, handleCallback, handleSession, handleLogout };
+}
+
+// server/modules/oidc/accountsIdpRouter.ts
+import express23 from "express";
+import { z as z21 } from "zod";
+var idpAuthRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 20
+});
+var signinSchema = z21.object({
+  email: z21.string().email().max(255),
+  password: z21.string().min(1).max(255),
+  totpCode: z21.string().max(12).optional(),
+  redirect_to: z21.string().max(2048).optional()
+});
+var signinMfaSchema = z21.object({
+  challengeToken: z21.string().min(10).max(2048),
+  totpCode: z21.string().min(6).max(12)
+});
+var supabaseExchangeSchema = z21.object({
+  accessToken: z21.string().min(20).max(8192)
+});
+var registerSchema = z21.object({
+  fullName: z21.string().min(2).max(120),
+  email: z21.string().email().max(255),
+  password: z21.string().min(8).max(255),
+  redirect_to: z21.string().max(2048).optional()
+});
+var forgotPasswordSchema = z21.object({
+  email: z21.string().email().max(255)
+});
+var resetPasswordSchema = z21.object({
+  accessToken: z21.string().min(10).max(4096),
+  newPassword: z21.string().min(8).max(255)
+});
+var verifyEmailSchema = z21.object({
+  tokenHash: z21.string().min(6).max(512).optional(),
+  token: z21.string().min(6).max(512).optional(),
+  email: z21.string().email().max(255).optional(),
+  type: z21.enum(["signup", "email", "magiclink", "recovery", "email_change"]).optional()
+});
+var mfaCodeSchema = z21.object({
+  code: z21.string().min(6).max(12)
+});
+var authorizeDecisionSchema = z21.object({
+  action: z21.enum(["approve", "deny"]),
+  client_id: z21.string().min(1).max(512),
+  redirect_uri: z21.string().url().max(2048),
+  code_challenge: z21.string().min(43).max(256),
+  code_challenge_method: z21.literal("S256").default("S256"),
+  state: z21.string().max(512).optional(),
+  nonce: z21.string().max(512).optional(),
+  scope: z21.string().max(1024).optional(),
+  resource: z21.string().max(1024).optional(),
+  acr_values: z21.string().max(256).optional(),
+  storeId: z21.string().max(128).optional()
+});
+function createAccountsIdpRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express23.Router();
+  const accountsOnly = requireHostGroups(["accounts", "preview"]);
+  void ensureFirstPartyClientsInRepo(prisma2).catch(() => {
+  });
+  router.options("/.well-known/openid-configuration", (req, res) => {
+    applyApiOAuthCors(req, res);
+    return res.status(204).end();
+  });
+  router.get("/.well-known/openid-configuration", (req, res) => {
+    const hostCtx = parseHostGroupFromReq(req);
+    if (hostCtx.group !== "accounts" && hostCtx.group !== "api" && hostCtx.group !== "preview") {
+      return res.status(404).json({ error: "not_found" });
+    }
+    applyApiOAuthCors(req, res);
+    res.setHeader("Cache-Control", "no-store");
+    return res.json(getDiscoveryMetadata(req));
+  });
+  router.get("/api/idp/session", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const ctx = await getActiveIdpContext(prisma2, req);
+      if (!ctx) {
+        return res.json({ authenticated: false, user: null, session: null });
+      }
+      return res.json({
+        authenticated: true,
+        user: {
+          id: ctx.user.id,
+          email: ctx.user.email,
+          fullName: ctx.user.fullName,
+          accountRole: ctx.user.accountRole,
+          mfaEnabled: ctx.user.mfaEnabled,
+          emailVerifiedAt: ctx.user.emailVerifiedAt
+        },
+        session: {
+          id: ctx.session.id,
+          authTime: ctx.session.authTime.toISOString(),
+          mfaVerified: Boolean(ctx.session.mfaVerifiedAt),
+          amr: ctx.session.amr
+        }
+      });
+    } catch (err) {
+      console.error("[IdP] Error in GET /api/idp/session:", err);
+      return res.json({ authenticated: false, user: null, session: null });
+    }
+  });
+  router.post("/api/idp/session/exchange-supabase", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ip = getRequestClientIp(req);
+    const rl = idpAuthRateLimiter.check(`idp-sb-exchange:${ip}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({ success: false, error: "Demasiados intentos. Espera un minuto." });
+    }
+    const parsed = supabaseExchangeSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: "Token de sesi\xF3n inv\xE1lido." });
+    }
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    const { data: userData, error: userErr } = await supabaseClient.auth.getUser(parsed.data.accessToken);
+    const authUser = userData?.user;
+    if (userErr || !authUser || !authUser.email) {
+      return res.status(401).json({
+        success: false,
+        error: "No se pudo validar tu sesi\xF3n con Google. Int\xE9ntalo nuevamente."
+      });
+    }
+    const cleanEmail = authUser.email.trim().toLowerCase();
+    const fullName = String(
+      authUser.user_metadata?.full_name || authUser.user_metadata?.name || ""
+    ).trim();
+    const dbUser = await upsertDbUserSafe(prisma2, authUser.id, cleanEmail, fullName).catch(() => null);
+    if (dbUser) {
+      invalidateUserCache(authUser.id);
+      primeUserCache(dbUser, authUser.id);
+    }
+    const identity = await findUserIdentityByIdInRepo(prisma2, dbUser?.id || authUser.id) || {
+      id: dbUser?.id || authUser.id,
+      email: cleanEmail,
+      fullName: fullName || cleanEmail,
+      phone: "",
+      phoneCountryCode: "+51",
+      isActive: true,
+      role: dbUser?.role || "user",
+      accountRole: dbUser?.role === "superadmin" || dbUser?.role === "admin" ? "super_admin" : "owner",
+      mfaEnabled: false,
+      mfaSecretEncrypted: null,
+      mfaVerifiedAt: null,
+      emailVerifiedAt: authUser.email_confirmed_at ? new Date(authUser.email_confirmed_at) : /* @__PURE__ */ new Date()
+    };
+    await updateUserMfaInRepo(prisma2, identity.id, {
+      email: identity.email,
+      fullName: identity.fullName,
+      role: identity.role,
+      accountRole: identity.accountRole
+    });
+    if (!identity.isActive) {
+      return res.status(403).json({ success: false, error: "Tu cuenta se encuentra deshabilitada." });
+    }
+    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
+    await createIdpSessionInRepo(prisma2, {
+      rawToken: rawSessionToken,
+      userId: identity.id,
+      amr: ["google"],
+      mfaVerifiedAt: null,
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
+      ipHash: hashOidcToken(ip),
+      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
+    });
+    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: identity.id,
+      action: "IDP_SIGNIN_GOOGLE_SUPABASE",
+      ip,
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.json({
+      success: true,
+      user: {
+        id: identity.id,
+        email: identity.email,
+        fullName: identity.fullName,
+        accountRole: identity.accountRole,
+        mfaEnabled: identity.mfaEnabled
+      }
+    });
+  });
+  router.get("/api/idp/google/complete", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    const urls = resolvePlatformUrlsForRequest(req);
+    const signinFallback = `${urls.accountsUrl.replace(/\/+$/, "")}/signin?error=google_session_expired`;
+    const rawTicket = typeof req.query.ticket === "string" ? req.query.ticket.trim() : "";
+    const ticket = openSignedEnvelope(IDP_GOOGLE_HANDOFF_PURPOSE, rawTicket);
+    if (!ticket || !ticket.jti || !ticket.userId || typeof ticket.exp !== "number" || ticket.exp <= Math.floor(Date.now() / 1e3)) {
+      return res.redirect(302, signinFallback);
+    }
+    const isReplay = await checkAndSetDistributedDedupKey(
+      "idp_google_handoff",
+      ticket.jti,
+      12e4
+    ).catch(() => true);
+    if (isReplay) {
+      return res.redirect(302, signinFallback);
+    }
+    const identity = await findUserIdentityByIdInRepo(prisma2, ticket.userId);
+    if (!identity || !identity.isActive) {
+      return res.redirect(302, signinFallback);
+    }
+    const ip = getRequestClientIp(req);
+    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
+    await createIdpSessionInRepo(prisma2, {
+      rawToken: rawSessionToken,
+      userId: identity.id,
+      amr: ["pwd", "google"],
+      mfaVerifiedAt: null,
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
+      ipHash: hashOidcToken(ip),
+      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
+    });
+    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: identity.id,
+      action: "IDP_GOOGLE_SIGNIN",
+      ip,
+      userAgent: req.headers["user-agent"] || null
+    });
+    const safeNext = validateRedirectToWhitelist(ticket.next, req) || "/settings";
+    return res.redirect(302, safeNext);
+  });
+  router.post("/api/idp/signin", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ip = getRequestClientIp(req);
+    const rl = idpAuthRateLimiter.check(`idp-signin:${ip}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({ success: false, error: "Demasiados intentos. Espera un minuto." });
+    }
+    const parsed = signinSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: "Ingresa un correo y contrase\xF1a v\xE1lidos." });
+    }
+    const cleanEmail = parsed.data.email.trim().toLowerCase();
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    const { data: authData, error: authErr } = await supabaseClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password: parsed.data.password
+    });
+    if (authErr || !authData?.user) {
+      return res.status(401).json({
+        success: false,
+        error: "Credenciales inv\xE1lidas. Verifica tu correo y contrase\xF1a."
+      });
+    }
+    const fullName = String(
+      authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || ""
+    ).trim();
+    const dbUser = await upsertDbUserSafe(prisma2, authData.user.id, cleanEmail, fullName).catch(() => null);
+    if (dbUser) {
+      invalidateUserCache(authData.user.id);
+      primeUserCache(dbUser, authData.user.id);
+    }
+    const identity = await findUserIdentityByIdInRepo(prisma2, dbUser?.id || authData.user.id) || {
+      id: dbUser?.id || authData.user.id,
+      email: cleanEmail,
+      fullName: fullName || cleanEmail,
+      phone: "",
+      phoneCountryCode: "+51",
+      isActive: true,
+      role: dbUser?.role || "user",
+      accountRole: dbUser?.role === "superadmin" || dbUser?.role === "admin" ? "super_admin" : "owner",
+      mfaEnabled: false,
+      mfaSecretEncrypted: null,
+      mfaVerifiedAt: null,
+      emailVerifiedAt: authData.user.email_confirmed_at ? new Date(authData.user.email_confirmed_at) : null
+    };
+    await updateUserMfaInRepo(prisma2, identity.id, {
+      email: identity.email,
+      fullName: identity.fullName,
+      role: identity.role,
+      accountRole: identity.accountRole
+    });
+    if (!identity.isActive) {
+      return res.status(403).json({ success: false, error: "Tu cuenta se encuentra deshabilitada." });
+    }
+    let amr = ["pwd"];
+    let mfaVerifiedAt = null;
+    if (identity.mfaEnabled && identity.mfaSecretEncrypted) {
+      if (!parsed.data.totpCode) {
+        const challengeToken = sealSignedEnvelope("lidini_mfa_challenge_v1", {
+          userId: identity.id,
+          exp: Math.floor(Date.now() / 1e3) + 300
+        });
+        return res.json({
+          success: true,
+          mfaRequired: true,
+          challengeToken
+        });
+      }
+      let secret = "";
+      try {
+        secret = decryptOidcSecret(identity.mfaSecretEncrypted);
+      } catch {
+      }
+      if (!secret || !verifyTotpCode(secret, parsed.data.totpCode)) {
+        await insertOAuthAuditLogInRepo(prisma2, {
+          actorUserId: identity.id,
+          action: "IDP_SIGNIN_MFA_FAILED",
+          ip,
+          userAgent: req.headers["user-agent"] || null
+        });
+        return res.status(401).json({ success: false, error: "El c\xF3digo de verificaci\xF3n no es v\xE1lido." });
+      }
+      amr = ["pwd", "otp"];
+      mfaVerifiedAt = /* @__PURE__ */ new Date();
+    }
+    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
+    await createIdpSessionInRepo(prisma2, {
+      rawToken: rawSessionToken,
+      userId: identity.id,
+      amr,
+      mfaVerifiedAt,
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
+      ipHash: hashOidcToken(ip),
+      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
+    });
+    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: identity.id,
+      action: "IDP_SIGNIN",
+      ip,
+      userAgent: req.headers["user-agent"] || null,
+      metadata: { amr }
+    });
+    const safeRedirect = validateRedirectToWhitelist(parsed.data.redirect_to, req);
+    return res.json({
+      success: true,
+      mfaRequired: false,
+      user: {
+        id: identity.id,
+        email: identity.email,
+        fullName: identity.fullName,
+        accountRole: identity.accountRole,
+        mfaEnabled: identity.mfaEnabled
+      },
+      redirectTo: safeRedirect || "/"
+    });
+  });
+  router.post("/api/idp/signin/mfa", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ip = getRequestClientIp(req);
+    const parsed = signinMfaSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: "C\xF3digo de 6 d\xEDgitos requerido." });
+    }
+    const challenge = openSignedEnvelope(
+      "lidini_mfa_challenge_v1",
+      parsed.data.challengeToken
+    );
+    if (!challenge || challenge.exp <= Math.floor(Date.now() / 1e3)) {
+      return res.status(401).json({ success: false, error: "La verificaci\xF3n expir\xF3. Vuelve a iniciar sesi\xF3n." });
+    }
+    const identity = await findUserIdentityByIdInRepo(prisma2, challenge.userId);
+    if (!identity || !identity.isActive || !identity.mfaSecretEncrypted) {
+      return res.status(401).json({ success: false, error: "Usuario no v\xE1lido." });
+    }
+    let secret = "";
+    try {
+      secret = decryptOidcSecret(identity.mfaSecretEncrypted);
+    } catch {
+    }
+    if (!secret || !verifyTotpCode(secret, parsed.data.totpCode)) {
+      await insertOAuthAuditLogInRepo(prisma2, {
+        actorUserId: identity.id,
+        action: "IDP_SIGNIN_MFA_FAILED",
+        ip,
+        userAgent: req.headers["user-agent"] || null
+      });
+      return res.status(401).json({ success: false, error: "El c\xF3digo de verificaci\xF3n no es v\xE1lido o expir\xF3." });
+    }
+    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
+    await createIdpSessionInRepo(prisma2, {
+      rawToken: rawSessionToken,
+      userId: identity.id,
+      amr: ["pwd", "otp"],
+      mfaVerifiedAt: /* @__PURE__ */ new Date(),
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
+      ipHash: hashOidcToken(ip),
+      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
+    });
+    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: identity.id,
+      action: "IDP_SIGNIN_MFA",
+      ip,
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.json({
+      success: true,
+      user: {
+        id: identity.id,
+        email: identity.email,
+        fullName: identity.fullName,
+        accountRole: identity.accountRole,
+        mfaEnabled: identity.mfaEnabled
+      }
+    });
+  });
+  router.post("/api/idp/register", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ip = getRequestClientIp(req);
+    const rl = idpAuthRateLimiter.check(`idp-reg:${ip}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({ success: false, error: "Demasiados intentos de registro." });
+    }
+    const parsed = registerSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: "Completa nombre, correo v\xE1lido y contrase\xF1a de al menos 8 caracteres."
+      });
+    }
+    const cleanName = parsed.data.fullName.trim();
+    const cleanEmail = parsed.data.email.trim().toLowerCase();
+    const urls = resolvePlatformUrlsForRequest(req);
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
+      email: cleanEmail,
+      password: parsed.data.password,
+      options: {
+        emailRedirectTo: `${urls.accountsUrl}/verify-email`,
+        data: {
+          full_name: cleanName,
+          name: cleanName
+        }
+      }
+    });
+    if (authErr || !authData?.user) {
+      return res.status(400).json({
+        success: false,
+        error: authErr?.message || "No se pudo registrar la cuenta."
+      });
+    }
+    if (!authData.session) {
+      await confirmAuthUserEmailById(prisma2, authData.user.id).catch(() => {
+      });
+    }
+    const dbUser = await upsertDbUserSafe(prisma2, authData.user.id, cleanEmail, cleanName).catch(() => null);
+    const userId = dbUser?.id || authData.user.id;
+    await updateUserMfaInRepo(prisma2, userId, {
+      email: cleanEmail,
+      fullName: cleanName,
+      accountRole: "owner"
+    });
+    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
+    await createIdpSessionInRepo(prisma2, {
+      rawToken: rawSessionToken,
+      userId,
+      amr: ["pwd"],
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
+      ipHash: hashOidcToken(ip),
+      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
+    });
+    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: userId,
+      action: "IDP_REGISTER",
+      ip,
+      userAgent: req.headers["user-agent"] || null
+    });
+    const safeRedirect = validateRedirectToWhitelist(parsed.data.redirect_to, req);
+    return res.status(201).json({
+      success: true,
+      needsEmailConfirmation: !authData.session && !authData.user.email_confirmed_at,
+      redirectTo: safeRedirect || "/"
+    });
+  });
+  router.post("/api/idp/forgot-password", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ip = getRequestClientIp(req);
+    const rl = idpAuthRateLimiter.check(`idp-forgot:${ip}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({ success: false, error: "Espera un minuto antes de reintentar." });
+    }
+    const parsed = forgotPasswordSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: "Ingresa un correo v\xE1lido." });
+    }
+    const urls = resolvePlatformUrlsForRequest(req);
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    await supabaseClient.auth.resetPasswordForEmail(parsed.data.email.trim().toLowerCase(), {
+      redirectTo: `${urls.accountsUrl}/reset-password`
+    }).catch(() => {
+    });
+    return res.json({
+      success: true,
+      message: "Si el correo est\xE1 registrado, enviaremos instrucciones para restablecer tu contrase\xF1a."
+    });
+  });
+  router.post("/api/idp/reset-password", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const parsed = resetPasswordSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: "La nueva contrase\xF1a debe tener al menos 8 caracteres."
+      });
+    }
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    const { data: userData, error: userErr } = await supabaseClient.auth.getUser(parsed.data.accessToken);
+    if (userErr || !userData?.user) {
+      return res.status(401).json({
+        success: false,
+        error: "El enlace de recuperaci\xF3n expir\xF3 o no es v\xE1lido."
+      });
+    }
+    if (typeof supabaseClient.auth.setSession === "function") {
+      await supabaseClient.auth.setSession({ access_token: parsed.data.accessToken, refresh_token: parsed.data.accessToken }).catch(() => {
+      });
+    }
+    const { error: updErr } = await supabaseClient.auth.updateUser({
+      password: parsed.data.newPassword
+    });
+    if (updErr) {
+      return res.status(400).json({
+        success: false,
+        error: updErr.message || "No se pudo actualizar la contrase\xF1a."
+      });
+    }
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: userData.user.id,
+      action: "IDP_PASSWORD_RESET",
+      ip: getRequestClientIp(req),
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.json({ success: true });
+  });
+  router.post("/api/idp/verify-email", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const parsed = verifyEmailSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: "Par\xE1metros de verificaci\xF3n inv\xE1lidos." });
+    }
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    if (parsed.data.tokenHash) {
+      const { data, error } = await supabaseClient.auth.verifyOtp({
+        token_hash: parsed.data.tokenHash,
+        type: parsed.data.type || "email"
+      });
+      if (error || !data?.user) {
+        return res.status(400).json({
+          success: false,
+          error: error?.message || "No se pudo verificar el correo electr\xF3nico."
+        });
+      }
+      await prisma2.user.updateMany({
+        where: { id: data.user.id },
+        data: { emailVerifiedAt: /* @__PURE__ */ new Date() }
+      }).catch(() => {
+      });
+      return res.json({ success: true, email: data.user.email });
+    }
+    if (parsed.data.token && parsed.data.email) {
+      const { data, error } = await supabaseClient.auth.verifyOtp({
+        email: parsed.data.email.trim().toLowerCase(),
+        token: parsed.data.token,
+        type: parsed.data.type || "email"
+      });
+      if (error || !data?.user) {
+        return res.status(400).json({
+          success: false,
+          error: error?.message || "C\xF3digo de verificaci\xF3n inv\xE1lido."
+        });
+      }
+      await prisma2.user.updateMany({
+        where: { id: data.user.id },
+        data: { emailVerifiedAt: /* @__PURE__ */ new Date() }
+      }).catch(() => {
+      });
+      return res.json({ success: true, email: data.user.email });
+    }
+    return res.status(400).json({ success: false, error: "Falta token_hash o c\xF3digo de verificaci\xF3n." });
+  });
+  router.get("/api/idp/settings", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ctx = await getActiveIdpContext(prisma2, req);
+    if (!ctx) {
+      return res.status(401).json({ success: false, error: "Inicia sesi\xF3n para continuar." });
+    }
+    const [sessions, consents] = await Promise.all([
+      listUserIdpSessionsInRepo(prisma2, ctx.user.id),
+      listUserConsentsInRepo(prisma2, ctx.user.id)
+    ]);
+    return res.json({
+      success: true,
+      user: {
+        id: ctx.user.id,
+        email: ctx.user.email,
+        fullName: ctx.user.fullName,
+        accountRole: ctx.user.accountRole,
+        mfaEnabled: ctx.user.mfaEnabled,
+        mfaVerifiedAt: ctx.user.mfaVerifiedAt,
+        emailVerifiedAt: ctx.user.emailVerifiedAt
+      },
+      sessions: sessions.map((s) => ({
+        id: s.id,
+        current: s.id === ctx.session.id,
+        userAgent: s.userAgent,
+        authTime: s.authTime,
+        mfaVerifiedAt: s.mfaVerifiedAt,
+        expiresAt: s.expiresAt
+      })),
+      consents
+    });
+  });
+  router.post("/api/idp/mfa/enroll", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ctx = await getActiveIdpContext(prisma2, req);
+    if (!ctx) {
+      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
+    }
+    const bundle = await generateMfaEnrollmentBundle(prisma2, ctx.user);
+    return res.json({
+      success: true,
+      secret: bundle.secret,
+      otpauthUri: bundle.otpauthUri,
+      qrDataUrl: bundle.qrDataUrl
+    });
+  });
+  router.post("/api/idp/mfa/verify", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ctx = await getActiveIdpContext(prisma2, req);
+    if (!ctx) {
+      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
+    }
+    const parsed = mfaCodeSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: "Ingresa el c\xF3digo de 6 d\xEDgitos." });
+    }
+    const verified = await verifyAndActivateUserTotp({
+      prisma: prisma2,
+      user: ctx.user,
+      code: parsed.data.code,
+      idpSessionToken: ctx.token,
+      req
+    });
+    if (!verified.ok) {
+      return res.status(400).json({ success: false, error: verified.error });
+    }
+    return res.json({ success: true, mfaEnabled: true });
+  });
+  router.post("/api/idp/mfa/disable", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ctx = await getActiveIdpContext(prisma2, req);
+    if (!ctx) {
+      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
+    }
+    if (ctx.user.accountRole === "super_admin") {
+      return res.status(403).json({
+        success: false,
+        error: "Las cuentas de administraci\xF3n requieren verificaci\xF3n en dos pasos activa."
+      });
+    }
+    const parsed = mfaCodeSchema.safeParse(req.body || {});
+    if (!parsed.success || !ctx.user.mfaSecretEncrypted) {
+      return res.status(400).json({ success: false, error: "Confirma con tu c\xF3digo de verificaci\xF3n actual." });
+    }
+    let secret = "";
+    try {
+      secret = decryptOidcSecret(ctx.user.mfaSecretEncrypted);
+    } catch {
+    }
+    if (!secret || !verifyTotpCode(secret, parsed.data.code)) {
+      return res.status(401).json({ success: false, error: "C\xF3digo de verificaci\xF3n inv\xE1lido." });
+    }
+    await updateUserMfaInRepo(prisma2, ctx.user.id, {
+      mfaEnabled: false,
+      mfaSecretEncrypted: null,
+      mfaVerifiedAt: null
+    });
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: ctx.user.id,
+      action: "MFA_DISABLED",
+      ip: getRequestClientIp(req),
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.json({ success: true, mfaEnabled: false });
+  });
+  router.post("/api/idp/sessions/:sessionId/revoke", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ctx = await getActiveIdpContext(prisma2, req);
+    if (!ctx) {
+      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
+    }
+    const sessionId = String(req.params.sessionId || "").trim();
+    if (!sessionId) {
+      return res.status(400).json({ success: false, error: "Falta sessionId." });
+    }
+    await revokeIdpSessionByIdInRepo(prisma2, sessionId, ctx.user.id);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: ctx.user.id,
+      action: "IDP_SESSION_REVOKED",
+      targetType: "idp_session",
+      targetId: sessionId,
+      ip: getRequestClientIp(req),
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.json({ success: true });
+  });
+  router.post("/api/idp/consents/:clientId/revoke", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const ctx = await getActiveIdpContext(prisma2, req);
+    if (!ctx) {
+      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
+    }
+    const clientId = String(req.params.clientId || "").trim();
+    if (!clientId) {
+      return res.status(400).json({ success: false, error: "Falta clientId." });
+    }
+    await revokeUserConsentInRepo(prisma2, ctx.user.id, clientId);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: ctx.user.id,
+      clientId,
+      action: "OAUTH_CONSENT_REVOKED",
+      targetType: "oauth_client",
+      targetId: clientId,
+      ip: getRequestClientIp(req),
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.json({ success: true });
+  });
+  router.get("/api/idp/authorize/context", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const clientId = String(req.query.client_id || "").trim();
+      const redirectUri = String(req.query.redirect_uri || "").trim();
+      const responseType = String(req.query.response_type || "code").trim();
+      const codeChallenge = String(req.query.code_challenge || "").trim();
+      const codeChallengeMethod = String(req.query.code_challenge_method || "S256").trim();
+      const state = typeof req.query.state === "string" ? req.query.state : "";
+      const nonce = typeof req.query.nonce === "string" ? req.query.nonce : "";
+      const rawScope = typeof req.query.scope === "string" ? req.query.scope : "openid profile email";
+      const resource = typeof req.query.resource === "string" ? req.query.resource : "";
+      const acrValues = typeof req.query.acr_values === "string" ? req.query.acr_values : "";
+      const prompt = typeof req.query.prompt === "string" ? req.query.prompt.trim() : "";
+      if (!clientId || !redirectUri || responseType !== "code") {
+        return res.status(400).json({
+          success: false,
+          error: "La solicitud de acceso est\xE1 incompleta o no es v\xE1lida."
+        });
+      }
+      if (!codeChallenge || codeChallengeMethod !== "S256") {
+        return res.status(400).json({
+          success: false,
+          error: "La solicitud de acceso no es v\xE1lida."
+        });
+      }
+      const client = await findOAuthClientByIdInRepo(prisma2, clientId);
+      if (!client || !client.isActive) {
+        return res.status(400).json({ success: false, error: "La aplicaci\xF3n solicitante no est\xE1 disponible." });
+      }
+      if (!validateExactClientRedirectUri(client, redirectUri, req)) {
+        return res.status(400).json({
+          success: false,
+          error: "La direcci\xF3n de retorno no est\xE1 autorizada para esta aplicaci\xF3n."
+        });
+      }
+      const requestedScopes = normalizeRequestedScopes(rawScope, client);
+      const scopeStr = requestedScopes.join(" ");
+      const clientSummary = {
+        clientId: client.clientId,
+        name: client.name,
+        logoUrl: client.logoUrl,
+        firstParty: client.firstParty,
+        redirectOrigin: new URL(redirectUri).origin
+      };
+      const ctx = await getActiveIdpContext(prisma2, req);
+      if (!ctx || prompt === "login") {
+        return res.json({
+          success: true,
+          authenticated: false,
+          requiresLogin: true,
+          client: clientSummary,
+          requestedScopes
+        });
+      }
+      const isAdminFlow = client.clientId === FIRST_PARTY_CLIENTS.ADMIN || requestedScopes.includes("admin:super") || acrValues.includes("urn:lidini:mfa");
+      if ((client.clientId === FIRST_PARTY_CLIENTS.ADMIN || requestedScopes.includes("admin:super")) && ctx.user.accountRole !== "super_admin") {
+        return res.status(403).json({
+          success: false,
+          error: "No tienes permisos de administrador para acceder a esta secci\xF3n.",
+          user: { email: ctx.user.email, accountRole: ctx.user.accountRole }
+        });
+      }
+      if (isAdminFlow) {
+        if (!ctx.user.mfaEnabled) {
+          return res.json({
+            success: true,
+            authenticated: true,
+            requiresMfaSetup: true,
+            client: clientSummary,
+            requestedScopes,
+            user: {
+              id: ctx.user.id,
+              email: ctx.user.email,
+              fullName: ctx.user.fullName,
+              accountRole: ctx.user.accountRole,
+              mfaEnabled: false
+            }
+          });
+        }
+        const ageSec = Math.floor((Date.now() - ctx.session.authTime.getTime()) / 1e3);
+        const hasMfaInSession = Boolean(ctx.session.mfaVerifiedAt && ctx.session.amr.includes("otp"));
+        if (!hasMfaInSession || ageSec > ADMIN_REAUTH_MAX_AGE_SECONDS) {
+          return res.json({
+            success: true,
+            authenticated: true,
+            requiresReauth: true,
+            client: clientSummary,
+            requestedScopes,
+            user: {
+              id: ctx.user.id,
+              email: ctx.user.email,
+              fullName: ctx.user.fullName,
+              accountRole: ctx.user.accountRole,
+              mfaEnabled: true
+            }
+          });
+        }
+      }
+      if (client.firstParty && prompt !== "select_account") {
+        const issued = await createAuthorizeCodeForSession({
+          prisma: prisma2,
+          client,
+          user: ctx.user,
+          idpSession: ctx.session,
+          redirectUri,
+          codeChallenge,
+          state: state || null,
+          nonce: nonce || null,
+          scope: scopeStr,
+          resource: resource || null,
+          acrValues: acrValues || null
+        });
+        await insertOAuthAuditLogInRepo(prisma2, {
+          actorUserId: ctx.user.id,
+          clientId: client.clientId,
+          action: "AUTHORIZATION_CODE_ISSUED",
+          targetType: "oauth_client",
+          targetId: client.clientId,
+          ip: getRequestClientIp(req),
+          userAgent: req.headers["user-agent"] || null,
+          metadata: { firstParty: true, scope: scopeStr }
+        });
+        return res.json({
+          success: true,
+          authenticated: true,
+          autoApprove: true,
+          redirectTo: issued.redirectTo,
+          client: clientSummary,
+          requestedScopes
+        });
+      }
+      const needsStore = !client.firstParty && isScopeRequiringStore(requestedScopes);
+      const stores = needsStore ? await listManageableStoresForUserInRepo(prisma2, {
+        userId: ctx.user.id,
+        dbUserId: ctx.user.id,
+        cleanEmail: ctx.user.email,
+        isAdmin: ctx.user.accountRole === "super_admin"
+      }) : [];
+      if (!client.firstParty && prompt !== "consent" && !needsStore) {
+        const existingConsent = await findActiveConsentInRepo(prisma2, ctx.user.id, client.clientId);
+        if (existingConsent && requestedScopes.every((s) => existingConsent.scopes.includes(s))) {
+          const issued = await createAuthorizeCodeForSession({
+            prisma: prisma2,
+            client,
+            user: ctx.user,
+            idpSession: ctx.session,
+            redirectUri,
+            codeChallenge,
+            state: state || null,
+            nonce: nonce || null,
+            scope: scopeStr,
+            storeId: existingConsent.storeId || null,
+            resource: resource || null,
+            acrValues: acrValues || null
+          });
+          return res.json({
+            success: true,
+            authenticated: true,
+            autoApprove: true,
+            redirectTo: issued.redirectTo,
+            client: clientSummary,
+            requestedScopes
+          });
+        }
+      }
+      return res.json({
+        success: true,
+        authenticated: true,
+        requiresConsent: !client.firstParty,
+        selectAccountOnly: client.firstParty && prompt === "select_account",
+        client: clientSummary,
+        requestedScopes,
+        needsStore,
+        stores,
+        user: {
+          id: ctx.user.id,
+          email: ctx.user.email,
+          fullName: ctx.user.fullName,
+          accountRole: ctx.user.accountRole,
+          mfaEnabled: ctx.user.mfaEnabled
+        }
+      });
+    } catch (err) {
+      console.error("[IdP] Error in GET /api/idp/authorize/context:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Ocurri\xF3 un error al verificar tu solicitud de acceso. Int\xE9ntalo nuevamente."
+      });
+    }
+  });
+  router.post("/api/idp/authorize/decision", accountsOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const ctx = await getActiveIdpContext(prisma2, req);
+      if (!ctx) {
+        return res.status(401).json({ success: false, error: "Inicia sesi\xF3n para autorizar." });
+      }
+      const parsed = authorizeDecisionSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros de autorizaci\xF3n inv\xE1lidos."
+        });
+      }
+      const client = await findOAuthClientByIdInRepo(prisma2, parsed.data.client_id);
+      if (!client || !client.isActive) {
+        return res.status(400).json({ success: false, error: "La aplicaci\xF3n solicitante no es v\xE1lida." });
+      }
+      if (!validateExactClientRedirectUri(client, parsed.data.redirect_uri, req)) {
+        return res.status(400).json({ success: false, error: "La direcci\xF3n de retorno no est\xE1 autorizada." });
+      }
+      if (parsed.data.action === "deny") {
+        const denyUrl = new URL(parsed.data.redirect_uri);
+        denyUrl.searchParams.set("error", "access_denied");
+        denyUrl.searchParams.set("error_description", "El usuario rechaz\xF3 la solicitud.");
+        if (parsed.data.state) denyUrl.searchParams.set("state", parsed.data.state);
+        return res.json({ success: true, redirectTo: denyUrl.toString() });
+      }
+      const requestedScopes = normalizeRequestedScopes(parsed.data.scope, client);
+      const scopeStr = requestedScopes.join(" ");
+      let selectedStoreId = null;
+      if (!client.firstParty && isScopeRequiringStore(requestedScopes)) {
+        const stores = await listManageableStoresForUserInRepo(prisma2, {
+          userId: ctx.user.id,
+          dbUserId: ctx.user.id,
+          cleanEmail: ctx.user.email,
+          isAdmin: ctx.user.accountRole === "super_admin"
+        });
+        if (stores.length === 0) {
+          return res.status(403).json({
+            success: false,
+            error: "No tienes una tienda activa para conceder permisos."
+          });
+        }
+        const chosen = parsed.data.storeId ? stores.find((s) => s.id === parsed.data.storeId) : stores.length === 1 ? stores[0] : void 0;
+        if (!chosen) {
+          return res.status(400).json({
+            success: false,
+            error: "Selecciona una tienda v\xE1lida para autorizar este acceso."
+          });
+        }
+        selectedStoreId = chosen.id;
+      }
+      if (!client.firstParty) {
+        await upsertConsentInRepo(prisma2, {
+          userId: ctx.user.id,
+          clientId: client.clientId,
+          storeId: selectedStoreId,
+          scopes: requestedScopes
+        });
+      }
+      const issued = await createAuthorizeCodeForSession({
+        prisma: prisma2,
+        client,
+        user: ctx.user,
+        idpSession: ctx.session,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        state: parsed.data.state || null,
+        nonce: parsed.data.nonce || null,
+        scope: scopeStr,
+        storeId: selectedStoreId,
+        resource: parsed.data.resource || null,
+        acrValues: parsed.data.acr_values || null
+      });
+      await insertOAuthAuditLogInRepo(prisma2, {
+        actorUserId: ctx.user.id,
+        clientId: client.clientId,
+        action: "AUTHORIZATION_CODE_ISSUED",
+        targetType: "oauth_client",
+        targetId: client.clientId,
+        ip: getRequestClientIp(req),
+        userAgent: req.headers["user-agent"] || null,
+        metadata: { firstParty: client.firstParty, scope: scopeStr, storeId: selectedStoreId }
+      });
+      return res.json({ success: true, redirectTo: issued.redirectTo });
+    } catch (err) {
+      console.error("[IdP] Error in POST /api/idp/authorize/decision:", err);
+      return res.status(500).json({
+        success: false,
+        error: "No se pudo completar la autorizaci\xF3n. Int\xE9ntalo nuevamente."
+      });
+    }
+  });
+  const handleEndSession = async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const rawToken = resolveIdpSessionTokenFromReq(req);
+    const ctx = await getActiveIdpContext(prisma2, req).catch(() => null);
+    if (rawToken) {
+      await revokeIdpSessionByTokenInRepo(prisma2, rawToken);
+    }
+    clearHostOnlyCookie(req, res, IDP_SESSION_COOKIE);
+    if (ctx) {
+      await insertOAuthAuditLogInRepo(prisma2, {
+        actorUserId: ctx.user.id,
+        action: "IDP_END_SESSION",
+        ip: getRequestClientIp(req),
+        userAgent: req.headers["user-agent"] || null
+      });
+    }
+    const postLogout = String(
+      req.query.post_logout_redirect_uri || req.body?.post_logout_redirect_uri || ""
+    ).trim();
+    const safeWhitelisted = validateRedirectToWhitelist(postLogout, req);
+    const urls = resolvePlatformUrlsForRequest(req);
+    const target = safeWhitelisted || `${urls.accountsUrl}/signin`;
+    if (req.method === "POST" && req.headers.accept?.includes("application/json")) {
+      return res.json({ success: true, redirectTo: target });
+    }
+    return res.redirect(302, target);
+  };
+  router.get("/oauth/end_session", accountsOnly, handleEndSession);
+  router.post("/oauth/end_session", accountsOnly, handleEndSession);
+  router.post("/api/idp/signout", accountsOnly, handleEndSession);
+  return router;
+}
+
+// server/modules/oidc/apiOAuthRouter.ts
+import crypto24 from "node:crypto";
+import express24 from "express";
+import { z as z22 } from "zod";
+var oauthTokenIpRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 60
+});
+var oauthTokenClientRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 90
+});
+var oauthRegisterIpRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 20
+});
+var registerClientSchema = z22.object({
+  client_name: z22.string().min(1).max(120).optional(),
+  logo_uri: z22.string().url().max(1024).optional(),
+  redirect_uris: z22.array(z22.string().min(1).max(2048)).min(1).max(20),
+  post_logout_redirect_uris: z22.array(z22.string().min(1).max(2048)).max(20).optional(),
+  grant_types: z22.array(z22.string().max(64)).optional(),
+  response_types: z22.array(z22.string().max(64)).optional(),
+  token_endpoint_auth_method: z22.enum(["none", "client_secret_post", "client_secret_basic"]).optional(),
+  scope: z22.string().max(1024).optional()
+});
+var tokenRequestSchema = z22.object({
+  grant_type: z22.enum(["authorization_code", "refresh_token"]),
+  code: z22.string().max(2048).optional(),
+  redirect_uri: z22.string().max(2048).optional(),
+  code_verifier: z22.string().max(256).optional(),
+  refresh_token: z22.string().max(2048).optional(),
+  client_id: z22.string().max(512).optional(),
+  client_secret: z22.string().max(512).optional(),
+  resource: z22.string().max(1024).optional()
+});
+var revokeRequestSchema = z22.object({
+  token: z22.string().min(1).max(4096),
+  token_type_hint: z22.enum(["access_token", "refresh_token"]).optional()
+});
+function createApiOAuthRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express24.Router();
+  const apiOnly = requireHostGroups(["api", "preview"]);
+  const oauthTechCorsPaths = [
+    "/api/oauth/jwks",
+    "/api/oauth/token",
+    "/api/oauth/userinfo",
+    "/api/oauth/register",
+    "/api/oauth/revoke"
+  ];
+  router.options(oauthTechCorsPaths, apiOnly, (req, res) => {
+    if (!applyApiOAuthCors(req, res)) {
+      return res.status(403).json({ error: "origin_not_allowed" });
+    }
+    return res.status(204).end();
+  });
+  router.get("/api/oauth/jwks", apiOnly, async (req, res) => {
+    applyApiOAuthCors(req, res);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    const jwks = await getJwksDocument(prisma2);
+    return res.json(jwks);
+  });
+  router.post("/api/oauth/register", apiOnly, async (req, res) => {
+    if (!applyApiOAuthCors(req, res)) {
+      return res.status(403).json({ error: "origin_not_allowed" });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    const ip = getRequestClientIp(req);
+    const rl = oauthRegisterIpRateLimiter.check(`oidc-dcr:${ip}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({ error: "too_many_requests" });
+    }
+    const parsed = registerClientSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "invalid_client_metadata",
+        error_description: parsed.error.issues[0]?.message || "Metadatos de cliente inv\xE1lidos."
+      });
+    }
+    const normalizedUris = [];
+    for (const raw of parsed.data.redirect_uris) {
+      const safe = isSafeRedirectUriForDcr(raw);
+      if (!safe) {
+        return res.status(400).json({
+          error: "invalid_redirect_uri",
+          error_description: "Las redirect_uris deben usar HTTPS (o loopback localhost/127.0.0.1)."
+        });
+      }
+      normalizedUris.push(safe);
+    }
+    const normalizedPostLogout = [];
+    for (const raw of parsed.data.post_logout_redirect_uris || []) {
+      const safe = isSafeRedirectUriForDcr(raw);
+      if (safe) normalizedPostLogout.push(safe);
+    }
+    const grantTypes = parsed.data.grant_types?.length ? parsed.data.grant_types : ["authorization_code", "refresh_token"];
+    if (!grantTypes.includes("authorization_code")) {
+      return res.status(400).json({
+        error: "invalid_client_metadata",
+        error_description: "grant_types debe incluir authorization_code."
+      });
+    }
+    const authMethod = parsed.data.token_endpoint_auth_method || "none";
+    const clientId = `ldn_cli_${crypto24.randomBytes(12).toString("base64url")}`;
+    const plainSecret = authMethod === "none" ? null : generateRandomToken("ldn_sec_", 24);
+    const requestedScopes = String(parsed.data.scope || "openid profile email mcp:read mcp:write").split(/\s+/).filter((s) => s !== "admin:super");
+    const created = await createDynamicOAuthClientInRepo(prisma2, {
+      clientId,
+      plainClientSecret: plainSecret,
+      name: (parsed.data.client_name || "Aplicaci\xF3n OAuth").trim(),
+      logoUrl: parsed.data.logo_uri || null,
+      redirectUris: Array.from(new Set(normalizedUris)),
+      postLogoutRedirectUris: Array.from(new Set(normalizedPostLogout)),
+      allowedScopes: Array.from(new Set(requestedScopes))
+    });
+    await insertOAuthAuditLogInRepo(prisma2, {
+      clientId: created.clientId,
+      action: "OAUTH_CLIENT_REGISTERED",
+      targetType: "oauth_client",
+      targetId: created.clientId,
+      ip,
+      userAgent: req.headers["user-agent"] || null,
+      metadata: { name: created.name, redirectUris: created.redirectUris }
+    });
+    const issuedAt = Math.floor(Date.now() / 1e3);
+    return res.status(201).json({
+      client_id: created.clientId,
+      client_id_issued_at: issuedAt,
+      ...plainSecret ? { client_secret: plainSecret, client_secret_expires_at: 0 } : {},
+      client_name: created.name,
+      ...created.logoUrl ? { logo_uri: created.logoUrl } : {},
+      redirect_uris: created.redirectUris,
+      post_logout_redirect_uris: created.postLogoutRedirectUris,
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: authMethod,
+      scope: created.allowedScopes.join(" ")
+    });
+  });
+  router.post("/api/oauth/token", apiOnly, async (req, res) => {
+    if (!applyApiOAuthCors(req, res)) {
+      return res.status(403).json({ error: "origin_not_allowed" });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Pragma", "no-cache");
+    const ip = getRequestClientIp(req);
+    const ipRl = oauthTokenIpRateLimiter.check(`oidc-tok-ip:${ip}`);
+    if (!ipRl.allowed) {
+      res.setHeader("Retry-After", String(ipRl.retryAfterSeconds));
+      return res.status(429).json({ error: "too_many_requests" });
+    }
+    const basic = parseBasicAuth(req);
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const parsed = tokenRequestSchema.safeParse({
+      ...body,
+      client_id: body.client_id || basic.clientId,
+      client_secret: body.client_secret || basic.clientSecret
+    });
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "invalid_request",
+        error_description: parsed.error.issues[0]?.message || "Par\xE1metros de token inv\xE1lidos."
+      });
+    }
+    const data = parsed.data;
+    if (!data.client_id) {
+      return res.status(400).json({ error: "invalid_client", error_description: "Falta client_id." });
+    }
+    const cliRl = oauthTokenClientRateLimiter.check(`oidc-tok-cli:${data.client_id}`);
+    if (!cliRl.allowed) {
+      res.setHeader("Retry-After", String(cliRl.retryAfterSeconds));
+      return res.status(429).json({ error: "too_many_requests" });
+    }
+    const client = await findOAuthClientByIdInRepo(prisma2, data.client_id);
+    if (!client || !client.isActive) {
+      return res.status(401).json({ error: "invalid_client", error_description: "Cliente OAuth no v\xE1lido." });
+    }
+    if (!authenticateOAuthClient(client, data.client_secret)) {
+      return res.status(401).json({ error: "invalid_client", error_description: "Credenciales de cliente inv\xE1lidas." });
+    }
+    if (data.grant_type === "authorization_code") {
+      if (!data.code || !data.redirect_uri || !data.code_verifier) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "authorization_code requiere code, redirect_uri y code_verifier."
+        });
+      }
+      const exchanged = await exchangeCodeGrant({
+        prisma: prisma2,
+        req,
+        client,
+        code: data.code,
+        redirectUri: data.redirect_uri,
+        codeVerifier: data.code_verifier,
+        resource: data.resource
+      });
+      if (!exchanged.ok) {
+        return res.status(400).json({
+          error: exchanged.error,
+          error_description: exchanged.description
+        });
+      }
+      return res.status(200).json(exchanged.tokens);
+    }
+    if (!data.refresh_token) {
+      return res.status(400).json({
+        error: "invalid_request",
+        error_description: "Falta refresh_token."
+      });
+    }
+    const refreshed = await exchangeRefreshGrant({
+      prisma: prisma2,
+      req,
+      client,
+      refreshToken: data.refresh_token,
+      resource: data.resource
+    });
+    if (!refreshed.ok) {
+      return res.status(400).json({
+        error: refreshed.error,
+        error_description: refreshed.description
+      });
+    }
+    return res.status(200).json(refreshed.tokens);
+  });
+  const handleUserInfo = async (req, res) => {
+    if (!applyApiOAuthCors(req, res)) {
+      return res.status(403).json({ error: "origin_not_allowed" });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    const authHeader = String(req.headers.authorization || "").trim();
+    const token = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+    if (!token) {
+      const urls = resolvePlatformUrlsForRequest(req);
+      res.setHeader(
+        "WWW-Authenticate",
+        `Bearer realm="lidini", resource_metadata="${urls.apiUrl}/.well-known/oauth-protected-resource"`
+      );
+      return res.status(401).json({ error: "invalid_token", error_description: "Falta Bearer token." });
+    }
+    const verified = await verifyOidcBearerToken(prisma2, token);
+    if (!verified.ok) {
+      return res.status(401).json({ error: "invalid_token", error_description: verified.error });
+    }
+    const user = await findUserIdentityByIdInRepo(prisma2, verified.claims.sub);
+    if (!user || !user.isActive) {
+      return res.status(401).json({ error: "invalid_token", error_description: "Usuario no encontrado." });
+    }
+    const scopes = String(verified.claims.scope || "").split(/\s+/);
+    return res.json({
+      sub: user.id,
+      ...scopes.includes("email") ? { email: user.email, email_verified: Boolean(user.emailVerifiedAt) } : {},
+      ...scopes.includes("profile") ? {
+        name: user.fullName || user.email,
+        role: user.accountRole,
+        mfa_enabled: user.mfaEnabled
+      } : {}
+    });
+  };
+  router.get("/api/oauth/userinfo", apiOnly, handleUserInfo);
+  router.post("/api/oauth/userinfo", apiOnly, handleUserInfo);
+  router.post("/api/oauth/revoke", apiOnly, async (req, res) => {
+    if (!applyApiOAuthCors(req, res)) {
+      return res.status(403).json({ error: "origin_not_allowed" });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    const parsed = revokeRequestSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: "invalid_request" });
+    }
+    const revoked = await revokeSingleOAuthTokenInRepo(prisma2, parsed.data.token);
+    await insertOAuthAuditLogInRepo(prisma2, {
+      actorUserId: revoked?.userId || null,
+      clientId: revoked?.clientId || null,
+      action: "TOKEN_REVOKED",
+      targetType: "oauth_token",
+      targetId: revoked?.id || null,
+      ip: getRequestClientIp(req),
+      userAgent: req.headers["user-agent"] || null
+    });
+    return res.status(200).json({ success: true });
+  });
+  return router;
+}
+
+// server/modules/oidc/appOidcClientRouter.ts
+import express25 from "express";
+function createAppOidcClientRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express25.Router();
+  const appOnly = requireHostGroups(["app", "preview"]);
+  const handlers = createFirstPartyOidcHandlers({
+    prisma: prisma2,
+    group: "app",
+    clientId: FIRST_PARTY_CLIENTS.APP,
+    callbackPath: "/api/auth/oidc/callback",
+    defaultNextPath: "/dashboard/inicio",
+    txCookieName: OIDC_TX_COOKIE,
+    sessionCookieName: APP_SESSION_COOKIE,
+    scope: "openid profile email offline_access"
+  });
+  router.get("/api/auth/oidc/login", appOnly, handlers.handleLogin);
+  router.get("/api/auth/oidc/callback", appOnly, handlers.handleCallback);
+  router.get("/api/auth/oidc/session", appOnly, handlers.handleSession);
+  router.post("/api/auth/oidc/logout", appOnly, handlers.handleLogout);
+  return router;
+}
+
+// server/modules/oidc/adminOidcClientRouter.ts
+import express26 from "express";
+function createAdminOidcClientRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express26.Router();
+  const adminOrPreview = requireHostGroups(["admin", "preview"]);
+  const dedicatedHandlers = createFirstPartyOidcHandlers({
+    prisma: prisma2,
+    group: "admin",
+    clientId: FIRST_PARTY_CLIENTS.ADMIN,
+    callbackPath: "/api/admin/oidc/callback",
+    defaultNextPath: "/admin",
+    txCookieName: ADMIN_OIDC_TX_COOKIE,
+    sessionCookieName: ADMIN_SESSION_COOKIE,
+    scope: "openid profile email offline_access admin:super"
+  });
+  router.get("/api/admin/oidc/login", adminOrPreview, dedicatedHandlers.handleLogin);
+  router.get("/api/admin/oidc/callback", adminOrPreview, dedicatedHandlers.handleCallback);
+  router.get("/api/admin/oidc/session", adminOrPreview, dedicatedHandlers.handleSession);
+  router.post("/api/admin/oidc/logout", adminOrPreview, dedicatedHandlers.handleLogout);
+  return router;
+}
+
 // server.ts
 var runtimeNodeEnv = process.env.NODE_ENV;
 var runtimePort = process.env.PORT;
@@ -62405,13 +66253,15 @@ if (!normalizedDatabaseUrl) {
     prisma = createMockPrisma();
   }
 }
-var app = express21();
+var app = express27();
 app.set("etag", "weak");
 var portArgIdx = process.argv.indexOf("--port");
 var cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
-var port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3e3;
+var isNginxSharedPort = Boolean(process.env.NGINX_PORT) && process.env.PORT === process.env.NGINX_PORT;
+var envPort = !isProductionEnv || isNginxSharedPort ? Number(process.env.DEFAULT_APP_PORT || 3e3) : Number(process.env.PORT);
+var port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : envPort) || 3e3;
 app.use((req, res, next) => {
-  if (req.path.startsWith("/api/storefront/v1") || req.path === "/api/mcp" || req.path.startsWith("/api/mcp/") || req.path.startsWith("/.well-known/oauth-") || req.path === "/.well-known/openid-configuration") {
+  if (req.path.startsWith("/api/storefront/v1") || req.path === "/api/mcp" || req.path.startsWith("/api/mcp/") || req.path === "/mcp" || req.path.startsWith("/mcp/") || req.path.startsWith("/api/oauth/") || req.path.startsWith("/oauth/") || req.path.startsWith("/.well-known/oauth-") || req.path === "/.well-known/openid-configuration") {
     return next();
   }
   const origin = req.headers.origin;
@@ -62432,8 +66282,8 @@ app.use((req, res, next) => {
   next();
 });
 var getCachedStoreSummary2 = (slugOrId) => getCachedStoreSummary(prisma, slugOrId);
-var fetchFullStoreBySlug2 = (cleanSlug) => fetchFullStoreBySlug(prisma, cleanSlug);
-var fetchFullStoreByOwner2 = (userId, cleanEmail, extraUserId) => fetchFullStoreByOwner(prisma, userId, cleanEmail, extraUserId);
+var fetchFullStoreBySlug3 = (cleanSlug) => fetchFullStoreBySlug2(prisma, cleanSlug);
+var fetchFullStoreByOwner3 = (userId, cleanEmail, extraUserId) => fetchFullStoreByOwner2(prisma, userId, cleanEmail, extraUserId);
 var getVerifiedAuth2 = (req, res) => getVerifiedAuth(prisma, req, res);
 var getVerifiedAdminUser2 = (req, res) => getVerifiedAdminUser(prisma, req, res);
 var chatbotModule2 = createChatbotModule({
@@ -62442,30 +66292,76 @@ var chatbotModule2 = createChatbotModule({
   getVerifiedAdminUser: getVerifiedAdminUser2,
   isStoreOwnerOrAdmin,
   isStoreManagerOrAdmin,
-  fetchFullStoreBySlug: fetchFullStoreBySlug2,
-  fetchFullStoreByOwner: fetchFullStoreByOwner2,
+  fetchFullStoreBySlug: fetchFullStoreBySlug3,
+  fetchFullStoreByOwner: fetchFullStoreByOwner3,
   uploadMediaBuffer: (buffer, originalName, mimeType) => uploadToStorage(prisma, buffer, originalName, mimeType, "chatbot-media"),
   deleteMediaUrl: (urlOrKey) => deleteFromStorage(urlOrKey),
   promoteMediaToReceipt: (urlOrKey, ownerUserId) => promoteChatbotMediaToReceipt(prisma, urlOrKey, ownerUserId),
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(prisma, cutoffDate)
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule2.invalidateStoreCache?.(keyOrId));
-var webhookJsonParser = express21.json({ limit: "30mb" });
-app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
-app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
-app.use("/api/r2/upload", express21.json({ limit: "25mb" }));
-var mpWebhookJsonParser = express21.json({ limit: "1mb" });
+var enableChatbotWorker = process.env.ENABLE_CHATBOT_WORKER !== "false";
+var notifyOrderStatusChangeToWhatsapp = async (orderId, newStatus) => {
+  if (enableChatbotWorker) {
+    await chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus);
+    return;
+  }
+  await Promise.allSettled([
+    distributedPubSub.publish("lidini:chatbot:outbound-order-status", { orderId, newStatus }),
+    enqueueDistributedJob("chatbot:outbound-order-status", { orderId, newStatus })
+  ]);
+};
+app.use(createHostRouterMiddleware());
+app.get("/healthz", (_req, res) => {
+  return res.json({
+    ok: true,
+    service: process.env.SERVICE_NAME || "lidini-api",
+    enableChatbotWorker,
+    distributed: getDistributedStoreStatus(),
+    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+  });
+});
+app.get("/readyz", async (_req, res) => {
+  let dbReady = !normalizedDatabaseUrl;
+  if (normalizedDatabaseUrl) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbReady = true;
+    } catch {
+      dbReady = false;
+    }
+  }
+  const statusCode = dbReady ? 200 : 503;
+  return res.status(statusCode).json({
+    ok: dbReady,
+    service: process.env.SERVICE_NAME || "lidini-api",
+    dbReady,
+    enableChatbotWorker,
+    distributed: getDistributedStoreStatus(),
+    eventBus: domainEventBus.getMetrics(),
+    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+  });
+});
+if (enableChatbotWorker) {
+  const webhookJsonParser = express27.json({ limit: "30mb" });
+  app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
+  app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
+} else {
+  console.log("[server.ts] ENABLE_CHATBOT_WORKER=false: webhooks y monitor delegados a worker-chatbot.");
+}
+app.use("/api/r2/upload", express27.json({ limit: "25mb" }));
+var mpWebhookJsonParser = express27.json({ limit: "1mb" });
 app.post(
   "/api/webhooks/mercadopago",
   mpWebhookJsonParser,
   createMercadoPagoWebhookHandler({
     prisma,
     invalidateStoreLookupCache,
-    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
+    notifyOrderStatusChangeToWhatsapp
   })
 );
-app.use(express21.json({ limit: "1mb" }));
-app.use(express21.urlencoded({ extended: true, limit: "1mb" }));
+app.use(express27.json({ limit: "1mb" }));
+app.use(express27.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(createHostResolutionMiddleware({ prisma }));
 app.use("/api", createRouteTimingMiddleware(200));
@@ -62659,7 +66555,7 @@ app.use(
     maskPersonName,
     maskPhoneNumber,
     maskShippingAddress,
-    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
+    notifyOrderStatusChangeToWhatsapp
   })
 );
 app.use(
@@ -62705,10 +66601,14 @@ app.use(
     isStoreOwnerOnly,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
-    fetchFullStoreBySlug: fetchFullStoreBySlug2,
+    fetchFullStoreBySlug: fetchFullStoreBySlug3,
     selfPauseReason: SELF_PAUSE_REASON
   })
 );
+app.use(createAccountsIdpRouter({ prisma }));
+app.use(createApiOAuthRouter({ prisma }));
+app.use(createAppOidcClientRouter({ prisma }));
+app.use(createAdminOidcClientRouter({ prisma }));
 app.use(
   createAuthRouter({
     prisma,
@@ -62793,6 +66693,7 @@ app.use(
   })
 );
 app.use(createStorefrontApiRouter({ prisma }));
+app.use(createPublicStorefrontRouter({ prisma, publicOrderCreateRateLimiter }));
 app.use(
   createMcpRouter({
     prisma,
@@ -62801,6 +66702,7 @@ app.use(
     isStoreAdminSuspended
   })
 );
+app.use(createInternalRouter({ prisma }));
 app.all("/api/{*splat}", (_req, res) => {
   res.status(404).json({ success: false, error: "Ruta API no encontrada" });
 });
@@ -62826,7 +66728,10 @@ async function startServer() {
     }
   }).catch(() => {
   });
-  chatbotModule2.startChatbotHealthMonitor();
+  if (enableChatbotWorker) {
+    chatbotModule2.startChatbotHealthMonitor();
+  }
+  const stopOutboxRelay = startOutboxRelay(prisma);
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
@@ -62886,7 +66791,7 @@ async function startServer() {
       "version.json"
     ]);
     app.use(
-      express21.static(distDir, {
+      express27.static(distDir, {
         setHeaders(res, filePath) {
           const base = path5.basename(filePath);
           if (NO_CACHE_FILES.has(base) || /^workbox-.*\.js$/i.test(base)) {
@@ -62913,6 +66818,7 @@ async function startServer() {
     console.log(`Lidini app and R2 storage API running on http://0.0.0.0:${port}`);
   });
   const gracefulShutdown = async () => {
+    stopOutboxRelay();
     stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);
