@@ -2,7 +2,7 @@ import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { bumpStoreEtagVersion } from '../../core';
 import {
-  isDirectGoogleOAuthConfigured,
+  getCustomerGoogleOAuthMode,
   startCustomerDirectGoogleOAuth,
 } from '../auth/googleOAuthService';
 import { normalizeAllowedOriginUrl } from '../store_settings';
@@ -11,10 +11,6 @@ import {
   oauthGoogleStartSchema,
   oauthOtpSendSchema,
   oauthOtpVerifySchema,
-  oauthPasskeyLoginOptionsSchema,
-  oauthPasskeyLoginVerifySchema,
-  oauthPasskeyRegisterOptionsSchema,
-  oauthPasskeyRegisterVerifySchema,
   oauthPasswordLoginSchema,
   oauthPasswordRegisterSchema,
   oauthPkceBaseSchema,
@@ -34,14 +30,10 @@ import {
 } from './storefrontApiSchemas';
 import {
   authenticateCustomerWithPassword,
-  beginPasskeyAuthenticationForOAuth,
-  beginPasskeyRegistration,
-  countCustomerPasskeysInRepo,
   createCustomerAddressInRepo,
   createRequirePublishableKeyMiddleware,
   createServerAuthoritativeStorefrontOrder,
   deleteCustomerAddressInRepo,
-  deleteCustomerPasskeyInRepo,
   exchangeCustomerOAuthCode,
   getCustomerMe,
   getMyStoreOrderDetail,
@@ -50,11 +42,10 @@ import {
   getStorefrontProductDetail,
   issueCustomerOAuthAuthorizationCode,
   issueCustomerSessionTokens,
-  issuePasskeySetupToken,
   listCustomerAddressesInRepo,
-  listCustomerPasskeysInRepo,
   listMyStoreOrders,
   loginCustomerWithGoogleIdToken,
+  loginCustomerWithSupabaseGoogleToken,
   logoutCustomerSession,
   optionalCustomerAuth,
   patchCustomerMe,
@@ -66,9 +57,6 @@ import {
   type StorefrontRequest,
   updateCustomerAddressInRepo,
   validateOAuthClientAndRedirectUri,
-  verifyPasskeyAuthenticationForOAuth,
-  verifyPasskeyRegistration,
-  verifyPasskeySetupToken,
   verifyStorefrontOtpAndLogin,
 } from './storefrontApiService';
 import { buildStorefrontSkillMarkdown } from './storefrontSkillTemplate';
@@ -83,20 +71,28 @@ function resolveRequestBaseUrl(req: express.Request): string {
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
-  const host = req.get('host') || 'app.lidini.com';
+  const host =
+    String(req.headers['x-forwarded-host'] || req.get('host') || '')
+      .split(',')[0]
+      .trim() || 'app.lidini.com';
   return `${proto}://${host}`;
 }
 
 function isSelfPlatformOrigin(req: express.Request, requestOrigin: string): boolean {
   const normalized = normalizeAllowedOriginUrl(requestOrigin);
   if (!normalized) return false;
-  const host = req.get('host');
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
-  if (host) {
+  const candidateHosts = [req.headers['x-forwarded-host'], req.get('host')]
+    .flatMap((h) => (typeof h === 'string' ? h.split(',') : []))
+    .map((h) => h.trim())
+    .filter(Boolean);
+  for (const host of candidateHosts) {
     const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
     if (selfOrigin && selfOrigin === normalized) return true;
+    const httpsOrigin = normalizeAllowedOriginUrl(`https://${host}`);
+    if (httpsOrigin && httpsOrigin === normalized) return true;
   }
   const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
     .map((u) => normalizeAllowedOriginUrl(u))
@@ -190,6 +186,7 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         return res.status(check.status).json({ success: false, error: check.error });
       }
 
+      const googleMode = getCustomerGoogleOAuthMode(req);
       return res.json({
         success: true,
         store: {
@@ -201,7 +198,8 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         },
         redirectOrigin: check.redirectOrigin,
         scope: parsed.data.scope,
-        googleEnabled: isDirectGoogleOAuthConfigured(),
+        googleEnabled: Boolean(googleMode),
+        ...(googleMode ? { googleMode } : {}),
       });
     } catch (err) {
       console.error('Error en OAuth client-info:', err);
@@ -322,11 +320,17 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
       }
 
-      const loginRes = await loginCustomerWithGoogleIdToken(prisma, {
-        store: clientCheck.store,
-        idToken: parsed.data.idToken,
-        req,
-      });
+      const loginRes = parsed.data.idToken
+        ? await loginCustomerWithGoogleIdToken(prisma, {
+            store: clientCheck.store,
+            idToken: parsed.data.idToken,
+            req,
+          })
+        : await loginCustomerWithSupabaseGoogleToken(prisma, {
+            store: clientCheck.store,
+            supabaseAccessToken: String(parsed.data.supabaseAccessToken || ''),
+            req,
+          });
       if (loginRes.status !== 200 || !loginRes.account) {
         return res.status(loginRes.status).json(loginRes.body);
       }
@@ -353,7 +357,7 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     }
   });
 
-  // 2b) Reutilizar Google OAuth directo de Lidini desde /oauth/authorize (sin registrar dominios externos en Google)
+  // 2b) Reutilizar Google OAuth directo de Lidini o fallback Supabase desde /oauth/authorize
   router.post('/api/storefront/v1/oauth/authorize/google/start', async (req, res) => {
     try {
       const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
@@ -378,6 +382,8 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
 
       const started = startCustomerDirectGoogleOAuth({
         req,
+        clientOrigin: parsed.data.origin || origin || undefined,
+        isPopup: Boolean(parsed.data.isPopup),
         customerOAuth: {
           storeId: clientCheck.store.id,
           clientId: parsed.data.client_id,
@@ -391,7 +397,11 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
       if (!started.ok) {
         return res.status(started.status).json({ success: false, error: started.error });
       }
-      return res.json({ success: true, authUrl: started.authUrl });
+      return res.json({
+        success: true,
+        mode: started.mode,
+        ...(started.mode === 'direct_google' ? { authUrl: started.authUrl } : {}),
+      });
     } catch (err) {
       console.error('Error en OAuth google/start:', err);
       return res.status(500).json({ success: false, error: 'No se pudo iniciar sesión con Google.' });
@@ -442,14 +452,11 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         state: parsed.data.state,
       });
 
-      const passkeySetupToken = issuePasskeySetupToken(regRes.account.id, clientCheck.store.id);
       return res.status(201).json({
         success: true,
         code: issued.code,
         state: parsed.data.state || null,
         redirectTo: issued.redirectTo,
-        hasPasskey: false,
-        passkeySetupToken,
       });
     } catch (err) {
       console.error('Error en OAuth password/register:', err);
@@ -488,106 +495,9 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         return res.status(authRes.status).json(authRes.body);
       }
 
-      const [issued, passkeyCount] = await Promise.all([
-        issueCustomerOAuthAuthorizationCode(prisma, {
-          storeId: clientCheck.store.id,
-          customerAccountId: authRes.account.id,
-          redirectUri: parsed.data.redirect_uri,
-          codeChallenge: parsed.data.code_challenge,
-          codeChallengeMethod: parsed.data.code_challenge_method,
-          scope: parsed.data.scope,
-          state: parsed.data.state,
-        }),
-        countCustomerPasskeysInRepo(prisma, authRes.account.id),
-      ]);
-
-      return res.json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo,
-        hasPasskey: passkeyCount > 0,
-        passkeySetupToken:
-          passkeyCount === 0
-            ? issuePasskeySetupToken(authRes.account.id, clientCheck.store.id)
-            : undefined,
-      });
-    } catch (err) {
-      console.error('Error en OAuth password/login:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo iniciar sesión.' });
-    }
-  });
-
-  // 2d) Passkeys (WebAuthn / Face ID / Huella del dispositivo) en /oauth/authorize
-  router.post('/api/storefront/v1/oauth/authorize/passkey/login-options', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para Passkey.' });
-      }
-      const parsed = oauthPasskeyLoginOptionsSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Parámetros OAuth inválidos.',
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-
-      const data = await beginPasskeyAuthenticationForOAuth(prisma, {
-        storeId: clientCheck.store.id,
-        identifier: parsed.data.identifier,
-        req,
-      });
-      return res.json({ success: true, ...data });
-    } catch (err) {
-      console.error('Error en OAuth passkey/login-options:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo preparar el acceso con Passkey.' });
-    }
-  });
-
-  router.post('/api/storefront/v1/oauth/authorize/passkey/login-verify', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para Passkey.' });
-      }
-      const parsed = oauthPasskeyLoginVerifySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Respuesta Passkey inválida.',
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-
-      const verified = await verifyPasskeyAuthenticationForOAuth(prisma, {
-        storeId: clientCheck.store.id,
-        challengeId: parsed.data.challengeId,
-        credential: parsed.data.credential,
-        req,
-      });
-      if (!verified.ok) {
-        return res.status(verified.status).json({ success: false, error: verified.error });
-      }
-
       const issued = await issueCustomerOAuthAuthorizationCode(prisma, {
         storeId: clientCheck.store.id,
-        customerAccountId: verified.account.id,
+        customerAccountId: authRes.account.id,
         redirectUri: parsed.data.redirect_uri,
         codeChallenge: parsed.data.code_challenge,
         codeChallengeMethod: parsed.data.code_challenge_method,
@@ -602,76 +512,8 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         redirectTo: issued.redirectTo,
       });
     } catch (err) {
-      console.error('Error en OAuth passkey/login-verify:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo verificar el Passkey.' });
-    }
-  });
-
-  router.post('/api/storefront/v1/oauth/authorize/passkey/register-options', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para Passkey.' });
-      }
-      const parsed = oauthPasskeyRegisterOptionsSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: 'Token de configuración requerido.' });
-      }
-      const setup = verifyPasskeySetupToken(parsed.data.passkeySetupToken);
-      if (!setup) {
-        return res.status(401).json({
-          success: false,
-          error: 'La sesión para activar Passkey expiró. Continúa a la tienda.',
-        });
-      }
-
-      const data = await beginPasskeyRegistration(prisma, {
-        customerAccountId: setup.customerAccountId,
-        storeId: setup.storeId,
-        req,
-      });
-      if (!data) {
-        return res.status(404).json({ success: false, error: 'Cuenta no encontrada.' });
-      }
-      return res.json({ success: true, ...data });
-    } catch (err) {
-      console.error('Error en OAuth passkey/register-options:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo iniciar el registro de Passkey.' });
-    }
-  });
-
-  router.post('/api/storefront/v1/oauth/authorize/passkey/register-verify', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para Passkey.' });
-      }
-      const parsed = oauthPasskeyRegisterVerifySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: 'Datos de Passkey inválidos.' });
-      }
-      const setup = verifyPasskeySetupToken(parsed.data.passkeySetupToken);
-      if (!setup) {
-        return res.status(401).json({
-          success: false,
-          error: 'La sesión para activar Passkey expiró.',
-        });
-      }
-
-      const result = await verifyPasskeyRegistration(prisma, {
-        customerAccountId: setup.customerAccountId,
-        storeId: setup.storeId,
-        challengeId: parsed.data.challengeId,
-        credential: parsed.data.credential,
-        friendlyName: parsed.data.friendlyName,
-      });
-      if (!result.ok) {
-        return res.status(result.status).json({ success: false, error: result.error });
-      }
-      return res.status(201).json({ success: true, passkey: result.passkey });
-    } catch (err) {
-      console.error('Error en OAuth passkey/register-verify:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo guardar el Passkey.' });
+      console.error('Error en OAuth password/login:', err);
+      return res.status(500).json({ success: false, error: 'No se pudo iniciar sesión.' });
     }
   });
 
@@ -1112,42 +954,6 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     } catch (err) {
       console.error('Error en DELETE /storefront/v1/me/addresses/:id:', err);
       return res.status(500).json({ success: false, error: 'Error eliminando dirección.' });
-    }
-  });
-
-  v1.get('/me/passkeys', requireCustomerAuth, async (req: StorefrontRequest, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: 'No autenticado.' });
-      }
-      const passkeys = await listCustomerPasskeysInRepo(
-        prisma,
-        req.storefrontCustomer.customerAccountId
-      );
-      return res.json({ success: true, passkeys });
-    } catch (err) {
-      console.error('Error en GET /storefront/v1/me/passkeys:', err);
-      return res.status(500).json({ success: false, error: 'Error listando Passkeys.' });
-    }
-  });
-
-  v1.delete('/me/passkeys/:id', requireCustomerAuth, async (req: StorefrontRequest, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: 'No autenticado.' });
-      }
-      const deleted = await deleteCustomerPasskeyInRepo(
-        prisma,
-        req.storefrontCustomer.customerAccountId,
-        String(req.params.id || '')
-      );
-      if (!deleted) {
-        return res.status(404).json({ success: false, error: 'Passkey no encontrado.' });
-      }
-      return res.json({ success: true });
-    } catch (err) {
-      console.error('Error en DELETE /storefront/v1/me/passkeys/:id:', err);
-      return res.status(500).json({ success: false, error: 'Error eliminando Passkey.' });
     }
   });
 

@@ -110,11 +110,19 @@ export const oauthOtpVerifySchema = oauthPkceBaseSchema.extend({
   fullName: z.string().trim().max(120).optional(),
 });
 
-export const oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
-  idToken: z.string().trim().min(20).max(4096),
-});
+export const oauthGoogleAuthorizeSchema = oauthPkceBaseSchema
+  .extend({
+    idToken: z.string().trim().min(20).max(4096).optional(),
+    supabaseAccessToken: z.string().trim().min(20).max(8192).optional(),
+  })
+  .refine((val) => Boolean(val.idToken || val.supabaseAccessToken), {
+    message: 'Token de Google requerido.',
+  });
 
-export const oauthGoogleStartSchema = oauthPkceBaseSchema;
+export const oauthGoogleStartSchema = oauthPkceBaseSchema.extend({
+  origin: z.string().trim().max(300).optional(),
+  isPopup: z.boolean().optional(),
+});
 
 export const storefrontPasswordRegisterSchema = z.object({
   identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
@@ -150,26 +158,6 @@ export const oauthPasswordRegisterSchema = oauthPkceBaseSchema.extend({
 export const oauthPasswordLoginSchema = oauthPkceBaseSchema.extend({
   identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
   password: z.string().min(1, 'Ingresa tu contraseña.').max(128),
-});
-
-export const oauthPasskeyLoginOptionsSchema = oauthPkceBaseSchema.extend({
-  identifier: z.string().trim().max(160).optional(),
-});
-
-export const oauthPasskeyLoginVerifySchema = oauthPkceBaseSchema.extend({
-  challengeId: z.string().trim().min(16).max(256),
-  credential: z.record(z.string(), z.any()),
-});
-
-export const oauthPasskeyRegisterOptionsSchema = z.object({
-  passkeySetupToken: z.string().trim().min(20).max(1024),
-});
-
-export const oauthPasskeyRegisterVerifySchema = z.object({
-  passkeySetupToken: z.string().trim().min(20).max(1024),
-  challengeId: z.string().trim().min(16).max(256),
-  credential: z.record(z.string(), z.any()),
-  friendlyName: z.string().trim().max(80).optional(),
 });
 
 export const oauthTokenExchangeSchema = z.object({

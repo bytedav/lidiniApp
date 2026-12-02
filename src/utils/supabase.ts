@@ -1,4 +1,5 @@
 import { createBrowserClient } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
@@ -102,6 +103,28 @@ function serializeDocumentCookie(
     str += '; Secure';
   }
   return str;
+}
+
+export function createEphemeralOAuthSupabaseClient() {
+  const mem = new Map<string, string>();
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: {
+      flowType: 'pkce',
+      detectSessionInUrl: false,
+      persistSession: true,
+      autoRefreshToken: false,
+      storageKey: 'lidini-customer-oauth-ephemeral',
+      storage: {
+        getItem: (key) => mem.get(key) ?? null,
+        setItem: (key, value) => {
+          mem.set(key, value);
+        },
+        removeItem: (key) => {
+          mem.delete(key);
+        },
+      },
+    },
+  });
 }
 
 export const supabase = createBrowserClient(supabaseUrl, supabaseKey, {

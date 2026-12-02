@@ -23,6 +23,7 @@ export type IntegrationsCategorySlug =
   | 'ecommerce'
   | 'erp'
   | 'pagos'
+  | 'envios'
   | 'marketing'
   | 'canal';
 export type MiWebRail = 'diseno' | 'portada' | 'ajustes';
@@ -205,18 +206,20 @@ export const INTEGRATIONS_CAT_LABEL_TO_SLUG: Record<string, IntegrationsCategory
   'E-commerce': 'ecommerce',
   ERP: 'erp',
   Pagos: 'pagos',
+  Envíos: 'envios',
   Marketing: 'marketing',
   Canal: 'canal',
 };
 
 export const INTEGRATIONS_SLUG_TO_CAT_LABEL: Record<
   IntegrationsCategorySlug,
-  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Marketing' | 'Canal'
+  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Envíos' | 'Marketing' | 'Canal'
 > = {
   todas: 'Todas',
   ecommerce: 'E-commerce',
   erp: 'ERP',
   pagos: 'Pagos',
+  envios: 'Envíos',
   marketing: 'Marketing',
   canal: 'Canal',
 };
@@ -226,6 +229,7 @@ const VALID_INTEGRATIONS_SLUGS = new Set<IntegrationsCategorySlug>([
   'ecommerce',
   'erp',
   'pagos',
+  'envios',
   'marketing',
   'canal',
 ]);

@@ -2,27 +2,24 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   IoAddOutline,
   IoCheckmarkCircleOutline,
+  IoChevronDownOutline,
   IoCloseOutline,
   IoCopyOutline,
   IoDownloadOutline,
   IoEyeOffOutline,
   IoEyeOutline,
-  IoFlashOutline,
   IoGlobeOutline,
   IoKeyOutline,
-  IoLinkOutline,
-  IoLogoInstagram,
+  IoLogoTiktok,
   IoLogoWhatsapp,
   IoMegaphoneOutline,
   IoOpenOutline,
   IoSearchOutline,
   IoShieldCheckmarkOutline,
-  IoSparklesOutline,
   IoStorefrontOutline,
   IoTrashOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
-import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Empty, EmptyHeader, EmptyTitle } from '../components/ui/empty';
@@ -57,7 +54,10 @@ import { resolveStorePermissions } from '../utils/rolePermissions';
 
 type IntegrationCategory =
   | 'Todas'
+  | 'E-commerce'
+  | 'ERP'
   | 'Pagos'
+  | 'Envíos'
   | 'Marketing'
   | 'Canal';
 
@@ -69,85 +69,276 @@ interface IntegrationCatalogItem {
   actionLabel: string;
   details: string[];
   routeTarget?: { tab: string; subTab?: string };
-  comingSoon?: boolean;
+  modalTarget?: 'storefront' | 'claude' | 'chatgpt';
+  statusHint?: string;
   iconBg: string;
   icon: React.ReactNode;
 }
+
+interface UpcomingIntegrationItem {
+  id: string;
+  name: string;
+  countryFlag?: string;
+  category: Exclude<IntegrationCategory, 'Todas'>;
+  description: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}
+
+const ClaudeBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M12 2.5v19M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M6.7 4.2l10.6 15.6M17.3 4.2 6.7 19.8M2.5 12h19"
+      stroke="#d97757"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const ChatGptBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" stroke="#0f172a" strokeWidth="1.6" strokeDasharray="3.2 2.2" />
+    <path
+      d="M12 5.2a3.3 3.3 0 0 1 2.86 1.65l2.75 1.59a3.3 3.3 0 0 1 1.2 4.51l-1.59 2.75a3.3 3.3 0 0 1-4.51 1.2l-2.75-1.59a3.3 3.3 0 0 1-1.2-4.51l1.59-2.75A3.3 3.3 0 0 1 12 5.2Z"
+      stroke="#0f172a"
+      strokeWidth="1.5"
+    />
+  </svg>
+);
+
+const MercadoPagoBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <ellipse cx="12" cy="12" rx="9.5" ry="6.5" stroke="#0284c7" strokeWidth="1.8" />
+    <path
+      d="M7.5 12.2c1.4-1.2 3.1-1.2 4.5 0 1.4 1.2 3.1 1.2 4.5 0"
+      stroke="#0284c7"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const MetaBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M18.18 8c4.4 0 4.4 8 0 8-4.4 0-6.18-8-12.36-8-4.4 0-4.4 8 0 8 6.18 0 7.96-8 12.36-8Z"
+      stroke="#0284c7"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const MercadoLibreBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <ellipse cx="12" cy="12" rx="9.2" ry="6.8" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.6" />
+    <path
+      d="M7.5 12h9M10 9.8l2 2.2 2-2.2"
+      stroke="#854d0e"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
   {
     id: 'whatsapp',
     name: 'WhatsApp Business',
     category: 'Canal',
-    description: 'Conecta tu número y empieza a vender por WhatsApp',
+    description: 'Conecta tu número y empieza a vender por WhatsApp.',
     actionLabel: 'Revisar',
     details: [
-      'Atención automatizada 24/7 con tu asistente IA directamente en tu número.',
-      'Envío de catálogo, precios, stock y cobros dentro del chat.',
-      'Sincronización de conversaciones y pedidos en tiempo real.',
+      'Atención automatizada 24/7 con tu vendedor IA en tu número.',
+      'Envío de catálogo, precios, variantes y stock en tiempo real.',
+      'Sincronización directa de conversaciones y pedidos.',
     ],
     routeTarget: { tab: 'chatbot', subTab: 'canal-whatsapp' },
     iconBg: 'bg-emerald-50 text-emerald-600',
     icon: <IoLogoWhatsapp className="w-6 h-6" />,
   },
   {
-    id: 'mercadopago',
-    name: 'Mercado Pago',
-    category: 'Pagos',
-    description: 'Acepta pagos con tarjeta, Yape y billeteras digitales en segundos.',
-    actionLabel: 'Configurar',
-    details: [
-      'Genera links de pago automáticos dentro del flujo de venta.',
-      'Confirmación automática de comprobantes al aprobarse la transacción.',
-    ],
-    routeTarget: { tab: 'configuracion', subTab: 'metodos-pago' },
-    iconBg: 'bg-sky-50 text-sky-600',
-    icon: <IoLinkOutline className="w-6 h-6" />,
-  },
-  {
     id: 'storefront',
     name: 'Storefront Headless',
-    category: 'Canal',
-    description:
-      'Conecta tu tienda web externa (Next.js, React, Vite) al catálogo, checkout y clientes de Lidini.',
+    category: 'E-commerce',
+    description: 'Conecta tu web externa (Next.js, React, Vite) al catálogo y checkout.',
     actionLabel: 'Configurar',
     details: [
-      'Llave pública pk_live_ con orígenes CORS permitidos y cálculo de totales en servidor.',
-      'Guía oficial SKILL.md y endpoints /api/storefront/v1/*.',
-      'Checkout, promociones y pedidos aislados por tienda.',
+      'Llave pública pk_live_ con orígenes CORS autorizados.',
+      'OAuth PKCE, OTP y Google listos para tus compradores.',
+      'Guía SKILL.md, mini-SDK TypeScript y totales calculados en servidor.',
     ],
+    modalTarget: 'storefront',
     iconBg: 'bg-[#ecfdf5] text-[#164e43]',
     icon: <IoStorefrontOutline className="w-6 h-6" />,
   },
   {
-    id: 'mcp_ia',
-    name: 'MCP (IA)',
+    id: 'claude',
+    name: 'Claude',
     category: 'Canal',
-    description:
-      'Conecta Claude.ai, Cursor o Claude Code directamente a tu tienda mediante el servidor MCP (/api/mcp).',
+    description: 'Consulta pedidos, stock y clientes conversando con Claude.',
+    actionLabel: 'Abrir',
+    statusHint: 'MCP · OAuth 2.1',
+    details: [
+      'Conector MCP remoto autenticado con OAuth 2.1.',
+      'Consulta catálogo, pedidos y contratos de tu tienda sin copiar llaves.',
+      'Compatible también con Cursor y Claude Code mediante token CLI.',
+    ],
+    modalTarget: 'claude',
+    iconBg: 'bg-orange-50 text-[#d97757]',
+    icon: <ClaudeBrandIcon className="w-6 h-6" />,
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    category: 'Canal',
+    description: 'Consulta tu negocio y catálogo desde ChatGPT vía MCP.',
+    actionLabel: 'Abrir',
+    statusHint: 'MCP · OAuth 2.1',
+    details: [
+      'Conector MCP remoto con autorización OAuth 2.1 por tienda.',
+      'Acceso controlado de lectura a catálogo, métricas y contratos API.',
+      'Requiere plan ChatGPT con soporte para conectores MCP personalizados.',
+    ],
+    modalTarget: 'chatgpt',
+    iconBg: 'bg-slate-100 text-slate-900',
+    icon: <ChatGptBrandIcon className="w-6 h-6" />,
+  },
+  {
+    id: 'mercadopago',
+    name: 'Mercado Pago',
+    category: 'Pagos',
+    description: 'Acepta pagos con tarjeta y billeteras con confirmación automática.',
     actionLabel: 'Configurar',
     details: [
-      'Compatible con OAuth 2.1 (PKCE + DCR) en Claude.ai sin copiar llaves manualmente.',
-      'Soporte para llave secreta sk_live_ en Cursor, Claude Code y CLI.',
-      'Herramientas para leer catálogo, configuración, contratos API y gestionar pk_live_.',
+      'Links de pago automáticos dentro del checkout web y WhatsApp.',
+      'Confirmación inmediata de pedidos al aprobarse el cobro.',
     ],
-    iconBg: 'bg-emerald-50 text-[#164e43]',
-    icon: <IoSparklesOutline className="w-6 h-6" />,
+    routeTarget: { tab: 'configuracion', subTab: 'metodos-pago' },
+    iconBg: 'bg-sky-50 text-sky-600',
+    icon: <MercadoPagoBrandIcon className="w-6 h-6" />,
   },
 ];
 
-const HERO_SLIDES = [
+const UPCOMING_ITEMS: UpcomingIntegrationItem[] = [
   {
-    title: 'Potencia tu operación',
-    subtitle: 'Conecta tus herramientas favoritas para aumentar la funcionalidad y la eficiencia',
+    id: 'olva_courier',
+    name: 'Olva Courier',
+    countryFlag: '🇵🇪',
+    category: 'Envíos',
+    description: 'Registra envíos automáticos con Olva Courier.',
+    iconBg: 'bg-violet-50 text-violet-700',
+    icon: <span className="text-base font-bold leading-none">O</span>,
   },
   {
-    title: 'Automatiza tu canal principal',
-    subtitle: 'Centraliza WhatsApp y tu catálogo web en una sola bandeja.',
+    id: 'tiktok_shop',
+    name: 'TikTok Shop',
+    category: 'E-commerce',
+    description: 'Recibe y gestiona pedidos de TikTok Shop.',
+    iconBg: 'bg-slate-900 text-white',
+    icon: <IoLogoTiktok className="w-5 h-5" />,
   },
   {
-    title: 'Sincroniza tu inventario',
-    subtitle: 'Mantén tus productos, variantes y envíos actualizados sin cargas manuales.',
+    id: 'mercadolibre',
+    name: 'Mercado Libre',
+    category: 'E-commerce',
+    description: 'Sincroniza publicaciones y pedidos de Mercado Libre.',
+    iconBg: 'bg-amber-50 text-amber-700',
+    icon: <MercadoLibreBrandIcon className="w-6 h-6" />,
+  },
+  {
+    id: 'meta_ads',
+    name: 'Meta Ads',
+    category: 'Marketing',
+    description: 'Mide retorno por anuncio y ventas por campaña.',
+    iconBg: 'bg-sky-50 text-sky-600',
+    icon: <MetaBrandIcon className="w-6 h-6" />,
+  },
+];
+
+interface HeroSlide {
+  id: string;
+  kicker: string;
+  title: string;
+  bullets: string[];
+  ctaLabel: string;
+  integrationId?: string;
+  ringColor: string;
+  icon: React.ReactNode;
+}
+
+const HERO_SLIDES: HeroSlide[] = [
+  {
+    id: 'storefront',
+    kicker: 'E-COMMERCE',
+    title: 'Storefront Headless',
+    bullets: [
+      'Catálogo, checkout y promociones en tiempo real',
+      'OAuth PKCE, OTP y Google integrados',
+      'Llaves pk_live_ y SKILL.md listos al instante',
+    ],
+    ctaLabel: 'Configurar storefront',
+    integrationId: 'storefront',
+    ringColor: 'border-emerald-500/20',
+    icon: <IoStorefrontOutline className="w-8 h-8 text-[#164e43]" />,
+  },
+  {
+    id: 'claude',
+    kicker: 'CANAL · MCP',
+    title: 'Claude y ChatGPT',
+    bullets: [
+      'Consulta catálogo, pedidos y contratos API',
+      'Autorización segura vía OAuth 2.1 por tienda',
+      'Conecta en segundos con tu URL MCP remota',
+    ],
+    ctaLabel: 'Conectar Claude',
+    integrationId: 'claude',
+    ringColor: 'border-orange-500/20',
+    icon: <ClaudeBrandIcon className="w-8 h-8" />,
+  },
+  {
+    id: 'whatsapp',
+    kicker: 'CANAL',
+    title: 'WhatsApp Business',
+    bullets: [
+      'Vendedor IA activo 24/7 en tu número',
+      'Envío automático de productos, precios y stock',
+      'Pedidos y cobros centralizados en tu bandeja',
+    ],
+    ctaLabel: 'Revisar canal',
+    integrationId: 'whatsapp',
+    ringColor: 'border-emerald-500/20',
+    icon: <IoLogoWhatsapp className="w-8 h-8 text-emerald-600" />,
+  },
+  {
+    id: 'mercadopago',
+    kicker: 'PAGOS',
+    title: 'Mercado Pago',
+    bullets: [
+      'Links de pago con tarjeta y billeteras digitales',
+      'Validación automática al aprobarse el pago',
+      'Conciliación directa con tus pedidos y caja',
+    ],
+    ctaLabel: 'Configurar pagos',
+    integrationId: 'mercadopago',
+    ringColor: 'border-sky-500/20',
+    icon: <MercadoPagoBrandIcon className="w-8 h-8" />,
+  },
+  {
+    id: 'suggest',
+    kicker: 'ECOSISTEMA',
+    title: 'Sugiere una integración',
+    bullets: [
+      'Conectores de envío, ERP y canales en camino',
+      'Priorizamos integraciones pedidas por tiendas',
+      'Cuéntanos qué herramienta usa tu operación',
+    ],
+    ctaLabel: 'Sugerir integración',
+    ringColor: 'border-[#164e43]/20',
+    icon: <IoMegaphoneOutline className="w-8 h-8 text-[#164e43]" />,
   },
 ];
 
@@ -170,25 +361,30 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     canEditStoreSettings,
     canManageShippingPaymentsOAuth,
   } = resolveStorePermissions(settings);
+
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(settings.username));
   const [heroSlide, setHeroSlide] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
   const mapControlledCategory = (slug?: IntegrationsCategorySlug): IntegrationCategory => {
     const label = slug ? INTEGRATIONS_SLUG_TO_CAT_LABEL[slug] : 'Todas';
-    if (!label || label === 'ERP' || label === 'E-commerce') return 'Todas';
-    return label as IntegrationCategory;
+    return (label || 'Todas') as IntegrationCategory;
   };
+
   const [internalActiveCat, setInternalActiveCat] = useState<IntegrationCategory>(
     mapControlledCategory(controlledCategory)
   );
   const activeCat: IntegrationCategory = controlledCategory
     ? mapControlledCategory(controlledCategory)
     : internalActiveCat;
+
   const setActiveCat = (cat: IntegrationCategory) => {
     setInternalActiveCat(cat);
     const slug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
     onCategoryChange?.(slug);
   };
+
   useEffect(() => {
     setWsBundle(loadWorkspaceConfig(settings.username));
     const onWsChanged = (e: Event) => {
@@ -211,13 +407,48 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     }
   }, [controlledCategory]);
 
+  useEffect(() => {
+    if (heroPaused) return;
+    const id = window.setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 6500);
+    return () => window.clearInterval(id);
+  }, [heroPaused]);
+
+  const waitlistStorageKey = `lidini_waitlist_${(settings.username || 'default').toLowerCase()}`;
+  const [joinedWaitlistIds, setJoinedWaitlistIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(waitlistStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [joiningWaitlistId, setJoiningWaitlistId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(waitlistStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setJoinedWaitlistIds(Array.isArray(parsed) ? parsed.map(String) : []);
+    } catch {
+      setJoinedWaitlistIds([]);
+    }
+  }, [waitlistStorageKey]);
+
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestName, setSuggestName] = useState('');
   const [suggestNote, setSuggestNote] = useState('');
   const [suggestSubmitting, setSuggestSubmitting] = useState(false);
 
   const [detailItem, setDetailItem] = useState<IntegrationCatalogItem | null>(null);
-  const [activeConfigModal, setActiveConfigModal] = useState<'storefront' | 'mcp_ia' | null>(null);
+  const [activeConfigModal, setActiveConfigModal] = useState<
+    'storefront' | 'claude' | 'chatgpt' | null
+  >(null);
+  const [mcpCliOpen, setMcpCliOpen] = useState(false);
   const [revealedKeyIds, setRevealedKeyIds] = useState<Record<string, boolean>>({});
   const [sessionPlaintextKeys, setSessionPlaintextKeys] = useState<Record<string, string>>({});
   const [originFormKeyId, setOriginFormKeyId] = useState<string | null>(null);
@@ -227,7 +458,10 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
   const categories: IntegrationCategory[] = [
     'Todas',
+    'E-commerce',
+    'ERP',
     'Pagos',
+    'Envíos',
     'Marketing',
     'Canal',
   ];
@@ -296,7 +530,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     }
     const isPub = keyType === 'publishable';
     const name =
-      creatingKeyName.trim() || (isPub ? 'Storefront Headless' : 'MCP IA (Cursor / CLI)');
+      creatingKeyName.trim() || (isPub ? 'Storefront Headless' : 'MCP CLI / Cursor');
     const rand = generateHexToken(18);
     const full = isPub ? `pk_live_${rand}` : `sk_live_${rand}`;
     const maskedPreview = `${full.slice(0, 10)}...${full.slice(-4)}`;
@@ -364,11 +598,58 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     notifyAction('Origen eliminado', 'info');
   };
 
-  const isConnected = (id: string) => {
-    if (id === 'mercadopago') return Boolean(settings.paymentConfig?.mercadoPagoConnected);
-    if (id === 'storefront') return publishableKeys.some((ak) => ak.active);
-    if (id === 'mcp_ia') return secretKeys.some((ak) => ak.active);
-    return wsBundle.integrations.connectedIds.includes(id);
+  const handleJoinWaitlist = async (item: UpcomingIntegrationItem) => {
+    if (joinedWaitlistIds.includes(item.id) || joiningWaitlistId) return;
+    setJoiningWaitlistId(item.id);
+    try {
+      const ok = await submitFeedbackToSupabase(
+        settings.username,
+        `[Lista de espera integración] ${item.name} (${item.category})`
+      );
+      if (!ok) {
+        notifyAction('No se pudo registrar tu solicitud. Intenta de nuevo.', 'error');
+        return;
+      }
+      const next = [...joinedWaitlistIds, item.id];
+      setJoinedWaitlistIds(next);
+      try {
+        window.localStorage.setItem(waitlistStorageKey, JSON.stringify(next));
+      } catch {}
+      notifyAction(`Te uniste a la lista de espera de ${item.name}`, 'success');
+    } finally {
+      setJoiningWaitlistId(null);
+    }
+  };
+
+  const getItemStatus = (item: IntegrationCatalogItem): {
+    label: string;
+    tone: 'emerald' | 'amber' | 'neutral';
+  } => {
+    if (item.id === 'whatsapp') {
+      return settings.isWhatsappVerified
+        ? { label: 'Conectado', tone: 'emerald' }
+        : { label: 'Requiere atención', tone: 'amber' };
+    }
+    if (item.id === 'mercadopago') {
+      return settings.paymentConfig?.mercadoPagoConnected
+        ? { label: 'Conectado', tone: 'emerald' }
+        : { label: 'Sin conectar', tone: 'neutral' };
+    }
+    if (item.id === 'storefront') {
+      const activeCount = publishableKeys.filter((ak) => ak.active).length;
+      return activeCount > 0
+        ? {
+            label: `${activeCount} ${activeCount === 1 ? 'llave activa' : 'llaves activas'}`,
+            tone: 'emerald',
+          }
+        : { label: 'Sin llaves', tone: 'neutral' };
+    }
+    if (item.statusHint) {
+      return { label: item.statusHint, tone: 'emerald' };
+    }
+    return wsBundle.integrations.connectedIds.includes(item.id)
+      ? { label: 'Conectado', tone: 'emerald' }
+      : { label: 'Sin conectar', tone: 'neutral' };
   };
 
   const filteredItems = useMemo(() => {
@@ -384,26 +665,36 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     });
   }, [searchQuery, activeCat]);
 
+  const filteredUpcoming = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return UPCOMING_ITEMS.filter((item) => {
+      if (activeCat !== 'Todas' && item.category !== activeCat) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q)
+      );
+    });
+  }, [searchQuery, activeCat]);
+
   const canModifyItem = (item: IntegrationCatalogItem) => {
     if (item.id === 'mercadopago') return canManageShippingPaymentsOAuth;
-    if (item.id === 'whatsapp') return true; // WhatsApp route has read-only channel view + conversations link
+    if (item.id === 'whatsapp') return true;
     return canEditStoreSettings;
   };
 
   const handleActionClick = (item: IntegrationCatalogItem) => {
-    if (item.comingSoon) {
-      notifyAction(`"${item.name}" estará disponible pronto`, 'pronto');
-      return;
-    }
     if (!canModifyItem(item)) {
       notifyAction('Solo el propietario o administrador puede configurar esta integración', 'error');
       return;
     }
-    if (item.id === 'storefront' || item.id === 'mcp_ia') {
+    if (item.modalTarget) {
       setShowCreateKeyInput(false);
       setCreatingKeyName('');
       setOriginFormKeyId(null);
-      setActiveConfigModal(item.id);
+      setMcpCliOpen(false);
+      setActiveConfigModal(item.modalTarget);
       return;
     }
     if (item.routeTarget) {
@@ -411,87 +702,129 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     }
   };
 
+  const activeSlide = HERO_SLIDES[heroSlide];
+  const slideTargetItem = activeSlide.integrationId
+    ? INTEGRATION_ITEMS.find((i) => i.id === activeSlide.integrationId) || null
+    : null;
+  const originUrl =
+    typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
+  const mcpServerUrl = `${originUrl}/api/mcp`;
+
   return (
-    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-8 space-y-3">
-      {/* Hero Banner */}
-      <Card className="rounded-xl bg-white border-slate-200/90 p-3.5 sm:p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 shadow-none">
-        <div className="space-y-2.5 max-w-lg">
-          <div className="space-y-0.5">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-10 space-y-4">
+      {/* Hero Banner Carousel */}
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-900/10 bg-gradient-to-br from-[#f3faf7] via-white to-[#e6f4ee] px-5 py-5 sm:px-7 sm:py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="space-y-3.5 max-w-xl min-w-0">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[1.375rem] md:text-xl font-bold tracking-tight text-slate-900 leading-[1.25]">
-                {HERO_SLIDES[heroSlide].title}
-              </h1>
+              <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-[#164e43]">
+                {activeSlide.kicker}
+              </span>
               {!canEditStoreSettings && (
-                <Badge variant="secondary" appearance="light" size="sm">
-                  Solo lectura · Rol Usuario
-                </Badge>
+                <span className="text-[0.6875rem] font-medium text-slate-500">
+                  · Solo lectura
+                </span>
               )}
             </div>
-            <p className="hidden md:block text-[0.875rem] md:text-[0.8125rem] text-slate-500 leading-snug">
-              {HERO_SLIDES[heroSlide].subtitle}
-            </p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 leading-tight">
+              {activeSlide.title}
+            </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button
-              type="button"
-              onClick={() => setSuggestOpen(true)}
-              className="px-4 py-2 h-11 md:h-[2.125rem] rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold shadow-xs"
-            >
-              Sugiere nuevas integraciones
-            </Button>
+          <ul className="space-y-1.5">
+            {activeSlide.bullets.map((bullet, idx) => (
+              <li key={idx} className="flex items-center gap-2 text-xs sm:text-[0.8125rem] text-slate-700">
+                <IoCheckmarkCircleOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                <span>{bullet}</span>
+              </li>
+            ))}
+          </ul>
 
+          <div className="flex flex-wrap items-center gap-3 pt-0.5">
             <Button
               type="button"
-              variant="link"
               onClick={() => {
-                if (onOpenHelp) onOpenHelp();
-                else notifyAction('Escríbenos desde el Centro de ayuda', 'info');
+                if (slideTargetItem) {
+                  handleActionClick(slideTargetItem);
+                } else {
+                  setSuggestOpen(true);
+                }
               }}
-              className="px-1 text-sm md:text-[0.8125rem] font-semibold text-slate-800 hover:text-[#164e43]"
+              className="h-10 md:h-9 px-4 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold whitespace-nowrap shrink-0"
             >
-              <span>¿Necesitas ayuda? Habla con nosotros</span>
-              <span>→</span>
+              <span>{activeSlide.ctaLabel}</span>
+              <span aria-hidden="true">→</span>
             </Button>
+
+            {slideTargetItem ? (
+              <button
+                type="button"
+                onClick={() => setDetailItem(slideTargetItem)}
+                className="text-sm md:text-[0.8125rem] font-semibold text-slate-700 hover:text-[#164e43] px-1 py-1 whitespace-nowrap"
+              >
+                Detalles
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenHelp) onOpenHelp();
+                  else notifyAction('Escríbenos desde el Centro de ayuda', 'info');
+                }}
+                className="text-sm md:text-[0.8125rem] font-semibold text-slate-700 hover:text-[#164e43] px-1 py-1 whitespace-nowrap"
+              >
+                ¿Necesitas ayuda?
+              </button>
+            )}
           </div>
 
-          {/* Slide indicators */}
-          <div className="flex items-center gap-2 pt-2">
-            {HERO_SLIDES.map((_, idx) => (
-              <Button
-                key={idx}
+          {/* Carousel Controls */}
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setHeroPaused((p) => !p)}
+              aria-label={heroPaused ? 'Reanudar carrusel' : 'Pausar carrusel'}
+              className="w-6 h-6 rounded-full flex items-center justify-center text-slate-500 hover:text-[#164e43] hover:bg-white/70 transition-colors"
+            >
+              {heroPaused ? (
+                <span className="text-[0.625rem] font-bold leading-none">▶</span>
+              ) : (
+                <span className="flex items-center gap-0.5" aria-hidden="true">
+                  <span className="w-[2px] h-2.5 bg-current rounded-full" />
+                  <span className="w-[2px] h-2.5 bg-current rounded-full" />
+                </span>
+              )}
+            </button>
+            {HERO_SLIDES.map((s, idx) => (
+              <button
+                key={s.id}
                 type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Slide ${idx + 1}`}
+                aria-label={`Slide ${idx + 1}: ${s.title}`}
                 onClick={() => setHeroSlide(idx)}
-                className={`relative h-1.5 p-0 rounded-full after:content-[''] after:absolute after:-inset-3 md:after:hidden ${
-                  heroSlide === idx ? 'w-5 bg-[#164e43] hover:bg-[#164e43]' : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                className={`h-1.5 rounded-full transition-all ${
+                  heroSlide === idx
+                    ? 'w-5 bg-[#164e43]'
+                    : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                 }`}
               />
             ))}
           </div>
         </div>
 
-        {/* 2x2 Floating Tiles Cluster (desktop/tablet) */}
-        <div className="hidden sm:grid grid-cols-2 gap-3 shrink-0 pr-2">
-          <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center -rotate-3">
-            <IoLogoWhatsapp className="w-8 h-8 text-emerald-600" />
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center rotate-3">
-            <IoLogoInstagram className="w-8 h-8 text-rose-500" />
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center rotate-2">
-            <IoFlashOutline className="w-7 h-7 text-[#164e43]" />
-          </div>
-          <div className="w-16 h-16 rounded-2xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-center -rotate-2">
-            <IoStorefrontOutline className="w-7 h-7 text-emerald-700" />
+        {/* Right Concentric Showcase */}
+        <div className="hidden md:flex items-center justify-center pr-4 shrink-0">
+          <div className={`w-40 h-40 rounded-full border ${activeSlide.ringColor} flex items-center justify-center`}>
+            <div className={`w-28 h-28 rounded-full border ${activeSlide.ringColor} flex items-center justify-center`}>
+              <div className="w-16 h-16 rounded-2xl bg-white shadow-sm border border-slate-200/70 flex items-center justify-center">
+                {activeSlide.icon}
+              </div>
+            </div>
           </div>
         </div>
-      </Card>
+      </div>
 
       {/* Search + Category Tabs */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
@@ -508,7 +841,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           onValueChange={(val) => setActiveCat(val as IntegrationCategory)}
           className="overflow-x-auto max-w-full"
         >
-          <TabsList className="h-11 md:h-9 p-1 bg-slate-200/70 rounded-xl inline-flex">
+          <TabsList className="h-11 md:h-9 p-1 bg-slate-100 border border-slate-200/70 rounded-full inline-flex gap-0.5">
             {categories.map((cat) => {
               const catSlug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
               return (
@@ -516,7 +849,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   key={cat}
                   value={cat}
                   asChild
-                  className="px-3 h-9 md:h-7 rounded-lg text-sm md:text-[0.78125rem] font-semibold whitespace-nowrap data-[state=active]:bg-white data-[state=active]:text-[#164e43]"
+                  className="px-3.5 h-9 md:h-7 rounded-full text-sm md:text-[0.78125rem] font-medium whitespace-nowrap shrink-0 text-slate-600 data-[state=active]:bg-[#164e43] data-[state=active]:text-white data-[state=active]:shadow-none"
                 >
                   <a
                     href={pathFromState({ tab: 'integraciones', integrationsCategory: catSlug })}
@@ -535,107 +868,188 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         </Tabs>
       </div>
 
-      {/* Integrations Stacked Cards */}
-      <div className="space-y-2">
-        {filteredItems.map((item) => {
-          const connected = isConnected(item.id);
-          const isWhatsappAttention = item.id === 'whatsapp' && !settings.isWhatsappVerified;
+      {/* Active Integrations Stacked List */}
+      {filteredItems.length > 0 && (
+        <div className="space-y-2.5">
+          {filteredItems.map((item) => {
+            const status = getItemStatus(item);
+            const dotClass =
+              status.tone === 'emerald'
+                ? 'bg-emerald-500'
+                : status.tone === 'amber'
+                  ? 'bg-amber-500'
+                  : 'bg-slate-300';
+            const statusTextClass =
+              status.tone === 'emerald'
+                ? 'text-[#164e43]'
+                : status.tone === 'amber'
+                  ? 'text-amber-700'
+                  : 'text-slate-500';
 
-          return (
-            <Card
-              key={item.id}
-              className="rounded-xl border-slate-200/85 p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-slate-300 transition-colors shadow-none"
-            >
-              <div className="flex items-start sm:items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-slate-100 ${item.iconBg}`}
-                >
-                  {item.icon}
-                </div>
-
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-[0.9375rem] md:text-[0.875rem] font-bold text-slate-900">{item.name}</h2>
-
-                    {item.comingSoon ? (
-                      <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
-                        Pronto
-                      </Badge>
-                    ) : isWhatsappAttention ? (
-                      <Badge variant="warning" appearance="light" size="xs" className="rounded-full">
-                        Requiere atención
-                      </Badge>
-                    ) : connected ? (
-                      <Badge variant="success" appearance="light" size="xs" className="rounded-full">
-                        Conectado
-                      </Badge>
-                    ) : item.id === 'mcp_ia' ? (
-                      <Badge variant="success" appearance="light" size="xs" className="rounded-full">
-                        OAuth 2.1 listo
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" appearance="light" size="xs" className="rounded-full">
-                        Sin conectar
-                      </Badge>
-                    )}
-
-                    <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
-                      {item.category}
-                    </Badge>
+            return (
+              <Card
+                key={item.id}
+                className="rounded-xl border-slate-200/85 bg-white px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-slate-300 transition-colors shadow-none"
+              >
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-slate-100 ${item.iconBg}`}
+                  >
+                    {item.icon}
                   </div>
 
-                  <p className="hidden md:block text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-snug">{item.description}</p>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-[0.9375rem] md:text-[0.875rem] font-semibold text-slate-900">
+                        {item.name}
+                      </h2>
+                      <span className="text-slate-300" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-xs text-slate-500">{item.category}</span>
+                      <span className="text-slate-300" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusTextClass}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} aria-hidden="true" />
+                        <span>{status.label}</span>
+                      </span>
+                    </div>
+                    <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-snug">
+                      {item.description}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-0.5 sm:pt-0">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setDetailItem(item)}
-                  className="h-10 md:h-8 text-sm md:text-[0.78125rem] font-semibold text-slate-700 hover:text-[#164e43]"
-                >
-                  Detalles
-                </Button>
-                {canModifyItem(item) ? (
+                <div className="flex items-center justify-end gap-2 shrink-0">
                   <Button
                     type="button"
-                    variant={item.comingSoon ? 'outline' : 'default'}
+                    variant="ghost"
                     size="sm"
-                    onClick={() => handleActionClick(item)}
-                    className={
-                      item.comingSoon
-                        ? 'px-4 h-10 md:h-8 rounded-full border-dashed border-slate-200 bg-slate-50 text-slate-500 text-sm md:text-[0.78125rem] font-semibold min-w-[6.5rem]'
-                        : 'px-4 h-10 md:h-8 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-sm md:text-[0.78125rem] font-semibold min-w-[6.5rem]'
-                    }
+                    onClick={() => setDetailItem(item)}
+                    className="h-9 md:h-8 px-3 text-sm md:text-[0.78125rem] font-medium text-slate-600 hover:text-[#164e43] whitespace-nowrap shrink-0"
                   >
-                    {connected && item.actionLabel === 'Conectar' ? 'Administrar' : item.actionLabel}
+                    Detalles
                   </Button>
-                ) : (
-                  <Badge variant="secondary" appearance="light" size="sm" className="rounded-full">
-                    Solo Admin
-                  </Badge>
-                )}
-              </div>
-            </Card>
-          );
-        })}
+                  {canModifyItem(item) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleActionClick(item)}
+                      className="h-9 md:h-8 px-4 rounded-lg bg-slate-900 hover:bg-[#164e43] text-white text-sm md:text-[0.78125rem] font-semibold min-w-[6.25rem] whitespace-nowrap shrink-0"
+                    >
+                      {item.actionLabel}
+                    </Button>
+                  ) : (
+                    <span className="text-xs font-medium text-slate-400 px-2">Solo Admin</span>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
-        {filteredItems.length === 0 && (
-          <Empty className="rounded-xl border border-slate-200 bg-white p-6">
-            <EmptyHeader>
-              <EmptyTitle className="text-[0.84375rem] font-normal text-slate-500">
-                No encontramos integraciones con ese criterio.
-              </EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        )}
-      </div>
+      {/* Empty state if neither active nor upcoming match */}
+      {filteredItems.length === 0 && filteredUpcoming.length === 0 && (
+        <Empty className="rounded-xl border border-slate-200 bg-white py-8">
+          <EmptyHeader>
+            <EmptyTitle className="text-sm font-normal text-slate-500">
+              No encontramos integraciones en esta categoría.
+            </EmptyTitle>
+          </EmptyHeader>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSuggestOpen(true)}
+            className="mt-2 rounded-lg text-xs"
+          >
+            Sugerir integración
+          </Button>
+        </Empty>
+      )}
 
-      {/* Modal: Detalles de integración */}
+      {/* "Lo que viene" Grid */}
+      {filteredUpcoming.length > 0 && (
+        <section className="pt-2 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">Lo que viene</h2>
+            <button
+              type="button"
+              onClick={() => setSuggestOpen(true)}
+              className="text-xs font-semibold text-[#164e43] hover:underline whitespace-nowrap"
+            >
+              Sugerir otra →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredUpcoming.map((up) => {
+              const joined = joinedWaitlistIds.includes(up.id);
+              const busy = joiningWaitlistId === up.id;
+              return (
+                <Card
+                  key={up.id}
+                  className="rounded-xl border-slate-200/85 bg-white p-4 flex flex-col justify-between gap-3.5 shadow-none"
+                >
+                  <div className="space-y-2.5">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center border border-slate-100 ${up.iconBg}`}
+                    >
+                      {up.icon}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-[0.9375rem] font-semibold text-slate-900">
+                          {up.name}
+                        </h3>
+                        {up.countryFlag && (
+                          <span className="text-sm" aria-hidden="true">
+                            {up.countryFlag}
+                          </span>
+                        )}
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-xs text-slate-500">{up.category}</span>
+                      </div>
+                      <p className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-snug">
+                        {up.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={joined || busy}
+                      variant={joined ? 'outline' : 'default'}
+                      onClick={() => void handleJoinWaitlist(up)}
+                      className={
+                        joined
+                          ? 'h-9 px-4 rounded-lg border-emerald-200 bg-emerald-50 text-[#164e43] text-xs font-semibold whitespace-nowrap'
+                          : 'h-9 px-4 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap'
+                      }
+                    >
+                      {joined
+                        ? 'En lista de espera ✓'
+                        : busy
+                          ? 'Registrando...'
+                          : 'Unirme a la lista de espera'}
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Modal: Detalles */}
       <Dialog open={Boolean(detailItem)} onOpenChange={(open) => !open && setDetailItem(null)}>
-        <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
+        <DialogContent className="sm:max-w-md rounded-2xl p-5 gap-3.5">
           {detailItem && (
             <>
               <DialogHeader className="space-y-0">
@@ -647,18 +1061,18 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     <DialogTitle className="text-base font-bold text-slate-900">
                       {detailItem.name}
                     </DialogTitle>
-                    <DialogDescription className="text-xs md:text-[0.71875rem] font-semibold text-[#164e43]">
+                    <DialogDescription className="text-xs font-medium text-[#164e43]">
                       {detailItem.category}
                     </DialogDescription>
                   </div>
                 </div>
               </DialogHeader>
 
-              <p className="text-sm md:text-[0.8125rem] text-slate-600">{detailItem.description}</p>
+              <p className="text-sm text-slate-600">{detailItem.description}</p>
 
-              <ul className="space-y-1.5 bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <ul className="space-y-2 rounded-xl bg-slate-50 border border-slate-200/70 p-3.5">
                 {detailItem.details.map((d, i) => (
-                  <li key={i} className="flex items-start gap-2 text-[0.8125rem] md:text-[0.78125rem] text-slate-700">
+                  <li key={i} className="flex items-start gap-2 text-[0.8125rem] text-slate-700">
                     <IoCheckmarkCircleOutline className="w-4 h-4 text-[#164e43] shrink-0 mt-0.5" />
                     <span>{d}</span>
                   </li>
@@ -693,7 +1107,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                           notifyAction('No se pudo copiar SKILL.md', 'error');
                         }
                       }}
-                      className="rounded-xl text-sm md:text-[0.78125rem]"
+                      className="rounded-lg text-xs"
                     >
                       <IoCopyOutline className="w-3.5 h-3.5" />
                       <span>Copiar SKILL.md</span>
@@ -723,7 +1137,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                           notifyAction('No se pudo descargar SKILL.md', 'error');
                         }
                       }}
-                      className="rounded-xl text-sm md:text-[0.78125rem]"
+                      className="rounded-lg text-xs"
                     >
                       <IoDownloadOutline className="w-3.5 h-3.5" />
                       <span>Descargar SKILL.md</span>
@@ -735,7 +1149,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   variant="secondary"
                   size="sm"
                   onClick={() => setDetailItem(null)}
-                  className="rounded-xl text-sm md:text-[0.78125rem]"
+                  className="rounded-lg text-xs"
                 >
                   Cerrar
                 </Button>
@@ -748,7 +1162,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                       setDetailItem(null);
                       handleActionClick(target);
                     }}
-                    className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem]"
+                    className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
                   >
                     {detailItem.actionLabel}
                   </Button>
@@ -759,23 +1173,21 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Sugiere nuevas integraciones */}
+      {/* Modal: Sugerir integración */}
       <Dialog open={suggestOpen} onOpenChange={setSuggestOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
+        <DialogContent className="sm:max-w-md rounded-2xl p-5 gap-3.5">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-[1.0625rem] font-bold text-slate-900">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
               <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
               <span>Sugiere una integración</span>
             </DialogTitle>
-            <DialogDescription className="sr-only">
-              Envíanos el nombre y uso deseado de una nueva integración para LIDINI.
+            <DialogDescription className="text-xs text-slate-500">
+              Cuéntanos qué plataforma o ERP te gustaría conectar con Lidini.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">
-                Nombre de la herramienta o plataforma
-              </Label>
+              <Label className="text-xs font-semibold text-slate-700">Herramienta o plataforma</Label>
               <Input
                 type="text"
                 value={suggestName}
@@ -785,14 +1197,12 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">
-                ¿Cómo te gustaría usarla en LIDINI?
-              </Label>
+              <Label className="text-xs font-semibold text-slate-700">Uso esperado</Label>
               <Textarea
                 rows={3}
                 value={suggestNote}
                 onChange={(e) => setSuggestNote(e.target.value)}
-                placeholder="Cuéntanos brevemente tu flujo ideal..."
+                placeholder="Describe brevemente qué necesitas sincronizar..."
                 className="rounded-xl text-base md:text-[0.8125rem] resize-none"
               />
             </div>
@@ -803,7 +1213,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
               variant="secondary"
               size="sm"
               onClick={() => setSuggestOpen(false)}
-              className="rounded-xl text-sm md:text-[0.78125rem]"
+              className="rounded-lg text-xs"
             >
               Cancelar
             </Button>
@@ -823,18 +1233,18 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   }`;
                   const ok = await submitFeedbackToSupabase(settings.username, msg);
                   if (!ok) {
-                    notifyAction('No se pudo enviar la sugerencia. Inténtalo de nuevo.', 'error');
+                    notifyAction('No se pudo enviar la sugerencia.', 'error');
                     return;
                   }
                   setSuggestOpen(false);
                   setSuggestName('');
                   setSuggestNote('');
-                  notifyAction('Sugerencia enviada al equipo de LIDINI', 'success');
+                  notifyAction('Sugerencia enviada al equipo de Lidini', 'success');
                 } finally {
                   setSuggestSubmitting(false);
                 }
               }}
-              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem]"
+              className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
             >
               {suggestSubmitting ? 'Enviando...' : 'Enviar sugerencia'}
             </Button>
@@ -842,7 +1252,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Configurar Storefront Headless (solo llaves pk_live_) */}
+      {/* Modal: Storefront Headless (pk_live_ + CORS + SKILL.md) */}
       <Dialog
         open={activeConfigModal === 'storefront'}
         onOpenChange={(open) => {
@@ -853,28 +1263,26 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           }
         }}
       >
-        <DialogContent className="w-[calc(100%-1.5rem)] max-w-xl rounded-2xl p-4 sm:p-5 gap-3 max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100%-1.5rem)] max-w-xl rounded-2xl p-5 gap-3.5 max-h-[90vh] overflow-y-auto">
           <DialogHeader className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                  <IoStorefrontOutline className="w-5 h-5" />
-                </div>
-                <div>
-                  <DialogTitle className="text-base font-bold text-slate-900">
-                    Conectar Storefront Headless
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500">
-                    Llaves públicas pk_live_ y orígenes CORS para tu web externa
-                  </DialogDescription>
-                </div>
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                <IoStorefrontOutline className="w-5 h-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-bold text-slate-900">
+                  Storefront Headless
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  Llaves públicas pk_live_, orígenes CORS permitidos y contrato SKILL.md.
+                </DialogDescription>
               </div>
             </div>
           </DialogHeader>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700">
+              <span className="text-xs font-semibold text-slate-700">
                 Llaves públicas (pk_live_)
               </span>
               {!showCreateKeyInput ? (
@@ -882,10 +1290,10 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   type="button"
                   size="sm"
                   onClick={() => setShowCreateKeyInput(true)}
-                  className="h-8 rounded-full px-3 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
+                  className="h-8 rounded-lg px-3 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap"
                 >
                   <IoAddOutline className="w-3.5 h-3.5" />
-                  <span>Nueva llave pk_live_</span>
+                  <span>Nueva pk_live_</span>
                 </Button>
               ) : (
                 <div className="flex items-center gap-1.5">
@@ -902,7 +1310,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                         setShowCreateKeyInput(false);
                       }
                     }}
-                    placeholder="Nombre (ej. Tienda Next.js)"
+                    placeholder="Nombre (ej. Web Next.js)"
                     className="h-8 w-44 rounded-lg text-xs"
                   />
                   <Button
@@ -929,16 +1337,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
             {publishableKeys.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center space-y-2">
                 <p className="text-xs text-slate-600">
-                  Aún no tienes una llave pública <code>pk_live_</code> para conectar tu storefront.
+                  Genera una llave pública <code className="font-mono">pk_live_</code> para conectar tu storefront.
                 </p>
                 <Button
                   type="button"
                   size="sm"
                   onClick={() => handleQuickCreateKey('publishable')}
-                  className="rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                  className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
                 >
                   <IoKeyOutline className="w-3.5 h-3.5" />
-                  <span>Generar pk_live_ ahora</span>
+                  <span>Generar pk_live_</span>
                 </Button>
               </div>
             ) : (
@@ -956,16 +1364,12 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <IoGlobeOutline className="w-3.5 h-3.5 text-[#164e43] shrink-0" />
-                            <span className="text-xs font-bold text-slate-900 truncate">
+                            <span className="text-xs font-semibold text-slate-900 truncate">
                               {k.name}
                             </span>
-                            <Badge
-                              variant="success"
-                              size="xs"
-                              className="rounded-full bg-[#ecfdf5] text-[#164e43]"
-                            >
+                            <span className="text-[0.6875rem] font-mono text-[#164e43]">
                               pk_live_
-                            </Badge>
+                            </span>
                           </div>
                           <p className="text-[0.71875rem] font-mono text-slate-600 break-all mt-0.5">
                             {revealed
@@ -1045,7 +1449,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                             {origins.map((orig) => (
                               <span
                                 key={orig}
-                                className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[0.6875rem] font-mono text-slate-700"
+                                className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[0.6875rem] font-mono text-slate-700"
                               >
                                 {orig}
                                 <button
@@ -1123,8 +1527,6 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
               const samplePk =
                 (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
                 'pk_live_tu_llave_publica';
-              const originUrl =
-                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
               const snippet = `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePk}' }\n});`;
               return (
                 <div className="space-y-2">
@@ -1151,7 +1553,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                           notifyAction('No se pudo copiar SKILL.md', 'error');
                         }
                       }}
-                      className="rounded-xl text-xs"
+                      className="rounded-lg text-xs"
                     >
                       <IoCopyOutline className="w-3.5 h-3.5" />
                       <span>Copiar SKILL.md</span>
@@ -1183,7 +1585,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                           notifyAction('No se pudo descargar SKILL.md', 'error');
                         }
                       }}
-                      className="rounded-xl text-xs"
+                      className="rounded-lg text-xs"
                     >
                       <IoDownloadOutline className="w-3.5 h-3.5" />
                       <span>Descargar SKILL.md</span>
@@ -1194,26 +1596,13 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
             })()}
           </div>
 
-          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setActiveConfigModal(null);
-                onNavigateToTab('configuracion', 'cuenta-api-keys');
-              }}
-              className="text-xs text-slate-600 hover:text-[#164e43] px-1"
-            >
-              <span>Administrar todas en Claves API</span>
-              <IoOpenOutline className="w-3.5 h-3.5" />
-            </Button>
+          <DialogFooter className="pt-2 border-t border-slate-100">
             <Button
               type="button"
               variant="secondary"
               size="sm"
               onClick={() => setActiveConfigModal(null)}
-              className="rounded-xl text-xs"
+              className="rounded-lg text-xs"
             >
               Cerrar
             </Button>
@@ -1221,9 +1610,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Configurar MCP (IA) — URL OAuth 2.1 + solo llaves sk_live_ */}
+      {/* Modal: Conectar Claude (MCP OAuth 2.1 + opcional CLI) */}
       <Dialog
-        open={activeConfigModal === 'mcp_ia'}
+        open={activeConfigModal === 'claude'}
         onOpenChange={(open) => {
           if (!open) {
             setActiveConfigModal(null);
@@ -1231,238 +1620,315 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           }
         }}
       >
-        <DialogContent className="w-[calc(100%-1.5rem)] max-w-xl rounded-2xl p-4 sm:p-5 gap-3 max-h-[90vh] overflow-y-auto">
-          <DialogHeader className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
-                <IoSparklesOutline className="w-5 h-5" />
-              </div>
-              <div>
-                <DialogTitle className="text-base font-bold text-slate-900">
-                  Conectar MCP (IA)
-                </DialogTitle>
-                <DialogDescription className="text-xs text-slate-500">
-                  Conector remoto para Claude.ai (OAuth 2.1) y llaves sk_live_ para CLI o IDE
-                </DialogDescription>
-              </div>
-            </div>
+        <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg rounded-2xl p-5 gap-4 max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="space-y-1.5 text-left">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Conecta Lidini con Claude
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-[0.8125rem] text-slate-600 leading-relaxed">
+              Autoriza tu tienda vía OAuth 2.1 para consultar catálogo, pedidos y contratos API conversando con Claude.
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3">
-            {/* Bloque 1: URL MCP / Claude.ai OAuth 2.1 */}
-            {(() => {
-              const originUrl =
-                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
-              const mcpUrl = `${originUrl}/api/mcp`;
-              return (
-                <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#164e43]">
-                      URL del servidor MCP (OAuth 2.1 · Claude.ai)
-                    </span>
-                    <Badge variant="success" size="xs" className="rounded-full bg-white text-[#164e43]">
-                      Recomendado
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-[#bbf7d0] px-2.5 py-1.5">
-                    <code className="text-xs font-mono text-slate-800 truncate flex-1 min-w-0">
-                      {mcpUrl}
-                    </code>
+          <ol className="space-y-3 text-xs sm:text-[0.8125rem] text-slate-700">
+            <li className="flex items-start gap-3">
+              <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[0.6875rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                1
+              </span>
+              <span>
+                En Claude abre <strong>Personalizar → Conectores</strong> y elige <strong>Agregar conector personalizado</strong>.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[0.6875rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                2
+              </span>
+              <span>
+                En Nombre escribe <strong>Lidini</strong> y pega la URL del servidor MCP remoto.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[0.6875rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                3
+              </span>
+              <span>
+                Haz clic en <strong>Conectar</strong> e inicia sesión con tu cuenta de Lidini para autorizar tu tienda.
+              </span>
+            </li>
+          </ol>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+            <span className="block text-[0.6875rem] font-medium text-slate-500">
+              URL del servidor MCP remoto
+            </span>
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
+              <code className="text-xs font-mono text-slate-900 truncate flex-1 min-w-0">
+                {mcpServerUrl}
+              </code>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                onClick={() => {
+                  navigator.clipboard?.writeText(mcpServerUrl);
+                  notifyAction('URL MCP copiada', 'success');
+                }}
+                title="Copiar URL MCP"
+              >
+                <IoCopyOutline className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Opcional CLI / Cursor */}
+          <div className="border-t border-slate-100 pt-2">
+            <button
+              type="button"
+              onClick={() => setMcpCliOpen((v) => !v)}
+              className="flex items-center justify-between w-full text-left text-xs font-semibold text-slate-600 hover:text-slate-900 py-1"
+            >
+              <span>Uso con Cursor o Claude Code (CLI)</span>
+              <IoChevronDownOutline
+                className={`w-4 h-4 transition-transform ${mcpCliOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {mcpCliOpen && (
+              <div className="pt-2 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[0.6875rem] text-slate-500">
+                    Token Bearer <code className="font-mono">sk_live_</code> para clientes locales sin OAuth.
+                  </span>
+                  {!showCreateKeyInput ? (
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(mcpUrl);
-                        notifyAction('URL MCP copiada', 'success');
-                      }}
-                      title="Copiar URL MCP"
+                      size="xs"
+                      onClick={() => setShowCreateKeyInput(true)}
+                      className="h-7 rounded-md bg-slate-900 hover:bg-[#164e43] text-white text-[0.6875rem]"
                     >
-                      <IoCopyOutline className="w-3.5 h-3.5" />
+                      <IoAddOutline className="w-3 h-3" />
+                      <span>Nuevo token</span>
                     </Button>
-                  </div>
-                  <p className="text-[0.6875rem] text-[#164e43]/85">
-                    En Claude.ai agrega esta URL como conector personalizado; autorizará tu tienda con OAuth 2.1 sin usar llaves manuales.
-                  </p>
-                </div>
-              );
-            })()}
-
-            {/* Bloque 2: Llaves secretas sk_live_ para Cursor / Claude Code */}
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="text-xs font-bold text-slate-700">
-                Llaves secretas (sk_live_) para Cursor / CLI
-              </span>
-              {!showCreateKeyInput ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setShowCreateKeyInput(true)}
-                  className="h-8 rounded-full px-3 bg-slate-900 hover:bg-[#164e43] text-white text-xs font-semibold"
-                >
-                  <IoAddOutline className="w-3.5 h-3.5" />
-                  <span>Nueva llave sk_live_</span>
-                </Button>
-              ) : (
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    type="text"
-                    autoFocus
-                    value={creatingKeyName}
-                    onChange={(e) => setCreatingKeyName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleQuickCreateKey('secret');
-                      } else if (e.key === 'Escape') {
-                        setShowCreateKeyInput(false);
-                      }
-                    }}
-                    placeholder="Nombre (ej. Cursor local)"
-                    className="h-8 w-44 rounded-lg text-xs"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => handleQuickCreateKey('secret')}
-                    className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
-                  >
-                    Crear
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowCreateKeyInput(false)}
-                    className="h-8 rounded-lg text-xs text-slate-500"
-                  >
-                    Cancelar
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {secretKeys.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-center space-y-2">
-                <p className="text-xs text-slate-600">
-                  Si usas Cursor, Claude Code o scripts sin OAuth, crea una llave secreta <code>sk_live_</code>.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleQuickCreateKey('secret')}
-                  className="rounded-full text-xs"
-                >
-                  <IoKeyOutline className="w-3.5 h-3.5" />
-                  <span>Generar sk_live_</span>
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {secretKeys.map((k) => {
-                  const revealed = Boolean(revealedKeyIds[k.id]);
-                  const recoverable = sessionPlaintextKeys[k.id] || '';
-                  return (
-                    <div
-                      key={k.id}
-                      className="rounded-xl border border-slate-200 bg-white p-3 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <IoShieldCheckmarkOutline className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-                          <span className="text-xs font-bold text-slate-900 truncate">
-                            {k.name}
-                          </span>
-                          <Badge variant="secondary" size="xs" className="rounded-full">
-                            sk_live_
-                          </Badge>
-                        </div>
-                        <p className="text-[0.71875rem] font-mono text-slate-600 break-all mt-0.5">
-                          {revealed && recoverable
-                            ? recoverable
-                            : revealed
-                              ? k.secretPreview
-                              : `${k.prefix}••••••••••••••••`}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-xs"
-                          onClick={() =>
-                            setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <Input
+                        type="text"
+                        autoFocus
+                        value={creatingKeyName}
+                        onChange={(e) => setCreatingKeyName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickCreateKey('secret');
+                          } else if (e.key === 'Escape') {
+                            setShowCreateKeyInput(false);
                           }
-                          title={revealed ? 'Ocultar' : 'Mostrar'}
-                        >
-                          {revealed ? (
-                            <IoEyeOffOutline className="w-3.5 h-3.5" />
-                          ) : (
-                            <IoEyeOutline className="w-3.5 h-3.5" />
-                          )}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-xs"
-                          onClick={() => {
-                            const toCopy = recoverable || k.secretPreview;
-                            navigator.clipboard?.writeText(toCopy);
-                            notifyAction(
-                              recoverable
-                                ? 'Llave secreta sk_live_ copiada'
-                                : 'Vista previa copiada (las llaves secretas completas solo se muestran al crearlas)',
-                              recoverable ? 'success' : 'info'
-                            );
-                          }}
-                          title="Copiar"
-                        >
-                          <IoCopyOutline className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-xs"
-                          onClick={() => {
-                            updateBusinessApiKeys(allApiKeys.filter((x) => x.id !== k.id));
-                            notifyAction('Llave revocada', 'info');
-                          }}
-                          className="text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
-                          title="Revocar"
-                        >
-                          <IoTrashOutline className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
+                        }}
+                        placeholder="Ej: Cursor local"
+                        className="h-7 w-36 rounded-md text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="xs"
+                        onClick={() => handleQuickCreateKey('secret')}
+                        className="h-7 rounded-md bg-[#164e43] text-white text-[0.6875rem]"
+                      >
+                        Crear
+                      </Button>
                     </div>
-                  );
-                })}
+                  )}
+                </div>
+
+                {secretKeys.length > 0 && (
+                  <div className="space-y-1.5">
+                    {secretKeys.map((k) => {
+                      const revealed = Boolean(revealedKeyIds[k.id]);
+                      const recoverable = sessionPlaintextKeys[k.id] || '';
+                      return (
+                        <div
+                          key={k.id}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <IoShieldCheckmarkOutline className="w-3.5 h-3.5 text-[#164e43] shrink-0" />
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                {k.name}
+                              </span>
+                            </div>
+                            <p className="text-[0.6875rem] font-mono text-slate-600 truncate">
+                              {revealed && recoverable
+                                ? recoverable
+                                : revealed
+                                  ? k.secretPreview
+                                  : `${k.prefix}••••••••••••••••`}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-xs"
+                              onClick={() =>
+                                setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
+                              }
+                            >
+                              {revealed ? (
+                                <IoEyeOffOutline className="w-3.5 h-3.5" />
+                              ) : (
+                                <IoEyeOutline className="w-3.5 h-3.5" />
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-xs"
+                              onClick={() => {
+                                const toCopy = recoverable || k.secretPreview;
+                                navigator.clipboard?.writeText(toCopy);
+                                notifyAction(
+                                  recoverable ? 'Token copiado' : 'Vista previa copiada',
+                                  recoverable ? 'success' : 'info'
+                                );
+                              }}
+                            >
+                              <IoCopyOutline className="w-3.5 h-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-xs"
+                              onClick={() => {
+                                updateBusinessApiKeys(allApiKeys.filter((x) => x.id !== k.id));
+                                notifyAction('Token revocado', 'info');
+                              }}
+                              className="text-slate-500 hover:text-rose-600"
+                            >
+                              <IoTrashOutline className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
+          <DialogFooter className="gap-2 pt-1">
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setActiveConfigModal(null);
-                onNavigateToTab('configuracion', 'cuenta-api-keys');
-              }}
-              className="text-xs text-slate-600 hover:text-[#164e43] px-1"
-            >
-              <span>Administrar todas en Claves API</span>
-              <IoOpenOutline className="w-3.5 h-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
               onClick={() => setActiveConfigModal(null)}
-              className="rounded-xl text-xs"
+              className="rounded-lg text-xs"
             >
               Cerrar
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
+            >
+              <a
+                href="https://claude.ai/settings/connectors"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>Abrir Claude</span>
+                <IoOpenOutline className="w-3.5 h-3.5" />
+              </a>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Conectar ChatGPT (MCP OAuth 2.1) */}
+      <Dialog
+        open={activeConfigModal === 'chatgpt'}
+        onOpenChange={(open) => {
+          if (!open) setActiveConfigModal(null);
+        }}
+      >
+        <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg rounded-2xl p-5 gap-4 max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="space-y-1.5 text-left">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Conecta Lidini con ChatGPT
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-[0.8125rem] text-slate-600 leading-relaxed">
+              Necesitas ChatGPT Plus o superior. Conecta tu tienda vía MCP para consultar catálogo, stock y pedidos conversando.
+            </DialogDescription>
+          </DialogHeader>
+
+          <ol className="space-y-3 text-xs sm:text-[0.8125rem] text-slate-700">
+            <li className="flex items-start gap-3">
+              <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[0.6875rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                1
+              </span>
+              <span>
+                Abre ChatGPT y entra a <strong>Configuración → Conectores / Apps</strong>.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[0.6875rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                2
+              </span>
+              <span>
+                Elige <strong>Agregar servidor MCP personalizado</strong>, escribe <strong>Lidini</strong> como nombre y pega la URL del servidor MCP.
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[0.6875rem] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                3
+              </span>
+              <span>
+                Inicia sesión con tu cuenta de Lidini y elige tu tienda para autorizar el conector.
+              </span>
+            </li>
+          </ol>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+            <span className="block text-[0.6875rem] font-medium text-slate-500">
+              URL del servidor MCP remoto
+            </span>
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
+              <code className="text-xs font-mono text-slate-900 truncate flex-1 min-w-0">
+                {mcpServerUrl}
+              </code>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                onClick={() => {
+                  navigator.clipboard?.writeText(mcpServerUrl);
+                  notifyAction('URL MCP copiada', 'success');
+                }}
+                title="Copiar URL MCP"
+              >
+                <IoCopyOutline className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveConfigModal(null)}
+              className="rounded-lg text-xs"
+            >
+              Cerrar
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
+            >
+              <a href="https://chatgpt.com" target="_blank" rel="noopener noreferrer">
+                <span>Abrir ChatGPT</span>
+                <IoOpenOutline className="w-3.5 h-3.5" />
+              </a>
             </Button>
           </DialogFooter>
         </DialogContent>

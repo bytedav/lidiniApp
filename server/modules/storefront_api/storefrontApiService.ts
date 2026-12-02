@@ -1,16 +1,6 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response, NextFunction } from 'express';
-import { LRUCache } from 'lru-cache';
-import {
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
-  type AuthenticatorTransport,
-  type RegistrationResponseJSON,
-} from '@simplewebauthn/server';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
 import { createFullOrder } from '../orders/ordersService';
@@ -20,20 +10,16 @@ import {
 } from '../store_settings';
 import {
   consumeCustomerOAuthCodeAtomicInRepo,
-  countCustomerPasskeysInRepo,
   createCustomerAccountWithPasswordInRepo,
   createCustomerAddressInRepo,
   createCustomerOAuthCodeInRepo,
-  createCustomerPasskeyInRepo,
   createCustomerSessionInRepo,
   createOtpChallengeInRepo,
   deleteCustomerAddressInRepo,
-  deleteCustomerPasskeyInRepo,
   ensureStoreCustomerLinkedInRepo,
   findCustomerAccountByIdInRepo,
   findCustomerAccountByIdentifierInRepo,
   findCustomerOrderByIdForStoreInRepo,
-  findCustomerPasskeyByCredentialIdInRepo,
   findCustomerProfileInRepo,
   findPublishableApiKeyInRepo,
   findStoreChatbotInstanceInRepo,
@@ -41,14 +27,12 @@ import {
   invalidateOtpChallengeInRepo,
   listCustomerAddressesInRepo,
   listCustomerOrdersForStoreInRepo,
-  listCustomerPasskeysInRepo,
   listStorefrontProductsInRepo,
   revokeCustomerSessionByHashInRepo,
   rotateCustomerSessionAtomicInRepo,
   touchApiKeyLastUsedInRepo,
   updateCustomerAccountPasswordInRepo,
   updateCustomerAddressInRepo,
-  updateCustomerPasskeyCounterInRepo,
   updateCustomerProfileInRepo,
   upsertCustomerAccountFromAuthInRepo,
   verifyAndConsumeOtpChallengeAtomicInRepo,
@@ -346,7 +330,7 @@ export function createRequirePublishableKeyMiddleware(prisma: PrismaClient) {
       return res.status(403).json({
         success: false,
         error:
-          'Origen no autorizado para esta llave pública. Agrégalo en Configuración → Claves API → Orígenes permitidos.',
+          'Origen no autorizado para esta llave pública. Agrégalo en Integraciones → Storefront Headless → Orígenes permitidos.',
       });
     }
     if (originCheck.normalizedOrigin && requestOrigin) {
@@ -806,6 +790,146 @@ export async function loginCustomerWithGoogleIdToken(
   account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
 }> {
   const verified = await verifyGoogleIdTokenForCustomer(params.idToken);
+  if (!verified.ok) {
+    return { status: verified.status, body: { success: false, error: verified.error } };
+  }
+
+  const account = await upsertCustomerAccountFromAuthInRepo(prisma, {
+    googleSub: verified.sub,
+    emailNormalized: verified.emailNormalized,
+    markEmailVerified: true,
+    fullName: verified.fullName,
+    avatarUrl: verified.avatarUrl,
+  });
+
+  const sessionPayload = await issueCustomerSessionTokens(prisma, {
+    account,
+    storeId: params.store.id,
+    fullNameHint: verified.fullName,
+    req: params.req,
+  });
+
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload,
+    },
+  };
+}
+
+export async function verifySupabaseGoogleAccessTokenForCustomer(
+  accessToken: string
+): Promise<
+  | {
+      ok: true;
+      sub: string;
+      emailNormalized: string;
+      fullName: string;
+      avatarUrl: string | null;
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const supabaseUrl = String(process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseKey = String(process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
+    return { ok: false, status: 503, error: 'Autenticación con Google no configurada.' };
+  }
+
+  try {
+    const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      return { ok: false, status: 401, error: 'Sesión de Google inválida o expirada.' };
+    }
+
+    const user: any = await resp.json().catch(() => null);
+    const identities = Array.isArray(user?.identities) ? user.identities : [];
+    const googleIdentity = identities.find(
+      (i: any) => String(i?.provider || '').toLowerCase() === 'google'
+    );
+    const appProvider = String(user?.app_metadata?.provider || '').toLowerCase();
+    const appProviders = Array.isArray(user?.app_metadata?.providers)
+      ? user.app_metadata.providers.map((p: any) => String(p).toLowerCase())
+      : [];
+
+    if (!googleIdentity && appProvider !== 'google' && !appProviders.includes('google')) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'La sesión verificada no corresponde a una cuenta de Google.',
+      };
+    }
+
+    const cleanEmail = normalizeEmailDestination(user?.email || '');
+    const emailVerified = Boolean(
+      user?.email_confirmed_at ||
+        user?.confirmed_at ||
+        user?.user_metadata?.email_verified === true ||
+        googleIdentity?.identity_data?.email_verified === true
+    );
+    const sub = String(
+      googleIdentity?.id ||
+        googleIdentity?.identity_data?.sub ||
+        user?.user_metadata?.sub ||
+        user?.id ||
+        ''
+    ).trim();
+
+    if (!sub || !cleanEmail || !emailVerified) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Tu cuenta de Google debe tener un correo verificado.',
+      };
+    }
+
+    const fullName = String(
+      user?.user_metadata?.full_name ||
+        user?.user_metadata?.name ||
+        googleIdentity?.identity_data?.full_name ||
+        googleIdentity?.identity_data?.name ||
+        ''
+    ).trim();
+    const avatarUrl =
+      typeof user?.user_metadata?.avatar_url === 'string'
+        ? user.user_metadata.avatar_url
+        : typeof user?.user_metadata?.picture === 'string'
+          ? user.user_metadata.picture
+          : null;
+
+    return {
+      ok: true,
+      sub,
+      emailNormalized: cleanEmail,
+      fullName,
+      avatarUrl,
+    };
+  } catch {
+    return { ok: false, status: 502, error: 'No se pudo verificar la sesión con Google.' };
+  }
+}
+
+export async function loginCustomerWithSupabaseGoogleToken(
+  prisma: PrismaClient,
+  params: {
+    store: StorefrontStoreContext;
+    supabaseAccessToken: string;
+    req: Request;
+  }
+): Promise<{
+  status: number;
+  body: Record<string, any>;
+  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
+}> {
+  const verified = await verifySupabaseGoogleAccessTokenForCustomer(params.supabaseAccessToken);
   if (!verified.ok) {
     return { status: verified.status, body: { success: false, error: verified.error } };
   }
@@ -1478,7 +1602,7 @@ export async function registerCustomerAccountWithPassword(
         success: false,
         error: created.hasPassword
           ? 'Ya existe una cuenta con ese correo o teléfono. Inicia sesión con tu contraseña.'
-          : 'Ya existe una cuenta asociada a ese correo o teléfono. Inicia sesión con Google o Passkey.',
+          : 'Ya existe una cuenta asociada a ese correo o teléfono. Inicia sesión con Google.',
       },
     };
   }
@@ -1539,7 +1663,7 @@ export async function authenticateCustomerWithPassword(
       body: {
         success: false,
         error:
-          'Correo/teléfono o contraseña incorrectos. Si creaste tu cuenta con Google o Passkey, usa esa opción.',
+          'Correo/teléfono o contraseña incorrectos. Si creaste tu cuenta con Google, usa esa opción.',
       },
     };
   }
@@ -1573,354 +1697,9 @@ export async function setCustomerAccountPassword(
   return { status: 200, body: { success: true } };
 }
 
-export function issuePasskeySetupToken(customerAccountId: string, storeId: string): string {
-  const payload = base64UrlEncode(
-    JSON.stringify({
-      sub: customerAccountId,
-      sid: storeId,
-      purpose: 'passkey_setup',
-      exp: Math.floor(Date.now() / 1000) + 5 * 60,
-    })
-  );
-  const sig = base64UrlEncode(
-    crypto.createHmac('sha256', getCustomerJwtSecret()).update(`pksetup:${payload}`).digest()
-  );
-  return `${payload}.${sig}`;
-}
-
-export function verifyPasskeySetupToken(
-  token: string
-): { customerAccountId: string; storeId: string } | null {
-  try {
-    const parts = String(token || '').trim().split('.');
-    if (parts.length !== 2) return null;
-    const [payloadB64, sigB64] = parts;
-    if (!payloadB64 || !sigB64) return null;
-    const expectedSig = base64UrlEncode(
-      crypto.createHmac('sha256', getCustomerJwtSecret()).update(`pksetup:${payloadB64}`).digest()
-    );
-    const a = Buffer.from(sigB64, 'utf8');
-    const b = Buffer.from(expectedSig, 'utf8');
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-    const payload = JSON.parse(base64UrlDecode(payloadB64).toString('utf8'));
-    if (payload?.purpose !== 'passkey_setup') return null;
-    if (typeof payload?.exp !== 'number' || payload.exp <= Math.floor(Date.now() / 1000)) {
-      return null;
-    }
-    if (!payload?.sub || !payload?.sid) return null;
-    return { customerAccountId: String(payload.sub), storeId: String(payload.sid) };
-  } catch {
-    return null;
-  }
-}
-
-interface WebAuthnChallengeEntry {
-  challenge: string;
-  kind: 'register' | 'login';
-  rpID: string;
-  expectedOrigin: string;
-  storeId: string;
-  customerAccountId?: string;
-}
-
-const webAuthnChallengeStore = new LRUCache<string, WebAuthnChallengeEntry>({
-  max: 5000,
-  ttl: 5 * 60 * 1000,
-});
-
-export function resolveWebAuthnRpAndOrigin(req: Request): {
-  rpID: string;
-  expectedOrigin: string;
-} {
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  const proto = forwardedProto === 'https' || req.secure ? 'https' : 'http';
-  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || '')
-    .split(',')[0]
-    .trim();
-
-  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
-    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
-    const effectiveProto = isLocal ? proto : forwardedProto || 'https';
-    const parsed = new URL(`${effectiveProto}://${rawHost}`);
-    return {
-      rpID: parsed.hostname,
-      expectedOrigin: parsed.origin,
-    };
-  }
-
-  const appUrlRaw = String(process.env.APP_URL || '').trim();
-  if (appUrlRaw) {
-    try {
-      const parsed = new URL(appUrlRaw);
-      return { rpID: parsed.hostname, expectedOrigin: parsed.origin };
-    } catch {
-      // fallback
-    }
-  }
-
-  return {
-    rpID: 'localhost',
-    expectedOrigin: `http://localhost:${process.env.PORT || 3000}`,
-  };
-}
-
-export async function beginPasskeyAuthenticationForOAuth(
-  prisma: PrismaClient,
-  params: {
-    storeId: string;
-    identifier?: string;
-    req: Request;
-  }
-) {
-  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
-  let allowCredentials: { id: string; transports?: AuthenticatorTransport[] }[] | undefined;
-
-  if (params.identifier && params.identifier.trim()) {
-    const parsedId = parseCustomerIdentifier(params.identifier);
-    if (parsedId.ok) {
-      const acc = await findCustomerAccountByIdentifierInRepo(
-        prisma,
-        parsedId.kind === 'email'
-          ? { emailNormalized: parsedId.emailNormalized }
-          : { phone: parsedId.phone }
-      );
-      if (acc) {
-        const keys = await listCustomerPasskeysInRepo(prisma, acc.id);
-        const matching = keys.filter((k) => k.rpId === rpID);
-        if (matching.length > 0) {
-          allowCredentials = matching.map((k) => ({
-            id: k.credentialId,
-            transports: (k.transports || []) as AuthenticatorTransport[],
-          }));
-        }
-      }
-    }
-  }
-
-  const options = await generateAuthenticationOptions({
-    rpID,
-    allowCredentials,
-    userVerification: 'preferred',
-    timeout: 60_000,
-  });
-
-  const challengeId = crypto.randomBytes(24).toString('base64url');
-  webAuthnChallengeStore.set(challengeId, {
-    challenge: options.challenge,
-    kind: 'login',
-    rpID,
-    expectedOrigin,
-    storeId: params.storeId,
-  });
-
-  return { challengeId, options };
-}
-
-export async function verifyPasskeyAuthenticationForOAuth(
-  prisma: PrismaClient,
-  params: {
-    storeId: string;
-    challengeId: string;
-    credential: Record<string, any>;
-    req: Request;
-  }
-): Promise<
-  | {
-      ok: true;
-      account: {
-        id: string;
-        phone: string | null;
-        emailNormalized: string | null;
-        fullName: string;
-        avatarUrl: string | null;
-      };
-    }
-  | { ok: false; status: number; error: string }
-> {
-  const entry = webAuthnChallengeStore.get(params.challengeId);
-  webAuthnChallengeStore.delete(params.challengeId);
-
-  if (!entry || entry.kind !== 'login' || entry.storeId !== params.storeId) {
-    return {
-      ok: false,
-      status: 400,
-      error: 'El desafío de Passkey expiró o no es válido. Inténtalo nuevamente.',
-    };
-  }
-
-  const credentialId = String(params.credential?.id || '').trim();
-  if (!credentialId) {
-    return { ok: false, status: 400, error: 'Credencial Passkey inválida.' };
-  }
-
-  const passkeyRow = await findCustomerPasskeyByCredentialIdInRepo(prisma, credentialId);
-  if (!passkeyRow || !passkeyRow.customerAccount) {
-    return {
-      ok: false,
-      status: 401,
-      error: 'No encontramos una cuenta asociada a este Passkey en este dominio.',
-    };
-  }
-
-  try {
-    const verification = await verifyAuthenticationResponse({
-      response: params.credential as AuthenticationResponseJSON,
-      expectedChallenge: entry.challenge,
-      expectedOrigin: entry.expectedOrigin,
-      expectedRPID: entry.rpID,
-      credential: {
-        id: passkeyRow.credentialId,
-        publicKey: new Uint8Array(passkeyRow.publicKey),
-        counter: Number(passkeyRow.counter),
-        transports: (passkeyRow.transports || []) as AuthenticatorTransport[],
-      },
-      requireUserVerification: false,
-    });
-
-    if (!verification.verified) {
-      return { ok: false, status: 401, error: 'No se pudo verificar tu Passkey.' };
-    }
-
-    await updateCustomerPasskeyCounterInRepo(
-      prisma,
-      passkeyRow.id,
-      verification.authenticationInfo.newCounter
-    );
-
-    return { ok: true, account: passkeyRow.customerAccount };
-  } catch (err: any) {
-    return {
-      ok: false,
-      status: 401,
-      error: err?.message ? 'No se pudo verificar el Passkey del dispositivo.' : 'Verificación Passkey fallida.',
-    };
-  }
-}
-
-export async function beginPasskeyRegistration(
-  prisma: PrismaClient,
-  params: {
-    customerAccountId: string;
-    storeId: string;
-    req: Request;
-  }
-) {
-  const account = await findCustomerAccountByIdInRepo(prisma, params.customerAccountId);
-  if (!account) return null;
-
-  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
-  const existingKeys = await listCustomerPasskeysInRepo(prisma, account.id);
-  const userName = account.emailNormalized || account.phone || `comprador-${account.id.slice(0, 8)}`;
-  const userDisplayName = account.fullName?.trim() || userName;
-
-  const options = await generateRegistrationOptions({
-    rpName: 'Lidini',
-    rpID,
-    userID: new TextEncoder().encode(account.id),
-    userName,
-    userDisplayName,
-    timeout: 60_000,
-    attestationType: 'none',
-    excludeCredentials: existingKeys
-      .filter((k) => k.rpId === rpID)
-      .map((k) => ({
-        id: k.credentialId,
-        transports: (k.transports || []) as AuthenticatorTransport[],
-      })),
-    authenticatorSelection: {
-      residentKey: 'required',
-      requireResidentKey: true,
-      userVerification: 'preferred',
-    },
-  });
-
-  const challengeId = crypto.randomBytes(24).toString('base64url');
-  webAuthnChallengeStore.set(challengeId, {
-    challenge: options.challenge,
-    kind: 'register',
-    rpID,
-    expectedOrigin,
-    storeId: params.storeId,
-    customerAccountId: account.id,
-  });
-
-  return { challengeId, options };
-}
-
-export async function verifyPasskeyRegistration(
-  prisma: PrismaClient,
-  params: {
-    customerAccountId: string;
-    storeId: string;
-    challengeId: string;
-    credential: Record<string, any>;
-    friendlyName?: string;
-  }
-): Promise<
-  | { ok: true; passkey: any }
-  | { ok: false; status: number; error: string }
-> {
-  const entry = webAuthnChallengeStore.get(params.challengeId);
-  webAuthnChallengeStore.delete(params.challengeId);
-
-  if (
-    !entry ||
-    entry.kind !== 'register' ||
-    entry.customerAccountId !== params.customerAccountId ||
-    entry.storeId !== params.storeId
-  ) {
-    return {
-      ok: false,
-      status: 400,
-      error: 'El registro de Passkey expiró o no es válido. Intenta nuevamente.',
-    };
-  }
-
-  try {
-    const verification = await verifyRegistrationResponse({
-      response: params.credential as RegistrationResponseJSON,
-      expectedChallenge: entry.challenge,
-      expectedOrigin: entry.expectedOrigin,
-      expectedRPID: entry.rpID,
-      requireUserVerification: false,
-    });
-
-    if (!verification.verified || !verification.registrationInfo) {
-      return { ok: false, status: 400, error: 'No se pudo validar el Passkey.' };
-    }
-
-    const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
-    const saved = await createCustomerPasskeyInRepo(prisma, {
-      customerAccountId: params.customerAccountId,
-      credentialId: credential.id,
-      publicKey: Buffer.from(credential.publicKey),
-      counter: credential.counter,
-      deviceType: credentialDeviceType,
-      backedUp: credentialBackedUp,
-      transports: (credential.transports || []) as string[],
-      rpId: entry.rpID,
-      friendlyName: params.friendlyName || 'Este dispositivo',
-    });
-
-    return { ok: true, passkey: saved };
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      error: 'No se pudo registrar el Passkey en este dispositivo.',
-    };
-  }
-}
-
 export {
-  countCustomerPasskeysInRepo,
   createCustomerAddressInRepo,
   deleteCustomerAddressInRepo,
-  deleteCustomerPasskeyInRepo,
   listCustomerAddressesInRepo,
-  listCustomerPasskeysInRepo,
   updateCustomerAddressInRepo,
 };

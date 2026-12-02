@@ -1,10 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  browserSupportsWebAuthn,
-  startAuthentication,
-  startRegistration,
-} from '@simplewebauthn/browser';
-import { Fingerprint } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -18,6 +12,8 @@ import {
   IoShieldCheckmarkOutline,
   IoStorefrontOutline,
 } from '../components/Icons';
+import { authRedirectUrl } from '../services/authRedirect';
+import { createEphemeralOAuthSupabaseClient } from '../utils/supabase';
 
 interface OAuthClientInfo {
   store: {
@@ -30,6 +26,7 @@ interface OAuthClientInfo {
   redirectOrigin: string;
   scope: string;
   googleEnabled: boolean;
+  googleMode?: 'direct_google' | 'supabase_fallback';
 }
 
 const GoogleLogoSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -52,6 +49,15 @@ const GoogleLogoSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4'
     />
   </svg>
 );
+
+function isRunningInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
 
 export const CustomerOAuthAuthorizeView: React.FC = () => {
   const params = useMemo(() => {
@@ -80,11 +86,6 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
     };
   }, []);
 
-  const webAuthnSupported = useMemo(
-    () => typeof window !== 'undefined' && browserSupportsWebAuthn(),
-    []
-  );
-
   const [loadingClient, setLoadingClient] = useState(true);
   const [clientError, setClientError] = useState<string | null>(null);
   const [clientInfo, setClientInfo] = useState<OAuthClientInfo | null>(null);
@@ -95,15 +96,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const [step, setStep] = useState<'auth' | 'offer_passkey'>('auth');
-  const [pendingAuth, setPendingAuth] = useState<{
-    redirectTo: string;
-    passkeySetupToken: string;
-  } | null>(null);
-
-  const [busyAction, setBusyAction] = useState<
-    null | 'google' | 'passkey_login' | 'password' | 'passkey_register'
-  >(null);
+  const [busyAction, setBusyAction] = useState<null | 'google' | 'password'>(null);
   const [formError, setFormError] = useState<string | null>(params.googleError || null);
 
   useEffect(() => {
@@ -143,6 +136,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
           redirectOrigin: json.redirectOrigin,
           scope: json.scope || params.scope,
           googleEnabled: Boolean(json.googleEnabled),
+          googleMode: json.googleMode,
         });
       } catch {
         if (!active) return;
@@ -191,76 +185,247 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
     scope: params.scope,
   };
 
+  const openGooglePopupSync = (): Window | null => {
+    if (typeof window === 'undefined') return null;
+    const width = 500;
+    const height = 650;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    const popup = window.open(
+      'about:blank',
+      'lidini_customer_google_oauth',
+      `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,status=no,resizable=yes,scrollbars=yes`
+    );
+    if (popup) {
+      try {
+        popup.document.title = 'Conectando con Google · Lidini';
+        popup.document.body.innerHTML =
+          '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:90vh;color:#0f172a;text-align:center;padding:20px"><div><p style="font-size:15px;font-weight:600;margin:0 0 6px">Conectando con Google...</p><p style="font-size:13px;color:#64748b;margin:0">Un momento por favor.</p></div></div>';
+      } catch {
+        // noop
+      }
+    }
+    return popup;
+  };
+
+  const waitForPopupCallback = (
+    popup: Window,
+    targetAuthUrl: string,
+    expectedTypes: string[]
+  ): Promise<Record<string, any>> => {
+    return new Promise((resolve) => {
+      let settled = false;
+      let closeGraceTimer: number | null = null;
+
+      const finish = (payload: Record<string, any>) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('message', onMessage);
+        window.clearInterval(pollTimer);
+        window.clearTimeout(timeoutTimer);
+        if (closeGraceTimer !== null) window.clearTimeout(closeGraceTimer);
+        resolve(payload);
+      };
+
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== window.location.origin) return;
+        const msg = event.data as Record<string, any> | null;
+        if (!msg || typeof msg !== 'object' || !expectedTypes.includes(String(msg.type || ''))) {
+          return;
+        }
+        finish(msg);
+      };
+
+      window.addEventListener('message', onMessage);
+
+      try {
+        popup.location.replace(targetAuthUrl);
+      } catch {
+        finish({ error: 'No se pudo abrir la página de inicio de sesión de Google.' });
+        return;
+      }
+
+      const pollTimer = window.setInterval(() => {
+        if (popup.closed && closeGraceTimer === null) {
+          closeGraceTimer = window.setTimeout(() => {
+            finish({ _closedWithoutMsg: true });
+          }, 500);
+        }
+      }, 350);
+
+      const timeoutTimer = window.setTimeout(() => {
+        try {
+          if (!popup.closed) popup.close();
+        } catch {
+          // noop
+        }
+        finish({ error: 'Tiempo de espera agotado al conectar con Google. Inténtalo nuevamente.' });
+      }, 5 * 60_000);
+    });
+  };
+
   const handleGoogleContinue = async () => {
     if (!clientInfo || busyAction) return;
     setFormError(null);
     setBusyAction('google');
+
+    const inIframe = isRunningInIframe();
+    const needsPopup = inIframe || clientInfo.googleMode === 'supabase_fallback';
+    const popup = needsPopup ? openGooglePopupSync() : null;
+
+    if (needsPopup && !popup) {
+      setFormError(
+        'Tu navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes para continuar.'
+      );
+      setBusyAction(null);
+      return;
+    }
+
     try {
       const res = await fetch('/api/storefront/v1/oauth/authorize/google/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pkcePayload),
+        body: JSON.stringify({
+          ...pkcePayload,
+          origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+          isPopup: Boolean(popup),
+        }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json?.success || !json?.authUrl) {
+      if (!res.ok || !json?.success) {
+        if (popup && !popup.closed) popup.close();
         setFormError(json?.error || 'No se pudo iniciar sesión con Google.');
         setBusyAction(null);
         return;
       }
-      window.location.assign(json.authUrl);
-    } catch {
-      setFormError('Error de conexión al iniciar sesión con Google.');
+
+      if (json.mode === 'direct_google' && typeof json.authUrl === 'string') {
+        if (!popup) {
+          window.location.assign(json.authUrl);
+          return;
+        }
+        const cb = await waitForPopupCallback(popup, json.authUrl, [
+          'LIDINI_CUSTOMER_GOOGLE_OAUTH_CALLBACK',
+        ]);
+        if (cb._closedWithoutMsg) {
+          setBusyAction(null);
+          return;
+        }
+        if (cb.error || !cb.redirectTo) {
+          setFormError(String(cb.error || 'No se pudo completar el inicio de sesión con Google.'));
+          setBusyAction(null);
+          return;
+        }
+        safeRedirectTo(String(cb.redirectTo));
+        return;
+      }
+
+      if (json.mode === 'supabase_fallback') {
+        if (!popup) {
+          setFormError('Permite las ventanas emergentes para iniciar sesión con Google.');
+          setBusyAction(null);
+          return;
+        }
+
+        const ephemeralSupabase = createEphemeralOAuthSupabaseClient();
+        const redirectTo = authRedirectUrl('oauth');
+        const { data, error: oauthErr } = await ephemeralSupabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo,
+            skipBrowserRedirect: true,
+            queryParams: {
+              prompt: 'select_account',
+            },
+          },
+        });
+        if (oauthErr || !data?.url) {
+          if (!popup.closed) popup.close();
+          setFormError(oauthErr?.message || 'No se pudo iniciar sesión con Google.');
+          setBusyAction(null);
+          return;
+        }
+
+        const cb = await waitForPopupCallback(popup, data.url, ['LIDINI_GOOGLE_OAUTH_CALLBACK']);
+        if (cb._closedWithoutMsg) {
+          setBusyAction(null);
+          return;
+        }
+        if (cb.error || cb.errorCode) {
+          const desc = String(cb.errorDescription || cb.error || '').replace(/\+/g, ' ').trim();
+          if (cb.error === 'access_denied' || desc.toLowerCase().includes('access_denied')) {
+            setFormError('Se canceló el inicio de sesión con Google.');
+          } else {
+            setFormError(desc || 'No se pudo completar el inicio de sesión con Google.');
+          }
+          setBusyAction(null);
+          return;
+        }
+
+        let accessToken = '';
+        if (cb.code) {
+          const { data: exData, error: exErr } = await ephemeralSupabase.auth.exchangeCodeForSession(
+            String(cb.code)
+          );
+          if (exErr || !exData?.session?.access_token) {
+            setFormError(exErr?.message || 'No se pudo validar tu sesión con Google.');
+            setBusyAction(null);
+            return;
+          }
+          accessToken = exData.session.access_token;
+        } else if (cb.accessToken && cb.refreshToken) {
+          const { data: setData, error: setErr } = await ephemeralSupabase.auth.setSession({
+            access_token: String(cb.accessToken),
+            refresh_token: String(cb.refreshToken),
+          });
+          if (setErr || !setData?.session?.access_token) {
+            setFormError(setErr?.message || 'No se pudo iniciar sesión con Google.');
+            setBusyAction(null);
+            return;
+          }
+          accessToken = setData.session.access_token;
+        } else {
+          const { data: sessData } = await ephemeralSupabase.auth.getSession();
+          accessToken = sessData?.session?.access_token || '';
+        }
+
+        if (!accessToken) {
+          setFormError('No se recibió una sesión válida de Google. Inténtalo nuevamente.');
+          setBusyAction(null);
+          return;
+        }
+
+        const authRes = await fetch('/api/storefront/v1/oauth/authorize/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...pkcePayload,
+            supabaseAccessToken: accessToken,
+          }),
+        });
+        const authJson = await authRes.json().catch(() => ({}));
+        if (!authRes.ok || !authJson?.success || !authJson?.redirectTo) {
+          setFormError(authJson?.error || 'No se pudo autorizar tu cuenta de Google.');
+          setBusyAction(null);
+          return;
+        }
+
+        safeRedirectTo(String(authJson.redirectTo));
+        return;
+      }
+
+      if (popup && !popup.closed) popup.close();
+      setFormError('No se pudo iniciar sesión con Google.');
       setBusyAction(null);
-    }
-  };
-
-  const handlePasskeyLogin = async () => {
-    if (!clientInfo || busyAction) return;
-    if (!webAuthnSupported) {
-      setFormError('Este navegador o dispositivo no admite Passkeys.');
-      return;
-    }
-    setFormError(null);
-    setBusyAction('passkey_login');
-    try {
-      const optRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/login-options', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...pkcePayload,
-          ...(identifier.trim() ? { identifier: identifier.trim() } : {}),
-        }),
-      });
-      const optJson = await optRes.json().catch(() => ({}));
-      if (!optRes.ok || !optJson?.success || !optJson?.challengeId || !optJson?.options) {
-        setFormError(optJson?.error || 'No se pudo preparar la verificación con Passkey.');
-        return;
+    } catch {
+      if (popup && !popup.closed) {
+        try {
+          popup.close();
+        } catch {
+          // noop
+        }
       }
-
-      const credential = await startAuthentication({ optionsJSON: optJson.options });
-
-      const verifyRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/login-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...pkcePayload,
-          challengeId: optJson.challengeId,
-          credential,
-        }),
-      });
-      const verifyJson = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok || !verifyJson?.success || !verifyJson?.redirectTo) {
-        setFormError(verifyJson?.error || 'No se pudo verificar tu Passkey.');
-        return;
-      }
-      safeRedirectTo(verifyJson.redirectTo);
-    } catch (err: any) {
-      if (err?.name === 'NotAllowedError') {
-        setFormError('Se canceló la verificación con Passkey.');
-      } else {
-        setFormError('No se pudo completar el acceso con Passkey en este dispositivo.');
-      }
-    } finally {
+      setFormError('Error de conexión al iniciar sesión con Google.');
       setBusyAction(null);
     }
   };
@@ -312,69 +477,9 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
         return;
       }
 
-      if (!json.hasPasskey && json.passkeySetupToken && webAuthnSupported) {
-        setPendingAuth({
-          redirectTo: json.redirectTo,
-          passkeySetupToken: json.passkeySetupToken,
-        });
-        setStep('offer_passkey');
-        return;
-      }
-
       safeRedirectTo(json.redirectTo);
     } catch {
       setFormError('Error de conexión al autorizar tu cuenta.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleRegisterPasskey = async () => {
-    if (!pendingAuth || busyAction) return;
-    setFormError(null);
-    setBusyAction('passkey_register');
-    try {
-      const optRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/register-options', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passkeySetupToken: pendingAuth.passkeySetupToken }),
-      });
-      const optJson = await optRes.json().catch(() => ({}));
-      if (!optRes.ok || !optJson?.success || !optJson?.challengeId || !optJson?.options) {
-        setFormError(optJson?.error || 'No se pudo iniciar el registro de Passkey.');
-        return;
-      }
-
-      const credential = await startRegistration({ optionsJSON: optJson.options });
-
-      const verifyRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/register-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          passkeySetupToken: pendingAuth.passkeySetupToken,
-          challengeId: optJson.challengeId,
-          credential,
-          friendlyName:
-            typeof navigator !== 'undefined' && /iPhone|iPad|Mac/i.test(navigator.userAgent)
-              ? 'Dispositivo Apple'
-              : /Android/i.test(navigator?.userAgent || '')
-                ? 'Dispositivo Android'
-                : 'Este dispositivo',
-        }),
-      });
-      const verifyJson = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok || !verifyJson?.success) {
-        setFormError(verifyJson?.error || 'No se pudo guardar el Passkey.');
-        return;
-      }
-
-      safeRedirectTo(pendingAuth.redirectTo);
-    } catch (err: any) {
-      if (err?.name === 'NotAllowedError') {
-        setFormError('Se canceló la creación del Passkey. Puedes continuar a la tienda.');
-      } else {
-        setFormError('No se pudo activar el Passkey en este navegador.');
-      }
     } finally {
       setBusyAction(null);
     }
@@ -406,55 +511,6 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                     {clientError || 'Parámetros de autorización inválidos.'}
                   </p>
                 </div>
-              </div>
-            </div>
-          ) : step === 'offer_passkey' && pendingAuth ? (
-            <div className="space-y-5">
-              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#164e43] text-white flex items-center justify-center shrink-0">
-                  <Fingerprint className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900">
-                    Activa Passkey para entrar en 1 toque
-                  </p>
-                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Usa la huella, Face ID o PIN de este dispositivo la próxima vez en cualquier
-                    tienda conectada a Lidini, sin recordar contraseñas.
-                  </p>
-                </div>
-              </div>
-
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
-                  <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div className="space-y-2.5">
-                <Button
-                  type="button"
-                  disabled={Boolean(busyAction)}
-                  onClick={handleRegisterPasskey}
-                  className="w-full h-11 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-                >
-                  <Fingerprint className="w-4 h-4" />
-                  <span>
-                    {busyAction === 'passkey_register'
-                      ? 'Guardando Passkey...'
-                      : 'Activar Passkey en este dispositivo'}
-                  </span>
-                </Button>
-
-                <button
-                  type="button"
-                  disabled={Boolean(busyAction)}
-                  onClick={() => safeRedirectTo(pendingAuth.redirectTo)}
-                  className="w-full py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-                >
-                  Ahora no, continuar a {clientInfo.store.businessName}
-                </button>
               </div>
             </div>
           ) : (
@@ -510,9 +566,8 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                 </div>
               )}
 
-              {/* Opciones rápidas sin contraseña */}
-              <div className="space-y-2.5">
-                {clientInfo.googleEnabled && (
+              {clientInfo.googleEnabled && (
+                <>
                   <Button
                     type="button"
                     variant="outline"
@@ -525,33 +580,16 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                       {busyAction === 'google' ? 'Conectando con Google...' : 'Continuar con Google'}
                     </span>
                   </Button>
-                )}
 
-                {webAuthnSupported && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={Boolean(busyAction)}
-                    onClick={handlePasskeyLogin}
-                    className="w-full h-10 bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800 font-semibold rounded-xl text-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-                  >
-                    <Fingerprint className="w-4 h-4 text-[#164e43] shrink-0" />
-                    <span>
-                      {busyAction === 'passkey_login'
-                        ? 'Verificando Passkey...'
-                        : 'Entrar con Passkey (Huella / Face ID)'}
+                  <div className="relative flex items-center py-0.5">
+                    <div className="flex-grow border-t border-slate-200" />
+                    <span className="mx-3 text-[11px] font-medium text-slate-400 whitespace-nowrap">
+                      o usa tu correo o WhatsApp
                     </span>
-                  </Button>
-                )}
-              </div>
-
-              <div className="relative flex items-center py-0.5">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="mx-3 text-[11px] font-medium text-slate-400 whitespace-nowrap">
-                  o usa tu correo o WhatsApp
-                </span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
+                    <div className="flex-grow border-t border-slate-200" />
+                  </div>
+                </>
+              )}
 
               {/* Selector Iniciar sesión / Crear cuenta */}
               <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
@@ -593,7 +631,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                   <Input
                     id="oauth-identifier"
                     type="text"
-                    autoComplete="username webauthn"
+                    autoComplete="username"
                     placeholder="tucorreo@ejemplo.com o +51 999 888 777"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
