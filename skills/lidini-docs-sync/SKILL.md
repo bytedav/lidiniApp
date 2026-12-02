@@ -21,7 +21,7 @@ Actívala **en toda tarea** donde se agregue, modifique o elimine:
 ## Paso 1: Lectura previa (Antes de tocar código)
 
 1. Leer `/docs/INDEX.md` para identificar los documentos dueños del área a intervenir.
-2. Leer `/docs/INVENTARIO_VIVO.md` para confirmar nombres reales de módulos, tablas Prisma, vistas y variables.
+2. Leer `/docs/INVENTARIO_VIVO.md` y `/docs/ARQUITECTURA_MODULAR_ESTADO.md` para confirmar nombres reales de módulos, tablas Prisma, vistas, variables y qué hitos están completados o pendientes.
 3. Leer únicamente los documentos de `/docs/` relacionados con la tarea (no asumir ni inventar rutas o modelos).
 
 ## Paso 2: Reglas al implementar cambios

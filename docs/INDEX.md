@@ -7,6 +7,7 @@
 | Documento | Qué contiene | Cuándo leerlo y actualizarlo |
 | :--- | :--- | :--- |
 | `AGENTS.md` | Reglas globales para cualquier agente de IA en el repo | Al iniciar cualquier sesión. |
+| `docs/ARQUITECTURA_MODULAR_ESTADO.md` | Estado de módulos completados/pendientes (serie Odoo-style `addons/` #1–#14) y continuidad entre sesiones | Al iniciar sesión o completar cada módulo/hito arquitectónico. |
 | `skills/lidini-docs-sync/SKILL.md` | Protocolo paso a paso de lectura y sincronización de docs | En cualquier alta, edición o eliminación. |
 | `docs/INVENTARIO_VIVO.md` | Snapshot autogenerado de módulos, modelos Prisma, vistas, servicios, dominios y env vars | **Autogenerado** con `npm run docs:sync`. |
 | `docs/PLATAFORMA_MAPA.md` | Mapa de arquitectura + tabla viva de `moduleRegistry` y `tools` | Al tocar `server/modules/*`, `server/core/*` o `src/views/*`. |

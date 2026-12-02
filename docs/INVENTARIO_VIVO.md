@@ -11,7 +11,7 @@
 - **Vistas Frontend (`src/views/`):** 76 | **Servicios Frontend (`src/services/`):** 13
 - **Dominios activos en `lib/hostConfig.ts`:** `https://api.lidini.com`, `https://lidini.com`
 - **Variables en `.env.example`:** 77
-- **Documentos en `docs/`:** 14
+- **Documentos en `docs/`:** 15
 
 ## Módulos Backend (`server/modules/`)
 
@@ -143,6 +143,7 @@
 
 ## Documentos en `docs/`
 
+- `docs/ARQUITECTURA_MODULAR_ESTADO.md`
 - `docs/ARQUITECTURA_MODULOS.md`
 - `docs/AUDITORIA_DB.md`
 - `docs/CHATBOT_WORKER_SPLIT.md`

@@ -4,7 +4,7 @@ Este repositorio mantiene documentación viva sincronizada automáticamente con 
 
 ## 1. Lectura obligatoria antes de editar
 
-1. Lee primero `docs/INDEX.md` y `docs/INVENTARIO_VIVO.md` para conocer los módulos, modelos Prisma, vistas, rutas y variables de entorno vigentes.
+1. Lee primero `docs/INDEX.md`, `docs/INVENTARIO_VIVO.md` y `docs/ARQUITECTURA_MODULAR_ESTADO.md` para conocer los módulos completados/pendientes, modelos Prisma, vistas, rutas y variables de entorno vigentes.
 2. Lee el documento específico según el área que vas a tocar (ver tabla de mapeo en `docs/INDEX.md`):
    - Módulos backend / `server/core` / tools IA → `docs/ARQUITECTURA_MODULOS.md` y `docs/PLATAFORMA_MAPA.md`
    - Base de datos / `prisma/schema.prisma` / migraciones → `docs/SYNC_PRISMA.md`, `docs/AUDITORIA_DB.md` y `docs/db/auditoria.md`
