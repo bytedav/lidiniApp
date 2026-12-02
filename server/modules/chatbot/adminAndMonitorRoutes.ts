@@ -9,6 +9,7 @@ import {
 } from '../../chatbot/evolutionClient';
 import type { ChatbotConversationRecord } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { acquireDistributedLock } from '../../core';
 import {
   appendChatMessage,
   autoResumeExpiredConversations,
@@ -368,9 +369,12 @@ export function registerChatbotAdminAndMonitor(
     bootCleanupTimer.unref?.();
 
     const runCheck = async () => {
-      await runChatbotRetentionCleanup(true);
-      if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
+      if (!process.env.DATABASE_URL) return;
+      const lock = await acquireDistributedLock('chatbot:health-check', 55_000);
+      if (!lock.acquired) return;
       try {
+        await runChatbotRetentionCleanup(true);
+        if (!getEvolutionConfig().isConfigured) return;
         const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma);
         for (const row of connectedConfigs) {
           if (!row.evolutionInstanceName) continue;
@@ -423,6 +427,8 @@ export function registerChatbotAdminAndMonitor(
         }
       } catch (err) {
         console.warn('[Chatbot HealthCheck]', (err as any)?.message || err);
+      } finally {
+        await lock.release();
       }
     };
 
@@ -436,6 +442,11 @@ export function registerChatbotAdminAndMonitor(
     const runAutoResumeSweep = async () => {
       if (autoResumeSweepRunning) return;
       autoResumeSweepRunning = true;
+      const lock = await acquireDistributedLock('chatbot:auto-resume', 50_000);
+      if (!lock.acquired) {
+        autoResumeSweepRunning = false;
+        return;
+      }
       try {
         const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma, new Date());
         for (const storeId of dueStoreIds) {
@@ -458,6 +469,7 @@ export function registerChatbotAdminAndMonitor(
       } catch (err) {
         console.warn('[Chatbot AutoResume]', (err as any)?.message || err);
       } finally {
+        await lock.release();
         autoResumeSweepRunning = false;
       }
     };

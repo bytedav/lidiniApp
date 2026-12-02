@@ -10,8 +10,14 @@ import { PrismaClient } from '@prisma/client';
 import {
   createHotPublicFastifyRouter,
   createRouteTimingMiddleware,
+  distributedPubSub,
+  domainEventBus,
+  enqueueDistributedJob,
+  getDistributedStoreStatus,
   shutdownDistributedStore,
+  startOutboxRelay,
 } from './server/core';
+import { createInternalRouter } from './server/modules/internal/internalRouter';
 import { createChatbotModule } from './server/modules/chatbot';
 import { createCrmRouter } from './server/modules/crm';
 import { createCatalogRouter } from './server/modules/catalog';
@@ -263,13 +269,62 @@ const chatbotModule = createChatbotModule({
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule.invalidateStoreCache?.(keyOrId));
 
+const enableChatbotWorker = process.env.ENABLE_CHATBOT_WORKER !== 'false';
+const notifyOrderStatusChangeToWhatsapp = async (orderId: string, newStatus: string) => {
+  if (enableChatbotWorker) {
+    await chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus);
+    return;
+  }
+  await Promise.allSettled([
+    distributedPubSub.publish('lidini:chatbot:outbound-order-status', { orderId, newStatus }),
+    enqueueDistributedJob('chatbot:outbound-order-status', { orderId, newStatus }),
+  ]);
+};
+
 // Middleware de separación y reescritura por subdominio (accounts / app / admin / api / storefronts)
 app.use(createHostRouterMiddleware());
 
+// Probes de observabilidad y orquestación (K8s / Cloud Run / Docker)
+app.get('/healthz', (_req, res) => {
+  return res.json({
+    ok: true,
+    service: process.env.SERVICE_NAME || 'lidini-api',
+    enableChatbotWorker,
+    distributed: getDistributedStoreStatus(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/readyz', async (_req, res) => {
+  let dbReady = !normalizedDatabaseUrl;
+  if (normalizedDatabaseUrl) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbReady = true;
+    } catch {
+      dbReady = false;
+    }
+  }
+  const statusCode = dbReady ? 200 : 503;
+  return res.status(statusCode).json({
+    ok: dbReady,
+    service: process.env.SERVICE_NAME || 'lidini-api',
+    dbReady,
+    enableChatbotWorker,
+    distributed: getDistributedStoreStatus(),
+    eventBus: domainEventBus.getMetrics(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Rutas de webhook y upload de archivos con límite específico ANTES del parser global de 1mb
-const webhookJsonParser = express.json({ limit: '30mb' });
-app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
-app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
+if (enableChatbotWorker) {
+  const webhookJsonParser = express.json({ limit: '30mb' });
+  app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
+  app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
+} else {
+  console.log('[server.ts] ENABLE_CHATBOT_WORKER=false: webhooks y monitor delegados a worker-chatbot.');
+}
 app.use('/api/r2/upload', express.json({ limit: '25mb' }));
 
 const mpWebhookJsonParser = express.json({ limit: '1mb' });
@@ -279,8 +334,7 @@ app.post(
   createMercadoPagoWebhookHandler({
     prisma,
     invalidateStoreLookupCache,
-    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) =>
-      chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus),
+    notifyOrderStatusChangeToWhatsapp,
   })
 );
 
@@ -535,8 +589,7 @@ app.use(
     maskPersonName,
     maskPhoneNumber,
     maskShippingAddress,
-    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) =>
-      chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus),
+    notifyOrderStatusChangeToWhatsapp,
   })
 );
 
@@ -706,6 +759,8 @@ app.use(
   })
 );
 
+app.use(createInternalRouter({ prisma }));
+
 app.all('/api/{*splat}', (_req, res) => {
   res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
 });
@@ -732,7 +787,10 @@ async function startServer() {
       }
     })
     .catch(() => {});
-  chatbotModule.startChatbotHealthMonitor();
+  if (enableChatbotWorker) {
+    chatbotModule.startChatbotHealthMonitor();
+  }
+  const stopOutboxRelay = startOutboxRelay(prisma);
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
@@ -833,6 +891,7 @@ async function startServer() {
   });
 
   const gracefulShutdown = async () => {
+    stopOutboxRelay();
     stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);

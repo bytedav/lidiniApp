@@ -265,6 +265,19 @@ const envBaseSchema = z.object({
   CUSTOMER_JWT_SECRET: optionalString(),
   RESEND_API_KEY: optionalString(),
   RESEND_FROM_EMAIL: optionalString(),
+
+  // Separación de Microservicios (Fase 0/1: API + Chatbot Worker)
+  ENABLE_CHATBOT_WORKER: z.preprocess(
+    (v) => {
+      const clean = emptyToUndefined(v);
+      return clean ? clean.toLowerCase() : 'true';
+    },
+    z.enum(['true', 'false']).transform((v) => v === 'true')
+  ),
+  CHATBOT_WORKER_PORT: optionalInt('CHATBOT_WORKER_PORT', 1, 65535, 3001),
+  SERVICE_NAME: optionalString().transform((v) => v ?? 'lidini-api'),
+  INTERNAL_API_BASE_URL: optionalHttpUrl('INTERNAL_API_BASE_URL'),
+  INTERNAL_SERVICE_SECRET: optionalString(),
 });
 
 export type ValidatedEnv = z.infer<typeof envBaseSchema>;

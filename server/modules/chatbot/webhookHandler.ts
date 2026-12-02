@@ -421,7 +421,7 @@ export function createEvolutionWebhookHandler(
     seenIncomingMediaTokens,
     seenIncomingMediaHashes,
     seenFallbackMediaKeys,
-    isDuplicateWebhookDelivery,
+    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     getStoreLiteBySlugOrId,
     enqueueCustomerMessage,
@@ -873,7 +873,7 @@ export function createEvolutionWebhookHandler(
         const canonicalKey = getCanonicalQueueKey(store.id, customerPhone, realPhone);
         const dedupFingerprint = `${canonicalKey}:${isFromMe ? 'me' : 'in'}:${msgTimestampMs}:${mediaType || 'text'}:${cleanText}`;
 
-        if (isDuplicateWebhookDelivery(store.id, extMsgId, dedupFingerprint)) {
+        if (await isDuplicateWebhookDeliveryAsync(store.id, extMsgId, dedupFingerprint)) {
           return res.status(200).json({ received: true, ignored: 'duplicate_webhook' });
         }
 
