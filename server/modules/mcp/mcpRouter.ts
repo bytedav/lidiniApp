@@ -4,8 +4,6 @@ import { requireHostGroups } from '../../middleware/hostRouter';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import {
   mcpJsonRpcRequestSchema,
-  mcpOAuthAuthorizeQuerySchema,
-  mcpOAuthDecisionSchema,
   mcpOAuthRegisterSchema,
   mcpOAuthRevokeSchema,
   mcpOAuthTokenSchema,
@@ -17,7 +15,6 @@ import {
   handleMcpJsonRpc,
 } from './mcpService';
 import {
-  listManageableStoresForUserInRepo,
   verifyUserStoreAccessForMcpTokenInRepo,
 } from './mcpRepo';
 import {
@@ -28,9 +25,7 @@ import {
 import {
   MCP_SUPPORTED_SCOPES,
   consumeAndVerifyMcpAuthorizationCode,
-  issueMcpAuthorizationCode,
   issueMcpTokens,
-  normalizeMcpScopes,
   parseClientBasicAuthHeader,
   registerMcpOAuthClient,
   resolveMcpOrigin,
@@ -94,31 +89,9 @@ function setWwwAuthenticateHeader(req: express.Request, res: express.Response) {
   );
 }
 
-function isSameOriginConsentRequest(req: express.Request): boolean {
-  const origin = String(req.headers.origin || '').trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
-    .split(',')[0]
-    .trim();
-  if (origin) {
-    if (!host) return false;
-    try {
-      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-    return true;
-  }
-  const hasCsrfHeader =
-    String(req.headers['x-requested-with'] || '').toLowerCase() === 'xmlhttprequest';
-  return hasCsrfHeader;
-}
-
 export function createMcpRouter(deps: McpRouterDeps): express.Router {
   const router = express.Router();
   const apiOnly = requireHostGroups(['api', 'preview']);
-  const authorizeUiHosts = requireHostGroups(['api', 'app', 'preview']);
 
   // ---------------------------------------------------------------------------
   // 1. Descubrimiento OAuth 2.1 para MCP (RFC 9728 & RFC 8414)
@@ -198,202 +171,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Flujo de Consentimiento del Comerciante (/mcp/oauth/authorize -> API)
-  // ---------------------------------------------------------------------------
-  router.get('/api/mcp/oauth/authorize/context', authorizeUiHosts, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-      const parsed = mcpOAuthAuthorizeQuerySchema.safeParse({
-        client_id: req.query.client_id,
-        redirect_uri: req.query.redirect_uri,
-        response_type: req.query.response_type || 'code',
-        code_challenge: req.query.code_challenge,
-        code_challenge_method: req.query.code_challenge_method || 'S256',
-        state: typeof req.query.state === 'string' ? req.query.state : undefined,
-        scope: typeof req.query.scope === 'string' ? req.query.scope : undefined,
-        resource: typeof req.query.resource === 'string' ? req.query.resource : undefined,
-      });
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Parámetros OAuth PKCE inválidos.',
-        });
-      }
-
-      const clientCheck = verifyRegisteredMcpClient(
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(400).json({ success: false, error: clientCheck.error });
-      }
-
-      const clientSummary = {
-        clientId: clientCheck.client.clientId,
-        clientName: clientCheck.client.name,
-        redirectOrigin: clientCheck.client.redirectOrigin || '',
-        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope),
-      };
-
-      if (!deps.getVerifiedAuth) {
-        return res.status(503).json({
-          success: false,
-          error: 'Servicio de autenticación no disponible.',
-        });
-      }
-
-      const auth = await deps.getVerifiedAuth(req, res);
-      if (!auth?.authenticated || !auth.user) {
-        return res.json({
-          success: true,
-          authenticated: false,
-          client: clientSummary,
-          stores: [],
-        });
-      }
-
-      const cleanEmail = String(auth.dbUser?.email || auth.user.email || '')
-        .trim()
-        .toLowerCase();
-      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
-        userId: auth.user.id,
-        dbUserId: auth.dbUser?.id || null,
-        cleanEmail,
-        isAdmin: Boolean(auth.isAdmin),
-      });
-
-      return res.json({
-        success: true,
-        authenticated: true,
-        user: {
-          email: cleanEmail,
-          fullName: String(auth.dbUser?.fullName || '').trim() || cleanEmail,
-        },
-        client: clientSummary,
-        stores,
-      });
-    } catch (err) {
-      console.error('Error en GET /api/mcp/oauth/authorize/context:', err);
-      return res.status(500).json({
-        success: false,
-        error: 'Error al verificar la solicitud de autorización MCP.',
-      });
-    }
-  });
-
-  router.post('/api/mcp/oauth/authorize/decision', authorizeUiHosts, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-      if (!isSameOriginConsentRequest(req)) {
-        return res.status(403).json({
-          success: false,
-          error: 'Solicitud de autorización rechazada por política de origen.',
-        });
-      }
-
-      if (!deps.getVerifiedAuth) {
-        return res.status(503).json({
-          success: false,
-          error: 'Servicio de autenticación no disponible.',
-        });
-      }
-
-      const auth = await deps.getVerifiedAuth(req, res);
-      if (!auth?.authenticated || !auth.user) {
-        return res.status(401).json({
-          success: false,
-          error: 'Inicia sesión en Lidini para autorizar este conector.',
-        });
-      }
-
-      const parsed = mcpOAuthDecisionSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Datos de autorización inválidos.',
-        });
-      }
-
-      const clientCheck = verifyRegisteredMcpClient(
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(400).json({ success: false, error: clientCheck.error });
-      }
-
-      const target = new URL(parsed.data.redirect_uri);
-      if (parsed.data.action === 'deny') {
-        target.searchParams.set('error', 'access_denied');
-        target.searchParams.set('error_description', 'El usuario denegó el acceso.');
-        if (parsed.data.state) {
-          target.searchParams.set('state', parsed.data.state);
-        }
-        return res.json({ success: true, redirectTo: target.toString() });
-      }
-
-      const cleanEmail = String(auth.dbUser?.email || auth.user.email || '')
-        .trim()
-        .toLowerCase();
-      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
-        userId: auth.user.id,
-        dbUserId: auth.dbUser?.id || null,
-        cleanEmail,
-        isAdmin: Boolean(auth.isAdmin),
-      });
-
-      if (stores.length === 0) {
-        return res.status(403).json({
-          success: false,
-          error: 'No tienes ninguna tienda activa donde seas propietario o administrador.',
-        });
-      }
-
-      const chosenStore = parsed.data.storeId
-        ? stores.find((s) => s.id === parsed.data.storeId)
-        : stores.length === 1
-          ? stores[0]
-          : undefined;
-
-      if (!chosenStore) {
-        return res.status(403).json({
-          success: false,
-          error: 'Selecciona una tienda válida sobre la que tengas permisos de administración.',
-        });
-      }
-
-      const ownerOrDbUserId = String(auth.dbUser?.id || auth.user.id);
-      const issued = issueMcpAuthorizationCode({
-        userId: ownerOrDbUserId,
-        storeId: chosenStore.id,
-        clientId: clientCheck.client.clientId,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope),
-        resource: parsed.data.resource,
-      });
-
-      target.searchParams.set('code', issued.code);
-      if (parsed.data.state) {
-        target.searchParams.set('state', parsed.data.state);
-      }
-
-      return res.json({
-        success: true,
-        redirectTo: target.toString(),
-        store: chosenStore,
-      });
-    } catch (err) {
-      console.error('Error en POST /api/mcp/oauth/authorize/decision:', err);
-      return res.status(500).json({
-        success: false,
-        error: 'Error al procesar la autorización MCP.',
-      });
-    }
-  });
-
-  // ---------------------------------------------------------------------------
-  // 4. Token & Revocation Endpoints (OAuth 2.1 + PKCE)
+  // 3. Token & Revocation Endpoints (OAuth 2.1 + PKCE)
   // ---------------------------------------------------------------------------
   router.options(['/api/mcp/oauth/token', '/api/mcp/oauth/revoke'], apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);

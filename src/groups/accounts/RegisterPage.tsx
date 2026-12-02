@@ -58,15 +58,21 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
         return;
       }
       onRegistered?.();
-      if (redirectTo && redirectTo.startsWith('http')) {
-        window.location.assign(redirectTo);
-        return;
+      if (data.redirectTo && typeof data.redirectTo === 'string') {
+        if (data.redirectTo.startsWith('http')) {
+          window.location.assign(data.redirectTo);
+          return;
+        }
+        if (data.redirectTo.startsWith('/') && !data.redirectTo.startsWith('//')) {
+          if (onNavigate && !data.redirectTo.startsWith('/api/')) {
+            onNavigate(data.redirectTo);
+          } else {
+            window.location.assign(data.redirectTo);
+          }
+          return;
+        }
       }
-      if (data.redirectTo && String(data.redirectTo).startsWith('http')) {
-        window.location.assign(data.redirectTo);
-        return;
-      }
-      if (redirectTo && redirectTo.startsWith('/')) {
+      if (redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')) {
         if (onNavigate && !redirectTo.startsWith('/api/')) {
           onNavigate(redirectTo);
         } else {

@@ -30,7 +30,14 @@ export const SignInPage: React.FC<SignInPageProps> = ({
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const err = new URLSearchParams(window.location.search).get('error');
+    if (err === 'google_session_expired') {
+      return 'Tu sesión de Google venció. Inténtalo nuevamente.';
+    }
+    return null;
+  });
 
   const urls = getClientPlatformUrls();
   const isPreviewHost =
@@ -147,7 +154,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       const currentReturnPath =
         embeddedInAuthorize && typeof window !== 'undefined'
           ? `${window.location.pathname}${window.location.search}`
-          : getExplicitRedirect() || '/settings';
+          : getExplicitRedirect() || workspaceHref;
 
       const res = await fetch('/api/auth/google/start', {
         method: 'POST',
@@ -166,9 +173,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({
         return;
       }
 
-      const fallbackReturn = `${urls.accountsUrl.replace(/\/+$/, '')}${
-        currentReturnPath.startsWith('/') ? currentReturnPath : '/settings'
-      }`;
+      const fallbackReturn = currentReturnPath.startsWith('http')
+        ? currentReturnPath
+        : `${urls.accountsUrl.replace(/\/+$/, '')}${
+            currentReturnPath.startsWith('/') ? currentReturnPath : '/settings'
+          }`;
       const { data: oauthData, error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

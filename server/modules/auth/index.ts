@@ -1,8 +1,6 @@
 import type { PlatformModule } from '../../core';
 import {
   authStoreAccessSummaryToolArgsSchema,
-  loginAuthRequestSchema,
-  registerAuthRequestSchema,
 } from './authSchemas';
 import {
   SELF_PAUSE_REASON,
@@ -24,11 +22,9 @@ import {
   isStoreManagerOrAdmin,
   isStoreOwnerOnly,
   isStoreOwnerOrAdmin,
-  loginUserAndLoadStore,
   logoutAuthSession,
   primeUserCache,
   redactStorePayloadForAccessRole,
-  registerUserAndStore,
 } from './authService';
 import { createAuthRouter, type AuthRouterDeps } from './authRouter';
 
@@ -54,13 +50,9 @@ export {
   isStoreManagerOrAdmin,
   isStoreOwnerOnly,
   isStoreOwnerOrAdmin,
-  loginAuthRequestSchema,
-  loginUserAndLoadStore,
   logoutAuthSession,
   primeUserCache,
   redactStorePayloadForAccessRole,
-  registerAuthRequestSchema,
-  registerUserAndStore,
   type AuthRouterDeps,
 };
 
@@ -89,8 +81,6 @@ export const authModule: PlatformModule = {
     isStoreAdminSuspended,
     redactStorePayloadForAccessRole,
     completePendingStoreForUser,
-    registerUserAndStore,
-    loginUserAndLoadStore,
     getCurrentAuthSession,
     logoutAuthSession,
     getStoreAccessSummaryForAgent,

@@ -21,8 +21,6 @@ export type AppScreen =
   | 'businesses'
   | 'welcome'
   | 'invite'
-  | 'oauth-authorize'
-  | 'mcp-oauth-authorize'
   | 'admin';
 
 export interface UserOnboardingProfileDTO {

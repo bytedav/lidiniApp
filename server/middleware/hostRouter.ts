@@ -45,9 +45,7 @@ function isStaticAssetPath(pathname: string): boolean {
 const ACCOUNTS_ALLOWED_UI_PATHS = new Set([
   '/',
   '/signin',
-  '/login',
   '/register',
-  '/signup',
   '/forgot-password',
   '/reset-password',
   '/verify-email',

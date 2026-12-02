@@ -6,9 +6,6 @@ import {
   acceptStoreInvitationTokenSchema,
   capturePhoneSchema,
   completeStoreRequestSchema,
-  loginAuthRequestSchema,
-  registerAuthRequestSchema,
-  registerUserOnlySchema,
   respondStoreInvitationSchema,
   saveOnboardingProfileSchema,
 } from './authSchemas';
@@ -22,10 +19,7 @@ import {
   getOnboardingStateForUser,
   getStoreInvitationPreviewByToken,
   getVerifiedAuth,
-  loginUserAndLoadStore,
   logoutAuthSession,
-  registerUserAccount,
-  registerUserAndStore,
   respondStoreInvitationForUser,
   saveOnboardingProgressForUser,
 } from './authService';
@@ -51,7 +45,6 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   const {
     prisma,
     enforceIpRateLimit,
-    authRegisterRateLimiter,
     authLoginRateLimiter,
   } = deps;
 
@@ -208,115 +201,6 @@ export function createAuthRouter(deps: AuthRouterDeps) {
       return res
         .status(500)
         .json({ success: false, error: err?.message || 'Error al responder a la invitación.' });
-    }
-  });
-
-  // Auth API: Registro atómico de usuario y tienda con verificación y auto-activación
-  router.post('/api/auth/register', appOrPreview, async (req, res) => {
-    if (
-      !enforceIpRateLimit(
-        authRegisterRateLimiter,
-        req,
-        res,
-        'register',
-        'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
-      )
-    ) {
-      return;
-    }
-    try {
-      const parsed = registerAuthRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res
-          .status(400)
-          .json({ success: false, error: 'Por favor completa todos los campos requeridos.' });
-      }
-
-      const result = await registerUserAndStore({
-        prisma,
-        req,
-        res,
-        body: parsed.data,
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err: any) {
-      console.error('Error in /api/auth/register:', err);
-      return res
-        .status(500)
-        .json({ success: false, error: err?.message || 'Error al registrar comercio' });
-    }
-  });
-
-  // Auth API: Registro exclusivo de usuario (sin crear tienda; la tienda se crea aparte)
-  router.post('/api/auth/register-user', appOrPreview, async (req, res) => {
-    if (
-      !enforceIpRateLimit(
-        authRegisterRateLimiter,
-        req,
-        res,
-        'register',
-        'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
-      )
-    ) {
-      return;
-    }
-    try {
-      const parsed = registerUserOnlySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res
-          .status(400)
-          .json({ success: false, error: 'Por favor completa tu nombre, correo válido y contraseña (mín. 8 caracteres).' });
-      }
-
-      const result = await registerUserAccount({
-        prisma,
-        req,
-        res,
-        body: parsed.data,
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err: any) {
-      console.error('Error in /api/auth/register-user:', err);
-      return res
-        .status(500)
-        .json({ success: false, error: err?.message || 'Error al registrar usuario' });
-    }
-  });
-
-  // Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL (y carga completa de tienda en 1 paso)
-  router.post('/api/auth/login', appOrPreview, async (req, res) => {
-    if (
-      !enforceIpRateLimit(
-        authLoginRateLimiter,
-        req,
-        res,
-        'login',
-        'Demasiados intentos de inicio de sesión. Espera un minuto e intenta nuevamente.'
-      )
-    ) {
-      return;
-    }
-    try {
-      const parsed = loginAuthRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res
-          .status(400)
-          .json({ success: false, error: 'Por favor ingresa tu e-mail y contraseña.' });
-      }
-
-      const result = await loginUserAndLoadStore({
-        prisma,
-        req,
-        res,
-        email: parsed.data.email,
-        password: parsed.data.password,
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err: any) {
-      console.error('Error in /api/auth/login:', err);
-      return res
-        .status(500)
-        .json({ success: false, error: err?.message || 'Error al iniciar sesión' });
     }
   });
 

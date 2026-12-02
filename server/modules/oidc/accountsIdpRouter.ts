@@ -13,6 +13,8 @@ import {
   sealSignedEnvelope,
   verifyTotpCode,
 } from './oidcCrypto';
+import { checkAndSetDistributedDedupKey } from '../../core/distributedStore';
+import { IDP_GOOGLE_HANDOFF_PURPOSE } from '../auth/googleOAuthService';
 import {
   ADMIN_REAUTH_MAX_AGE_SECONDS,
   IDP_SESSION_COOKIE,
@@ -269,6 +271,70 @@ export function createAccountsIdpRouter(deps: OidcRouterDeps): express.Router {
         mfaEnabled: identity.mfaEnabled,
       },
     });
+  });
+
+  // Completa el inicio de sesión con Google en accounts.* cuando el callback de Google corrió en otro subdominio (ej. app.*)
+  router.get('/api/idp/google/complete', accountsOnly, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    const urls = resolvePlatformUrlsForRequest(req);
+    const signinFallback = `${urls.accountsUrl.replace(/\/+$/, '')}/signin?error=google_session_expired`;
+
+    const rawTicket = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+    const ticket = openSignedEnvelope<{
+      jti?: string;
+      userId?: string;
+      next?: string;
+      exp?: number;
+    }>(IDP_GOOGLE_HANDOFF_PURPOSE, rawTicket);
+
+    if (
+      !ticket ||
+      !ticket.jti ||
+      !ticket.userId ||
+      typeof ticket.exp !== 'number' ||
+      ticket.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      return res.redirect(302, signinFallback);
+    }
+
+    const isReplay = await checkAndSetDistributedDedupKey(
+      'idp_google_handoff',
+      ticket.jti,
+      120_000
+    ).catch(() => true);
+    if (isReplay) {
+      return res.redirect(302, signinFallback);
+    }
+
+    const identity = await findUserIdentityByIdInRepo(prisma, ticket.userId);
+    if (!identity || !identity.isActive) {
+      return res.redirect(302, signinFallback);
+    }
+
+    const ip = getRequestClientIp(req);
+    const rawSessionToken = generateRandomToken('ldn_idp_', 36);
+    await createIdpSessionInRepo(prisma, {
+      rawToken: rawSessionToken,
+      userId: identity.id,
+      amr: ['pwd', 'google'],
+      mfaVerifiedAt: null,
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 300) || null,
+      ipHash: hashOidcToken(ip),
+      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS),
+    });
+
+    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+
+    await insertOAuthAuditLogInRepo(prisma, {
+      actorUserId: identity.id,
+      action: 'IDP_GOOGLE_SIGNIN',
+      ip,
+      userAgent: req.headers['user-agent'] || null,
+    });
+
+    const safeNext = validateRedirectToWhitelist(ticket.next, req) || '/settings';
+    return res.redirect(302, safeNext);
   });
 
   router.post('/api/idp/signin', accountsOnly, async (req, res) => {

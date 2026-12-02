@@ -20,10 +20,7 @@ const CustomerOAuthAuthorizeView = React.lazy(() =>
 );
 
 function normalizeAccPath(pathname: string): string {
-  const clean = pathname.replace(/\/+$/, '').toLowerCase() || '/';
-  if (clean === '/login') return '/signin';
-  if (clean === '/signup') return '/register';
-  return clean;
+  return pathname.replace(/\/+$/, '').toLowerCase() || '/';
 }
 
 const ROUTE_META: Record<string, AccountsLeftPanelMeta> = {
