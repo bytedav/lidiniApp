@@ -368,7 +368,8 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
     const clientOrigin =
       typeof req.body?.origin === 'string' ? req.body.origin : undefined;
-    const result = startDirectGoogleOAuth({ req, clientOrigin });
+    const isPopup = typeof req.body?.isPopup === 'boolean' ? req.body.isPopup : false;
+    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup });
     return res.status(result.status).json(result.body);
   });
 

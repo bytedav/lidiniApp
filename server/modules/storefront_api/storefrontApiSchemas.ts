@@ -114,6 +114,64 @@ export const oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
   idToken: z.string().trim().min(20).max(4096),
 });
 
+export const oauthGoogleStartSchema = oauthPkceBaseSchema;
+
+export const storefrontPasswordRegisterSchema = z.object({
+  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
+  password: z
+    .string()
+    .min(8, 'La contraseña debe tener al menos 8 caracteres.')
+    .max(128, 'La contraseña es demasiado larga.'),
+  fullName: z.string().trim().max(120).optional(),
+});
+
+export const storefrontPasswordLoginSchema = z.object({
+  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
+  password: z.string().min(1, 'Ingresa tu contraseña.').max(128),
+});
+
+export const storefrontSetPasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128).optional(),
+  newPassword: z
+    .string()
+    .min(8, 'La nueva contraseña debe tener al menos 8 caracteres.')
+    .max(128, 'La contraseña es demasiado larga.'),
+});
+
+export const oauthPasswordRegisterSchema = oauthPkceBaseSchema.extend({
+  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
+  password: z
+    .string()
+    .min(8, 'La contraseña debe tener al menos 8 caracteres.')
+    .max(128, 'La contraseña es demasiado larga.'),
+  fullName: z.string().trim().max(120).optional(),
+});
+
+export const oauthPasswordLoginSchema = oauthPkceBaseSchema.extend({
+  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
+  password: z.string().min(1, 'Ingresa tu contraseña.').max(128),
+});
+
+export const oauthPasskeyLoginOptionsSchema = oauthPkceBaseSchema.extend({
+  identifier: z.string().trim().max(160).optional(),
+});
+
+export const oauthPasskeyLoginVerifySchema = oauthPkceBaseSchema.extend({
+  challengeId: z.string().trim().min(16).max(256),
+  credential: z.record(z.string(), z.any()),
+});
+
+export const oauthPasskeyRegisterOptionsSchema = z.object({
+  passkeySetupToken: z.string().trim().min(20).max(1024),
+});
+
+export const oauthPasskeyRegisterVerifySchema = z.object({
+  passkeySetupToken: z.string().trim().min(20).max(1024),
+  challengeId: z.string().trim().min(16).max(256),
+  credential: z.record(z.string(), z.any()),
+  friendlyName: z.string().trim().max(80).optional(),
+});
+
 export const oauthTokenExchangeSchema = z.object({
   grant_type: z.literal('authorization_code'),
   code: z.string().trim().min(16).max(256),

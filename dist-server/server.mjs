@@ -1,5 +1,5 @@
 // server.ts
-import express19 from "express";
+import express21 from "express";
 import http from "http";
 import compression from "compression";
 import path5 from "path";
@@ -1089,7 +1089,7 @@ import Fastify from "fastify";
 import fastifyCompress from "@fastify/compress";
 
 // server/modules/admin_saas/adminSaasService.ts
-import { LRUCache as LRUCache5 } from "lru-cache";
+import { LRUCache as LRUCache6 } from "lru-cache";
 
 // server/chatbot/chatbotRealtime.ts
 var SSE_REALTIME_CHANNEL = "lidini:sse:events";
@@ -3905,7 +3905,7 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
         where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
         select: { id: true }
       }) : [];
-      const badZoneIds = new Set(collidingZones.map((z19) => z19.id));
+      const badZoneIds = new Set(collidingZones.map((z21) => z21.id));
       const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
         where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
         select: { id: true }
@@ -3914,23 +3914,23 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
       await tx.shippingZone.deleteMany({ where: { storeId } });
       const zones = buildZones(badZoneIds, badDtIds);
       if (zones.length === 0) return zones;
-      const zoneRows = zones.map((z19) => ({
-        id: z19.id,
+      const zoneRows = zones.map((z21) => ({
+        id: z21.id,
         storeId,
-        name: z19.name,
-        isActive: z19.isActive,
-        regions: z19.regions,
-        sortOrder: z19.sortOrder
+        name: z21.name,
+        isActive: z21.isActive,
+        regions: z21.regions,
+        sortOrder: z21.sortOrder
       }));
       const dtRows = [];
       const spRows = [];
       const phRows = [];
       const slotRows = [];
-      for (const z19 of zones) {
-        for (const dt of z19.deliveryTypes) {
+      for (const z21 of zones) {
+        for (const dt of z21.deliveryTypes) {
           dtRows.push({
             id: dt.id,
-            zoneId: z19.id,
+            zoneId: z21.id,
             template: dt.template,
             customName: dt.customName,
             isReady: dt.isReady,
@@ -4363,11 +4363,11 @@ function normalizeShippingDeliveryTypeForRead(dt) {
 }
 function normalizeShippingZonesForRead(zones) {
   if (!Array.isArray(zones)) return [];
-  return zones.map((z19) => {
-    if (!z19 || typeof z19 !== "object") return z19;
+  return zones.map((z21) => {
+    if (!z21 || typeof z21 !== "object") return z21;
     return {
-      ...z19,
-      deliveryTypes: Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
+      ...z21,
+      deliveryTypes: Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
     };
   });
 }
@@ -4437,8 +4437,8 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     "personalizado"
   ]);
   const validCostModes = /* @__PURE__ */ new Set(["gratis", "fijo", "rango", "transportista"]);
-  const candidateZoneIds = rawZones.map((z19) => String(z19?.id || "").trim()).filter(Boolean);
-  const candidateDtIds = rawZones.flatMap((z19) => Array.isArray(z19?.deliveryTypes) ? z19.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
+  const candidateZoneIds = rawZones.map((z21) => String(z21?.id || "").trim()).filter(Boolean);
+  const candidateDtIds = rawZones.flatMap((z21) => Array.isArray(z21?.deliveryTypes) ? z21.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
   const savedZones = await replaceStoreShippingZonesInTx(
     prisma2,
     storeId,
@@ -4449,15 +4449,15 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
       const usedZoneIds = /* @__PURE__ */ new Set();
       const usedDtIds = /* @__PURE__ */ new Set();
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-        const z19 = rawZones[zIdx];
-        if (!z19) continue;
-        const rawZoneId = String(z19.id || "").trim();
+        const z21 = rawZones[zIdx];
+        if (!z21) continue;
+        const rawZoneId = String(z21.id || "").trim();
         let zoneId = rawZoneId && !badZoneIds.has(rawZoneId) && !usedZoneIds.has(rawZoneId) ? rawZoneId : globalThis.crypto.randomUUID();
         while (badZoneIds.has(zoneId) || usedZoneIds.has(zoneId)) {
           zoneId = globalThis.crypto.randomUUID();
         }
         usedZoneIds.add(zoneId);
-        const dts = Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : [];
+        const dts = Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
@@ -4533,9 +4533,9 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
         }
         normalizedZones.push({
           id: zoneId,
-          name: String(z19.name || "Zona").trim() || "Zona",
-          isActive: z19.isActive !== false,
-          regions: Array.isArray(z19.regions) ? z19.regions.map((r) => String(r)) : [],
+          name: String(z21.name || "Zona").trim() || "Zona",
+          isActive: z21.isActive !== false,
+          regions: Array.isArray(z21.regions) ? z21.regions.map((r) => String(r)) : [],
           sortOrder: zIdx,
           deliveryTypes: normalizedDts
         });
@@ -4544,12 +4544,12 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     }
   );
   return normalizeShippingZonesForRead(
-    savedZones.map((z19) => ({
-      id: z19.id,
-      name: z19.name,
-      isActive: z19.isActive,
-      regions: z19.regions,
-      deliveryTypes: z19.deliveryTypes.map((dt) => ({
+    savedZones.map((z21) => ({
+      id: z21.id,
+      name: z21.name,
+      isActive: z21.isActive,
+      regions: z21.regions,
+      deliveryTypes: z21.deliveryTypes.map((dt) => ({
         ...dt,
         deliverySchedules: dt.schedules.map((sp) => ({
           id: sp.id,
@@ -4635,12 +4635,12 @@ async function getShippingAndPaymentsSummaryForAgent(prisma2, storeId) {
         ranges: (d.ranges || []).map((r) => ({ open: r.open, close: r.close }))
       }))
     },
-    shippingZones: zones.map((z19) => ({
-      id: z19.id,
-      name: z19.name,
-      isActive: z19.isActive,
-      regions: z19.regions,
-      deliveryTypes: z19.deliveryTypes.map((dt) => {
+    shippingZones: zones.map((z21) => ({
+      id: z21.id,
+      name: z21.name,
+      isActive: z21.isActive,
+      regions: z21.regions,
+      deliveryTypes: z21.deliveryTypes.map((dt) => {
         const cleanCustomName = (dt.customName || "").trim();
         const fallbackName = DEFAULT_COURIER_CUSTOM_NAMES[dt.template] || (dt.template === "motorizado" ? "Motorizado" : dt.template === "recojo_tienda" ? "Recojo en tienda" : dt.template);
         return {
@@ -5166,11 +5166,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     recojo_tienda: "Recojo en tienda",
     personalizado: "Env\xEDo personalizado"
   };
-  const shippingZones = rawZones.filter((z19) => z19 && z19.isActive !== false).map((z19) => ({
-    id: String(z19.id || ""),
-    name: String(z19.name || "Zona").trim(),
-    regions: Array.isArray(z19.regions) ? z19.regions.map(String) : [],
-    deliveryTypes: (Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
+  const shippingZones = rawZones.filter((z21) => z21 && z21.isActive !== false).map((z21) => ({
+    id: String(z21.id || ""),
+    name: String(z21.name || "Zona").trim(),
+    regions: Array.isArray(z21.regions) ? z21.regions.map(String) : [],
+    deliveryTypes: (Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
       const tpl = String(dt.template || "personalizado");
       const isPickup = tpl === "recojo_tienda";
       const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
@@ -5216,7 +5216,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
         }))
       };
     })
-  })).filter((z19) => z19.deliveryTypes.length > 0);
+  })).filter((z21) => z21.deliveryTypes.length > 0);
   const rawPayCfg = fullStore?.paymentConfig;
   const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : []).filter((m) => m && m.isActive !== false && m.name).map((m) => ({
     id: String(m.id || m.methodKey || ""),
@@ -5302,11 +5302,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
 }
 function buildCompactStoreSummaryForPrompt(ctx) {
   const pickupPoints = [];
-  for (const z19 of ctx.shippingZones || []) {
-    for (const dt of z19.deliveryTypes || []) {
+  for (const z21 of ctx.shippingZones || []) {
+    for (const dt of z21.deliveryTypes || []) {
       if (dt.template === "recojo_tienda" || dt.pickupAddress || dt.pickupPointName) {
         pickupPoints.push({
-          name: dt.pickupPointName || dt.label || z19.name,
+          name: dt.pickupPointName || dt.label || z21.name,
           address: dt.pickupAddress || ctx.address || "",
           promise: dt.pickupPromiseText || "",
           hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.isOpen !== void 0 ? h.isOpen : h.enabled).length : 0
@@ -9055,13 +9055,13 @@ function getCanonicalPaymentLabels(ctx, allowOnlineOverride) {
 }
 function getCanonicalDeliveryOptions(ctx) {
   const flat = [];
-  for (const z19 of ctx.shippingZones || []) {
-    for (const dt of z19.deliveryTypes || []) {
+  for (const z21 of ctx.shippingZones || []) {
+    for (const dt of z21.deliveryTypes || []) {
       flat.push({
         optionLabel: dt.label,
-        zoneId: z19.id,
-        zoneName: z19.name,
-        regions: Array.isArray(z19.regions) ? z19.regions : [],
+        zoneId: z21.id,
+        zoneName: z21.name,
+        regions: Array.isArray(z21.regions) ? z21.regions : [],
         dt
       });
     }
@@ -10035,8 +10035,8 @@ function collectAllowedContextUrls(ctx) {
       if (img) urls.push(img);
     }
   }
-  for (const z19 of ctx.shippingZones || []) {
-    for (const dt of z19.deliveryTypes || []) {
+  for (const z21 of ctx.shippingZones || []) {
+    for (const dt of z21.deliveryTypes || []) {
       if (dt.pickupMapsUrl) urls.push(dt.pickupMapsUrl);
     }
   }
@@ -10670,7 +10670,7 @@ ${otherNodes.map(formatNodeSummary).join("\n")}`
   const handoffIdHint = handoffNode?.id || "derivacion";
   const isAntiSpamEnabled = messagesCfg?.antiSpamEnabled !== false;
   const onlinePaymentAllowedForTurn = activeCheckoutVar ? Boolean(activeCheckoutVar.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
-  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z19) => z19.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
+  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z21) => z21.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
   const dynamicPayHint = [
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...onlinePaymentAllowedForTurn ? ["Mercado Pago"] : []
@@ -13756,9 +13756,9 @@ async function generateAiReminderMessage(params) {
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected ? ["Mercado Pago"] : []
   ];
-  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z19) => ({
-    zone: z19.name,
-    methods: z19.deliveryTypes.map((d) => ({
+  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z21) => ({
+    zone: z21.name,
+    methods: z21.deliveryTypes.map((d) => ({
       label: d.label,
       costMode: d.costMode,
       fixedCost: d.fixedCost,
@@ -18024,7 +18024,11 @@ var envBaseSchema = z4.object({
   CLOUDFLARE_API_TOKEN: optionalString(),
   CLOUDFLARE_ZONE_ID: optionalString(),
   CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? "origin.lidini.com"),
-  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com")
+  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com"),
+  // Storefront Headless & Customer Auth (opcionales)
+  CUSTOMER_JWT_SECRET: optionalString(),
+  RESEND_API_KEY: optionalString(),
+  RESEND_FROM_EMAIL: optionalString()
 });
 function validateEnv(rawEnv = process.env, options) {
   const isStrict = Boolean(options?.strict ?? rawEnv.NODE_ENV === "production");
@@ -24449,7 +24453,7 @@ var shippingPaymentsModule = {
             error: "STORE_NOT_FOUND"
           };
         }
-        const activeZones = data.shippingZones.filter((z19) => z19.isActive).length;
+        const activeZones = data.shippingZones.filter((z21) => z21.isActive).length;
         const activePayMethods = data.payments.manualMethods.filter((m) => m.isActive).length;
         return {
           success: true,
@@ -26125,7 +26129,23 @@ async function extractVerifiedUser(req, res) {
     (k) => k.startsWith("sb-") || k.includes("auth-token") || k.includes("supabase")
   );
   const authHeader = req.headers.authorization;
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
+  const rawBearer = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
+  let bearerToken = rawBearer;
+  if (bearerToken && (bearerToken.startsWith("pk_live_") || bearerToken.startsWith("sk_live_") || bearerToken.startsWith("ldn_live_"))) {
+    bearerToken = "";
+  } else if (bearerToken && bearerToken.split(".").length === 3) {
+    try {
+      const payloadJson = Buffer.from(
+        bearerToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
+        "base64"
+      ).toString("utf8");
+      const parsedPayload = JSON.parse(payloadJson);
+      if (parsedPayload?.aud === "lidini-storefront-customer") {
+        bearerToken = "";
+      }
+    } catch {
+    }
+  }
   if (!hasAuthCookie && !bearerToken) {
     return null;
   }
@@ -26184,7 +26204,7 @@ function createApiAuthContextMiddleware() {
       "Cache-Control",
       isCacheablePublicGet ? "public, max-age=15, stale-while-revalidate=30" : "no-store"
     );
-    if (p === "/auth/login" || p === "/auth/register" || p === "/auth/register-user" || p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/") {
+    if (p === "/auth/login" || p === "/auth/register" || p === "/auth/register-user" || p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/" || p.startsWith("/storefront/") || p === "/mcp" || p.startsWith("/mcp/")) {
       return next();
     }
     try {
@@ -27973,7 +27993,7 @@ function serializePublicStorefront(store) {
   } = store;
   const activePublicPromotions = Array.isArray(rawPromotions) ? rawPromotions.filter((p) => p && p.isActive !== false) : [];
   const activePublicZones = normalizeShippingZonesForRead(
-    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z19) => z19 && z19.isActive !== false) : []
+    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z21) => z21 && z21.isActive !== false) : []
   );
   const sanitizedPublicPaymentConfig = rawPaymentConfig ? {
     onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
@@ -28235,7 +28255,7 @@ async function getMiWebLiveContext(prisma2, storeId) {
   const outOfStockCount = visibleProds.filter((p) => p.productType === "Sin stock:").length;
   const consultCount = visibleProds.filter((p) => p.productType === "A consultar:").length;
   const deliveryTypesCount = shippingZonesList.reduce(
-    (sum, z19) => sum + (z19.deliveryTypes?.length || 0),
+    (sum, z21) => sum + (z21.deliveryTypes?.length || 0),
     0
   );
   const promoCodes = promotionsList.map((pr) => pr.code ? String(pr.code).trim().toUpperCase() : "").filter(Boolean);
@@ -29246,6 +29266,9 @@ var STORE_WORKSPACE_SQL = `
         'name', ak.name,
         'prefix', ak.prefix,
         'secretPreview', ak."secretPreview",
+        'keyType', ak."keyType"::text,
+        'publicKey', CASE WHEN ak."keyType" = 'publishable' THEN ak."publicKey" ELSE NULL END,
+        'allowedOrigins', CASE WHEN ak."keyType" = 'publishable' THEN COALESCE(ak."allowedOrigins", ARRAY[]::TEXT[]) ELSE ARRAY[]::TEXT[] END,
         'scope', ak.scope,
         'active', ak.active,
         'lastUsedAt', CASE WHEN ak."lastUsedAt" IS NOT NULL THEN to_char(ak."lastUsedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
@@ -29905,6 +29928,9 @@ async function findFullStoreBySlugPrismaFallback(prisma2, cleanSlug) {
           name: true,
           prefix: true,
           secretPreview: true,
+          keyType: true,
+          publicKey: true,
+          allowedOrigins: true,
           scope: true,
           active: true,
           lastUsedAt: true,
@@ -30048,6 +30074,9 @@ async function findStoreSectionsBySlugPrismaFallback(prisma2, cleanSlug, section
         name: true,
         prefix: true,
         secretPreview: true,
+        keyType: true,
+        publicKey: true,
+        allowedOrigins: true,
         scope: true,
         active: true,
         lastUsedAt: true,
@@ -30243,7 +30272,13 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
           }) : Promise.resolve([]),
           params.apiKeys !== void 0 ? tx.storeApiKey.findMany({
             where: { storeId: params.storeId },
-            select: { id: true, keyHash: true }
+            select: {
+              id: true,
+              keyHash: true,
+              keyType: true,
+              publicKey: true,
+              allowedOrigins: true
+            }
           }) : Promise.resolve([]),
           hasStorePatch ? tx.store.update({
             where: { id: params.storeId },
@@ -30364,12 +30399,16 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
           }
         }
         if (params.apiKeys !== void 0) {
-          const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
+          const existingById = new Map(existingKeys.map((k) => [k.id, k]));
           await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
           if (params.apiKeys.length > 0) {
             const toInsert = params.apiKeys.map((ak) => {
-              const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || "" : "");
+              const prev = ak.id ? existingById.get(ak.id) : void 0;
+              const resolvedHash = ak.keyHash || prev?.keyHash || "";
               if (!resolvedHash && !ak.secretPreview) return null;
+              const resolvedKeyType = ak.keyType === "publishable" || prev?.keyType === "publishable" || String(ak.prefix || "").startsWith("pk_live_") ? "publishable" : "secret";
+              const resolvedPublicKey = resolvedKeyType === "publishable" ? ak.publicKey ?? prev?.publicKey ?? null : null;
+              const resolvedAllowedOrigins = resolvedKeyType === "publishable" ? ak.allowedOrigins !== void 0 ? ak.allowedOrigins : prev?.allowedOrigins || [] : [];
               return {
                 ...ak.id ? { id: ak.id } : {},
                 storeId: params.storeId,
@@ -30377,6 +30416,9 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
                 prefix: ak.prefix,
                 secretPreview: ak.secretPreview,
                 keyHash: resolvedHash,
+                keyType: resolvedKeyType,
+                publicKey: resolvedPublicKey,
+                allowedOrigins: resolvedAllowedOrigins,
                 scope: ak.scope,
                 active: ak.active,
                 lastUsedAt: ak.lastUsedAt ?? null
@@ -30838,6 +30880,42 @@ function filterActiveStoreIntegrations(integrations) {
     return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
   });
 }
+function normalizeAllowedOriginUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s === "*" || s.includes("*")) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (u.protocol === "http:") {
+      const host = u.hostname.toLowerCase();
+      const isLocal = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+      if (!isLocal) return null;
+    }
+    return u.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+function normalizeAllowedOriginsList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  return Array.from(
+    new Set(
+      rawList.map((item) => normalizeAllowedOriginUrl(item)).filter((v) => Boolean(v))
+    )
+  ).slice(0, 30);
+}
+function sanitizeApiKeysForRead(rawKeys) {
+  if (!Array.isArray(rawKeys)) return [];
+  return rawKeys.map((ak) => {
+    const isPublishable = ak?.keyType === "publishable" || String(ak?.prefix || "").startsWith("pk_live_");
+    return {
+      ...ak,
+      keyType: isPublishable ? "publishable" : "secret",
+      publicKey: isPublishable ? ak?.publicKey || null : null,
+      allowedOrigins: isPublishable ? normalizeAllowedOriginsList(ak?.allowedOrigins) : []
+    };
+  });
+}
 var PLACEHOLDER_OWNER_EMAIL = "contacto@lidini.com";
 var GENERIC_OWNER_NAMES = /* @__PURE__ */ new Set(["mi tienda", "administrador", "propietario", ""]);
 function normalizeWorkspaceMembersForRead(rawMembers, storeInfo, ownerUser) {
@@ -31017,7 +31095,7 @@ function mapSqlRowToFullStore(r) {
     members: normalizeWorkspaceMembersForRead(r.members, r.store, r.ownerUser),
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
-    apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
+    apiKeys: sanitizeApiKeysForRead(r.apiKeys),
     integrations: filterActiveStoreIntegrations(r.integrations),
     domains: Array.isArray(r.domains) ? r.domains : []
   };
@@ -31088,6 +31166,7 @@ async function fetchFullStoreBySlug(prisma2, cleanSlug) {
           planKey: fallbackStore.subscription.planConfig?.planKey
         } : null,
         members: normalizeWorkspaceMembersForRead(fallbackStore.members, fallbackStore, ownerUser),
+        apiKeys: sanitizeApiKeysForRead(fallbackStore.apiKeys),
         integrations: filterActiveStoreIntegrations(fallbackStore.integrations)
       };
       primeFullStoreCache(result, key);
@@ -31187,7 +31266,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         );
         partial.mayaNumbers = Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [];
         partial.billingCards = Array.isArray(r.billingCards) ? r.billingCards : [];
-        partial.apiKeys = Array.isArray(r.apiKeys) ? r.apiKeys : [];
+        partial.apiKeys = sanitizeApiKeysForRead(r.apiKeys);
         partial.integrations = filterActiveStoreIntegrations(r.integrations);
       }
       storeSectionsCache.setSync(cacheKey, {
@@ -31276,7 +31355,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         partial.members = normalizeWorkspaceMembersForRead(safeFb.members, safeFb, ownerUser);
         partial.mayaNumbers = Array.isArray(safeFb.mayaNumbers) ? safeFb.mayaNumbers : [];
         partial.billingCards = Array.isArray(safeFb.billingCards) ? safeFb.billingCards : [];
-        partial.apiKeys = Array.isArray(safeFb.apiKeys) ? safeFb.apiKeys : [];
+        partial.apiKeys = sanitizeApiKeysForRead(safeFb.apiKeys);
         partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
       }
       storeSectionsCache.setSync(cacheKey, {
@@ -31836,18 +31915,29 @@ async function saveStoreWorkspaceSettings(params) {
   }).filter((bc) => bc.last4.length === 4 && Boolean(bc.expiry)) : void 0;
   const apiKeys = Array.isArray(payload.apiKeys) ? payload.apiKeys.map((ak) => {
     const rawSecret = String(ak?.rawKey || ak?.secret || ak?.key || "").trim();
-    const keyHash = rawSecret ? createHash("sha256").update(rawSecret).digest("hex") : "";
-    const derivedPrefix = rawSecret ? rawSecret.slice(0, 12) : String(ak?.prefix || ak?.keyPrefix || "sk_live_").trim().slice(0, 20);
-    const derivedPreview = rawSecret ? `${rawSecret.slice(0, 10)}...${rawSecret.slice(-4)}` : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
+    const candidatePub = typeof ak?.publicKey === "string" && ak.publicKey.trim().startsWith("pk_live_") ? ak.publicKey.trim() : "";
+    const isPublishable = ak?.keyType === "publishable" || rawSecret.startsWith("pk_live_") || String(ak?.prefix || ak?.keyPrefix || "").startsWith("pk_live_") || Boolean(candidatePub);
+    const keyType = isPublishable ? "publishable" : "secret";
+    const effectiveRawForHash = rawSecret || (isPublishable && candidatePub ? candidatePub : "");
+    const keyHash = effectiveRawForHash ? createHash("sha256").update(effectiveRawForHash).digest("hex") : "";
+    const derivedPrefix = effectiveRawForHash ? effectiveRawForHash.slice(0, 12) : String(ak?.prefix || ak?.keyPrefix || (isPublishable ? "pk_live_" : "sk_live_")).trim().slice(0, 20);
+    const derivedPreview = effectiveRawForHash ? `${effectiveRawForHash.slice(0, 10)}...${effectiveRawForHash.slice(-4)}` : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
+    const publicKey = keyType === "publishable" ? rawSecret.startsWith("pk_live_") ? rawSecret : candidatePub || void 0 : null;
+    const allowedOrigins = keyType === "publishable" ? ak?.allowedOrigins !== void 0 ? normalizeAllowedOriginsList(ak.allowedOrigins) : void 0 : [];
     const parsedLastUsed = ak?.lastUsedAt ? new Date(ak.lastUsedAt) : null;
     const validLastUsed = parsedLastUsed && !Number.isNaN(parsedLastUsed.getTime()) ? parsedLastUsed : null;
     return {
       id: typeof ak?.id === "string" && ak.id.trim() ? ak.id.trim() : void 0,
-      name: String(ak?.name || "API Key").trim().slice(0, 80),
-      prefix: derivedPrefix || "sk_live_",
+      name: String(ak?.name || (isPublishable ? "Storefront Headless" : "API Key")).trim().slice(0, 80),
+      prefix: derivedPrefix || (isPublishable ? "pk_live_" : "sk_live_"),
       secretPreview: derivedPreview,
       keyHash,
-      scope: String(ak?.scope || "Lectura y escritura").trim().slice(0, 60),
+      keyType,
+      ...publicKey !== void 0 ? { publicKey } : {},
+      ...allowedOrigins !== void 0 ? { allowedOrigins } : {},
+      scope: String(
+        ak?.scope || (isPublishable ? "Storefront p\xFAblico" : "Lectura y escritura")
+      ).trim().slice(0, 60),
       active: ak?.active !== void 0 ? Boolean(ak.active) : ak?.isActive !== false,
       lastUsedAt: validLastUsed
     };
@@ -32186,13 +32276,4664 @@ var authStoreAccessSummaryToolArgsSchema = z8.object({});
 import { Router } from "express";
 
 // server/modules/auth/googleOAuthService.ts
-import crypto11 from "node:crypto";
+import crypto13 from "node:crypto";
+import { LRUCache as LRUCache5 } from "lru-cache";
+
+// server/modules/storefront_api/storefrontApiRepo.ts
+async function findPublishableApiKeyInRepo(prisma2, rawKey, keyHash) {
+  return measureDb(
+    "storefrontApiRepo.findPublishableApiKey",
+    () => prisma2.storeApiKey.findFirst({
+      where: {
+        keyType: "publishable",
+        active: true,
+        OR: [{ publicKey: rawKey }, { keyHash }]
+      },
+      select: {
+        id: true,
+        storeId: true,
+        name: true,
+        prefix: true,
+        publicKey: true,
+        allowedOrigins: true,
+        lastUsedAt: true,
+        store: {
+          select: {
+            id: true,
+            username: true,
+            userId: true,
+            businessName: true,
+            logoUrl: true,
+            currency: true,
+            country: true,
+            isDisabled: true,
+            deletedAt: true,
+            moduleMayoristas: true
+          }
+        }
+      }
+    })
+  );
+}
+async function touchApiKeyLastUsedInRepo(prisma2, keyId) {
+  await prisma2.storeApiKey.update({
+    where: { id: keyId },
+    data: { lastUsedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function findStoreChatbotInstanceInRepo(prisma2, storeId) {
+  return measureDb(
+    "storefrontApiRepo.findStoreChatbotInstance",
+    () => prisma2.chatbotConfig.findUnique({
+      where: { storeId },
+      select: {
+        evolutionInstanceName: true,
+        channelStatus: true
+      }
+    })
+  );
+}
+async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
+  return measureDb("storefrontApiRepo.listProducts", async () => {
+    const cleanSearch = (opts.search || "").trim();
+    const cleanCategory = (opts.category || "").trim();
+    const products = await prisma2.product.findMany({
+      where: {
+        storeId,
+        isArchived: false,
+        productType: { not: "Oculto:" },
+        ...opts.featuredOnly ? { isFeatured: true } : {},
+        ...cleanCategory ? {
+          category: {
+            name: { equals: cleanCategory, mode: "insensitive" }
+          }
+        } : {},
+        ...cleanSearch ? {
+          OR: [
+            { name: { contains: cleanSearch, mode: "insensitive" } },
+            { description: { contains: cleanSearch, mode: "insensitive" } },
+            { sku: { contains: cleanSearch, mode: "insensitive" } }
+          ]
+        } : {}
+      },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        storeId: true,
+        categoryId: true,
+        name: true,
+        price: true,
+        previousPrice: true,
+        description: true,
+        images: true,
+        productType: true,
+        isAvailable: true,
+        hasStock: true,
+        stockQuantity: true,
+        manageStock: true,
+        isFeatured: true,
+        badges: true,
+        sku: true,
+        weight: true,
+        width: true,
+        height: true,
+        depth: true,
+        wholesaleMinQuantity: true,
+        wholesaleMinMessage: true,
+        wholesaleSumVariants: true,
+        sortOrder: true,
+        createdAt: true,
+        category: { select: { id: true, name: true, sortOrder: true } },
+        variants: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            title: true,
+            isRequired: true,
+            selectionType: true,
+            minSelections: true,
+            maxSelections: true,
+            sortOrder: true,
+            options: {
+              where: { visible: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                name: true,
+                price: true,
+                hasStock: true,
+                stockQuantity: true,
+                manageStock: true,
+                imageUrl: true,
+                sortOrder: true
+              }
+            }
+          }
+        },
+        wholesaleTiers: {
+          orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
+          select: {
+            id: true,
+            minQuantity: true,
+            unitPrice: true,
+            sortOrder: true
+          }
+        }
+      }
+    });
+    const categories = await prisma2.category.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: "asc" },
+      select: {
+        id: true,
+        name: true,
+        sortOrder: true,
+        isVisible: true,
+        imageUrl: true
+      }
+    });
+    return { products, categories };
+  });
+}
+async function findStorefrontProductByIdInRepo(prisma2, storeId, productId) {
+  return measureDb(
+    "storefrontApiRepo.findProductById",
+    () => prisma2.product.findFirst({
+      where: {
+        id: productId,
+        storeId,
+        isArchived: false,
+        productType: { not: "Oculto:" }
+      },
+      select: {
+        id: true,
+        storeId: true,
+        categoryId: true,
+        name: true,
+        price: true,
+        previousPrice: true,
+        description: true,
+        images: true,
+        productType: true,
+        isAvailable: true,
+        hasStock: true,
+        stockQuantity: true,
+        manageStock: true,
+        isFeatured: true,
+        badges: true,
+        sku: true,
+        weight: true,
+        width: true,
+        height: true,
+        depth: true,
+        wholesaleMinQuantity: true,
+        wholesaleMinMessage: true,
+        wholesaleSumVariants: true,
+        sortOrder: true,
+        createdAt: true,
+        category: { select: { id: true, name: true, sortOrder: true } },
+        variants: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            title: true,
+            isRequired: true,
+            selectionType: true,
+            minSelections: true,
+            maxSelections: true,
+            sortOrder: true,
+            options: {
+              where: { visible: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                name: true,
+                price: true,
+                hasStock: true,
+                stockQuantity: true,
+                manageStock: true,
+                imageUrl: true,
+                sortOrder: true
+              }
+            }
+          }
+        },
+        wholesaleTiers: {
+          orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
+          select: {
+            id: true,
+            minQuantity: true,
+            unitPrice: true,
+            sortOrder: true
+          }
+        }
+      }
+    })
+  );
+}
+async function createOtpChallengeInRepo(prisma2, data) {
+  return measureDb("storefrontApiRepo.createOtpChallenge", async () => {
+    await prisma2.customerOtpChallenge.updateMany({
+      where: {
+        storeId: data.storeId,
+        channel: data.channel,
+        destination: data.destination,
+        consumedAt: null
+      },
+      data: { consumedAt: /* @__PURE__ */ new Date() }
+    });
+    return prisma2.customerOtpChallenge.create({
+      data: {
+        storeId: data.storeId,
+        channel: data.channel,
+        destination: data.destination,
+        codeHash: data.codeHash,
+        maxAttempts: data.maxAttempts ?? 5,
+        expiresAt: data.expiresAt,
+        ipHash: data.ipHash ?? null
+      },
+      select: { id: true, expiresAt: true }
+    });
+  });
+}
+async function invalidateOtpChallengeInRepo(prisma2, challengeId) {
+  await prisma2.customerOtpChallenge.update({
+    where: { id: challengeId },
+    data: { consumedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.verifyAndConsumeOtpChallenge",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const latest = await tx.customerOtpChallenge.findFirst({
+        where: {
+          storeId: params.storeId,
+          channel: params.channel,
+          destination: params.destination,
+          consumedAt: null
+        },
+        orderBy: { createdAt: "desc" }
+      });
+      if (!latest) return { status: "invalid" };
+      if (latest.expiresAt <= now) return { status: "expired" };
+      if (latest.attempts >= latest.maxAttempts) return { status: "exhausted" };
+      if (latest.codeHash === params.codeHash) {
+        const consumed = await tx.customerOtpChallenge.updateMany({
+          where: {
+            id: latest.id,
+            consumedAt: null,
+            expiresAt: { gt: now },
+            attempts: { lt: latest.maxAttempts }
+          },
+          data: { consumedAt: now }
+        });
+        return consumed.count === 1 ? { status: "verified" } : { status: "invalid" };
+      }
+      const bumped = await tx.customerOtpChallenge.updateMany({
+        where: {
+          id: latest.id,
+          consumedAt: null,
+          attempts: { lt: latest.maxAttempts }
+        },
+        data: { attempts: { increment: 1 } }
+      });
+      if (bumped.count === 0 || latest.attempts + 1 >= latest.maxAttempts) {
+        await tx.customerOtpChallenge.updateMany({
+          where: { id: latest.id, consumedAt: null },
+          data: { consumedAt: now }
+        });
+        return { status: "exhausted" };
+      }
+      return { status: "invalid" };
+    })
+  );
+}
+async function upsertCustomerAccountFromAuthInRepo(prisma2, input) {
+  return measureDb(
+    "storefrontApiRepo.upsertCustomerAccount",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      let existing = null;
+      if (input.googleSub) {
+        existing = await tx.customerAccount.findUnique({
+          where: { googleSub: input.googleSub }
+        });
+      }
+      if (!existing && input.emailNormalized) {
+        existing = await tx.customerAccount.findUnique({
+          where: { emailNormalized: input.emailNormalized }
+        });
+      }
+      if (!existing && input.phone) {
+        existing = await tx.customerAccount.findUnique({
+          where: { phone: input.phone }
+        });
+      }
+      if (existing) {
+        const patch = {};
+        if (input.phone && !existing.phone) patch.phone = input.phone;
+        if (input.markPhoneVerified && input.phone && (!existing.phoneVerifiedAt || existing.phone === input.phone)) {
+          patch.phoneVerifiedAt = existing.phoneVerifiedAt || now;
+        }
+        if (input.emailNormalized && !existing.emailNormalized) {
+          patch.emailNormalized = input.emailNormalized;
+        }
+        if (input.markEmailVerified && input.emailNormalized && (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized)) {
+          patch.emailVerifiedAt = existing.emailVerifiedAt || now;
+        }
+        if (input.googleSub && !existing.googleSub) patch.googleSub = input.googleSub;
+        if (input.fullName && !String(existing.fullName || "").trim()) {
+          patch.fullName = input.fullName.trim();
+        }
+        if (input.avatarUrl && !existing.avatarUrl) {
+          patch.avatarUrl = input.avatarUrl;
+        }
+        if (Object.keys(patch).length > 0) {
+          return tx.customerAccount.update({
+            where: { id: existing.id },
+            data: patch
+          });
+        }
+        return existing;
+      }
+      return tx.customerAccount.create({
+        data: {
+          phone: input.phone || null,
+          phoneVerifiedAt: input.markPhoneVerified && input.phone ? now : null,
+          emailNormalized: input.emailNormalized || null,
+          emailVerifiedAt: input.markEmailVerified && input.emailNormalized ? now : null,
+          googleSub: input.googleSub || null,
+          fullName: String(input.fullName || "").trim(),
+          avatarUrl: input.avatarUrl || null
+        }
+      });
+    })
+  );
+}
+async function ensureStoreCustomerLinkedInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.ensureStoreCustomerLinked",
+    () => prisma2.$transaction(async (tx) => {
+      const linked = await tx.storeCustomer.findUnique({
+        where: {
+          storeId_customerAccountId: {
+            storeId: params.storeId,
+            customerAccountId: params.customerAccountId
+          }
+        }
+      });
+      if (linked) {
+        const patch = { lastActivityAt: /* @__PURE__ */ new Date() };
+        if (params.name && !String(linked.name || "").trim()) patch.name = params.name.trim();
+        if (params.phone && !String(linked.phone || "").trim()) patch.phone = params.phone;
+        if (params.email && !String(linked.email || "").trim()) patch.email = params.email;
+        return tx.storeCustomer.update({
+          where: { id: linked.id },
+          data: patch
+        });
+      }
+      const phoneDigits = String(params.phone || "").replace(/\D/g, "");
+      const cleanEmail = String(params.email || "").trim().toLowerCase();
+      let candidate = null;
+      if (phoneDigits.length >= 7) {
+        candidate = await tx.storeCustomer.findFirst({
+          where: {
+            storeId: params.storeId,
+            customerAccountId: null,
+            OR: [
+              { phone: phoneDigits },
+              { phone: `+${phoneDigits}` },
+              ...phoneDigits.length > 8 ? [{ phone: { endsWith: phoneDigits.slice(-9) } }] : []
+            ]
+          },
+          orderBy: { createdAt: "asc" }
+        });
+      }
+      if (!candidate && cleanEmail) {
+        candidate = await tx.storeCustomer.findFirst({
+          where: {
+            storeId: params.storeId,
+            customerAccountId: null,
+            email: { equals: cleanEmail, mode: "insensitive" }
+          },
+          orderBy: { createdAt: "asc" }
+        });
+      }
+      if (candidate) {
+        return tx.storeCustomer.update({
+          where: { id: candidate.id },
+          data: {
+            customerAccountId: params.customerAccountId,
+            lastActivityAt: /* @__PURE__ */ new Date(),
+            ...params.name && !String(candidate.name || "").trim() ? { name: params.name.trim() } : {},
+            ...phoneDigits && !String(candidate.phone || "").trim() ? { phone: phoneDigits } : {},
+            ...cleanEmail && !String(candidate.email || "").trim() ? { email: cleanEmail } : {}
+          }
+        });
+      }
+      return tx.storeCustomer.create({
+        data: {
+          storeId: params.storeId,
+          customerAccountId: params.customerAccountId,
+          name: String(params.name || "").trim() || "Cliente web",
+          phone: phoneDigits || null,
+          email: cleanEmail || null,
+          channel: "whatsapp",
+          optInStatus: "sin_confirmar",
+          optInSource: "storefront_api",
+          lastActivityAt: /* @__PURE__ */ new Date()
+        }
+      });
+    })
+  );
+}
+async function createCustomerSessionInRepo(prisma2, data) {
+  return measureDb(
+    "storefrontApiRepo.createSession",
+    () => prisma2.customerSession.create({
+      data: {
+        tokenHash: data.tokenHash,
+        customerAccountId: data.customerAccountId,
+        storeId: data.storeId,
+        expiresAt: data.expiresAt,
+        userAgent: data.userAgent ?? null,
+        ipHash: data.ipHash ?? null
+      },
+      select: { id: true, expiresAt: true }
+    })
+  );
+}
+async function rotateCustomerSessionAtomicInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.rotateSession",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const existing = await tx.customerSession.findFirst({
+        where: {
+          tokenHash: params.oldTokenHash,
+          storeId: params.storeId
+        },
+        include: {
+          customerAccount: true
+        }
+      });
+      if (!existing || existing.revokedAt || existing.expiresAt <= now) {
+        return null;
+      }
+      const revoked = await tx.customerSession.updateMany({
+        where: {
+          id: existing.id,
+          revokedAt: null
+        },
+        data: { revokedAt: now }
+      });
+      if (revoked.count !== 1) return null;
+      await tx.customerSession.create({
+        data: {
+          tokenHash: params.newTokenHash,
+          customerAccountId: existing.customerAccountId,
+          storeId: params.storeId,
+          expiresAt: params.newExpiresAt,
+          userAgent: params.userAgent ?? null,
+          ipHash: params.ipHash ?? null
+        }
+      });
+      return existing.customerAccount;
+    })
+  );
+}
+async function revokeCustomerSessionByHashInRepo(prisma2, tokenHash, storeId) {
+  await prisma2.customerSession.updateMany({
+    where: {
+      tokenHash,
+      storeId,
+      revokedAt: null
+    },
+    data: { revokedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function findCustomerProfileInRepo(prisma2, customerAccountId, storeId) {
+  return measureDb("storefrontApiRepo.findCustomerProfile", async () => {
+    const [account, storeCustomer] = await Promise.all([
+      prisma2.customerAccount.findUnique({
+        where: { id: customerAccountId },
+        select: {
+          id: true,
+          phone: true,
+          phoneVerifiedAt: true,
+          emailNormalized: true,
+          emailVerifiedAt: true,
+          fullName: true,
+          avatarUrl: true,
+          createdAt: true
+        }
+      }),
+      prisma2.storeCustomer.findUnique({
+        where: {
+          storeId_customerAccountId: { storeId, customerAccountId }
+        },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          docType: true,
+          docNumber: true,
+          ordersCount: true,
+          totalSpent: true,
+          lastOrderAt: true
+        }
+      })
+    ]);
+    return { account, storeCustomer };
+  });
+}
+async function updateCustomerProfileInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.updateCustomerProfile",
+    () => prisma2.$transaction(async (tx) => {
+      const accountPatch = {};
+      if (params.fullName !== void 0) accountPatch.fullName = params.fullName;
+      if (Object.keys(accountPatch).length > 0) {
+        await tx.customerAccount.update({
+          where: { id: params.customerAccountId },
+          data: accountPatch
+        });
+      }
+      const scPatch = { lastActivityAt: /* @__PURE__ */ new Date() };
+      if (params.fullName !== void 0) scPatch.name = params.fullName;
+      if (params.email !== void 0) scPatch.email = params.email.toLowerCase();
+      if (params.phone !== void 0) scPatch.phone = params.phone;
+      if (params.docType !== void 0) scPatch.docType = params.docType;
+      if (params.docNumber !== void 0) scPatch.docNumber = params.docNumber;
+      await tx.storeCustomer.updateMany({
+        where: {
+          id: params.storeCustomerId,
+          storeId: params.storeId,
+          customerAccountId: params.customerAccountId
+        },
+        data: scPatch
+      });
+      return findCustomerProfileInRepo(prisma2, params.customerAccountId, params.storeId);
+    })
+  );
+}
+async function listCustomerAddressesInRepo(prisma2, customerAccountId) {
+  return measureDb(
+    "storefrontApiRepo.listAddresses",
+    () => prisma2.customerAddress.findMany({
+      where: { customerAccountId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }]
+    })
+  );
+}
+async function createCustomerAddressInRepo(prisma2, customerAccountId, data) {
+  return measureDb(
+    "storefrontApiRepo.createAddress",
+    () => prisma2.$transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx.customerAddress.updateMany({
+          where: { customerAccountId, isDefault: true },
+          data: { isDefault: false }
+        });
+      }
+      return tx.customerAddress.create({
+        data: {
+          customerAccountId,
+          ...data
+        }
+      });
+    })
+  );
+}
+async function updateCustomerAddressInRepo(prisma2, customerAccountId, addressId, data) {
+  return measureDb(
+    "storefrontApiRepo.updateAddress",
+    () => prisma2.$transaction(async (tx) => {
+      const existing = await tx.customerAddress.findFirst({
+        where: { id: addressId, customerAccountId }
+      });
+      if (!existing) return null;
+      if (data.isDefault === true) {
+        await tx.customerAddress.updateMany({
+          where: { customerAccountId, isDefault: true, id: { not: addressId } },
+          data: { isDefault: false }
+        });
+      }
+      return tx.customerAddress.update({
+        where: { id: addressId },
+        data
+      });
+    })
+  );
+}
+async function deleteCustomerAddressInRepo(prisma2, customerAccountId, addressId) {
+  return measureDb("storefrontApiRepo.deleteAddress", async () => {
+    const res = await prisma2.customerAddress.deleteMany({
+      where: { id: addressId, customerAccountId }
+    });
+    return res.count > 0;
+  });
+}
+async function listCustomerOrdersForStoreInRepo(prisma2, storeId, customerId, limit = 20, offset = 0) {
+  return measureDb(
+    "storefrontApiRepo.listCustomerOrders",
+    () => prisma2.order.findMany({
+      where: {
+        storeId,
+        customerId
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      select: {
+        id: true,
+        storeId: true,
+        orderNumber: true,
+        amount: true,
+        currency: true,
+        status: true,
+        workflowStage: true,
+        paymentCondition: true,
+        paidAmount: true,
+        pendingPaymentAmount: true,
+        paymentMethod: true,
+        deliveryMethod: true,
+        shippingCarrier: true,
+        shippingCost: true,
+        discountAmount: true,
+        promotionName: true,
+        trackingCode: true,
+        trackingStatus: true,
+        trackingUrl: true,
+        shippingAddress: true,
+        shippingDistrict: true,
+        shippingCity: true,
+        shippingRegion: true,
+        createdAt: true,
+        updatedAt: true,
+        items: {
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            quantity: true,
+            productId: true,
+            imageUrl: true,
+            variantOptionIds: true
+          }
+        },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 3,
+          select: {
+            id: true,
+            provider: true,
+            checkoutUrl: true,
+            status: true,
+            amount: true,
+            paidAt: true
+          }
+        }
+      }
+    })
+  );
+}
+async function findCustomerOrderByIdForStoreInRepo(prisma2, storeId, customerId, orderId) {
+  return measureDb(
+    "storefrontApiRepo.findCustomerOrderById",
+    () => prisma2.order.findFirst({
+      where: {
+        id: orderId,
+        storeId,
+        customerId
+      },
+      select: {
+        id: true,
+        storeId: true,
+        orderNumber: true,
+        amount: true,
+        currency: true,
+        status: true,
+        workflowStage: true,
+        paymentCondition: true,
+        paidAmount: true,
+        pendingPaymentAmount: true,
+        paymentMethod: true,
+        deliveryMethod: true,
+        shippingCarrier: true,
+        shippingCost: true,
+        discountAmount: true,
+        promotionName: true,
+        trackingCode: true,
+        trackingStatus: true,
+        trackingUrl: true,
+        shippingAddress: true,
+        shippingDistrict: true,
+        shippingCity: true,
+        shippingRegion: true,
+        deliveryInstructions: true,
+        notes: true,
+        createdAt: true,
+        updatedAt: true,
+        items: {
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            quantity: true,
+            productId: true,
+            imageUrl: true,
+            variantOptionIds: true
+          }
+        },
+        history: {
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            action: true,
+            toStage: true,
+            title: true,
+            details: true,
+            createdAt: true
+          }
+        },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            checkoutUrl: true,
+            status: true,
+            amount: true,
+            paidAt: true
+          }
+        }
+      }
+    })
+  );
+}
+async function createCustomerOAuthCodeInRepo(prisma2, data) {
+  return measureDb(
+    "storefrontApiRepo.createOAuthCode",
+    () => prisma2.customerOAuthCode.create({
+      data,
+      select: { id: true, expiresAt: true }
+    })
+  );
+}
+async function consumeCustomerOAuthCodeAtomicInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.consumeOAuthCode",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const row = await tx.customerOAuthCode.findUnique({
+        where: { codeHash: params.codeHash },
+        include: { customerAccount: true }
+      });
+      if (!row) return null;
+      if (row.storeId !== params.storeId) return null;
+      if (row.redirectUri !== params.redirectUri) return null;
+      if (row.usedAt || row.expiresAt <= now) return null;
+      const marked = await tx.customerOAuthCode.updateMany({
+        where: {
+          id: row.id,
+          usedAt: null,
+          expiresAt: { gt: now }
+        },
+        data: { usedAt: now }
+      });
+      if (marked.count !== 1) return null;
+      return row;
+    })
+  );
+}
+async function findCustomerAccountByIdentifierInRepo(prisma2, params) {
+  return measureDb("storefrontApiRepo.findCustomerByIdentifier", () => {
+    if (params.emailNormalized) {
+      return prisma2.customerAccount.findUnique({
+        where: { emailNormalized: params.emailNormalized }
+      });
+    }
+    if (params.phone) {
+      return prisma2.customerAccount.findUnique({
+        where: { phone: params.phone }
+      });
+    }
+    return Promise.resolve(null);
+  });
+}
+async function findCustomerAccountByIdInRepo(prisma2, customerAccountId) {
+  return measureDb(
+    "storefrontApiRepo.findCustomerById",
+    () => prisma2.customerAccount.findUnique({
+      where: { id: customerAccountId }
+    })
+  );
+}
+async function createCustomerAccountWithPasswordInRepo(prisma2, input) {
+  return measureDb(
+    "storefrontApiRepo.createCustomerWithPassword",
+    () => prisma2.$transaction(async (tx) => {
+      if (input.emailNormalized) {
+        const existingEmail = await tx.customerAccount.findUnique({
+          where: { emailNormalized: input.emailNormalized }
+        });
+        if (existingEmail) {
+          return { conflict: true, hasPassword: Boolean(existingEmail.passwordHash) };
+        }
+      }
+      if (input.phone) {
+        const existingPhone = await tx.customerAccount.findUnique({
+          where: { phone: input.phone }
+        });
+        if (existingPhone) {
+          return { conflict: true, hasPassword: Boolean(existingPhone.passwordHash) };
+        }
+      }
+      const account = await tx.customerAccount.create({
+        data: {
+          emailNormalized: input.emailNormalized || null,
+          phone: input.phone || null,
+          passwordHash: input.passwordHash,
+          passwordUpdatedAt: /* @__PURE__ */ new Date(),
+          fullName: String(input.fullName || "").trim()
+        }
+      });
+      return { conflict: false, account };
+    })
+  );
+}
+async function updateCustomerAccountPasswordInRepo(prisma2, customerAccountId, passwordHash) {
+  return measureDb(
+    "storefrontApiRepo.updateCustomerPassword",
+    () => prisma2.customerAccount.update({
+      where: { id: customerAccountId },
+      data: {
+        passwordHash,
+        passwordUpdatedAt: /* @__PURE__ */ new Date()
+      },
+      select: { id: true, passwordUpdatedAt: true }
+    })
+  );
+}
+async function listCustomerPasskeysInRepo(prisma2, customerAccountId) {
+  return measureDb(
+    "storefrontApiRepo.listCustomerPasskeys",
+    () => prisma2.customerPasskey.findMany({
+      where: { customerAccountId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        credentialId: true,
+        deviceType: true,
+        backedUp: true,
+        transports: true,
+        rpId: true,
+        friendlyName: true,
+        lastUsedAt: true,
+        createdAt: true
+      }
+    })
+  );
+}
+async function countCustomerPasskeysInRepo(prisma2, customerAccountId) {
+  return measureDb(
+    "storefrontApiRepo.countCustomerPasskeys",
+    () => prisma2.customerPasskey.count({
+      where: { customerAccountId }
+    })
+  );
+}
+async function findCustomerPasskeyByCredentialIdInRepo(prisma2, credentialId) {
+  return measureDb(
+    "storefrontApiRepo.findPasskeyByCredentialId",
+    () => prisma2.customerPasskey.findUnique({
+      where: { credentialId },
+      include: { customerAccount: true }
+    })
+  );
+}
+async function createCustomerPasskeyInRepo(prisma2, data) {
+  return measureDb(
+    "storefrontApiRepo.createCustomerPasskey",
+    () => prisma2.customerPasskey.create({
+      data: {
+        customerAccountId: data.customerAccountId,
+        credentialId: data.credentialId,
+        publicKey: data.publicKey,
+        counter: BigInt(data.counter),
+        deviceType: data.deviceType,
+        backedUp: data.backedUp,
+        transports: data.transports,
+        rpId: data.rpId,
+        friendlyName: (data.friendlyName || "").trim().slice(0, 80),
+        lastUsedAt: /* @__PURE__ */ new Date()
+      },
+      select: {
+        id: true,
+        credentialId: true,
+        deviceType: true,
+        backedUp: true,
+        friendlyName: true,
+        createdAt: true
+      }
+    })
+  );
+}
+async function updateCustomerPasskeyCounterInRepo(prisma2, passkeyId, newCounter) {
+  await prisma2.customerPasskey.update({
+    where: { id: passkeyId },
+    data: {
+      counter: BigInt(newCounter),
+      lastUsedAt: /* @__PURE__ */ new Date()
+    }
+  }).catch(() => {
+  });
+}
+async function deleteCustomerPasskeyInRepo(prisma2, customerAccountId, passkeyId) {
+  return measureDb("storefrontApiRepo.deleteCustomerPasskey", async () => {
+    const res = await prisma2.customerPasskey.deleteMany({
+      where: { id: passkeyId, customerAccountId }
+    });
+    return res.count > 0;
+  });
+}
+
+// server/modules/storefront_api/storefrontApiService.ts
+import crypto12 from "node:crypto";
 import { LRUCache as LRUCache4 } from "lru-cache";
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse
+} from "@simplewebauthn/server";
+
+// server/modules/orders/ordersService.ts
+import crypto11 from "node:crypto";
+
+// server/modules/orders/ordersRepo.ts
+async function generateNextStoreOrderNumberInRepo(prisma2, storeId) {
+  try {
+    const rows = await prisma2.$queryRawUnsafe(
+      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
+       FROM "orders" WHERE "storeId" = $1`,
+      storeId
+    );
+    const maxNum = Number(rows?.[0]?.maxnum || 0);
+    return String(Math.max(177500, maxNum) + 1);
+  } catch {
+    return String(Math.floor(177500 + Math.random() * 8e4));
+  }
+}
+async function findOrderWithStoreForStatusInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    include: {
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
+      }
+    }
+  });
+}
+async function findOrdersWithStoreByIdsInRepo(prisma2, orderIds) {
+  return prisma2.order.findMany({
+    where: { id: { in: orderIds } },
+    include: {
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
+      }
+    }
+  });
+}
+async function findOrderWithItemsAndStoreByIdInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: true,
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      },
+      store: {
+        select: {
+          id: true,
+          userId: true,
+          isDisabled: true,
+          disabledReason: true,
+          suspensionReason: true
+        }
+      }
+    }
+  });
+}
+async function updateOrderWithHistoryInRepo(prisma2, params) {
+  return prisma2.order.update({
+    where: { id: params.orderId },
+    data: {
+      ...params.data,
+      history: {
+        create: params.historyEntry
+      }
+    },
+    include: {
+      items: true,
+      history: { orderBy: { createdAt: "desc" } },
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      }
+    }
+  });
+}
+async function bulkUpdateOrdersWithHistoryInRepo(prisma2, params) {
+  return prisma2.$transaction(async (tx) => {
+    for (const group of params.groups) {
+      if (group.orderIds.length === 0) continue;
+      await tx.order.updateMany({
+        where: { id: { in: group.orderIds } },
+        data: group.data
+      });
+    }
+    if (params.historyRows.length > 0 && typeof tx?.orderHistory?.createMany === "function") {
+      await tx.orderHistory.createMany({
+        data: params.historyRows
+      });
+    }
+    const fetched = await tx.order.findMany({
+      where: { id: { in: params.orderedIds } },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" } },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true
+          }
+        }
+      }
+    });
+    const byId = new Map(fetched.map((o) => [o.id, o]));
+    return params.orderedIds.map((id) => byId.get(id)).filter(Boolean);
+  });
+}
+async function findStorePromotionByIdInRepo(prisma2, storeId, promotionId) {
+  if (typeof prisma2?.promotion?.findFirst !== "function") return null;
+  return prisma2.promotion.findFirst({
+    where: { id: promotionId, storeId },
+    select: { id: true, name: true }
+  });
+}
+async function findStoreProductsImagesByIdsInRepo(prisma2, storeId, productIds) {
+  if (productIds.length === 0) return [];
+  return prisma2.product.findMany({
+    where: { id: { in: productIds }, storeId },
+    select: { id: true, images: true }
+  });
+}
+async function applyOrderPatchTransactionInRepo(prisma2, params) {
+  return prisma2.$transaction(async (tx) => {
+    if (params.replacementItems) {
+      await tx.orderItem.deleteMany({ where: { orderId: params.orderId } });
+    }
+    return tx.order.update({
+      where: { id: params.orderId },
+      data: {
+        ...params.updateData,
+        ...params.replacementItems ? { items: { create: params.replacementItems } } : {},
+        ...params.historyEvents.length > 0 ? {
+          history: {
+            create: params.historyEvents.map((ev) => ({
+              action: ev.action,
+              fromStage: ev.fromStage || null,
+              toStage: ev.toStage || null,
+              title: ev.title,
+              details: ev.details || null,
+              actor: "Tienda"
+            }))
+          }
+        } : {}
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" } },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true
+          }
+        }
+      }
+    });
+  });
+}
+async function findPublicAvailableStoreProductsInRepo(prisma2, storeId, productIds) {
+  return prisma2.product.findMany({
+    where: {
+      id: { in: productIds },
+      storeId,
+      isArchived: false
+    },
+    include: {
+      variants: {
+        include: {
+          options: true
+        }
+      },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
+      }
+    }
+  });
+}
+async function findStoreProductsWithVariantsByIdsInRepo(prisma2, storeId, productIds) {
+  if (productIds.length === 0 || typeof prisma2?.product?.findMany !== "function") return [];
+  return prisma2.product.findMany({
+    where: { id: { in: productIds }, storeId },
+    include: {
+      variants: {
+        include: {
+          options: true
+        }
+      },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
+      }
+    }
+  });
+}
+async function findActiveShippingZonesWithTypesInRepo(prisma2, storeId) {
+  return prisma2.shippingZone.findMany({
+    where: { storeId, isActive: true },
+    orderBy: { sortOrder: "asc" },
+    include: {
+      deliveryTypes: {
+        where: { isReady: true },
+        orderBy: { sortOrder: "asc" }
+      }
+    }
+  });
+}
+async function findStoreCustomerByIdInRepo(prisma2, storeId, customerId) {
+  return prisma2.storeCustomer.findFirst({
+    where: { id: customerId, storeId }
+  });
+}
+async function findStoreCustomerByPhoneOrNameInRepo(prisma2, storeId, phone, name) {
+  const custDelegate = prisma2?.storeCustomer;
+  if (!custDelegate || typeof custDelegate.findMany !== "function" && typeof custDelegate.findFirst !== "function") {
+    return null;
+  }
+  if (phone) {
+    if (phone.length >= 8 && typeof custDelegate.findMany === "function") {
+      const tail = phone.slice(-9);
+      const rows = await custDelegate.findMany({
+        where: {
+          storeId,
+          OR: [{ phone }, { phone: { endsWith: tail } }]
+        },
+        take: 5
+      });
+      if (!Array.isArray(rows) || rows.length === 0) return null;
+      return rows.find((r) => r.phone === phone) || rows[0];
+    }
+    const exact = await custDelegate.findFirst({
+      where: { storeId, phone }
+    });
+    if (exact) return exact;
+    if (phone.length >= 8) {
+      const tail = phone.slice(-9);
+      return custDelegate.findFirst({
+        where: { storeId, phone: { endsWith: tail } }
+      });
+    }
+    return null;
+  }
+  if (typeof custDelegate.findFirst !== "function") return null;
+  return custDelegate.findFirst({
+    where: {
+      storeId,
+      OR: [{ phone: null }, { phone: "" }],
+      name: { equals: name, mode: "insensitive" }
+    }
+  });
+}
+async function updateStoreCustomerActivityInRepo(prisma2, customerId, data) {
+  return prisma2.storeCustomer.update({
+    where: { id: customerId },
+    data
+  });
+}
+async function createStoreCustomerInRepo(prisma2, data) {
+  return prisma2.storeCustomer.create({ data });
+}
+async function createStoreCustomerEventSafeInRepo(prisma2, data) {
+  return prisma2.storeCustomerEvent.create({ data }).catch(() => {
+  });
+}
+async function findStoreConversationByIdInRepo(prisma2, storeId, conversationId) {
+  if (typeof prisma2?.chatbotConversation?.findFirst !== "function") return null;
+  return prisma2.chatbotConversation.findFirst({
+    where: { id: conversationId, storeId },
+    select: { id: true }
+  });
+}
+async function createOrderRecordInRepo(prisma2, data, options) {
+  if (options?.lightIncludes) {
+    return prisma2.order.create({
+      data,
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" } }
+      }
+    });
+  }
+  return prisma2.order.create({
+    data,
+    include: {
+      items: true,
+      history: { orderBy: { createdAt: "desc" } },
+      store: {
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          currency: true
+        }
+      },
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      }
+    }
+  });
+}
+async function deleteOrderAtomicSqlInRepo(prisma2, params) {
+  const cleanEmail = String(params.authUserEmail || "").trim().toLowerCase();
+  const rows = await prisma2.$queryRawUnsafe(
+    `WITH target AS (
+       SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
+       FROM "orders" o
+       JOIN "stores" s ON s.id = o."storeId"
+       WHERE o.id = $1
+     ),
+     del AS (
+       DELETE FROM "orders" o
+       USING target t
+       WHERE o.id = t.id
+         AND t."workflowStage" <> 'finalizado'
+         AND (
+           $2::boolean
+           OR t."userId" = $3
+           OR t."userId" = $5
+           OR EXISTS (
+             SELECT 1 FROM "store_members" sm
+             WHERE sm."storeId" = t."storeId"
+               AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+               AND LOWER(COALESCE(sm.role, '')) = 'admin'
+               AND (
+                 sm."userId" = $3
+                 OR sm."userId" = $5
+                 OR ($6 <> '' AND LOWER(sm.email) = $6)
+               )
+           )
+         )
+         AND (
+           $2::boolean
+           OR NOT (
+             t."isDisabled" = true
+             AND (
+               t."suspensionReason" IN ('admin_suspension', 'admin_deleted')
+               OR (t."suspensionReason" IS NULL AND LOWER(COALESCE(t."disabledReason", '')) <> $4)
+             )
+           )
+         )
+       RETURNING o.id
+     )
+     SELECT
+       (SELECT COUNT(*)::int FROM target) AS found,
+       (SELECT "storeId" FROM target LIMIT 1) AS "storeId",
+       (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
+       (SELECT "userId" FROM target LIMIT 1) AS "userId",
+       (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
+       (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
+       (SELECT "suspensionReason" FROM target LIMIT 1) AS "suspensionReason",
+       (SELECT id FROM del LIMIT 1) AS "deletedId"`,
+    params.orderId,
+    params.isAdmin,
+    params.authUserId,
+    params.selfPauseReasonLower,
+    params.resolvedDbUserId,
+    cleanEmail
+  );
+  return rows?.[0] || null;
+}
+async function findOrderForDeleteFallbackInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      storeId: true,
+      workflowStage: true,
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
+      }
+    }
+  });
+}
+async function deleteOrderByIdInRepo(prisma2, orderId) {
+  return prisma2.order.delete({ where: { id: orderId } });
+}
+async function findOrderForPublicTrackingInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: true,
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          status: true,
+          amount: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      },
+      store: {
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          whatsappNumber: true,
+          primaryColor: true,
+          logoUrl: true,
+          currency: true
+        }
+      }
+    }
+  });
+}
+async function resolveTargetStoreForOrderInRepo(prisma2, params) {
+  if (params.storeId) {
+    return prisma2.store.findUnique({
+      where: { id: String(params.storeId) },
+      select: {
+        id: true,
+        userId: true,
+        username: true,
+        businessName: true,
+        currency: true,
+        moduleMayoristas: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true
+      }
+    });
+  }
+  if (params.storeSlug) {
+    const cleanSlug = String(params.storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
+    return prisma2.store.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [{ username: cleanSlug }, { id: cleanSlug }]
+      },
+      select: {
+        id: true,
+        userId: true,
+        username: true,
+        businessName: true,
+        currency: true,
+        moduleMayoristas: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true
+      }
+    });
+  }
+  return null;
+}
+async function findStoreOrdersForAgentInRepo(prisma2, where, limit) {
+  return prisma2.order.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    include: {
+      items: true
+    }
+  });
+}
+async function findOrderByIdentifierInRepo(prisma2, storeId, identifier, includeDetails) {
+  if (includeDetails) {
+    return prisma2.order.findFirst({
+      where: {
+        storeId,
+        OR: [{ id: identifier }, { orderNumber: identifier }]
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" }, take: 15 }
+      }
+    });
+  }
+  return prisma2.order.findFirst({
+    where: {
+      storeId,
+      OR: [{ id: identifier }, { orderNumber: identifier }]
+    },
+    select: {
+      id: true,
+      storeId: true,
+      orderNumber: true,
+      status: true,
+      workflowStage: true,
+      paymentCondition: true
+    }
+  });
+}
+async function findPaginatedOrdersByStoreIdInRepo(prisma2, storeId, opts) {
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(opts.limit || 30)));
+  const cleanSearch = String(opts.search || "").trim();
+  const cleanStage = String(opts.workflowStage || "").trim();
+  const cleanStatus = String(opts.status || "").trim();
+  const where = {
+    storeId,
+    ...cleanStage ? { workflowStage: cleanStage } : {},
+    ...cleanStatus ? { status: cleanStatus === "Hist\xF3rico" ? "Historico" : cleanStatus } : {},
+    ...cleanSearch ? {
+      OR: [
+        { orderNumber: { contains: cleanSearch, mode: "insensitive" } },
+        { customerName: { contains: cleanSearch, mode: "insensitive" } },
+        { customerPhone: { contains: cleanSearch, mode: "insensitive" } }
+      ]
+    } : {}
+  };
+  return measureDb("ordersRepo.findPaginatedOrdersByStoreId", async () => {
+    const rows = await prisma2.order.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: safeLimit + 1,
+      ...opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {},
+      include: {
+        items: {
+          include: {
+            product: { select: { images: true } }
+          }
+        },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true
+          }
+        }
+      }
+    });
+    const hasMore = rows.length > safeLimit;
+    const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
+    const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
+    return {
+      rows: sliced,
+      nextCursor,
+      hasMore
+    };
+  });
+}
+
+// server/modules/orders/ordersService.ts
+var VALID_WORKFLOW_STAGES = /* @__PURE__ */ new Set([
+  "en_validacion",
+  "en_preparacion",
+  "listo_para_envio",
+  "enviado",
+  "entregado",
+  "finalizado",
+  "rechazado",
+  "cancelado"
+]);
+var VALID_PAYMENT_CONDITIONS = /* @__PURE__ */ new Set([
+  "pendiente",
+  "parcial",
+  "completo",
+  "por_validar",
+  "contra_entrega"
+]);
+var STAGE_LABELS_ES = {
+  en_validacion: "En validaci\xF3n",
+  en_preparacion: "En preparaci\xF3n",
+  listo_para_envio: "Listo para env\xEDo",
+  enviado: "Enviado",
+  entregado: "Entregado",
+  finalizado: "Finalizado",
+  rechazado: "Rechazado",
+  cancelado: "Cancelado"
+};
+function mapStageToDbStatus(stage, paymentCondition) {
+  switch (stage) {
+    case "en_validacion":
+      return "Pendiente";
+    case "en_preparacion":
+    case "listo_para_envio":
+      return paymentCondition === "completo" ? "Cobrado" : "Confirmado";
+    case "enviado":
+      return "Enviado";
+    case "entregado":
+    case "finalizado":
+      return "Entregado";
+    case "rechazado":
+      return "Rechazado";
+    case "cancelado":
+      return "Cancelado";
+    default:
+      return "Pendiente";
+  }
+}
+function mapDbStatusToDefaultStage(status) {
+  switch (status) {
+    case "Pendiente":
+      return "en_validacion";
+    case "Confirmado":
+    case "Cobrado":
+      return "en_preparacion";
+    case "Enviado":
+      return "enviado";
+    case "Entregado":
+      return "entregado";
+    case "Rechazado":
+      return "rechazado";
+    case "Cancelado":
+      return "cancelado";
+    case "Historico":
+    case "Hist\xF3rico":
+      return "finalizado";
+    default:
+      return "en_validacion";
+  }
+}
+async function generateNextStoreOrderNumber(prisma2, storeId) {
+  return generateNextStoreOrderNumberInRepo(prisma2, storeId);
+}
+function serializeFullOrder(order) {
+  if (!order) return null;
+  return {
+    id: order.id,
+    storeId: order.storeId,
+    orderNumber: order.orderNumber || order.id,
+    amount: Number(order.amount || 0),
+    currency: order.currency || "PEN",
+    status: order.status === "Historico" ? "Hist\xF3rico" : order.status,
+    workflowStage: order.workflowStage || mapDbStatusToDefaultStage(order.status),
+    paymentCondition: order.paymentCondition || "pendiente",
+    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : null,
+    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : null,
+    salesChannel: order.salesChannel || "P\xE1gina web",
+    orderOrigin: order.orderOrigin || "Cat\xE1logo web",
+    isTestOrder: Boolean(order.isTestOrder),
+    customerId: order.customerId || void 0,
+    customerName: order.customerName || void 0,
+    customerPhone: order.customerPhone || void 0,
+    customerEmail: order.customerEmail || void 0,
+    customerDocType: order.customerDocType || void 0,
+    customerDocNumber: order.customerDocNumber || void 0,
+    paymentMethod: order.paymentMethod || void 0,
+    deliveryMethod: order.deliveryMethod || void 0,
+    shippingCarrier: order.shippingCarrier || void 0,
+    shippingCost: Number(order.shippingCost || 0),
+    trackingCode: order.trackingCode || void 0,
+    trackingStatus: order.trackingStatus || void 0,
+    trackingUrl: order.trackingUrl || void 0,
+    shippingAddress: order.shippingAddress || void 0,
+    shippingDistrict: order.shippingDistrict || void 0,
+    shippingCity: order.shippingCity || void 0,
+    shippingRegion: order.shippingRegion || void 0,
+    deliveryInstructions: order.deliveryInstructions || void 0,
+    billingType: order.billingType || void 0,
+    billingCountry: order.billingCountry || "Per\xFA",
+    billingName: order.billingName || void 0,
+    billingDocType: order.billingDocType || void 0,
+    billingDocNumber: order.billingDocNumber || void 0,
+    promotionId: order.promotionId || void 0,
+    promotionName: order.promotionName || void 0,
+    discountAmount: Number(order.discountAmount || 0),
+    rejectionReason: order.rejectionReason || void 0,
+    rejectionComment: order.rejectionComment || void 0,
+    notes: order.notes || void 0,
+    additionalFieldValues: order.additionalFieldValues || void 0,
+    stockCommitted: Boolean(order.stockCommitted),
+    chatbotConversationId: order.chatbotConversationId || void 0,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    items: (Array.isArray(order.items) ? order.items : Array.isArray(order.items?.create) ? order.items.create : []).map((it) => ({
+      id: it.id,
+      orderId: it.orderId,
+      name: it.name,
+      price: Number(it.price || 0),
+      quantity: it.quantity || 1,
+      productId: it.productId || null,
+      imageUrl: it.imageUrl || it.product?.images?.[0] || null,
+      variantOptionIds: it.variantOptionIds || []
+    })),
+    history: (Array.isArray(order.history) ? order.history : Array.isArray(order.history?.create) ? order.history.create : order.history?.create ? [order.history.create] : []).map((h) => ({
+      id: h.id,
+      orderId: h.orderId,
+      action: h.action,
+      fromStage: h.fromStage || void 0,
+      toStage: h.toStage || void 0,
+      title: h.title,
+      details: h.details || void 0,
+      actor: h.actor || "Tienda",
+      createdAt: h.createdAt
+    })),
+    onlinePayments: Array.isArray(order.onlinePayments) ? order.onlinePayments.map((op) => ({
+      id: op.id,
+      provider: op.provider || "mercadopago",
+      mpOrderId: op.mpOrderId,
+      checkoutUrl: op.checkoutUrl,
+      providerPaymentId: op.providerPaymentId || null,
+      status: op.status || "pending",
+      amount: Number(op.amount || 0),
+      statusDetail: op.statusDetail || null,
+      paidAt: op.paidAt || null,
+      createdAt: op.createdAt,
+      updatedAt: op.updatedAt
+    })) : []
+  };
+}
+var VALID_DB_STATUSES = /* @__PURE__ */ new Set([
+  "Pendiente",
+  "Confirmado",
+  "Cobrado",
+  "Enviado",
+  "Entregado",
+  "Cancelado",
+  "Rechazado",
+  "Historico"
+]);
+async function applyOrderStatusTransition(deps, params) {
+  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { existing, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment, actor } = params;
+  if (existing.workflowStage === "finalizado") {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Un pedido finalizado es de solo vista y no se puede editar."
+    };
+  }
+  let nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : existing.workflowStage;
+  let cleanStatus = "";
+  if (status) {
+    const normalizedStatus = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
+    cleanStatus = VALID_DB_STATUSES.has(normalizedStatus) ? normalizedStatus : "";
+    if (!cleanStatus) {
+      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
+    }
+    if (!VALID_WORKFLOW_STAGES.has(rawWorkflowStage)) {
+      if (cleanStatus === "Pendiente") nextStage = "en_validacion";
+      else if (cleanStatus === "Confirmado" || cleanStatus === "Cobrado") {
+        nextStage = existing.workflowStage === "listo_para_envio" ? "listo_para_envio" : "en_preparacion";
+      } else if (cleanStatus === "Enviado") nextStage = "enviado";
+      else if (cleanStatus === "Entregado") {
+        nextStage = "entregado";
+      } else if (cleanStatus === "Rechazado") nextStage = "rechazado";
+      else if (cleanStatus === "Cancelado") nextStage = "cancelado";
+      else if (cleanStatus === "Historico") nextStage = "finalizado";
+    }
+  } else {
+    cleanStatus = mapStageToDbStatus(nextStage, existing.paymentCondition);
+  }
+  const prevStage = existing.workflowStage || mapDbStatusToDefaultStage(existing.status);
+  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
+  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
+  const resolvedActor = typeof actor === "string" && actor.trim() ? actor.trim() : "Tienda";
+  const historyTitle = nextStage === "rechazado" ? `Pedido rechazado${cleanReason ? `: ${cleanReason}` : ""}` : nextStage === "cancelado" ? `Pedido cancelado${cleanReason ? `: ${cleanReason}` : ""}` : `Estado actualizado a ${STAGE_LABELS_ES[nextStage] || cleanStatus}`;
+  const historyDetails = cleanComment || (prevStage !== nextStage ? `${STAGE_LABELS_ES[prevStage] || existing.status} \u2192 ${STAGE_LABELS_ES[nextStage] || cleanStatus}` : `Estado: ${cleanStatus}`);
+  const updated = await updateOrderWithHistoryInRepo(prisma2, {
+    orderId: existing.id,
+    data: {
+      status: cleanStatus,
+      workflowStage: nextStage,
+      ...cleanReason ? { rejectionReason: cleanReason } : {},
+      ...cleanComment ? { rejectionComment: cleanComment } : {}
+    },
+    historyEntry: {
+      action: nextStage === "rechazado" ? "rejected" : nextStage === "cancelado" ? "cancelled" : "status_changed",
+      fromStage: prevStage,
+      toStage: nextStage,
+      title: historyTitle,
+      details: historyDetails,
+      actor: resolvedActor
+    }
+  });
+  invalidateStoreLookupCache(updated.storeId);
+  if (notifyOrderStatusChangeToWhatsapp) {
+    void notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
+  }
+  void domainEventBus.emit(
+    "order.status_changed",
+    {
+      storeId: updated.storeId,
+      orderId: updated.id,
+      orderNumber: updated.orderNumber ?? null,
+      fromStatus: existing.status,
+      toStatus: cleanStatus,
+      fromStage: prevStage,
+      toStage: nextStage,
+      actor: resolvedActor,
+      reason: cleanReason ?? null,
+      changedAt: (/* @__PURE__ */ new Date()).toISOString()
+    },
+    "orders"
+  );
+  return { ok: true, order: serializeFullOrder(updated), cleanStatus };
+}
+async function bulkApplyOrdersStatusTransition(deps, params) {
+  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { targetOrders, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment } = params;
+  const nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : null;
+  let normalizedBulkStatus = "";
+  if (status !== void 0 && status !== null && String(status).trim() !== "") {
+    const candidate = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
+    if (!VALID_DB_STATUSES.has(candidate)) {
+      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
+    }
+    normalizedBulkStatus = candidate;
+  }
+  if (!nextStage && !normalizedBulkStatus) {
+    return { ok: false, httpStatus: 400, error: "Debes indicar un estado o etapa v\xE1lida" };
+  }
+  const editableOrders = targetOrders.filter((o) => o.workflowStage !== "finalizado");
+  if (editableOrders.length === 0) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Los pedidos finalizados son de solo vista y no se pueden editar."
+    };
+  }
+  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
+  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
+  const groupMap = /* @__PURE__ */ new Map();
+  const historyRows = [];
+  const metaByOrderId = /* @__PURE__ */ new Map();
+  const storeIds = /* @__PURE__ */ new Set();
+  for (const o of editableOrders) {
+    const resolvedStage = nextStage || mapDbStatusToDefaultStage(normalizedBulkStatus || o.status);
+    const resolvedStatus = normalizedBulkStatus || mapStageToDbStatus(resolvedStage, o.paymentCondition);
+    const prevStage = o.workflowStage || mapDbStatusToDefaultStage(o.status);
+    storeIds.add(o.storeId);
+    metaByOrderId.set(o.id, {
+      prevStatus: o.status,
+      prevStage,
+      resolvedStatus,
+      resolvedStage
+    });
+    const groupKey = `${resolvedStatus}::${resolvedStage}::${cleanReason || ""}::${cleanComment || ""}`;
+    let group = groupMap.get(groupKey);
+    if (!group) {
+      group = {
+        orderIds: [],
+        data: {
+          status: resolvedStatus,
+          workflowStage: resolvedStage,
+          ...cleanReason ? { rejectionReason: cleanReason } : {},
+          ...cleanComment ? { rejectionComment: cleanComment } : {}
+        }
+      };
+      groupMap.set(groupKey, group);
+    }
+    group.orderIds.push(o.id);
+    historyRows.push({
+      orderId: o.id,
+      action: resolvedStage === "rechazado" ? "rejected" : "status_changed",
+      fromStage: prevStage,
+      toStage: resolvedStage,
+      title: `Actualizaci\xF3n masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+      details: `${STAGE_LABELS_ES[prevStage] || o.status} \u2192 ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+      actor: "Tienda"
+    });
+  }
+  const updatedRaw = await bulkUpdateOrdersWithHistoryInRepo(prisma2, {
+    groups: Array.from(groupMap.values()),
+    historyRows,
+    orderedIds: editableOrders.map((o) => o.id)
+  });
+  for (const sid of storeIds) {
+    invalidateStoreLookupCache(sid);
+  }
+  const updatedOrders = updatedRaw.map((upd) => serializeFullOrder(upd));
+  setImmediate(() => {
+    for (const upd of updatedRaw) {
+      const meta = metaByOrderId.get(upd.id);
+      if (!meta) continue;
+      if (notifyOrderStatusChangeToWhatsapp) {
+        void notifyOrderStatusChangeToWhatsapp(upd.id, meta.resolvedStatus);
+      }
+      void domainEventBus.emit(
+        "order.status_changed",
+        {
+          storeId: upd.storeId,
+          orderId: upd.id,
+          orderNumber: upd.orderNumber ?? null,
+          fromStatus: meta.prevStatus,
+          toStatus: meta.resolvedStatus,
+          fromStage: meta.prevStage,
+          toStage: meta.resolvedStage,
+          actor: "Tienda",
+          reason: cleanReason ?? null,
+          changedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        "orders"
+      );
+    }
+  });
+  return { ok: true, orders: updatedOrders };
+}
+async function patchFullOrder(prisma2, params) {
+  const { orderId, existing, body } = params;
+  const updateData = {};
+  const historyEvents = [];
+  if (body.paymentCondition !== void 0) {
+    if (!VALID_PAYMENT_CONDITIONS.has(body.paymentCondition)) {
+      return { ok: false, httpStatus: 400, error: "Condici\xF3n de pago inv\xE1lida" };
+    }
+    updateData.paymentCondition = body.paymentCondition;
+    const condLabelMap = {
+      pendiente: "Pendiente",
+      parcial: "Pago parcial",
+      completo: "Pago completo",
+      por_validar: "Pago por validar",
+      contra_entrega: "Contra entrega"
+    };
+    historyEvents.push({
+      action: "payment_updated",
+      title: `Condici\xF3n de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
+      details: body.paymentCondition === "parcial" && body.pendingPaymentAmount != null ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
+    });
+  }
+  if (body.pendingPaymentAmount !== void 0) {
+    updateData.pendingPaymentAmount = body.pendingPaymentAmount === null || body.pendingPaymentAmount === "" ? null : Math.max(0, Number(body.pendingPaymentAmount) || 0);
+  }
+  if (body.paidAmount !== void 0) {
+    updateData.paidAmount = body.paidAmount === null || body.paidAmount === "" ? null : Math.max(0, Number(body.paidAmount) || 0);
+  }
+  if (body.paymentMethod !== void 0) {
+    updateData.paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : null;
+  }
+  const strFields = [
+    "customerName",
+    "customerPhone",
+    "customerEmail",
+    "customerDocType",
+    "customerDocNumber",
+    "deliveryMethod",
+    "shippingCarrier",
+    "trackingCode",
+    "trackingStatus",
+    "trackingUrl",
+    "shippingAddress",
+    "shippingDistrict",
+    "shippingCity",
+    "shippingRegion",
+    "deliveryInstructions",
+    "billingType",
+    "billingCountry",
+    "billingName",
+    "billingDocType",
+    "billingDocNumber",
+    "salesChannel",
+    "orderOrigin",
+    "promotionId",
+    "promotionName",
+    "notes"
+  ];
+  let customerOrDeliveryEdited = false;
+  let shippingCarrierEdited = false;
+  for (const f of strFields) {
+    if (body[f] !== void 0) {
+      updateData[f] = body[f] === null || String(body[f]).trim() === "" ? null : String(body[f]).trim();
+      if ([
+        "customerName",
+        "customerPhone",
+        "customerEmail",
+        "customerDocType",
+        "customerDocNumber",
+        "shippingAddress",
+        "shippingDistrict",
+        "shippingCity",
+        "shippingRegion",
+        "deliveryInstructions"
+      ].includes(f)) {
+        customerOrDeliveryEdited = true;
+      }
+      if (["deliveryMethod", "shippingCarrier", "trackingCode"].includes(f)) {
+        shippingCarrierEdited = true;
+      }
+    }
+  }
+  if (body.isTestOrder !== void 0) {
+    updateData.isTestOrder = Boolean(body.isTestOrder);
+  }
+  if (customerOrDeliveryEdited) {
+    historyEvents.push({
+      action: "customer_updated",
+      title: "Datos de cliente y entrega actualizados",
+      details: updateData.shippingAddress || updateData.customerName || null
+    });
+  }
+  if (shippingCarrierEdited) {
+    historyEvents.push({
+      action: "shipping_updated",
+      title: `Env\xEDo actualizado: ${updateData.shippingCarrier || updateData.deliveryMethod || "Sin definir"}`,
+      details: updateData.trackingCode ? `Tracking: ${updateData.trackingCode}` : null
+    });
+  }
+  const nextShippingCost = body.shippingCost !== void 0 ? Math.max(0, Number(body.shippingCost) || 0) : Number(existing.shippingCost || 0);
+  const nextDiscountAmount = body.discountAmount !== void 0 ? Math.max(0, Number(body.discountAmount) || 0) : Number(existing.discountAmount || 0);
+  if (updateData.promotionId) {
+    const validPromo = await findStorePromotionByIdInRepo(
+      prisma2,
+      existing.storeId,
+      String(updateData.promotionId)
+    );
+    if (!validPromo) {
+      updateData.promotionId = null;
+    } else if (body.promotionName === void 0 && !existing.promotionName) {
+      updateData.promotionName = validPromo.name;
+    }
+  }
+  if (body.shippingCost !== void 0) {
+    updateData.shippingCost = nextShippingCost;
+  }
+  if (body.discountAmount !== void 0) {
+    updateData.discountAmount = nextDiscountAmount;
+  }
+  if (body.promotionName !== void 0 && body.promotionName) {
+    historyEvents.push({
+      action: "promotion_applied",
+      title: `Promoci\xF3n aplicada: ${String(body.promotionName)}`,
+      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
+    });
+  }
+  let replacementItems = null;
+  if (Array.isArray(body.items)) {
+    if (body.items.length === 0) {
+      return { ok: false, httpStatus: 400, error: "Un pedido necesita al menos un producto." };
+    }
+    const pIds = Array.from(
+      new Set(
+        body.items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+      )
+    );
+    const dbProds = await findStoreProductsImagesByIdsInRepo(prisma2, existing.storeId, pIds);
+    const imgMap = /* @__PURE__ */ new Map();
+    for (const p of dbProds) {
+      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+    }
+    const builtItems = body.items.map((it) => {
+      const pid = it.productId ? String(it.productId).trim() : null;
+      return {
+        name: String(it.name || "Producto").trim(),
+        price: Math.max(0, Number(it.price) || 0),
+        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
+        productId: pid,
+        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
+        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : []
+      };
+    });
+    replacementItems = builtItems;
+    const itemsSubtotal = builtItems.reduce(
+      (sum, it) => sum + it.price * it.quantity,
+      0
+    );
+    updateData.amount = Math.max(
+      0,
+      Number((itemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
+    );
+    historyEvents.push({
+      action: "items_updated",
+      title: "Productos y env\xEDo editados",
+      details: `${builtItems.reduce((s, i) => s + i.quantity, 0)} unidad(es) \xB7 Total S/ ${Number(updateData.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    });
+  } else if (body.shippingCost !== void 0 || body.discountAmount !== void 0) {
+    const currentItemsSubtotal = existing.items.reduce(
+      (sum, it) => sum + Number(it.price) * it.quantity,
+      0
+    );
+    updateData.amount = Math.max(
+      0,
+      Number((currentItemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
+    );
+  } else if (body.amount !== void 0 && Number.isFinite(Number(body.amount)) && Number(body.amount) >= 0) {
+    updateData.amount = Number(body.amount);
+  }
+  const finalAmt = Math.max(
+    0,
+    Number(updateData.amount !== void 0 ? updateData.amount : existing.amount) || 0
+  );
+  const effectivePayCond = updateData.paymentCondition ?? existing.paymentCondition;
+  const amountOrCondChanged = updateData.amount !== void 0 || updateData.paymentCondition !== void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.paidAmount !== void 0;
+  if (amountOrCondChanged) {
+    if (effectivePayCond === "completo") {
+      updateData.pendingPaymentAmount = 0;
+      updateData.paidAmount = finalAmt;
+    } else if (effectivePayCond === "pendiente" || effectivePayCond === "contra_entrega" || effectivePayCond === "por_validar") {
+      updateData.pendingPaymentAmount = finalAmt;
+      updateData.paidAmount = 0;
+    } else if (effectivePayCond === "parcial") {
+      const rawPending = updateData.pendingPaymentAmount !== void 0 ? Number(updateData.pendingPaymentAmount) : Number(existing.pendingPaymentAmount ?? 0);
+      const clampedPending = Math.min(
+        finalAmt,
+        Math.max(0, +(Number.isFinite(rawPending) ? rawPending : 0).toFixed(2))
+      );
+      updateData.pendingPaymentAmount = clampedPending;
+      if (updateData.paidAmount === void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.amount !== void 0) {
+        updateData.paidAmount = Math.max(0, +(finalAmt - clampedPending).toFixed(2));
+      } else {
+        updateData.paidAmount = Math.min(finalAmt, Math.max(0, Number(updateData.paidAmount) || 0));
+      }
+    }
+  }
+  let stageChanged = false;
+  if (body.workflowStage && VALID_WORKFLOW_STAGES.has(body.workflowStage)) {
+    const nextStage = body.workflowStage;
+    updateData.workflowStage = nextStage;
+    updateData.status = mapStageToDbStatus(nextStage, effectivePayCond);
+    if (nextStage !== existing.workflowStage) {
+      stageChanged = true;
+      historyEvents.push({
+        action: "status_changed",
+        fromStage: existing.workflowStage,
+        toStage: nextStage,
+        title: `Estado actualizado a ${STAGE_LABELS_ES[nextStage]}`,
+        details: null
+      });
+    }
+  } else if (updateData.paymentCondition !== void 0 && (existing.workflowStage === "en_preparacion" || existing.workflowStage === "listo_para_envio")) {
+    updateData.status = mapStageToDbStatus(
+      existing.workflowStage,
+      effectivePayCond
+    );
+  }
+  const updatedOrder = await applyOrderPatchTransactionInRepo(prisma2, {
+    orderId,
+    updateData,
+    replacementItems,
+    historyEvents
+  });
+  if (stageChanged || updateData.status && updateData.status !== existing.status) {
+    void domainEventBus.emit(
+      "order.status_changed",
+      {
+        storeId: updatedOrder.storeId,
+        orderId: updatedOrder.id,
+        orderNumber: updatedOrder.orderNumber ?? null,
+        fromStatus: existing.status,
+        toStatus: updatedOrder.status,
+        fromStage: existing.workflowStage,
+        toStage: updatedOrder.workflowStage,
+        actor: "Tienda",
+        reason: null,
+        changedAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      "orders"
+    );
+  } else {
+    publishStoreInvalidate(updatedOrder.storeId, ["orders"], updatedOrder.id);
+  }
+  bumpStoreEtagVersion(`orders:${updatedOrder.storeId}`);
+  return { ok: true, order: serializeFullOrder(updatedOrder) };
+}
+function isMercadoPagoPaymentMethod(paymentMethod) {
+  const clean = String(paymentMethod || "").trim();
+  if (!clean) return false;
+  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
+}
+async function tryAutoGenerateMercadoPagoPaymentLink(params) {
+  const {
+    prisma: prisma2,
+    order,
+    fallbackStore,
+    req,
+    baseUrl,
+    prefetchedPayCfg,
+    prefetchedCredential,
+    skipExistingPaymentsCheck,
+    waitForOrderPersisted
+  } = params;
+  if (!order || order.isTestOrder) return null;
+  if (!isMercadoPagoPaymentMethod(order.paymentMethod)) return null;
+  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
+  if (order.status === "Cancelado" || effectiveStage === "cancelado" || effectiveStage === "rechazado" || order.paymentCondition === "completo" || Number(order.amount || 0) <= 0) {
+    return null;
+  }
+  let payCfg = prefetchedPayCfg;
+  let mpCred = prefetchedCredential;
+  if (payCfg === void 0 || mpCred === void 0) {
+    if (typeof prisma2?.storePaymentConfig?.findUnique !== "function" || typeof prisma2?.storeMercadoPagoCredential?.findUnique !== "function") {
+      return null;
+    }
+    const [fetchedPayCfg, fetchedMpCred] = await Promise.all([
+      payCfg !== void 0 ? Promise.resolve(payCfg) : prisma2.storePaymentConfig.findUnique({
+        where: { storeId: order.storeId },
+        select: { onlinePaymentEnabled: true }
+      }),
+      mpCred !== void 0 ? Promise.resolve(mpCred) : prisma2.storeMercadoPagoCredential.findUnique({
+        where: { storeId: order.storeId },
+        select: {
+          status: true,
+          accessTokenEnc: true,
+          expiresAt: true,
+          mpUserId: true,
+          accountLabel: true,
+          siteId: true
+        }
+      })
+    ]);
+    payCfg = fetchedPayCfg;
+    mpCred = fetchedMpCred;
+  }
+  if (!payCfg?.onlinePaymentEnabled || mpCred?.status !== "active") {
+    return null;
+  }
+  const storeSource = order.store || fallbackStore;
+  const orderCurrency = String(order.currency || storeSource?.currency || "PEN").trim().toUpperCase();
+  if (orderCurrency !== "PEN") {
+    return null;
+  }
+  let resolvedStore = storeSource;
+  if ((!resolvedStore?.username || !resolvedStore?.businessName) && typeof prisma2?.store?.findUnique === "function") {
+    resolvedStore = await prisma2.store.findUnique({
+      where: { id: order.storeId },
+      select: { id: true, username: true, businessName: true, currency: true }
+    }) || resolvedStore;
+  }
+  const link = await createMercadoPagoOrderPaymentLink({
+    prisma: prisma2,
+    order: {
+      id: order.id,
+      storeId: order.storeId,
+      orderNumber: order.orderNumber ?? null,
+      amount: order.amount,
+      currency: orderCurrency,
+      status: order.status,
+      workflowStage: effectiveStage,
+      paymentMethod: order.paymentMethod ?? null,
+      paymentCondition: order.paymentCondition || "pendiente",
+      pendingPaymentAmount: order.pendingPaymentAmount ?? null,
+      shippingCost: order.shippingCost ?? 0,
+      customerName: order.customerName ?? null,
+      customerEmail: order.customerEmail ?? null,
+      customerPhone: order.customerPhone ?? null,
+      customerDocType: order.customerDocType ?? null,
+      customerDocNumber: order.customerDocNumber ?? null,
+      items: (Array.isArray(order.items) ? order.items : []).map((it, idx) => ({
+        id: it.id || `item_${idx}`,
+        productId: it.productId ?? null,
+        name: it.name,
+        price: it.price,
+        quantity: it.quantity || 1
+      })),
+      store: {
+        id: resolvedStore?.id || order.storeId,
+        username: resolvedStore?.username || "",
+        businessName: resolvedStore?.businessName || resolvedStore?.username || "Tienda",
+        currency: resolvedStore?.currency || "PEN"
+      }
+    },
+    req,
+    baseUrl,
+    invalidateStoreLookupCache,
+    skipExistingPaymentsCheck,
+    prefetchedCredential: mpCred,
+    waitForOrderPersisted
+  });
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    id: link.paymentId,
+    provider: "mercadopago",
+    mpOrderId: link.mpOrderId,
+    checkoutUrl: link.checkoutUrl,
+    providerPaymentId: null,
+    status: link.status,
+    amount: link.amount,
+    statusDetail: null,
+    paidAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+}
+async function createFullOrder(prisma2, params) {
+  const { targetStore, isOwnerOrAdminCaller, body, req, baseUrl, deferBackgroundTasks } = params;
+  const targetStoreId = targetStore.id;
+  const {
+    id: providedOrderId,
+    orderNumber: providedOrderNumber,
+    amount,
+    currency = "PEN",
+    status: providedStatus,
+    workflowStage: providedWorkflowStage,
+    paymentCondition: providedPaymentCondition,
+    pendingPaymentAmount,
+    paidAmount,
+    salesChannel: providedSalesChannel,
+    orderOrigin: providedOrderOrigin,
+    isTestOrder,
+    customerId: providedCustomerId,
+    customerName,
+    customerPhone,
+    customerEmail,
+    customerDocType,
+    customerDocNumber,
+    paymentMethod,
+    deliveryMethod,
+    shippingCarrier,
+    shippingCost: providedShippingCost,
+    shippingAddress,
+    shippingDistrict,
+    shippingCity,
+    shippingRegion,
+    deliveryInstructions,
+    billingType,
+    billingCountry,
+    billingName,
+    billingDocType,
+    billingDocNumber,
+    promotionId,
+    promotionName,
+    chatbotConversationId,
+    discountAmount: providedDiscountAmount,
+    notes,
+    additionalFieldValues,
+    couponCode,
+    items
+  } = body;
+  const hasDatabase = Boolean(process.env.DATABASE_URL);
+  const publicProductIds = hasDatabase && !isOwnerOrAdminCaller ? Array.from(
+    new Set(
+      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+    )
+  ) : [];
+  if (hasDatabase && !isOwnerOrAdminCaller && (publicProductIds.length === 0 || items.some((it) => !it?.productId || typeof it.productId !== "string"))) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Cada producto del pedido debe incluir un productId v\xE1lido de la tienda."
+    };
+  }
+  const ownerProductIds = !hasDatabase || isOwnerOrAdminCaller ? Array.from(
+    new Set(
+      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+    )
+  ) : [];
+  const normalizeStr = (s) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const normalizedDelivery = normalizeStr(deliveryMethod);
+  const normalizedCarrier = normalizeStr(shippingCarrier);
+  const isPickupSelected = normalizedDelivery.includes("recojo") || normalizedDelivery.includes("retiro") || normalizedDelivery.includes("tienda");
+  const shouldLoadShippingZones = hasDatabase && !isOwnerOrAdminCaller && !isPickupSelected && Boolean(
+    normalizedDelivery.includes("envio") || normalizedDelivery.includes("domicilio") || normalizedCarrier || normalizedDelivery
+  );
+  const cleanCouponCode = typeof couponCode === "string" ? couponCode.trim() : "";
+  const cleanPromoId = typeof promotionId === "string" ? promotionId.trim() : "";
+  const cleanProvidedOrderNumber = typeof providedOrderNumber === "string" && providedOrderNumber.trim() ? providedOrderNumber.trim() : "";
+  const cleanProvidedCustomerId = typeof providedCustomerId === "string" && providedCustomerId.trim() ? providedCustomerId.trim() : "";
+  const cleanConversationId = typeof chatbotConversationId === "string" && chatbotConversationId.trim() ? chatbotConversationId.trim() : "";
+  const cleanCustName = customerName ? String(customerName).trim() : "";
+  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, "") : "";
+  const cleanCustPhone = rawCustDigits.length === 9 && rawCustDigits.startsWith("9") ? `51${rawCustDigits}` : rawCustDigits;
+  const cleanCustEmail = customerEmail ? String(customerEmail).trim() : "";
+  const isGenericCounterName = cleanCustName.toLowerCase() === "cliente mostrador";
+  const canLookupCustomerByPhoneOrName = Boolean(
+    cleanCustPhone.length >= 5 || cleanCustName && !isGenericCounterName
+  );
+  const payMethodLower = String(paymentMethod || "").toLowerCase();
+  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
+  const defaultPayCondition = isMpMethod ? "pendiente" : /yape|plin|transfer|tarjeta/.test(payMethodLower) ? "por_validar" : /efectivo|contra/.test(payMethodLower) ? "contra_entrega" : "pendiente";
+  const resolvedPayCondition = isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition) ? providedPaymentCondition : defaultPayCondition;
+  const resolvedStage = isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage) ? providedWorkflowStage : isOwnerOrAdminCaller && providedStatus && ["Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? mapDbStatusToDefaultStage(String(providedStatus)) : "en_validacion";
+  const resolvedStatus = isOwnerOrAdminCaller ? providedStatus && ["Pendiente", "Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? String(providedStatus) : mapStageToDbStatus(resolvedStage, resolvedPayCondition) : "Pendiente";
+  const resolvedChannel = isOwnerOrAdminCaller && typeof providedSalesChannel === "string" && providedSalesChannel.trim() ? providedSalesChannel.trim() : "P\xE1gina web";
+  const resolvedOrigin = isOwnerOrAdminCaller && typeof providedOrderOrigin === "string" && providedOrderOrigin.trim() ? providedOrderOrigin.trim() : "Cat\xE1logo web";
+  const shouldPrefetchMp = !isTestOrder && isMpMethod && resolvedStatus !== "Cancelado" && resolvedStage !== "cancelado" && resolvedStage !== "rechazado" && resolvedPayCondition !== "completo" && typeof prisma2?.storePaymentConfig?.findUnique === "function" && typeof prisma2?.storeMercadoPagoCredential?.findUnique === "function";
+  const [
+    publicDbProducts,
+    ownerDbProducts,
+    prefetchedActiveZones,
+    generatedOrderNumber,
+    matchedCustomerById,
+    matchedCustomerByPhoneOrName,
+    prefetchedPromoById,
+    matchedConversation,
+    prefetchedMpPayCfg,
+    prefetchedMpCred
+  ] = await Promise.all([
+    hasDatabase && !isOwnerOrAdminCaller ? findPublicAvailableStoreProductsInRepo(prisma2, targetStoreId, publicProductIds) : Promise.resolve([]),
+    !hasDatabase || isOwnerOrAdminCaller ? findStoreProductsWithVariantsByIdsInRepo(prisma2, targetStoreId, ownerProductIds) : Promise.resolve([]),
+    shouldLoadShippingZones ? findActiveShippingZonesWithTypesInRepo(prisma2, targetStoreId) : Promise.resolve([]),
+    cleanProvidedOrderNumber ? Promise.resolve(cleanProvidedOrderNumber) : generateNextStoreOrderNumber(prisma2, targetStoreId),
+    hasDatabase && !isTestOrder && cleanProvidedCustomerId ? findStoreCustomerByIdInRepo(prisma2, targetStoreId, cleanProvidedCustomerId).catch(() => null) : Promise.resolve(null),
+    hasDatabase && !isTestOrder && !cleanProvidedCustomerId && canLookupCustomerByPhoneOrName ? findStoreCustomerByPhoneOrNameInRepo(
+      prisma2,
+      targetStoreId,
+      cleanCustPhone,
+      cleanCustName
+    ).catch(() => null) : Promise.resolve(null),
+    cleanPromoId ? findStorePromotionByIdInRepo(prisma2, targetStoreId, cleanPromoId).catch(() => null) : Promise.resolve(null),
+    cleanConversationId ? findStoreConversationByIdInRepo(prisma2, targetStoreId, cleanConversationId).catch(() => null) : Promise.resolve(null),
+    shouldPrefetchMp ? prisma2.storePaymentConfig.findUnique({
+      where: { storeId: targetStoreId },
+      select: { onlinePaymentEnabled: true }
+    }).catch(() => null) : Promise.resolve(void 0),
+    shouldPrefetchMp ? prisma2.storeMercadoPagoCredential.findUnique({
+      where: { storeId: targetStoreId },
+      select: {
+        status: true,
+        accessTokenEnc: true,
+        expiresAt: true,
+        mpUserId: true,
+        accountLabel: true,
+        siteId: true
+      }
+    }).catch(() => null) : Promise.resolve(void 0)
+  ]);
+  let normalizedItems = [];
+  let calculatedAmount = 0;
+  let resolvedShippingCost = Math.max(0, Number(providedShippingCost) || 0);
+  let resolvedDiscountAmount = Math.max(0, Number(providedDiscountAmount) || 0);
+  let evaluatedPromotionId = null;
+  let evaluatedPromotionName = null;
+  if (hasDatabase && !isOwnerOrAdminCaller) {
+    const productMap = /* @__PURE__ */ new Map();
+    for (const p of publicDbProducts) {
+      productMap.set(p.id, p);
+    }
+    const totalQtyByProduct = /* @__PURE__ */ new Map();
+    for (const it of items) {
+      const pid = String(it.productId).trim();
+      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
+      totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+    }
+    const isWholesaleEnabled = Boolean(targetStore?.moduleMayoristas);
+    const requestedProductTotals = /* @__PURE__ */ new Map();
+    const requestedOptionTotals = /* @__PURE__ */ new Map();
+    const evaluableItems = [];
+    let itemsSubtotal = 0;
+    for (const it of items) {
+      const pid = String(it.productId).trim();
+      const dbProduct = productMap.get(pid);
+      const disallowedType = dbProduct && (dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:");
+      if (!dbProduct || disallowedType || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: `El producto "${String(it.name || pid)}" no est\xE1 disponible en esta tienda.`
+        };
+      }
+      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
+      requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
+      const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
+      const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
+      if (isWholesaleEnabled && !isTestOrder && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+        const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
+        };
+      }
+      const optionMap = /* @__PURE__ */ new Map();
+      for (const variant of dbProduct.variants || []) {
+        for (const opt of variant.options || []) {
+          if (opt.visible !== false) {
+            optionMap.set(opt.id, {
+              price: Number(opt.price) || 0,
+              name: opt.name,
+              hasStock: Boolean(opt.hasStock),
+              stockQuantity: typeof opt.stockQuantity === "number" ? opt.stockQuantity : null,
+              imageUrl: opt.imageUrl || null
+            });
+          }
+        }
+      }
+      const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(
+        new Set(
+          it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))
+        )
+      ) : [];
+      for (const optId of requestedOptionIds) {
+        const prev = requestedOptionTotals.get(optId);
+        requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
+      }
+      const optionsDelta = requestedOptionIds.reduce(
+        (sum, id) => sum + (optionMap.get(id)?.price || 0),
+        0
+      );
+      let baseProductPrice = Number(dbProduct.price) || 0;
+      const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
+      if (isWholesaleEnabled && rawTiers.length > 0) {
+        let bestTierQty = 0;
+        for (const t of rawTiers) {
+          const tMin = Number(t?.minQuantity) || 0;
+          if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+            bestTierQty = tMin;
+            baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+          }
+        }
+      }
+      const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
+      const optionImageUrl = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+      itemsSubtotal += unitPrice * qty;
+      evaluableItems.push({
+        productId: dbProduct.id,
+        categoryId: dbProduct.categoryId ?? null,
+        price: unitPrice,
+        quantity: qty
+      });
+      normalizedItems.push({
+        name: String(it.name || dbProduct.name).trim(),
+        price: unitPrice,
+        quantity: qty,
+        productId: dbProduct.id,
+        imageUrl: optionImageUrl || (Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null),
+        variantOptionIds: requestedOptionIds
+      });
+    }
+    if (!isTestOrder) {
+      for (const [pid, reqQty] of requestedProductTotals.entries()) {
+        const dbProduct = productMap.get(pid);
+        if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === "number") {
+          if (reqQty > dbProduct.stockQuantity) {
+            return {
+              ok: false,
+              httpStatus: 400,
+              error: dbProduct.stockQuantity <= 0 ? `"${dbProduct.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`
+            };
+          }
+        }
+      }
+      for (const [optId, info] of requestedOptionTotals.entries()) {
+        const dbProduct = productMap.get(info.productId);
+        const optObj = (dbProduct?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
+        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number") {
+          if (info.qty > optObj.stockQuantity) {
+            return {
+              ok: false,
+              httpStatus: 400,
+              error: optObj.stockQuantity <= 0 ? `"${dbProduct?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
+            };
+          }
+        }
+      }
+    }
+    let discountAmount = 0;
+    let freeShippingFromPromo = false;
+    if (cleanCouponCode || cleanPromoId) {
+      const promoEval = await evaluatePromotionForOrder(prisma2, {
+        storeId: targetStoreId,
+        couponCode: cleanCouponCode || null,
+        promotionId: cleanPromoId || null,
+        items: evaluableItems,
+        itemsSubtotal,
+        customerId: cleanProvidedCustomerId || null,
+        customerPhone: customerPhone ? String(customerPhone).trim() : null
+      });
+      if (promoEval.applied) {
+        discountAmount = promoEval.discountAmount;
+        freeShippingFromPromo = promoEval.freeShipping;
+        evaluatedPromotionId = promoEval.promotionId;
+        evaluatedPromotionName = promoEval.promotionName;
+      }
+    }
+    resolvedDiscountAmount = discountAmount;
+    const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
+    let shippingCost = 0;
+    if (!freeShippingFromPromo && shouldLoadShippingZones) {
+      const allReadyTypes = prefetchedActiveZones.flatMap((z21) => z21.deliveryTypes || []);
+      const matchedDeliveryType = allReadyTypes.find((dt) => {
+        const tplName = normalizeStr(dt.template);
+        const customName = normalizeStr(dt.customName);
+        return normalizedCarrier && (tplName === normalizedCarrier || customName === normalizedCarrier || normalizedCarrier.includes(tplName)) || normalizedDelivery && (tplName === normalizedDelivery || customName && (normalizedDelivery === customName || normalizedDelivery.includes(customName)));
+      });
+      if (matchedDeliveryType) {
+        if (matchedDeliveryType.costMode === "gratis") {
+          shippingCost = 0;
+        } else if (matchedDeliveryType.costMode === "fijo") {
+          const freeFrom = Number(matchedDeliveryType.freeShippingFrom || 0);
+          if (freeFrom > 0 && discountedSubtotal >= freeFrom) {
+            shippingCost = 0;
+          } else {
+            shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
+          }
+        }
+      }
+    }
+    resolvedShippingCost = shippingCost;
+    calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
+  } else {
+    const imgMap = /* @__PURE__ */ new Map();
+    const ownerProductMap = /* @__PURE__ */ new Map();
+    for (const p of ownerDbProducts) {
+      ownerProductMap.set(p.id, p);
+      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+    }
+    normalizedItems = items.map((it) => {
+      const pid = it.productId ? String(it.productId).trim() : null;
+      return {
+        name: String(it.name || "Producto").trim(),
+        price: Math.max(0, Number(it.price) || 0),
+        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
+        productId: pid,
+        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
+        variantOptionIds: Array.isArray(it.variantOptionIds) ? Array.from(
+          new Set(
+            it.variantOptionIds.map((id) => String(id).trim()).filter(Boolean)
+          )
+        ) : []
+      };
+    });
+    if (hasDatabase && providedOrderOrigin === "Caja" && !isTestOrder) {
+      const reqProdTotals = /* @__PURE__ */ new Map();
+      const reqOptTotals = /* @__PURE__ */ new Map();
+      for (const it of normalizedItems) {
+        if (!it.productId) continue;
+        const dbP = ownerProductMap.get(it.productId);
+        if (!dbP || dbP.isArchived || dbP.productType === "Oculto:" || dbP.productType === "Sin stock:" || dbP.productType === "A consultar:") {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error: `El producto "${it.name}" ya no est\xE1 disponible para la venta en Caja.`
+          };
+        }
+        reqProdTotals.set(it.productId, (reqProdTotals.get(it.productId) || 0) + it.quantity);
+        for (const optId of it.variantOptionIds) {
+          const prev = reqOptTotals.get(optId);
+          reqOptTotals.set(optId, { qty: (prev?.qty || 0) + it.quantity, productId: it.productId });
+        }
+      }
+      for (const [pid, reqQty] of reqProdTotals.entries()) {
+        const dbP = ownerProductMap.get(pid);
+        if (dbP && dbP.manageStock && typeof dbP.stockQuantity === "number" && reqQty > dbP.stockQuantity) {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error: dbP.stockQuantity <= 0 ? `"${dbP.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP.name}" (disponible: ${dbP.stockQuantity}).`
+          };
+        }
+      }
+      for (const [optId, info] of reqOptTotals.entries()) {
+        const dbP = ownerProductMap.get(info.productId);
+        const optObj = (dbP?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
+        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number" && info.qty > optObj.stockQuantity) {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error: optObj.stockQuantity <= 0 ? `"${dbP?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
+          };
+        }
+      }
+    }
+    const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+    const expectedAmount = Math.max(
+      0,
+      Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2))
+    );
+    const parsedAmount = Number(amount);
+    if (!isTestOrder && normalizedItems.length > 0 && Number.isFinite(parsedAmount) && parsedAmount >= 0 && Math.abs(parsedAmount - expectedAmount) > 0.5) {
+      if (!isOwnerOrAdminCaller) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: `El monto total del pedido (${parsedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) no coincide con el c\xE1lculo esperado (${expectedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
+        };
+      }
+      calculatedAmount = parsedAmount;
+    } else {
+      calculatedAmount = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : expectedAmount;
+    }
+  }
+  const cleanOrderId = typeof providedOrderId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim()) ? providedOrderId.trim() : void 0;
+  const resolvedOrderId = cleanOrderId || crypto11.randomUUID();
+  const orderNumber = generatedOrderNumber;
+  let normalizedPaidAmount = 0;
+  let normalizedPendingPayment = calculatedAmount;
+  if (resolvedPayCondition === "completo") {
+    normalizedPaidAmount = calculatedAmount;
+    normalizedPendingPayment = 0;
+  } else if (resolvedPayCondition === "parcial") {
+    if (paidAmount != null && Number.isFinite(Number(paidAmount))) {
+      normalizedPaidAmount = Math.min(
+        calculatedAmount,
+        Math.max(0, +(Number(paidAmount) || 0).toFixed(2))
+      );
+      normalizedPendingPayment = Math.max(
+        0,
+        +(calculatedAmount - normalizedPaidAmount).toFixed(2)
+      );
+    } else if (pendingPaymentAmount != null && Number.isFinite(Number(pendingPaymentAmount))) {
+      normalizedPendingPayment = Math.min(
+        calculatedAmount,
+        Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2))
+      );
+      normalizedPaidAmount = Math.max(
+        0,
+        +(calculatedAmount - normalizedPendingPayment).toFixed(2)
+      );
+    } else {
+      normalizedPaidAmount = 0;
+      normalizedPendingPayment = calculatedAmount;
+    }
+  }
+  let resolvedCustomerId = null;
+  let deferredCustomerTouch = null;
+  const deferredCustomerEvents = [];
+  if (hasDatabase && !isTestOrder) {
+    try {
+      let existingCust = matchedCustomerById || matchedCustomerByPhoneOrName || null;
+      if (!existingCust && cleanProvidedCustomerId && canLookupCustomerByPhoneOrName) {
+        existingCust = await findStoreCustomerByPhoneOrNameInRepo(
+          prisma2,
+          targetStoreId,
+          cleanCustPhone,
+          cleanCustName
+        );
+      }
+      if (existingCust) {
+        resolvedCustomerId = existingCust.id;
+        const patch = {
+          lastActivityAt: /* @__PURE__ */ new Date(),
+          ...cleanCustName && !isGenericCounterName && (!existingCust.name || existingCust.name === existingCust.phone) ? { name: cleanCustName } : {},
+          ...cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}
+        };
+        deferredCustomerTouch = { id: existingCust.id, patch };
+      } else if (canLookupCustomerByPhoneOrName) {
+        const nowCust = /* @__PURE__ */ new Date();
+        const newCust = await createStoreCustomerInRepo(prisma2, {
+          storeId: targetStoreId,
+          name: isGenericCounterName ? "" : cleanCustName,
+          phone: cleanCustPhone || null,
+          countryCode: "+51",
+          email: cleanCustEmail || null,
+          docType: customerDocType ? String(customerDocType).trim() : null,
+          docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+          ordersCount: 0,
+          totalSpent: 0,
+          lastOrderAt: null,
+          lastActivityAt: nowCust
+        });
+        resolvedCustomerId = newCust.id;
+        deferredCustomerEvents.push({
+          storeId: targetStoreId,
+          customerId: newCust.id,
+          eventType: "contacto_creado",
+          title: "Contacto creado",
+          occurredAt: nowCust
+        });
+      }
+      if (resolvedCustomerId) {
+        deferredCustomerEvents.push({
+          storeId: targetStoreId,
+          customerId: resolvedCustomerId,
+          eventType: "compra",
+          title: "\xDAltima compra",
+          occurredAt: /* @__PURE__ */ new Date()
+        });
+      }
+    } catch (custErr) {
+      console.warn("No se pudo vincular store_customer en pedido:", custErr);
+    }
+  }
+  let validPromotionId = evaluatedPromotionId;
+  let resolvedPromotionName = evaluatedPromotionName || (promotionName ? String(promotionName).trim() : null);
+  if (!validPromotionId && prefetchedPromoById) {
+    validPromotionId = prefetchedPromoById.id;
+    if (!resolvedPromotionName) resolvedPromotionName = prefetchedPromoById.name;
+  }
+  const validConversationId = matchedConversation ? matchedConversation.id : null;
+  const orderCreateInput = {
+    id: resolvedOrderId,
+    storeId: targetStoreId,
+    orderNumber,
+    amount: calculatedAmount,
+    currency: currency || "PEN",
+    status: resolvedStatus,
+    workflowStage: resolvedStage,
+    paymentCondition: resolvedPayCondition,
+    pendingPaymentAmount: normalizedPendingPayment,
+    paidAmount: normalizedPaidAmount,
+    salesChannel: resolvedChannel,
+    orderOrigin: resolvedOrigin,
+    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
+    customerId: resolvedCustomerId,
+    customerName: cleanCustName || null,
+    customerPhone: customerPhone ? String(customerPhone).trim() : null,
+    customerEmail: cleanCustEmail || null,
+    customerDocType: customerDocType ? String(customerDocType).trim() : null,
+    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+    deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
+    shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
+    shippingCost: resolvedShippingCost,
+    shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
+    shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
+    shippingCity: shippingCity ? String(shippingCity).trim() : null,
+    shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
+    deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
+    billingType: billingType ? String(billingType).trim() : null,
+    billingCountry: billingCountry ? String(billingCountry).trim() : "Per\xFA",
+    billingName: billingName ? String(billingName).trim() : null,
+    billingDocType: billingDocType ? String(billingDocType).trim() : null,
+    billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
+    promotionId: validPromotionId,
+    promotionName: resolvedPromotionName,
+    chatbotConversationId: validConversationId,
+    discountAmount: resolvedDiscountAmount,
+    notes: notes ? String(notes).trim() : null,
+    additionalFieldValues: additionalFieldValues || null,
+    items: {
+      create: normalizedItems
+    },
+    history: {
+      create: {
+        action: "created",
+        fromStage: null,
+        toStage: resolvedStage,
+        title: "Pedido registrado",
+        details: `Pedido #${orderNumber} registrado v\xEDa ${resolvedChannel} (${resolvedOrigin}).`,
+        actor: resolvedOrigin
+      }
+    }
+  };
+  const orderCreatePromise = createOrderRecordInRepo(prisma2, orderCreateInput, {
+    lightIncludes: true
+  });
+  const shouldGenerateMpNow = shouldPrefetchMp && calculatedAmount > 0 && Boolean(prefetchedMpPayCfg?.onlinePaymentEnabled) && prefetchedMpCred?.status === "active";
+  const syntheticOrderForMp = shouldGenerateMpNow ? {
+    id: resolvedOrderId,
+    storeId: targetStoreId,
+    orderNumber,
+    amount: calculatedAmount,
+    currency: currency || "PEN",
+    status: resolvedStatus,
+    workflowStage: resolvedStage,
+    paymentCondition: resolvedPayCondition,
+    pendingPaymentAmount: normalizedPendingPayment,
+    shippingCost: resolvedShippingCost,
+    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
+    customerName: cleanCustName || null,
+    customerPhone: customerPhone ? String(customerPhone).trim() : null,
+    customerEmail: cleanCustEmail || null,
+    customerDocType: customerDocType ? String(customerDocType).trim() : null,
+    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+    items: normalizedItems,
+    store: targetStore
+  } : null;
+  const mpPromise = shouldGenerateMpNow ? tryAutoGenerateMercadoPagoPaymentLink({
+    prisma: prisma2,
+    order: syntheticOrderForMp,
+    fallbackStore: targetStore,
+    req,
+    baseUrl,
+    prefetchedPayCfg: prefetchedMpPayCfg,
+    prefetchedCredential: prefetchedMpCred,
+    skipExistingPaymentsCheck: true,
+    waitForOrderPersisted: orderCreatePromise
+  }) : Promise.resolve(null);
+  const [orderSettlement, mpSettlement] = await Promise.allSettled([
+    orderCreatePromise,
+    mpPromise
+  ]);
+  if (orderSettlement.status === "rejected") {
+    throw orderSettlement.reason;
+  }
+  const createdOrder = orderSettlement.value;
+  if (!createdOrder.store) {
+    createdOrder.store = {
+      id: targetStore.id,
+      username: targetStore.username || "",
+      businessName: targetStore.businessName || "",
+      currency: targetStore.currency || "PEN"
+    };
+  }
+  if (!Array.isArray(createdOrder.onlinePayments)) {
+    createdOrder.onlinePayments = [];
+  }
+  let orderForResponse = createdOrder;
+  if (mpSettlement.status === "fulfilled") {
+    const autoPayment = mpSettlement.value;
+    if (autoPayment) {
+      const existingList = Array.isArray(createdOrder.onlinePayments) ? createdOrder.onlinePayments : [];
+      const alreadyIncluded = existingList.some((p) => p.id === autoPayment.id);
+      if (!alreadyIncluded) {
+        orderForResponse = {
+          ...createdOrder,
+          onlinePayments: [autoPayment, ...existingList]
+        };
+      }
+    }
+  } else {
+    const mpErr = mpSettlement.reason;
+    console.warn("[Orders] No se pudo generar autom\xE1ticamente el link de Mercado Pago:", {
+      orderId: createdOrder.id,
+      storeId: targetStoreId,
+      error: mpErr?.message || mpErr
+    });
+  }
+  const runBackgroundTasks = () => {
+    if (!createdOrder.isTestOrder) {
+      invalidateStoreLookupCache(targetStoreId);
+    }
+    if (deferredCustomerTouch) {
+      void updateStoreCustomerActivityInRepo(
+        prisma2,
+        deferredCustomerTouch.id,
+        deferredCustomerTouch.patch
+      ).catch(() => {
+      });
+    }
+    for (const ev of deferredCustomerEvents) {
+      void createStoreCustomerEventSafeInRepo(prisma2, ev);
+    }
+    if (validConversationId && resolvedOrigin !== "Atenci\xF3n de IA") {
+      void (async () => {
+        try {
+          const cfg = await getOrCreateChatbotConfig(prisma2, targetStoreId);
+          const shouldPauseOnSale = cfg.rules.saleWhenOccurs === "El vendedor se pausa";
+          await updateConversationFields(prisma2, validConversationId, {
+            isSale: true,
+            ...shouldPauseOnSale ? {
+              mode: "PERSONAL",
+              pauseReason: "sale",
+              autoResumeAt: null
+            } : {}
+          });
+          if (shouldPauseOnSale) {
+            cancelAllChatbotDebounceForStore(targetStoreId);
+          }
+          publishStoreEvent({
+            type: "conversation:updated",
+            storeId: targetStoreId,
+            conversationId: validConversationId,
+            patch: {
+              isSale: true,
+              ...shouldPauseOnSale ? {
+                mode: "PERSONAL",
+                pauseReason: "sale",
+                autoResumeAt: null
+              } : {}
+            }
+          });
+        } catch {
+        }
+      })();
+    }
+    if (resolvedCustomerId) {
+      void domainEventBus.emit(
+        "contact.updated",
+        {
+          storeId: targetStoreId,
+          customerId: resolvedCustomerId,
+          changedFields: ["lastActivityAt", "lastOrder"],
+          source: resolvedOrigin === "Caja" ? "caja" : "orders",
+          actor: resolvedOrigin,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        "orders"
+      );
+    }
+    void domainEventBus.emit(
+      "order.created",
+      {
+        storeId: targetStoreId,
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.orderNumber ?? null,
+        amount: Number(createdOrder.amount || 0),
+        currency: createdOrder.currency || "PEN",
+        salesChannel: resolvedChannel,
+        orderOrigin: resolvedOrigin,
+        customerId: resolvedCustomerId,
+        customerName: createdOrder.customerName ?? null,
+        chatbotConversationId: validConversationId,
+        promotionId: validPromotionId,
+        itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
+        paymentCondition: String(createdOrder.paymentCondition || "pendiente"),
+        isTestOrder: Boolean(createdOrder.isTestOrder),
+        createdAt: createdOrder.createdAt instanceof Date ? createdOrder.createdAt.toISOString() : String(createdOrder.createdAt)
+      },
+      "orders"
+    );
+    if (String(createdOrder.paymentCondition || "") === "por_validar") {
+      void prisma2.storePaymentConfig.findUnique({
+        where: { storeId: targetStoreId },
+        select: { notifyNewReceipts: true }
+      }).then((payCfg) => {
+        if (!payCfg?.notifyNewReceipts) return;
+        publishStoreEvent({
+          type: "receipt:received",
+          storeId: targetStoreId,
+          conversationId: validConversationId,
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber ?? null,
+          customerName: createdOrder.customerName ?? null,
+          customerPhone: createdOrder.customerPhone ?? null,
+          receivedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }).catch(() => {
+      });
+    }
+  };
+  if (!deferBackgroundTasks) {
+    setImmediate(runBackgroundTasks);
+  }
+  return {
+    ok: true,
+    order: serializeFullOrder(orderForResponse),
+    ...deferBackgroundTasks ? { runBackgroundTasks } : {}
+  };
+}
+async function listStoreOrdersForAgent(prisma2, storeId, options) {
+  const limit = Math.min(100, Math.max(1, Number(options?.limit) || 25));
+  const where = {
+    storeId,
+    ...options?.includeTestOrders ? {} : { isTestOrder: false }
+  };
+  if (options?.status && VALID_DB_STATUSES.has(options.status)) {
+    where.status = options.status;
+  }
+  if (options?.workflowStage && VALID_WORKFLOW_STAGES.has(options.workflowStage)) {
+    where.workflowStage = options.workflowStage;
+  }
+  if (options?.onlyToday) {
+    const startOfDay = /* @__PURE__ */ new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    where.createdAt = { gte: startOfDay };
+  }
+  if (options?.search && options.search.trim()) {
+    const q = options.search.trim().replace(/^#/, "");
+    where.OR = [
+      { orderNumber: { contains: q, mode: "insensitive" } },
+      { id: { contains: q, mode: "insensitive" } },
+      { customerName: { contains: q, mode: "insensitive" } },
+      { customerPhone: { contains: q } }
+    ];
+  }
+  const rows = await findStoreOrdersForAgentInRepo(prisma2, where, limit);
+  return rows.map((o) => ({
+    id: o.id,
+    orderNumber: o.orderNumber || o.id,
+    amount: Number(o.amount || 0),
+    currency: o.currency || "PEN",
+    status: o.status === "Historico" ? "Hist\xF3rico" : o.status,
+    workflowStage: o.workflowStage,
+    paymentCondition: o.paymentCondition,
+    customerName: o.customerName || "Cliente",
+    customerPhone: o.customerPhone || null,
+    deliveryMethod: o.deliveryMethod || null,
+    salesChannel: o.salesChannel,
+    orderOrigin: o.orderOrigin,
+    itemsCount: o.items.reduce((s, it) => s + (it.quantity || 1), 0),
+    itemsSummary: o.items.map((it) => `${it.quantity}x ${it.name}`).join(", "),
+    createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : String(o.createdAt)
+  }));
+}
+async function getOrderDetailForAgent(prisma2, storeId, orderIdentifier) {
+  const clean = String(orderIdentifier || "").trim().replace(/^#/, "");
+  if (!clean) return null;
+  const order = await findOrderByIdentifierInRepo(prisma2, storeId, clean, true);
+  return serializeFullOrder(order);
+}
+async function updateOrderStatusForAgent(deps, params) {
+  const clean = String(params.orderIdentifier || "").trim().replace(/^#/, "");
+  if (!clean) {
+    return { ok: false, httpStatus: 400, error: "Falta identificador de pedido" };
+  }
+  const existing = await findOrderByIdentifierInRepo(deps.prisma, params.storeId, clean, false);
+  if (!existing) {
+    return { ok: false, httpStatus: 404, error: `Pedido "${params.orderIdentifier}" no encontrado` };
+  }
+  return applyOrderStatusTransition(deps, {
+    existing,
+    status: params.status,
+    workflowStage: params.workflowStage,
+    rejectionReason: params.rejectionReason,
+    rejectionComment: params.rejectionComment,
+    actor: params.actorLabel || "Agente IA"
+  });
+}
+async function deleteAuthorizedOrder(prisma2, params) {
+  const {
+    orderId,
+    auth,
+    selfPauseReason,
+    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreAdminSuspended: isStoreAdminSuspended2
+  } = params;
+  const managerCheck = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
+  const authEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
+  if (process.env.DATABASE_URL) {
+    const r = await deleteOrderAtomicSqlInRepo(prisma2, {
+      orderId,
+      isAdmin: auth.isAdmin,
+      authUserId: auth.user.id,
+      selfPauseReasonLower: selfPauseReason.toLowerCase(),
+      resolvedDbUserId: auth.dbUser?.id || auth.user.id,
+      authUserEmail: authEmail
+    });
+    if (!r || !r.found) {
+      return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
+    }
+    if (!managerCheck(auth, r.userId, r.storeId)) {
+      return {
+        ok: false,
+        httpStatus: 403,
+        error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
+      };
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended2({
+      isDisabled: r.isDisabled,
+      disabledReason: r.disabledReason,
+      suspensionReason: r.suspensionReason
+    })) {
+      return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
+    }
+    if (r.workflowStage === "finalizado") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: "Un pedido finalizado es de solo vista y no se puede eliminar."
+      };
+    }
+    if (r.storeId) {
+      invalidateStoreLookupCache(r.storeId);
+      publishStoreInvalidate(r.storeId, ["orders"], orderId);
+    }
+    return { ok: true };
+  }
+  const order = await findOrderForDeleteFallbackInRepo(prisma2, orderId);
+  if (!order) {
+    return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
+  }
+  if (!managerCheck(auth, order.store.userId, order.storeId)) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
+    };
+  }
+  if (order.workflowStage === "finalizado") {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Un pedido finalizado es de solo vista y no se puede eliminar."
+    };
+  }
+  if (!auth.isAdmin && isStoreAdminSuspended2(order.store)) {
+    return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
+  }
+  await deleteOrderByIdInRepo(prisma2, orderId);
+  if (order.storeId) {
+    invalidateStoreLookupCache(order.storeId);
+    publishStoreInvalidate(order.storeId, ["orders"], orderId);
+  }
+  return { ok: true };
+}
+async function trackOrderPublic(prisma2, orderId, maskers) {
+  const order = await findOrderForPublicTrackingInRepo(prisma2, orderId);
+  if (!order) {
+    return null;
+  }
+  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
+  const stageProgression = {
+    en_validacion: 1,
+    en_preparacion: 2,
+    listo_para_envio: 3,
+    enviado: 4,
+    entregado: 5,
+    finalizado: 5,
+    cancelado: -1,
+    rechazado: -1
+  };
+  const currentStep = stageProgression[effectiveStage] ?? 1;
+  const stageLabel = STAGE_LABELS_ES[effectiveStage] || (order.status === "Historico" ? "Hist\xF3rico" : order.status);
+  const isCancelled = effectiveStage === "cancelado" || effectiveStage === "rechazado";
+  const isTerminal = isCancelled || effectiveStage === "entregado" || effectiveStage === "finalizado";
+  const rawOnlinePayments = Array.isArray(order.onlinePayments) ? order.onlinePayments : [];
+  let onlinePayments = rawOnlinePayments.map((op) => ({
+    id: op.id,
+    provider: op.provider || "mercadopago",
+    mpOrderId: op.mpOrderId || null,
+    checkoutUrl: op.checkoutUrl || null,
+    status: op.status || "pending",
+    amount: Number(op.amount || 0),
+    paidAt: op.paidAt || null,
+    createdAt: op.createdAt,
+    updatedAt: op.updatedAt
+  }));
+  const hasApprovedOnlinePayment = onlinePayments.some((op) => op.status === "approved");
+  const hasActivePendingLink = onlinePayments.some(
+    (op) => op.status === "pending" && Boolean(op.checkoutUrl)
+  );
+  if (!hasApprovedOnlinePayment && !hasActivePendingLink && !isCancelled && order.paymentCondition !== "completo" && isMercadoPagoPaymentMethod(order.paymentMethod)) {
+    try {
+      const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
+        prisma: prisma2,
+        order,
+        fallbackStore: order.store || void 0,
+        req: maskers.req
+      });
+      if (autoPayment) {
+        onlinePayments = [
+          {
+            id: autoPayment.id,
+            provider: autoPayment.provider,
+            mpOrderId: autoPayment.mpOrderId,
+            checkoutUrl: autoPayment.checkoutUrl,
+            status: autoPayment.status,
+            amount: autoPayment.amount,
+            paidAt: autoPayment.paidAt,
+            createdAt: autoPayment.createdAt,
+            updatedAt: autoPayment.updatedAt
+          },
+          ...onlinePayments
+        ];
+      }
+    } catch (mpErr) {
+      console.warn("[TrackOrder] No se pudo generar link autom\xE1tico de Mercado Pago:", {
+        orderId: order.id,
+        error: mpErr?.message || mpErr
+      });
+    }
+  }
+  const isMpOrder = isMercadoPagoPaymentMethod(order.paymentMethod);
+  const activePendingPayment = isMpOrder ? onlinePayments.find((op) => op.status === "pending" && Boolean(op.checkoutUrl)) || null : null;
+  return {
+    id: order.id,
+    status: stageLabel,
+    rawStatus: order.status,
+    workflowStage: effectiveStage,
+    stageLabel,
+    paymentCondition: order.paymentCondition || "pendiente",
+    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : 0,
+    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : Number(order.amount || 0),
+    step: currentStep,
+    isTerminal,
+    isCancelled,
+    amount: Number(order.amount),
+    currency: order.currency || "PEN",
+    customerName: maskers.maskPersonName(order.customerName),
+    customerPhone: maskers.maskPhoneNumber(order.customerPhone),
+    paymentMethod: order.paymentMethod,
+    deliveryMethod: order.deliveryMethod,
+    shippingAddress: maskers.maskShippingAddress(order.shippingAddress),
+    notes: order.notes,
+    additionalFieldValues: null,
+    createdAt: order.createdAt,
+    items: order.items.map((it) => ({
+      id: it.id,
+      name: it.name,
+      price: Number(it.price),
+      quantity: it.quantity,
+      productId: it.productId,
+      variantOptionIds: it.variantOptionIds
+    })),
+    onlinePayments,
+    onlinePayment: activePendingPayment || (isMpOrder ? onlinePayments[0] || null : onlinePayments.find((op) => op.status === "approved") || null),
+    checkoutUrl: activePendingPayment?.checkoutUrl || null,
+    store: order.store ? {
+      id: order.store.id,
+      username: order.store.username,
+      businessName: order.store.businessName,
+      whatsappNumber: order.store.whatsappNumber,
+      primaryColor: order.store.primaryColor,
+      logoUrl: order.store.logoUrl
+    } : null
+  };
+}
+
+// server/modules/storefront_api/storefrontApiService.ts
+var CUSTOMER_JWT_AUDIENCE = "lidini-storefront-customer";
+var CUSTOMER_JWT_ISSUER = "lidini-storefront";
+var CUSTOMER_JWT_TTL_SECONDS = 30 * 60;
+var CUSTOMER_REFRESH_TTL_DAYS = 30;
+var OTP_TTL_MS = 10 * 60 * 1e3;
+var OAUTH_CODE_TTL_MS = 5 * 60 * 1e3;
+var EPHEMERAL_FALLBACK_SECRET = crypto12.randomBytes(32).toString("hex");
+function getCustomerJwtSecret() {
+  const explicit = String(process.env.CUSTOMER_JWT_SECRET || "").trim();
+  if (explicit.length >= 32) {
+    return crypto12.createHash("sha256").update(`lidini-cust-jwt-v1:${explicit}`).digest();
+  }
+  const baseSecret = String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
+  return crypto12.createHash("sha256").update(`lidini-cust-jwt-v1:${baseSecret}`).digest();
+}
+function getOtpPepper() {
+  const baseSecret = String(process.env.CUSTOMER_JWT_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
+  return crypto12.createHash("sha256").update(`lidini-cust-otp-v1:${baseSecret}`).digest("hex");
+}
+function hashTokenSha256(raw) {
+  return crypto12.createHash("sha256").update(raw).digest("hex");
+}
+function hashIpAddress(ip) {
+  return crypto12.createHmac("sha256", getOtpPepper()).update(ip).digest("hex").slice(0, 32);
+}
+function getClientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket?.remoteAddress || "unknown";
+}
+function base64UrlEncode(input) {
+  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function base64UrlDecode(str) {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+  return Buffer.from(padded, "base64");
+}
+function signCustomerJwt(claims) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: claims.customerAccountId,
+      cid: claims.storeCustomerId,
+      sid: claims.storeId,
+      aud: CUSTOMER_JWT_AUDIENCE,
+      iss: CUSTOMER_JWT_ISSUER,
+      iat: nowSec,
+      exp: nowSec + CUSTOMER_JWT_TTL_SECONDS
+    })
+  );
+  const signingInput = `${header}.${payload}`;
+  const sig = base64UrlEncode(
+    crypto12.createHmac("sha256", getCustomerJwtSecret()).update(signingInput).digest()
+  );
+  return {
+    accessToken: `${signingInput}.${sig}`,
+    expiresIn: CUSTOMER_JWT_TTL_SECONDS
+  };
+}
+function verifyCustomerJwt(token, expectedStoreId) {
+  try {
+    const parts = String(token || "").trim().split(".");
+    if (parts.length !== 3) return null;
+    const [headerB64, payloadB64, sigB64] = parts;
+    if (!headerB64 || !payloadB64 || !sigB64) return null;
+    const header = JSON.parse(base64UrlDecode(headerB64).toString("utf8"));
+    if (header?.alg !== "HS256" || header?.typ !== "JWT") return null;
+    const expectedSig = base64UrlEncode(
+      crypto12.createHmac("sha256", getCustomerJwtSecret()).update(`${headerB64}.${payloadB64}`).digest()
+    );
+    const a = Buffer.from(sigB64, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    if (a.length !== b.length || !crypto12.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1e3);
+    if (payload?.aud !== CUSTOMER_JWT_AUDIENCE) return null;
+    if (payload?.iss !== CUSTOMER_JWT_ISSUER) return null;
+    if (typeof payload?.exp !== "number" || payload.exp <= nowSec) return null;
+    if (!payload?.sub || !payload?.cid || !payload?.sid) return null;
+    if (expectedStoreId && String(payload.sid) !== expectedStoreId) return null;
+    return {
+      customerAccountId: String(payload.sub),
+      storeCustomerId: String(payload.cid),
+      storeId: String(payload.sid)
+    };
+  } catch {
+    return null;
+  }
+}
+function normalizePhoneE164(raw) {
+  const trimmed = String(raw || "").trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return null;
+  const normalizedDigits = !trimmed.startsWith("+") && digits.length === 9 && digits.startsWith("9") ? `51${digits}` : digits;
+  if (normalizedDigits.length < 8 || normalizedDigits.length > 15) return null;
+  return `+${normalizedDigits}`;
+}
+function normalizeEmailDestination(raw) {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) return null;
+  return clean;
+}
+function hashOtpCode(storeId, channel, destination, code) {
+  return crypto12.createHmac("sha256", getOtpPepper()).update(`${storeId}:${channel}:${destination}:${code}`).digest("hex");
+}
+function verifyPkceS256(codeVerifier, codeChallenge) {
+  const computed = base64UrlEncode(crypto12.createHash("sha256").update(codeVerifier).digest());
+  const a = Buffer.from(computed, "utf8");
+  const b = Buffer.from(codeChallenge, "utf8");
+  return a.length === b.length && crypto12.timingSafeEqual(a, b);
+}
+function isOriginAllowedForKey(req, requestOrigin, allowedOrigins) {
+  if (!requestOrigin) {
+    return { allowed: true, normalizedOrigin: null };
+  }
+  const normalized = normalizeAllowedOriginUrl(requestOrigin);
+  if (!normalized) {
+    return { allowed: false, normalizedOrigin: null };
+  }
+  const host = req.get("host");
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  if (host) {
+    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
+    if (selfOrigin && selfOrigin === normalized) {
+      return { allowed: true, normalizedOrigin: normalized };
+    }
+  }
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
+  if (appOrigins.includes(normalized)) {
+    return { allowed: true, normalizedOrigin: normalized };
+  }
+  const normalizedAllowList = allowedOrigins.map((o) => normalizeAllowedOriginUrl(o)).filter((v) => Boolean(v));
+  if (normalizedAllowList.includes(normalized)) {
+    return { allowed: true, normalizedOrigin: normalized };
+  }
+  return { allowed: false, normalizedOrigin: normalized };
+}
+function applyDynamicCorsHeaders(res, origin) {
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, x-lidini-key, Accept"
+  );
+  res.setHeader("Access-Control-Max-Age", "600");
+}
+var lastUsedTouchCache = /* @__PURE__ */ new Map();
+function createRequirePublishableKeyMiddleware(prisma2) {
+  return async (req, res, next) => {
+    const rawKey = String(req.headers["x-lidini-key"] || "").trim();
+    const requestOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : void 0;
+    if (req.method === "OPTIONS" && !rawKey) {
+      const reqHeaders = String(req.headers["access-control-request-headers"] || "").toLowerCase();
+      if (requestOrigin && normalizeAllowedOriginUrl(requestOrigin) && reqHeaders.includes("x-lidini-key")) {
+        applyDynamicCorsHeaders(res, requestOrigin);
+        return res.status(204).end();
+      }
+      return res.status(403).json({ success: false, error: "Origen o headers no autorizados." });
+    }
+    if (!rawKey) {
+      return res.status(401).json({
+        success: false,
+        error: "Falta header x-lidini-key con tu llave p\xFAblica pk_live_..."
+      });
+    }
+    if (!rawKey.startsWith("pk_live_")) {
+      return res.status(403).json({
+        success: false,
+        error: "Este endpoint solo acepta llaves p\xFAblicas (pk_live_...). No expongas llaves secretas en el navegador."
+      });
+    }
+    const keyHash = hashTokenSha256(rawKey);
+    const keyRecord = await findPublishableApiKeyInRepo(prisma2, rawKey, keyHash);
+    if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
+      return res.status(401).json({
+        success: false,
+        error: "Llave p\xFAblica inv\xE1lida o revocada."
+      });
+    }
+    if (keyRecord.store.isDisabled) {
+      return res.status(403).json({
+        success: false,
+        error: "Esta tienda se encuentra deshabilitada temporalmente."
+      });
+    }
+    const originCheck = isOriginAllowedForKey(
+      req,
+      requestOrigin,
+      keyRecord.allowedOrigins || []
+    );
+    if (!originCheck.allowed) {
+      return res.status(403).json({
+        success: false,
+        error: "Origen no autorizado para esta llave p\xFAblica. Agr\xE9galo en Configuraci\xF3n \u2192 Claves API \u2192 Or\xEDgenes permitidos."
+      });
+    }
+    if (originCheck.normalizedOrigin && requestOrigin) {
+      applyDynamicCorsHeaders(res, requestOrigin);
+    }
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    req.storefrontKey = {
+      id: keyRecord.id,
+      publicKey: keyRecord.publicKey,
+      allowedOrigins: keyRecord.allowedOrigins || []
+    };
+    req.storefrontStore = {
+      id: keyRecord.store.id,
+      username: keyRecord.store.username,
+      userId: keyRecord.store.userId,
+      businessName: keyRecord.store.businessName,
+      logoUrl: keyRecord.store.logoUrl,
+      currency: keyRecord.store.currency,
+      country: keyRecord.store.country,
+      isDisabled: keyRecord.store.isDisabled,
+      moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
+    };
+    const nowMs = Date.now();
+    const prevTouched = lastUsedTouchCache.get(keyRecord.id) || 0;
+    if (nowMs - prevTouched > 6e4) {
+      lastUsedTouchCache.set(keyRecord.id, nowMs);
+      void touchApiKeyLastUsedInRepo(prisma2, keyRecord.id);
+    }
+    next();
+  };
+}
+function extractCustomerBearerToken(req) {
+  const auth = String(req.headers.authorization || "").trim();
+  if (!auth.toLowerCase().startsWith("bearer ")) return null;
+  return auth.slice(7).trim() || null;
+}
+function requireCustomerAuth(req, res, next) {
+  const token = extractCustomerBearerToken(req);
+  if (!token || !req.storefrontStore) {
+    return res.status(401).json({
+      success: false,
+      error: "Debes iniciar sesi\xF3n como comprador para acceder a este recurso."
+    });
+  }
+  const claims = verifyCustomerJwt(token, req.storefrontStore.id);
+  if (!claims) {
+    return res.status(401).json({
+      success: false,
+      error: "Sesi\xF3n de comprador inv\xE1lida o expirada. Usa auth/refresh o inicia sesi\xF3n nuevamente."
+    });
+  }
+  req.storefrontCustomer = claims;
+  next();
+}
+function optionalCustomerAuth(req, _res, next) {
+  const token = extractCustomerBearerToken(req);
+  if (token && req.storefrontStore) {
+    const claims = verifyCustomerJwt(token, req.storefrontStore.id);
+    if (claims) req.storefrontCustomer = claims;
+  }
+  next();
+}
+var otpIpLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 8 });
+var otpDestLimiter = new SlidingWindowRateLimiter({ windowMs: 5 * 6e4, maxHits: 3 });
+var otpStoreLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 60 });
+var storefrontAuthLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 30 });
+async function sendOtpViaWhatsApp(prisma2, storeId, storeName, phoneE164, code) {
+  const systemInstance = String(process.env.EVOLUTION_SYSTEM_INSTANCE || "").trim();
+  let instanceName = systemInstance;
+  if (!instanceName) {
+    const cfg = await findStoreChatbotInstanceInRepo(prisma2, storeId);
+    if (cfg?.evolutionInstanceName && cfg.channelStatus === "open") {
+      instanceName = cfg.evolutionInstanceName;
+    }
+  }
+  if (!instanceName) {
+    return {
+      ok: false,
+      error: "No hay una instancia de WhatsApp activa para enviar el c\xF3digo de verificaci\xF3n."
+    };
+  }
+  const msg = `Tu c\xF3digo de verificaci\xF3n para *${storeName}* es: *${code}*
+
+V\xE1lido por 10 minutos. No compartas este c\xF3digo con nadie.`;
+  let res = await sendEvolutionTextMessage(instanceName, phoneE164, msg);
+  if (!res.ok && systemInstance && instanceName === systemInstance) {
+    const cfg = await findStoreChatbotInstanceInRepo(prisma2, storeId);
+    if (cfg?.evolutionInstanceName && cfg.channelStatus === "open" && cfg.evolutionInstanceName !== systemInstance) {
+      res = await sendEvolutionTextMessage(cfg.evolutionInstanceName, phoneE164, msg);
+    }
+  }
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: "No se pudo enviar el c\xF3digo por WhatsApp en este momento. Intenta de nuevo en unos segundos."
+    };
+  }
+  return { ok: true };
+}
+async function sendOtpViaEmail(storeName, email, code) {
+  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 501,
+      error: "El acceso por correo electr\xF3nico no est\xE1 habilitado en este servidor."
+    };
+  }
+  const fromEmail = String(process.env.RESEND_FROM_EMAIL || "").trim() || "Lidini <no-reply@lidini.com>";
+  try {
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [email],
+        subject: `Tu c\xF3digo de acceso para ${storeName}: ${code}`,
+        text: `Tu c\xF3digo de verificaci\xF3n para ${storeName} es ${code}. V\xE1lido por 10 minutos.`
+      }),
+      signal: AbortSignal.timeout(1e4)
+    });
+    if (!resp.ok) {
+      return { ok: false, status: 502, error: "No se pudo enviar el correo de verificaci\xF3n." };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, status: 502, error: "Error conectando con el proveedor de correo." };
+  }
+}
+async function issueCustomerSessionTokens(prisma2, params) {
+  const effectiveName = String(params.account.fullName || params.fullNameHint || "").trim();
+  const storeCustomer = await ensureStoreCustomerLinkedInRepo(prisma2, {
+    storeId: params.storeId,
+    customerAccountId: params.account.id,
+    name: effectiveName || void 0,
+    phone: params.account.phone || void 0,
+    email: params.account.emailNormalized || void 0
+  });
+  const refreshToken = `rt_ldn_${crypto12.randomBytes(32).toString("base64url")}`;
+  const refreshExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
+  await createCustomerSessionInRepo(prisma2, {
+    tokenHash: hashTokenSha256(refreshToken),
+    customerAccountId: params.account.id,
+    storeId: params.storeId,
+    expiresAt: refreshExpiresAt,
+    userAgent: String(params.req.headers["user-agent"] || "").slice(0, 240) || null,
+    ipHash: hashIpAddress(getClientIp(params.req))
+  });
+  const { accessToken, expiresIn } = signCustomerJwt({
+    customerAccountId: params.account.id,
+    storeCustomerId: storeCustomer.id,
+    storeId: params.storeId
+  });
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn,
+    tokenType: "Bearer",
+    customer: {
+      id: storeCustomer.id,
+      customerAccountId: params.account.id,
+      fullName: effectiveName || storeCustomer.name || "Cliente",
+      phone: params.account.phone || storeCustomer.phone || null,
+      email: params.account.emailNormalized || storeCustomer.email || null,
+      avatarUrl: params.account.avatarUrl || null
+    }
+  };
+}
+async function sendStorefrontOtp(prisma2, params) {
+  const ip = getClientIp(params.req);
+  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Demasiadas solicitudes. Espera ${ipCheck.retryAfterSeconds}s antes de pedir otro c\xF3digo.`
+      }
+    };
+  }
+  const normalizedDest = params.channel === "whatsapp" ? normalizePhoneE164(params.rawDestination) : normalizeEmailDestination(params.rawDestination);
+  if (!normalizedDest) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: params.channel === "whatsapp" ? "Ingresa un n\xFAmero de WhatsApp v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)." : "Ingresa un correo electr\xF3nico v\xE1lido."
+      }
+    };
+  }
+  const destCheck = otpDestLimiter.check(
+    `otp:dest:${params.store.id}:${params.channel}:${normalizedDest}`
+  );
+  if (!destCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Ya enviamos c\xF3digos recientes a este destino. Espera ${destCheck.retryAfterSeconds}s.`
+      }
+    };
+  }
+  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
+  if (!storeCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "L\xEDmite temporal de env\xEDos alcanzado en esta tienda." }
+    };
+  }
+  const code = String(crypto12.randomInt(1e5, 1e6));
+  const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, code);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+  const challenge = await createOtpChallengeInRepo(prisma2, {
+    storeId: params.store.id,
+    channel: params.channel,
+    destination: normalizedDest,
+    codeHash,
+    expiresAt,
+    maxAttempts: 5,
+    ipHash: hashIpAddress(ip)
+  });
+  if (params.channel === "whatsapp") {
+    const sent = await sendOtpViaWhatsApp(
+      prisma2,
+      params.store.id,
+      params.store.businessName,
+      normalizedDest,
+      code
+    );
+    if (!sent.ok) {
+      await invalidateOtpChallengeInRepo(prisma2, challenge.id);
+      return {
+        status: 503,
+        body: { success: false, error: sent.error || "Error enviando c\xF3digo por WhatsApp." }
+      };
+    }
+  } else {
+    const sent = await sendOtpViaEmail(params.store.businessName, normalizedDest, code);
+    if (!sent.ok) {
+      await invalidateOtpChallengeInRepo(prisma2, challenge.id);
+      return {
+        status: sent.status || 502,
+        body: { success: false, error: sent.error || "Error enviando c\xF3digo por email." }
+      };
+    }
+  }
+  return {
+    status: 200,
+    body: {
+      success: true,
+      channel: params.channel,
+      destination: normalizedDest,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1e3)
+    }
+  };
+}
+async function verifyStorefrontOtpAndLogin(prisma2, params) {
+  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
+    };
+  }
+  const normalizedDest = params.channel === "whatsapp" ? normalizePhoneE164(params.rawDestination) : normalizeEmailDestination(params.rawDestination);
+  if (!normalizedDest) {
+    return { status: 400, body: { success: false, error: "Destino inv\xE1lido." } };
+  }
+  const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, params.code);
+  const check = await verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, {
+    storeId: params.store.id,
+    channel: params.channel,
+    destination: normalizedDest,
+    codeHash
+  });
+  if (check.status !== "verified") {
+    const message = check.status === "expired" ? "El c\xF3digo expir\xF3. Solicita uno nuevo." : check.status === "exhausted" ? "Superaste el m\xE1ximo de intentos. Solicita un nuevo c\xF3digo." : "C\xF3digo incorrecto o inv\xE1lido.";
+    return { status: 401, body: { success: false, error: message } };
+  }
+  const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
+    ...params.channel === "whatsapp" ? { phone: normalizedDest, markPhoneVerified: true } : { emailNormalized: normalizedDest, markEmailVerified: true },
+    fullName: params.fullName
+  });
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account,
+    storeId: params.store.id,
+    fullNameHint: params.fullName,
+    req: params.req
+  });
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload
+    }
+  };
+}
+async function verifyGoogleIdTokenForCustomer(idToken) {
+  try {
+    const resp = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+      { signal: AbortSignal.timeout(8e3) }
+    );
+    if (!resp.ok) {
+      return { ok: false, status: 401, error: "ID token de Google inv\xE1lido o expirado." };
+    }
+    const info = await resp.json();
+    const expectedAud = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+    if (expectedAud && String(info?.aud || "").trim() !== expectedAud) {
+      return { ok: false, status: 401, error: "El token de Google no corresponde a esta aplicaci\xF3n." };
+    }
+    const emailVerified = info?.email_verified === true || info?.email_verified === "true";
+    const cleanEmail = normalizeEmailDestination(info?.email || "");
+    const sub = String(info?.sub || "").trim();
+    if (!sub || !cleanEmail || !emailVerified) {
+      return {
+        ok: false,
+        status: 401,
+        error: "Tu cuenta de Google debe tener un correo verificado."
+      };
+    }
+    return {
+      ok: true,
+      sub,
+      emailNormalized: cleanEmail,
+      fullName: String(info?.name || "").trim(),
+      avatarUrl: typeof info?.picture === "string" ? info.picture : null
+    };
+  } catch {
+    return { ok: false, status: 502, error: "No se pudo verificar el token con Google." };
+  }
+}
+async function loginCustomerWithGoogleIdToken(prisma2, params) {
+  const verified = await verifyGoogleIdTokenForCustomer(params.idToken);
+  if (!verified.ok) {
+    return { status: verified.status, body: { success: false, error: verified.error } };
+  }
+  const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
+    googleSub: verified.sub,
+    emailNormalized: verified.emailNormalized,
+    markEmailVerified: true,
+    fullName: verified.fullName,
+    avatarUrl: verified.avatarUrl
+  });
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account,
+    storeId: params.store.id,
+    fullNameHint: verified.fullName,
+    req: params.req
+  });
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload
+    }
+  };
+}
+async function refreshCustomerSession(prisma2, params) {
+  const newRefreshToken = `rt_ldn_${crypto12.randomBytes(32).toString("base64url")}`;
+  const newExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
+  const account = await rotateCustomerSessionAtomicInRepo(prisma2, {
+    oldTokenHash: hashTokenSha256(params.refreshToken),
+    storeId: params.store.id,
+    newTokenHash: hashTokenSha256(newRefreshToken),
+    newExpiresAt,
+    userAgent: String(params.req.headers["user-agent"] || "").slice(0, 240) || null,
+    ipHash: hashIpAddress(getClientIp(params.req))
+  });
+  if (!account) {
+    return {
+      status: 401,
+      body: { success: false, error: "Refresh token inv\xE1lido, revocado o expirado." }
+    };
+  }
+  const storeCustomer = await ensureStoreCustomerLinkedInRepo(prisma2, {
+    storeId: params.store.id,
+    customerAccountId: account.id,
+    name: account.fullName || void 0,
+    phone: account.phone || void 0,
+    email: account.emailNormalized || void 0
+  });
+  const { accessToken, expiresIn } = signCustomerJwt({
+    customerAccountId: account.id,
+    storeCustomerId: storeCustomer.id,
+    storeId: params.store.id
+  });
+  return {
+    status: 200,
+    body: {
+      success: true,
+      accessToken,
+      refreshToken: newRefreshToken,
+      expiresIn,
+      tokenType: "Bearer",
+      customer: {
+        id: storeCustomer.id,
+        customerAccountId: account.id,
+        fullName: account.fullName || storeCustomer.name || "Cliente",
+        phone: account.phone || storeCustomer.phone || null,
+        email: account.emailNormalized || storeCustomer.email || null,
+        avatarUrl: account.avatarUrl || null
+      }
+    }
+  };
+}
+async function logoutCustomerSession(prisma2, storeId, refreshToken) {
+  if (refreshToken) {
+    await revokeCustomerSessionByHashInRepo(prisma2, hashTokenSha256(refreshToken), storeId);
+  }
+  return { status: 200, body: { success: true } };
+}
+async function getPublicStoreOverviewForStorefront(prisma2, store) {
+  const pub = await fetchPublicStorefrontBySlug(prisma2, store.username || store.id);
+  if (!pub) {
+    return null;
+  }
+  return {
+    id: pub.id,
+    username: pub.username,
+    businessName: pub.businessName,
+    description: pub.description || "",
+    category: pub.category || "",
+    logoUrl: pub.logoUrl || null,
+    bannerUrl: pub.bannerUrl || null,
+    primaryColor: pub.primaryColor || "#164e43",
+    currency: pub.currency || "PEN",
+    country: pub.country || "Per\xFA",
+    hideDecimals: Boolean(pub.hideDecimals),
+    whatsappNumber: pub.whatsappNumber || null,
+    address: pub.address || null,
+    hasBusinessHours: Boolean(pub.hasBusinessHours),
+    businessHoursTimezone: pub.businessHoursTimezone || "America/Lima",
+    schedules: pub.schedules || [],
+    shippingZones: pub.shippingZones || [],
+    paymentConfig: pub.paymentConfig || null,
+    promotions: pub.promotions || [],
+    minOrder: {
+      general: Number(pub.minOrderGeneral || 0),
+      pickup: Boolean(pub.minOrderPickup),
+      delivery: Boolean(pub.minOrderDelivery)
+    },
+    moduleMayoristas: Boolean(pub.moduleMayoristas)
+  };
+}
+async function getStorefrontCatalog(prisma2, storeId, opts) {
+  const { products, categories } = await listStorefrontProductsInRepo(prisma2, storeId, opts);
+  return {
+    categories,
+    products: products.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      price: Number(p.price),
+      previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+      categoryId: p.categoryId,
+      categoryName: p.category?.name || "General",
+      images: p.images || [],
+      productType: p.productType,
+      isAvailable: p.isAvailable,
+      hasStock: p.hasStock,
+      stockQuantity: p.stockQuantity,
+      manageStock: p.manageStock,
+      isFeatured: p.isFeatured,
+      badges: p.badges || [],
+      sku: p.sku,
+      wholesaleMinQuantity: p.wholesaleMinQuantity,
+      wholesaleMinMessage: p.wholesaleMinMessage,
+      wholesaleSumVariants: p.wholesaleSumVariants,
+      wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+        id: t.id,
+        minQuantity: t.minQuantity,
+        unitPrice: Number(t.unitPrice)
+      })),
+      variants: (p.variants || []).map((v) => ({
+        id: v.id,
+        title: v.title,
+        isRequired: v.isRequired,
+        selectionType: v.selectionType,
+        minSelections: v.minSelections,
+        maxSelections: v.maxSelections,
+        options: (v.options || []).map((o) => ({
+          id: o.id,
+          name: o.name,
+          priceDelta: Number(o.price),
+          hasStock: o.hasStock,
+          stockQuantity: o.stockQuantity,
+          imageUrl: o.imageUrl
+        }))
+      }))
+    }))
+  };
+}
+async function getStorefrontProductDetail(prisma2, storeId, productId) {
+  const p = await findStorefrontProductByIdInRepo(prisma2, storeId, productId);
+  if (!p) return null;
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    price: Number(p.price),
+    previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+    categoryId: p.categoryId,
+    categoryName: p.category?.name || "General",
+    images: p.images || [],
+    productType: p.productType,
+    isAvailable: p.isAvailable,
+    hasStock: p.hasStock,
+    stockQuantity: p.stockQuantity,
+    manageStock: p.manageStock,
+    isFeatured: p.isFeatured,
+    badges: p.badges || [],
+    sku: p.sku,
+    wholesaleMinQuantity: p.wholesaleMinQuantity,
+    wholesaleMinMessage: p.wholesaleMinMessage,
+    wholesaleSumVariants: p.wholesaleSumVariants,
+    wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+      id: t.id,
+      minQuantity: t.minQuantity,
+      unitPrice: Number(t.unitPrice)
+    })),
+    variants: (p.variants || []).map((v) => ({
+      id: v.id,
+      title: v.title,
+      isRequired: v.isRequired,
+      selectionType: v.selectionType,
+      minSelections: v.minSelections,
+      maxSelections: v.maxSelections,
+      options: (v.options || []).map((o) => ({
+        id: o.id,
+        name: o.name,
+        priceDelta: Number(o.price),
+        hasStock: o.hasStock,
+        stockQuantity: o.stockQuantity,
+        imageUrl: o.imageUrl
+      }))
+    }))
+  };
+}
+async function getCustomerMe(prisma2, claims) {
+  const { account, storeCustomer } = await findCustomerProfileInRepo(
+    prisma2,
+    claims.customerAccountId,
+    claims.storeId
+  );
+  if (!account || !storeCustomer) return null;
+  return {
+    id: storeCustomer.id,
+    customerAccountId: account.id,
+    fullName: account.fullName || storeCustomer.name || "",
+    phone: account.phone || storeCustomer.phone || null,
+    phoneVerifiedAt: account.phoneVerifiedAt,
+    email: account.emailNormalized || storeCustomer.email || null,
+    emailVerifiedAt: account.emailVerifiedAt,
+    avatarUrl: account.avatarUrl,
+    docType: storeCustomer.docType || null,
+    docNumber: storeCustomer.docNumber || null,
+    ordersCount: storeCustomer.ordersCount,
+    totalSpent: Number(storeCustomer.totalSpent || 0),
+    lastOrderAt: storeCustomer.lastOrderAt
+  };
+}
+async function patchCustomerMe(prisma2, claims, patch) {
+  await updateCustomerProfileInRepo(prisma2, {
+    customerAccountId: claims.customerAccountId,
+    storeId: claims.storeId,
+    storeCustomerId: claims.storeCustomerId,
+    ...patch
+  });
+  return getCustomerMe(prisma2, claims);
+}
+async function listMyStoreOrders(prisma2, claims, limit, offset) {
+  const orders = await listCustomerOrdersForStoreInRepo(
+    prisma2,
+    claims.storeId,
+    claims.storeCustomerId,
+    limit,
+    offset
+  );
+  return orders.map((o) => ({
+    ...o,
+    amount: Number(o.amount || 0),
+    shippingCost: Number(o.shippingCost || 0),
+    discountAmount: Number(o.discountAmount || 0),
+    paidAmount: o.paidAmount != null ? Number(o.paidAmount) : null,
+    pendingPaymentAmount: o.pendingPaymentAmount != null ? Number(o.pendingPaymentAmount) : null,
+    items: (o.items || []).map((it) => ({ ...it, price: Number(it.price || 0) })),
+    onlinePayments: (o.onlinePayments || []).map((op) => ({
+      ...op,
+      amount: Number(op.amount || 0)
+    }))
+  }));
+}
+async function getMyStoreOrderDetail(prisma2, claims, orderId) {
+  const o = await findCustomerOrderByIdForStoreInRepo(
+    prisma2,
+    claims.storeId,
+    claims.storeCustomerId,
+    orderId
+  );
+  if (!o) return null;
+  return {
+    ...o,
+    amount: Number(o.amount || 0),
+    shippingCost: Number(o.shippingCost || 0),
+    discountAmount: Number(o.discountAmount || 0),
+    paidAmount: o.paidAmount != null ? Number(o.paidAmount) : null,
+    pendingPaymentAmount: o.pendingPaymentAmount != null ? Number(o.pendingPaymentAmount) : null,
+    items: (o.items || []).map((it) => ({ ...it, price: Number(it.price || 0) })),
+    onlinePayments: (o.onlinePayments || []).map((op) => ({
+      ...op,
+      amount: Number(op.amount || 0)
+    }))
+  };
+}
+async function createServerAuthoritativeStorefrontOrder(prisma2, params) {
+  let customerName = params.body.customerName;
+  let customerPhone = params.body.customerPhone;
+  let customerEmail = params.body.customerEmail;
+  if (params.customerClaims) {
+    const profile = await getCustomerMe(prisma2, params.customerClaims);
+    if (profile) {
+      if (!customerName) customerName = profile.fullName || "Cliente";
+      if (!customerPhone && profile.phone) customerPhone = profile.phone;
+      if (!customerEmail && profile.email) customerEmail = profile.email;
+    }
+  }
+  if (!customerName || !String(customerName).trim()) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Ingresa el nombre del comprador para registrar el pedido."
+    };
+  }
+  const sanitizedBody = {
+    items: params.body.items,
+    customerId: params.customerClaims?.storeCustomerId || void 0,
+    customerName: String(customerName).trim(),
+    customerPhone: customerPhone ? String(customerPhone).trim() : void 0,
+    customerEmail: customerEmail ? String(customerEmail).trim() : void 0,
+    customerDocType: params.body.customerDocType,
+    customerDocNumber: params.body.customerDocNumber,
+    paymentMethod: params.body.paymentMethod,
+    deliveryMethod: params.body.deliveryMethod,
+    shippingCarrier: params.body.shippingCarrier,
+    shippingAddress: params.body.shippingAddress,
+    shippingDistrict: params.body.shippingDistrict,
+    shippingCity: params.body.shippingCity,
+    shippingRegion: params.body.shippingRegion,
+    deliveryInstructions: params.body.deliveryInstructions,
+    billingType: params.body.billingType,
+    billingCountry: params.body.billingCountry,
+    billingName: params.body.billingName,
+    billingDocType: params.body.billingDocType,
+    billingDocNumber: params.body.billingDocNumber,
+    couponCode: params.body.couponCode,
+    promotionId: params.body.promotionId,
+    notes: params.body.notes,
+    additionalFieldValues: params.body.additionalFieldValues
+  };
+  const baseUrl = process.env.APP_URL || process.env.PUBLIC_APP_URL || `${params.req.protocol}://${params.req.get("host")}`;
+  return createFullOrder(prisma2, {
+    targetStore: {
+      id: params.store.id,
+      userId: params.store.userId,
+      isDisabled: params.store.isDisabled,
+      username: params.store.username,
+      businessName: params.store.businessName,
+      currency: params.store.currency,
+      moduleMayoristas: params.store.moduleMayoristas
+    },
+    isOwnerOrAdminCaller: false,
+    body: sanitizedBody,
+    req: params.req,
+    baseUrl
+  });
+}
+async function validateOAuthClientAndRedirectUri(prisma2, clientId, redirectUri) {
+  if (!clientId.startsWith("pk_live_")) {
+    return { ok: false, status: 400, error: "client_id debe ser una llave p\xFAblica pk_live_ v\xE1lido." };
+  }
+  const keyRecord = await findPublishableApiKeyInRepo(prisma2, clientId, hashTokenSha256(clientId));
+  if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt || keyRecord.store.isDisabled) {
+    return { ok: false, status: 404, error: "Tienda o client_id no encontrado o deshabilitado." };
+  }
+  const normalizedRedirectOrigin = normalizeAllowedOriginUrl(redirectUri);
+  if (!normalizedRedirectOrigin) {
+    return { ok: false, status: 400, error: "redirect_uri debe usar https:// (o http://localhost en desarrollo)." };
+  }
+  const allowedList = (keyRecord.allowedOrigins || []).map((o) => normalizeAllowedOriginUrl(o)).filter((v) => Boolean(v));
+  if (!allowedList.includes(normalizedRedirectOrigin)) {
+    return {
+      ok: false,
+      status: 403,
+      error: `El origen ${normalizedRedirectOrigin} no est\xE1 autorizado en la llave p\xFAblica pk_live_ de esta tienda.`
+    };
+  }
+  return {
+    ok: true,
+    store: {
+      id: keyRecord.store.id,
+      username: keyRecord.store.username,
+      userId: keyRecord.store.userId,
+      businessName: keyRecord.store.businessName,
+      logoUrl: keyRecord.store.logoUrl,
+      currency: keyRecord.store.currency,
+      country: keyRecord.store.country,
+      isDisabled: keyRecord.store.isDisabled,
+      moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
+    },
+    allowedOrigins: allowedList,
+    redirectOrigin: normalizedRedirectOrigin
+  };
+}
+async function issueCustomerOAuthAuthorizationCode(prisma2, params) {
+  const rawCode = `ldn_ac_${crypto12.randomBytes(28).toString("base64url")}`;
+  await createCustomerOAuthCodeInRepo(prisma2, {
+    codeHash: hashTokenSha256(rawCode),
+    storeId: params.storeId,
+    customerAccountId: params.customerAccountId,
+    redirectUri: params.redirectUri,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: params.codeChallengeMethod || "S256",
+    scope: params.scope || "profile addresses orders",
+    expiresAt: new Date(Date.now() + OAUTH_CODE_TTL_MS)
+  });
+  const target = new URL(params.redirectUri);
+  target.searchParams.set("code", rawCode);
+  if (params.state) {
+    target.searchParams.set("state", params.state);
+  }
+  return { code: rawCode, redirectTo: target.toString() };
+}
+async function exchangeCustomerOAuthCode(prisma2, params) {
+  const clientRes = await validateOAuthClientAndRedirectUri(
+    prisma2,
+    params.clientId,
+    params.redirectUri
+  );
+  if (!clientRes.ok) {
+    return { status: clientRes.status, body: { success: false, error: clientRes.error } };
+  }
+  const codeRow = await consumeCustomerOAuthCodeAtomicInRepo(prisma2, {
+    codeHash: hashTokenSha256(params.code),
+    storeId: clientRes.store.id,
+    redirectUri: params.redirectUri
+  });
+  if (!codeRow) {
+    return {
+      status: 400,
+      body: { success: false, error: "C\xF3digo de autorizaci\xF3n inv\xE1lido, expirado o ya utilizado." }
+    };
+  }
+  if (codeRow.codeChallengeMethod !== "S256" || !verifyPkceS256(params.codeVerifier, codeRow.codeChallenge)) {
+    return {
+      status: 401,
+      body: { success: false, error: "Verificaci\xF3n PKCE (code_verifier) fallida." }
+    };
+  }
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account: codeRow.customerAccount,
+    storeId: clientRes.store.id,
+    req: params.req
+  });
+  return {
+    status: 200,
+    body: {
+      success: true,
+      ...sessionPayload,
+      scope: codeRow.scope
+    }
+  };
+}
+function hashCustomerPassword(password) {
+  const salt = crypto12.randomBytes(16);
+  const derived = crypto12.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$16384$8$1$${salt.toString("base64url")}$${derived.toString("base64url")}`;
+}
+var DUMMY_CUSTOMER_PASSWORD_HASH = hashCustomerPassword("lidini-timing-guard-placeholder");
+function verifyCustomerPassword(password, storedHash) {
+  try {
+    if (!storedHash || !storedHash.startsWith("scrypt$")) {
+      const [, nStr2, rStr2, pStr2, saltStr2, hashStr2] = DUMMY_CUSTOMER_PASSWORD_HASH.split("$");
+      const salt2 = Buffer.from(saltStr2, "base64url");
+      const expected2 = Buffer.from(hashStr2, "base64url");
+      crypto12.scryptSync(password, salt2, expected2.length, {
+        N: Number(nStr2),
+        r: Number(rStr2),
+        p: Number(pStr2)
+      });
+      return false;
+    }
+    const parts = storedHash.split("$");
+    if (parts.length !== 6) return false;
+    const [, nStr, rStr, pStr, saltStr, hashStr] = parts;
+    const N = Number(nStr);
+    const r = Number(rStr);
+    const p = Number(pStr);
+    if (!N || !r || !p) return false;
+    const salt = Buffer.from(saltStr, "base64url");
+    const expected = Buffer.from(hashStr, "base64url");
+    const actual = crypto12.scryptSync(password, salt, expected.length, { N, r, p });
+    return actual.length === expected.length && crypto12.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+function parseCustomerIdentifier(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) {
+    return { ok: false, error: "Ingresa tu correo electr\xF3nico o n\xFAmero de WhatsApp." };
+  }
+  if (trimmed.includes("@")) {
+    const emailNormalized = normalizeEmailDestination(trimmed);
+    if (!emailNormalized) {
+      return { ok: false, error: "Ingresa un correo electr\xF3nico v\xE1lido." };
+    }
+    return { ok: true, kind: "email", emailNormalized };
+  }
+  const phone = normalizePhoneE164(trimmed);
+  if (!phone) {
+    return {
+      ok: false,
+      error: "Ingresa un correo electr\xF3nico v\xE1lido o un n\xFAmero de WhatsApp con c\xF3digo de pa\xEDs (ej. +51999888777)."
+    };
+  }
+  return { ok: true, kind: "phone", phone };
+}
+async function registerCustomerAccountWithPassword(prisma2, params) {
+  const ipCheck = storefrontAuthLimiter.check(`pwd:reg:ip:${getClientIp(params.req)}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
+    };
+  }
+  const parsedId = parseCustomerIdentifier(params.identifier);
+  if (!parsedId.ok) {
+    return { status: 400, body: { success: false, error: parsedId.error } };
+  }
+  const passwordHash = hashCustomerPassword(params.password);
+  const created = await createCustomerAccountWithPasswordInRepo(prisma2, {
+    ...parsedId.kind === "email" ? { emailNormalized: parsedId.emailNormalized } : { phone: parsedId.phone },
+    passwordHash,
+    fullName: params.fullName
+  });
+  if (created.conflict) {
+    return {
+      status: 409,
+      body: {
+        success: false,
+        error: created.hasPassword ? "Ya existe una cuenta con ese correo o tel\xE9fono. Inicia sesi\xF3n con tu contrase\xF1a." : "Ya existe una cuenta asociada a ese correo o tel\xE9fono. Inicia sesi\xF3n con Google o Passkey."
+      }
+    };
+  }
+  return {
+    status: 201,
+    account: created.account,
+    body: { success: true }
+  };
+}
+async function authenticateCustomerWithPassword(prisma2, params) {
+  const ip = getClientIp(params.req);
+  const ipCheck = storefrontAuthLimiter.check(`pwd:login:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
+    };
+  }
+  const parsedId = parseCustomerIdentifier(params.identifier);
+  if (!parsedId.ok) {
+    return { status: 400, body: { success: false, error: parsedId.error } };
+  }
+  const destKey = parsedId.kind === "email" ? parsedId.emailNormalized : parsedId.phone;
+  const destCheck = storefrontAuthLimiter.check(`pwd:login:dest:${destKey}`);
+  if (!destCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "Demasiados intentos para esta cuenta. Espera un minuto." }
+    };
+  }
+  const account = await findCustomerAccountByIdentifierInRepo(
+    prisma2,
+    parsedId.kind === "email" ? { emailNormalized: parsedId.emailNormalized } : { phone: parsedId.phone }
+  );
+  const valid = verifyCustomerPassword(params.password, account?.passwordHash);
+  if (!account || !valid) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: "Correo/tel\xE9fono o contrase\xF1a incorrectos. Si creaste tu cuenta con Google o Passkey, usa esa opci\xF3n."
+      }
+    };
+  }
+  return {
+    status: 200,
+    account,
+    body: { success: true }
+  };
+}
+async function setCustomerAccountPassword(prisma2, params) {
+  const account = await findCustomerAccountByIdInRepo(prisma2, params.customerAccountId);
+  if (!account) {
+    return { status: 404, body: { success: false, error: "Cuenta de comprador no encontrada." } };
+  }
+  if (account.passwordHash) {
+    if (!params.currentPassword || !verifyCustomerPassword(params.currentPassword, account.passwordHash)) {
+      return { status: 401, body: { success: false, error: "La contrase\xF1a actual es incorrecta." } };
+    }
+  }
+  const newHash = hashCustomerPassword(params.newPassword);
+  await updateCustomerAccountPasswordInRepo(prisma2, account.id, newHash);
+  return { status: 200, body: { success: true } };
+}
+function issuePasskeySetupToken(customerAccountId, storeId) {
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: customerAccountId,
+      sid: storeId,
+      purpose: "passkey_setup",
+      exp: Math.floor(Date.now() / 1e3) + 5 * 60
+    })
+  );
+  const sig = base64UrlEncode(
+    crypto12.createHmac("sha256", getCustomerJwtSecret()).update(`pksetup:${payload}`).digest()
+  );
+  return `${payload}.${sig}`;
+}
+function verifyPasskeySetupToken(token) {
+  try {
+    const parts = String(token || "").trim().split(".");
+    if (parts.length !== 2) return null;
+    const [payloadB64, sigB64] = parts;
+    if (!payloadB64 || !sigB64) return null;
+    const expectedSig = base64UrlEncode(
+      crypto12.createHmac("sha256", getCustomerJwtSecret()).update(`pksetup:${payloadB64}`).digest()
+    );
+    const a = Buffer.from(sigB64, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    if (a.length !== b.length || !crypto12.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
+    if (payload?.purpose !== "passkey_setup") return null;
+    if (typeof payload?.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1e3)) {
+      return null;
+    }
+    if (!payload?.sub || !payload?.sid) return null;
+    return { customerAccountId: String(payload.sub), storeId: String(payload.sid) };
+  } catch {
+    return null;
+  }
+}
+var webAuthnChallengeStore = new LRUCache4({
+  max: 5e3,
+  ttl: 5 * 60 * 1e3
+});
+function resolveWebAuthnRpAndOrigin(req) {
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const proto = forwardedProto === "https" || req.secure ? "https" : "http";
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
+    const effectiveProto = isLocal ? proto : forwardedProto || "https";
+    const parsed = new URL(`${effectiveProto}://${rawHost}`);
+    return {
+      rpID: parsed.hostname,
+      expectedOrigin: parsed.origin
+    };
+  }
+  const appUrlRaw = String(process.env.APP_URL || "").trim();
+  if (appUrlRaw) {
+    try {
+      const parsed = new URL(appUrlRaw);
+      return { rpID: parsed.hostname, expectedOrigin: parsed.origin };
+    } catch {
+    }
+  }
+  return {
+    rpID: "localhost",
+    expectedOrigin: `http://localhost:${process.env.PORT || 3e3}`
+  };
+}
+async function beginPasskeyAuthenticationForOAuth(prisma2, params) {
+  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
+  let allowCredentials;
+  if (params.identifier && params.identifier.trim()) {
+    const parsedId = parseCustomerIdentifier(params.identifier);
+    if (parsedId.ok) {
+      const acc = await findCustomerAccountByIdentifierInRepo(
+        prisma2,
+        parsedId.kind === "email" ? { emailNormalized: parsedId.emailNormalized } : { phone: parsedId.phone }
+      );
+      if (acc) {
+        const keys = await listCustomerPasskeysInRepo(prisma2, acc.id);
+        const matching = keys.filter((k) => k.rpId === rpID);
+        if (matching.length > 0) {
+          allowCredentials = matching.map((k) => ({
+            id: k.credentialId,
+            transports: k.transports || []
+          }));
+        }
+      }
+    }
+  }
+  const options = await generateAuthenticationOptions({
+    rpID,
+    allowCredentials,
+    userVerification: "preferred",
+    timeout: 6e4
+  });
+  const challengeId = crypto12.randomBytes(24).toString("base64url");
+  webAuthnChallengeStore.set(challengeId, {
+    challenge: options.challenge,
+    kind: "login",
+    rpID,
+    expectedOrigin,
+    storeId: params.storeId
+  });
+  return { challengeId, options };
+}
+async function verifyPasskeyAuthenticationForOAuth(prisma2, params) {
+  const entry = webAuthnChallengeStore.get(params.challengeId);
+  webAuthnChallengeStore.delete(params.challengeId);
+  if (!entry || entry.kind !== "login" || entry.storeId !== params.storeId) {
+    return {
+      ok: false,
+      status: 400,
+      error: "El desaf\xEDo de Passkey expir\xF3 o no es v\xE1lido. Int\xE9ntalo nuevamente."
+    };
+  }
+  const credentialId = String(params.credential?.id || "").trim();
+  if (!credentialId) {
+    return { ok: false, status: 400, error: "Credencial Passkey inv\xE1lida." };
+  }
+  const passkeyRow = await findCustomerPasskeyByCredentialIdInRepo(prisma2, credentialId);
+  if (!passkeyRow || !passkeyRow.customerAccount) {
+    return {
+      ok: false,
+      status: 401,
+      error: "No encontramos una cuenta asociada a este Passkey en este dominio."
+    };
+  }
+  try {
+    const verification = await verifyAuthenticationResponse({
+      response: params.credential,
+      expectedChallenge: entry.challenge,
+      expectedOrigin: entry.expectedOrigin,
+      expectedRPID: entry.rpID,
+      credential: {
+        id: passkeyRow.credentialId,
+        publicKey: new Uint8Array(passkeyRow.publicKey),
+        counter: Number(passkeyRow.counter),
+        transports: passkeyRow.transports || []
+      },
+      requireUserVerification: false
+    });
+    if (!verification.verified) {
+      return { ok: false, status: 401, error: "No se pudo verificar tu Passkey." };
+    }
+    await updateCustomerPasskeyCounterInRepo(
+      prisma2,
+      passkeyRow.id,
+      verification.authenticationInfo.newCounter
+    );
+    return { ok: true, account: passkeyRow.customerAccount };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 401,
+      error: err?.message ? "No se pudo verificar el Passkey del dispositivo." : "Verificaci\xF3n Passkey fallida."
+    };
+  }
+}
+async function beginPasskeyRegistration(prisma2, params) {
+  const account = await findCustomerAccountByIdInRepo(prisma2, params.customerAccountId);
+  if (!account) return null;
+  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
+  const existingKeys = await listCustomerPasskeysInRepo(prisma2, account.id);
+  const userName = account.emailNormalized || account.phone || `comprador-${account.id.slice(0, 8)}`;
+  const userDisplayName = account.fullName?.trim() || userName;
+  const options = await generateRegistrationOptions({
+    rpName: "Lidini",
+    rpID,
+    userID: new TextEncoder().encode(account.id),
+    userName,
+    userDisplayName,
+    timeout: 6e4,
+    attestationType: "none",
+    excludeCredentials: existingKeys.filter((k) => k.rpId === rpID).map((k) => ({
+      id: k.credentialId,
+      transports: k.transports || []
+    })),
+    authenticatorSelection: {
+      residentKey: "required",
+      requireResidentKey: true,
+      userVerification: "preferred"
+    }
+  });
+  const challengeId = crypto12.randomBytes(24).toString("base64url");
+  webAuthnChallengeStore.set(challengeId, {
+    challenge: options.challenge,
+    kind: "register",
+    rpID,
+    expectedOrigin,
+    storeId: params.storeId,
+    customerAccountId: account.id
+  });
+  return { challengeId, options };
+}
+async function verifyPasskeyRegistration(prisma2, params) {
+  const entry = webAuthnChallengeStore.get(params.challengeId);
+  webAuthnChallengeStore.delete(params.challengeId);
+  if (!entry || entry.kind !== "register" || entry.customerAccountId !== params.customerAccountId || entry.storeId !== params.storeId) {
+    return {
+      ok: false,
+      status: 400,
+      error: "El registro de Passkey expir\xF3 o no es v\xE1lido. Intenta nuevamente."
+    };
+  }
+  try {
+    const verification = await verifyRegistrationResponse({
+      response: params.credential,
+      expectedChallenge: entry.challenge,
+      expectedOrigin: entry.expectedOrigin,
+      expectedRPID: entry.rpID,
+      requireUserVerification: false
+    });
+    if (!verification.verified || !verification.registrationInfo) {
+      return { ok: false, status: 400, error: "No se pudo validar el Passkey." };
+    }
+    const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+    const saved = await createCustomerPasskeyInRepo(prisma2, {
+      customerAccountId: params.customerAccountId,
+      credentialId: credential.id,
+      publicKey: Buffer.from(credential.publicKey),
+      counter: credential.counter,
+      deviceType: credentialDeviceType,
+      backedUp: credentialBackedUp,
+      transports: credential.transports || [],
+      rpId: entry.rpID,
+      friendlyName: params.friendlyName || "Este dispositivo"
+    });
+    return { ok: true, passkey: saved };
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      error: "No se pudo registrar el Passkey en este dispositivo."
+    };
+  }
+}
+
+// server/modules/auth/googleOAuthService.ts
 var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 var GOOGLE_CALLBACK_PATH = "/api/auth/google/callback";
 var GOOGLE_STATE_TTL_MS = 10 * 60 * 1e3;
-var googleOAuthStateStore = new LRUCache4({
+var googleOAuthStateStore = new LRUCache5({
   max: 2e3,
   ttl: GOOGLE_STATE_TTL_MS
 });
@@ -32202,8 +36943,11 @@ function getConfiguredGoogleCredentials() {
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret };
 }
+function isDirectGoogleOAuthConfigured() {
+  return Boolean(getConfiguredGoogleCredentials());
+}
 function hashStateToken(rawState) {
-  return crypto11.createHash("sha256").update(rawState).digest("hex");
+  return crypto13.createHash("sha256").update(rawState).digest("hex");
 }
 function parseSafeHttpOrigin(raw) {
   const clean = String(raw || "").trim();
@@ -32263,6 +37007,7 @@ function serializeForScript(value) {
 function buildDirectGoogleCallbackHtml(params) {
   const serializedPayload = serializeForScript(params.payload);
   const serializedOrigin = serializeForScript(params.returnOrigin);
+  const isPopupJson = params.isPopup ? "true" : "false";
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -32328,8 +37073,9 @@ function buildDirectGoogleCallbackHtml(params) {
     (function () {
       var payload = ${serializedPayload};
       var targetOrigin = ${serializedOrigin} || window.location.origin;
+      var isPopup = ${isPopupJson};
       try {
-        if (window.opener && !window.opener.closed) {
+        if (isPopup && window.opener && !window.opener.closed) {
           window.opener.postMessage(payload, targetOrigin);
           window.setTimeout(function () {
             try { window.close(); } catch (e) {}
@@ -32353,6 +37099,112 @@ function buildDirectGoogleCallbackHtml(params) {
 </body>
 </html>`;
 }
+function buildCustomerOAuthRedirectHtml(params) {
+  const safeHref = escapeHtml2(params.redirectTo);
+  const serializedTarget = serializeForScript(params.redirectTo);
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml2(params.title)} \xB7 Lidini</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f6f3;
+      color: #0f172a;
+      padding: 20px;
+    }
+    .card {
+      max-width: 400px;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      background: ${params.ok ? "#ecfdf5" : "#fef2f2"};
+      color: ${params.ok ? "#164e43" : "#dc2626"};
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; color: #0f172a; }
+    p { font-size: 13.5px; color: #475569; margin: 0 0 18px; line-height: 1.45; }
+    a.btn {
+      display: inline-block;
+      text-decoration: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #164e43;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${params.ok ? "\u2713" : "!"}</div>
+    <h1>${escapeHtml2(params.title)}</h1>
+    <p>${escapeHtml2(params.subtitle)}</p>
+    <a class="btn" href="${safeHref}">Continuar</a>
+  </div>
+  <script>
+    (function () {
+      var target = ${serializedTarget};
+      try {
+        var parsed = new URL(target);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          window.location.replace(parsed.toString());
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>`;
+}
+function buildCustomerAuthorizeReturnUrl(returnOrigin, customerOAuth, googleErrorMessage) {
+  const url = new URL("/oauth/authorize", returnOrigin);
+  url.searchParams.set("client_id", customerOAuth.clientId);
+  url.searchParams.set("redirect_uri", customerOAuth.redirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("code_challenge", customerOAuth.codeChallenge);
+  url.searchParams.set("code_challenge_method", customerOAuth.codeChallengeMethod || "S256");
+  if (customerOAuth.state) url.searchParams.set("state", customerOAuth.state);
+  if (customerOAuth.scope) url.searchParams.set("scope", customerOAuth.scope);
+  if (googleErrorMessage) url.searchParams.set("google_error", googleErrorMessage);
+  return url.toString();
+}
+function verifyGoogleIdTokenNonce(idToken, rawNonce) {
+  try {
+    const parts = idToken.split(".");
+    if (parts.length !== 3) return false;
+    const padded = parts[1].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((parts[1].length + 3) % 4);
+    const payload = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
+    const tokenNonce = typeof payload?.nonce === "string" ? payload.nonce : "";
+    const expectedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
+    const a = Buffer.from(tokenNonce, "utf8");
+    const b = Buffer.from(expectedNonce, "utf8");
+    return a.length === b.length && crypto13.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
 function startDirectGoogleOAuth(params) {
   const creds = getConfiguredGoogleCredentials();
   if (!creds) {
@@ -32368,11 +37220,13 @@ function startDirectGoogleOAuth(params) {
     params.req,
     params.clientOrigin
   );
-  const rawState = crypto11.randomBytes(32).toString("base64url");
+  const rawState = crypto13.randomBytes(32).toString("base64url");
   const stateHash = hashStateToken(rawState);
-  const rawNonce = crypto11.randomBytes(32).toString("base64url");
-  const hashedNonce = crypto11.createHash("sha256").update(rawNonce).digest("hex");
+  const rawNonce = crypto13.randomBytes(32).toString("base64url");
+  const hashedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
   googleOAuthStateStore.set(stateHash, {
+    purpose: "merchant",
+    isPopup: Boolean(params.isPopup),
     rawNonce,
     redirectUri,
     returnOrigin,
@@ -32397,6 +37251,38 @@ function startDirectGoogleOAuth(params) {
     }
   };
 }
+function startCustomerDirectGoogleOAuth(params) {
+  const creds = getConfiguredGoogleCredentials();
+  if (!creds) {
+    return {
+      ok: false,
+      status: 503,
+      error: "Google OAuth a\xFAn no est\xE1 configurado en este servidor. Usa tu correo o tel\xE9fono con contrase\xF1a o Passkey."
+    };
+  }
+  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(params.req);
+  const rawState = crypto13.randomBytes(32).toString("base64url");
+  const stateHash = hashStateToken(rawState);
+  const rawNonce = crypto13.randomBytes(32).toString("base64url");
+  const hashedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
+  googleOAuthStateStore.set(stateHash, {
+    purpose: "customer_oauth",
+    rawNonce,
+    redirectUri,
+    returnOrigin,
+    customerOAuth: params.customerOAuth,
+    createdAt: Date.now()
+  });
+  const authUrl = new URL(GOOGLE_AUTH_URL);
+  authUrl.searchParams.set("client_id", creds.clientId);
+  authUrl.searchParams.set("redirect_uri", redirectUri);
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("scope", "openid email profile");
+  authUrl.searchParams.set("state", rawState);
+  authUrl.searchParams.set("nonce", hashedNonce);
+  authUrl.searchParams.set("prompt", "select_account");
+  return { ok: true, authUrl: authUrl.toString() };
+}
 async function handleDirectGoogleOAuthCallback(params) {
   const { prisma: prisma2, req, res } = params;
   const fallbackOrigin = resolveOriginFromRequest(req);
@@ -32410,12 +37296,131 @@ async function handleDirectGoogleOAuthCallback(params) {
     googleOAuthStateStore.delete(stateHash);
   }
   const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
+  if (stateEntry?.purpose === "customer_oauth" && stateEntry.customerOAuth) {
+    const custCtx = stateEntry.customerOAuth;
+    if (error) {
+      const msg = error === "access_denied" ? "Cancelaste el inicio de sesi\xF3n con Google." : "No se pudo completar el inicio de sesi\xF3n con Google.";
+      return {
+        status: 200,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: false,
+          title: "Volviendo a Lidini",
+          subtitle: msg,
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+        })
+      };
+    }
+    const creds2 = getConfiguredGoogleCredentials();
+    if (!code || !creds2) {
+      const msg = "La autorizaci\xF3n con Google expir\xF3. Int\xE9ntalo nuevamente.";
+      return {
+        status: 400,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: false,
+          title: "Sesi\xF3n expirada",
+          subtitle: msg,
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+        })
+      };
+    }
+    try {
+      const tokenBody = new URLSearchParams({
+        code,
+        client_id: creds2.clientId,
+        client_secret: creds2.clientSecret,
+        redirect_uri: stateEntry.redirectUri,
+        grant_type: "authorization_code"
+      });
+      const googleTokenRes = await fetch(GOOGLE_TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: tokenBody.toString(),
+        signal: AbortSignal.timeout(1e4)
+      });
+      const tokenJson = await googleTokenRes.json().catch(() => null);
+      const idToken = typeof tokenJson?.id_token === "string" ? tokenJson.id_token.trim() : "";
+      if (!googleTokenRes.ok || !idToken) {
+        const msg = "No se pudo validar la respuesta de Google. Int\xE9ntalo nuevamente.";
+        return {
+          status: 400,
+          html: buildCustomerOAuthRedirectHtml({
+            ok: false,
+            title: "Error validando Google",
+            subtitle: msg,
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+          })
+        };
+      }
+      if (!verifyGoogleIdTokenNonce(idToken, stateEntry.rawNonce)) {
+        const msg = "La verificaci\xF3n de seguridad de Google fall\xF3. Intenta nuevamente.";
+        return {
+          status: 401,
+          html: buildCustomerOAuthRedirectHtml({
+            ok: false,
+            title: "Verificaci\xF3n fallida",
+            subtitle: msg,
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+          })
+        };
+      }
+      const verified = await verifyGoogleIdTokenForCustomer(idToken);
+      if (!verified.ok) {
+        return {
+          status: verified.status,
+          html: buildCustomerOAuthRedirectHtml({
+            ok: false,
+            title: "Cuenta de Google no v\xE1lida",
+            subtitle: verified.error,
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, verified.error)
+          })
+        };
+      }
+      const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
+        googleSub: verified.sub,
+        emailNormalized: verified.emailNormalized,
+        markEmailVerified: true,
+        fullName: verified.fullName,
+        avatarUrl: verified.avatarUrl
+      });
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: custCtx.storeId,
+        customerAccountId: account.id,
+        redirectUri: custCtx.redirectUri,
+        codeChallenge: custCtx.codeChallenge,
+        codeChallengeMethod: custCtx.codeChallengeMethod,
+        scope: custCtx.scope,
+        state: custCtx.state
+      });
+      return {
+        status: 200,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: true,
+          title: "Acceso autorizado",
+          subtitle: "Tu cuenta de Google fue verificada. Volviendo a la tienda...",
+          redirectTo: issued.redirectTo
+        })
+      };
+    } catch (err) {
+      console.error("[Customer Google OAuth] Callback error:", err?.message || err);
+      const msg = "Ocurri\xF3 un error al conectar con Google. Int\xE9ntalo nuevamente.";
+      return {
+        status: 500,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: false,
+          title: "Error de conexi\xF3n",
+          subtitle: msg,
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg)
+        })
+      };
+    }
+  }
   if (error) {
     const isCancelled = error === "access_denied";
     return {
       status: 200,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: isCancelled ? "Acceso cancelado" : "No se pudo completar el acceso",
         subtitle: isCancelled ? "Cancelaste el inicio de sesi\xF3n con Google." : "Puedes cerrar esta ventana e intentarlo nuevamente.",
         returnOrigin,
@@ -32451,6 +37456,7 @@ async function handleDirectGoogleOAuthCallback(params) {
       status: 503,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: "Configuraci\xF3n incompleta",
         subtitle: "Faltan las credenciales de Google en el servidor.",
         returnOrigin,
@@ -32486,6 +37492,7 @@ async function handleDirectGoogleOAuthCallback(params) {
         status: 400,
         html: buildDirectGoogleCallbackHtml({
           ok: false,
+          isPopup: Boolean(stateEntry?.isPopup),
           title: "No se pudo validar con Google",
           subtitle: "Cierra esta ventana e intenta nuevamente.",
           returnOrigin,
@@ -32513,6 +37520,7 @@ async function handleDirectGoogleOAuthCallback(params) {
         status: 400,
         html: buildDirectGoogleCallbackHtml({
           ok: false,
+          isPopup: Boolean(stateEntry?.isPopup),
           title: "No se pudo iniciar sesi\xF3n en Lidini",
           subtitle: "Cierra esta ventana e intenta nuevamente.",
           returnOrigin,
@@ -32543,6 +37551,7 @@ async function handleDirectGoogleOAuthCallback(params) {
       status: 200,
       html: buildDirectGoogleCallbackHtml({
         ok: true,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: "Conectando con Lidini",
         subtitle: "Tu cuenta de Google fue verificada. Volviendo a Lidini...",
         returnOrigin,
@@ -32560,6 +37569,7 @@ async function handleDirectGoogleOAuthCallback(params) {
       status: 500,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: "Error de conexi\xF3n con Google",
         subtitle: "Ocurri\xF3 un error temporal. Cierra esta ventana e intenta nuevamente.",
         returnOrigin,
@@ -32832,7 +37842,8 @@ function createAuthRouter(deps) {
       return;
     }
     const clientOrigin = typeof req.body?.origin === "string" ? req.body.origin : void 0;
-    const result = startDirectGoogleOAuth({ req, clientOrigin });
+    const isPopup = typeof req.body?.isPopup === "boolean" ? req.body.isPopup : false;
+    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup });
     return res.status(result.status).json(result.body);
   });
   router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], async (req, res) => {
@@ -36665,6 +41676,9 @@ async function hardDeleteStoreGraphInTransaction(prisma2, params) {
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
       await tx.pushSubscription.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerOAuthCode.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerSession.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerOtpChallenge.deleteMany({ where: { storeId: params.storeId } });
       await tx.store.delete({ where: { id: params.storeId } });
       if (params.targetUserId && !params.isOwnerAdmin) {
         const remainingStores = await tx.store.count({
@@ -37125,7 +42139,7 @@ var saasConfigCache = null;
 var saasConfigInFlight = null;
 var newsGlobalCache = null;
 var newsGlobalInFlight = null;
-var adminMetricsCache = new LRUCache5({
+var adminMetricsCache = new LRUCache6({
   max: 5,
   ttl: ADMIN_METRICS_CACHE_TTL_MS
 });
@@ -38603,2321 +43617,6 @@ async function updateAdminStoreModules(prisma2, params) {
     }
   });
   return updated;
-}
-
-// server/modules/orders/ordersService.ts
-import crypto12 from "node:crypto";
-
-// server/modules/orders/ordersRepo.ts
-async function generateNextStoreOrderNumberInRepo(prisma2, storeId) {
-  try {
-    const rows = await prisma2.$queryRawUnsafe(
-      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
-       FROM "orders" WHERE "storeId" = $1`,
-      storeId
-    );
-    const maxNum = Number(rows?.[0]?.maxnum || 0);
-    return String(Math.max(177500, maxNum) + 1);
-  } catch {
-    return String(Math.floor(177500 + Math.random() * 8e4));
-  }
-}
-async function findOrderWithStoreForStatusInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    include: {
-      store: {
-        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
-      }
-    }
-  });
-}
-async function findOrdersWithStoreByIdsInRepo(prisma2, orderIds) {
-  return prisma2.order.findMany({
-    where: { id: { in: orderIds } },
-    include: {
-      store: {
-        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
-      }
-    }
-  });
-}
-async function findOrderWithItemsAndStoreByIdInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    include: {
-      items: true,
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          providerPaymentId: true,
-          status: true,
-          amount: true,
-          statusDetail: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      },
-      store: {
-        select: {
-          id: true,
-          userId: true,
-          isDisabled: true,
-          disabledReason: true,
-          suspensionReason: true
-        }
-      }
-    }
-  });
-}
-async function updateOrderWithHistoryInRepo(prisma2, params) {
-  return prisma2.order.update({
-    where: { id: params.orderId },
-    data: {
-      ...params.data,
-      history: {
-        create: params.historyEntry
-      }
-    },
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: "desc" } },
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          providerPaymentId: true,
-          status: true,
-          amount: true,
-          statusDetail: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      }
-    }
-  });
-}
-async function bulkUpdateOrdersWithHistoryInRepo(prisma2, params) {
-  return prisma2.$transaction(async (tx) => {
-    for (const group of params.groups) {
-      if (group.orderIds.length === 0) continue;
-      await tx.order.updateMany({
-        where: { id: { in: group.orderIds } },
-        data: group.data
-      });
-    }
-    if (params.historyRows.length > 0 && typeof tx?.orderHistory?.createMany === "function") {
-      await tx.orderHistory.createMany({
-        data: params.historyRows
-      });
-    }
-    const fetched = await tx.order.findMany({
-      where: { id: { in: params.orderedIds } },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" } },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            mpOrderId: true,
-            checkoutUrl: true,
-            providerPaymentId: true,
-            status: true,
-            amount: true,
-            statusDetail: true,
-            paidAt: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        }
-      }
-    });
-    const byId = new Map(fetched.map((o) => [o.id, o]));
-    return params.orderedIds.map((id) => byId.get(id)).filter(Boolean);
-  });
-}
-async function findStorePromotionByIdInRepo(prisma2, storeId, promotionId) {
-  if (typeof prisma2?.promotion?.findFirst !== "function") return null;
-  return prisma2.promotion.findFirst({
-    where: { id: promotionId, storeId },
-    select: { id: true, name: true }
-  });
-}
-async function findStoreProductsImagesByIdsInRepo(prisma2, storeId, productIds) {
-  if (productIds.length === 0) return [];
-  return prisma2.product.findMany({
-    where: { id: { in: productIds }, storeId },
-    select: { id: true, images: true }
-  });
-}
-async function applyOrderPatchTransactionInRepo(prisma2, params) {
-  return prisma2.$transaction(async (tx) => {
-    if (params.replacementItems) {
-      await tx.orderItem.deleteMany({ where: { orderId: params.orderId } });
-    }
-    return tx.order.update({
-      where: { id: params.orderId },
-      data: {
-        ...params.updateData,
-        ...params.replacementItems ? { items: { create: params.replacementItems } } : {},
-        ...params.historyEvents.length > 0 ? {
-          history: {
-            create: params.historyEvents.map((ev) => ({
-              action: ev.action,
-              fromStage: ev.fromStage || null,
-              toStage: ev.toStage || null,
-              title: ev.title,
-              details: ev.details || null,
-              actor: "Tienda"
-            }))
-          }
-        } : {}
-      },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" } },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            mpOrderId: true,
-            checkoutUrl: true,
-            providerPaymentId: true,
-            status: true,
-            amount: true,
-            statusDetail: true,
-            paidAt: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        }
-      }
-    });
-  });
-}
-async function findPublicAvailableStoreProductsInRepo(prisma2, storeId, productIds) {
-  return prisma2.product.findMany({
-    where: {
-      id: { in: productIds },
-      storeId,
-      isArchived: false
-    },
-    include: {
-      variants: {
-        include: {
-          options: true
-        }
-      },
-      wholesaleTiers: {
-        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
-      }
-    }
-  });
-}
-async function findStoreProductsWithVariantsByIdsInRepo(prisma2, storeId, productIds) {
-  if (productIds.length === 0 || typeof prisma2?.product?.findMany !== "function") return [];
-  return prisma2.product.findMany({
-    where: { id: { in: productIds }, storeId },
-    include: {
-      variants: {
-        include: {
-          options: true
-        }
-      },
-      wholesaleTiers: {
-        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
-      }
-    }
-  });
-}
-async function findActiveShippingZonesWithTypesInRepo(prisma2, storeId) {
-  return prisma2.shippingZone.findMany({
-    where: { storeId, isActive: true },
-    orderBy: { sortOrder: "asc" },
-    include: {
-      deliveryTypes: {
-        where: { isReady: true },
-        orderBy: { sortOrder: "asc" }
-      }
-    }
-  });
-}
-async function findStoreCustomerByIdInRepo(prisma2, storeId, customerId) {
-  return prisma2.storeCustomer.findFirst({
-    where: { id: customerId, storeId }
-  });
-}
-async function findStoreCustomerByPhoneOrNameInRepo(prisma2, storeId, phone, name) {
-  const custDelegate = prisma2?.storeCustomer;
-  if (!custDelegate || typeof custDelegate.findMany !== "function" && typeof custDelegate.findFirst !== "function") {
-    return null;
-  }
-  if (phone) {
-    if (phone.length >= 8 && typeof custDelegate.findMany === "function") {
-      const tail = phone.slice(-9);
-      const rows = await custDelegate.findMany({
-        where: {
-          storeId,
-          OR: [{ phone }, { phone: { endsWith: tail } }]
-        },
-        take: 5
-      });
-      if (!Array.isArray(rows) || rows.length === 0) return null;
-      return rows.find((r) => r.phone === phone) || rows[0];
-    }
-    const exact = await custDelegate.findFirst({
-      where: { storeId, phone }
-    });
-    if (exact) return exact;
-    if (phone.length >= 8) {
-      const tail = phone.slice(-9);
-      return custDelegate.findFirst({
-        where: { storeId, phone: { endsWith: tail } }
-      });
-    }
-    return null;
-  }
-  if (typeof custDelegate.findFirst !== "function") return null;
-  return custDelegate.findFirst({
-    where: {
-      storeId,
-      OR: [{ phone: null }, { phone: "" }],
-      name: { equals: name, mode: "insensitive" }
-    }
-  });
-}
-async function updateStoreCustomerActivityInRepo(prisma2, customerId, data) {
-  return prisma2.storeCustomer.update({
-    where: { id: customerId },
-    data
-  });
-}
-async function createStoreCustomerInRepo(prisma2, data) {
-  return prisma2.storeCustomer.create({ data });
-}
-async function createStoreCustomerEventSafeInRepo(prisma2, data) {
-  return prisma2.storeCustomerEvent.create({ data }).catch(() => {
-  });
-}
-async function findStoreConversationByIdInRepo(prisma2, storeId, conversationId) {
-  if (typeof prisma2?.chatbotConversation?.findFirst !== "function") return null;
-  return prisma2.chatbotConversation.findFirst({
-    where: { id: conversationId, storeId },
-    select: { id: true }
-  });
-}
-async function createOrderRecordInRepo(prisma2, data, options) {
-  if (options?.lightIncludes) {
-    return prisma2.order.create({
-      data,
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" } }
-      }
-    });
-  }
-  return prisma2.order.create({
-    data,
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: "desc" } },
-      store: {
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          currency: true
-        }
-      },
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          providerPaymentId: true,
-          status: true,
-          amount: true,
-          statusDetail: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      }
-    }
-  });
-}
-async function deleteOrderAtomicSqlInRepo(prisma2, params) {
-  const cleanEmail = String(params.authUserEmail || "").trim().toLowerCase();
-  const rows = await prisma2.$queryRawUnsafe(
-    `WITH target AS (
-       SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
-       FROM "orders" o
-       JOIN "stores" s ON s.id = o."storeId"
-       WHERE o.id = $1
-     ),
-     del AS (
-       DELETE FROM "orders" o
-       USING target t
-       WHERE o.id = t.id
-         AND t."workflowStage" <> 'finalizado'
-         AND (
-           $2::boolean
-           OR t."userId" = $3
-           OR t."userId" = $5
-           OR EXISTS (
-             SELECT 1 FROM "store_members" sm
-             WHERE sm."storeId" = t."storeId"
-               AND LOWER(COALESCE(sm.status, 'active')) = 'active'
-               AND LOWER(COALESCE(sm.role, '')) = 'admin'
-               AND (
-                 sm."userId" = $3
-                 OR sm."userId" = $5
-                 OR ($6 <> '' AND LOWER(sm.email) = $6)
-               )
-           )
-         )
-         AND (
-           $2::boolean
-           OR NOT (
-             t."isDisabled" = true
-             AND (
-               t."suspensionReason" IN ('admin_suspension', 'admin_deleted')
-               OR (t."suspensionReason" IS NULL AND LOWER(COALESCE(t."disabledReason", '')) <> $4)
-             )
-           )
-         )
-       RETURNING o.id
-     )
-     SELECT
-       (SELECT COUNT(*)::int FROM target) AS found,
-       (SELECT "storeId" FROM target LIMIT 1) AS "storeId",
-       (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
-       (SELECT "userId" FROM target LIMIT 1) AS "userId",
-       (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
-       (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
-       (SELECT "suspensionReason" FROM target LIMIT 1) AS "suspensionReason",
-       (SELECT id FROM del LIMIT 1) AS "deletedId"`,
-    params.orderId,
-    params.isAdmin,
-    params.authUserId,
-    params.selfPauseReasonLower,
-    params.resolvedDbUserId,
-    cleanEmail
-  );
-  return rows?.[0] || null;
-}
-async function findOrderForDeleteFallbackInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    select: {
-      id: true,
-      storeId: true,
-      workflowStage: true,
-      store: {
-        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
-      }
-    }
-  });
-}
-async function deleteOrderByIdInRepo(prisma2, orderId) {
-  return prisma2.order.delete({ where: { id: orderId } });
-}
-async function findOrderForPublicTrackingInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    include: {
-      items: true,
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          status: true,
-          amount: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      },
-      store: {
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          whatsappNumber: true,
-          primaryColor: true,
-          logoUrl: true,
-          currency: true
-        }
-      }
-    }
-  });
-}
-async function resolveTargetStoreForOrderInRepo(prisma2, params) {
-  if (params.storeId) {
-    return prisma2.store.findUnique({
-      where: { id: String(params.storeId) },
-      select: {
-        id: true,
-        userId: true,
-        username: true,
-        businessName: true,
-        currency: true,
-        moduleMayoristas: true,
-        isDisabled: true,
-        disabledReason: true,
-        suspensionReason: true
-      }
-    });
-  }
-  if (params.storeSlug) {
-    const cleanSlug = String(params.storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
-    return prisma2.store.findFirst({
-      where: {
-        deletedAt: null,
-        OR: [{ username: cleanSlug }, { id: cleanSlug }]
-      },
-      select: {
-        id: true,
-        userId: true,
-        username: true,
-        businessName: true,
-        currency: true,
-        moduleMayoristas: true,
-        isDisabled: true,
-        disabledReason: true,
-        suspensionReason: true
-      }
-    });
-  }
-  return null;
-}
-async function findStoreOrdersForAgentInRepo(prisma2, where, limit) {
-  return prisma2.order.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    include: {
-      items: true
-    }
-  });
-}
-async function findOrderByIdentifierInRepo(prisma2, storeId, identifier, includeDetails) {
-  if (includeDetails) {
-    return prisma2.order.findFirst({
-      where: {
-        storeId,
-        OR: [{ id: identifier }, { orderNumber: identifier }]
-      },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" }, take: 15 }
-      }
-    });
-  }
-  return prisma2.order.findFirst({
-    where: {
-      storeId,
-      OR: [{ id: identifier }, { orderNumber: identifier }]
-    },
-    select: {
-      id: true,
-      storeId: true,
-      orderNumber: true,
-      status: true,
-      workflowStage: true,
-      paymentCondition: true
-    }
-  });
-}
-async function findPaginatedOrdersByStoreIdInRepo(prisma2, storeId, opts) {
-  const safeLimit = Math.max(1, Math.min(100, Math.trunc(opts.limit || 30)));
-  const cleanSearch = String(opts.search || "").trim();
-  const cleanStage = String(opts.workflowStage || "").trim();
-  const cleanStatus = String(opts.status || "").trim();
-  const where = {
-    storeId,
-    ...cleanStage ? { workflowStage: cleanStage } : {},
-    ...cleanStatus ? { status: cleanStatus === "Hist\xF3rico" ? "Historico" : cleanStatus } : {},
-    ...cleanSearch ? {
-      OR: [
-        { orderNumber: { contains: cleanSearch, mode: "insensitive" } },
-        { customerName: { contains: cleanSearch, mode: "insensitive" } },
-        { customerPhone: { contains: cleanSearch, mode: "insensitive" } }
-      ]
-    } : {}
-  };
-  return measureDb("ordersRepo.findPaginatedOrdersByStoreId", async () => {
-    const rows = await prisma2.order.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: safeLimit + 1,
-      ...opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {},
-      include: {
-        items: {
-          include: {
-            product: { select: { images: true } }
-          }
-        },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            mpOrderId: true,
-            checkoutUrl: true,
-            providerPaymentId: true,
-            status: true,
-            amount: true,
-            statusDetail: true,
-            paidAt: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        }
-      }
-    });
-    const hasMore = rows.length > safeLimit;
-    const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
-    const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
-    return {
-      rows: sliced,
-      nextCursor,
-      hasMore
-    };
-  });
-}
-
-// server/modules/orders/ordersService.ts
-var VALID_WORKFLOW_STAGES = /* @__PURE__ */ new Set([
-  "en_validacion",
-  "en_preparacion",
-  "listo_para_envio",
-  "enviado",
-  "entregado",
-  "finalizado",
-  "rechazado",
-  "cancelado"
-]);
-var VALID_PAYMENT_CONDITIONS = /* @__PURE__ */ new Set([
-  "pendiente",
-  "parcial",
-  "completo",
-  "por_validar",
-  "contra_entrega"
-]);
-var STAGE_LABELS_ES = {
-  en_validacion: "En validaci\xF3n",
-  en_preparacion: "En preparaci\xF3n",
-  listo_para_envio: "Listo para env\xEDo",
-  enviado: "Enviado",
-  entregado: "Entregado",
-  finalizado: "Finalizado",
-  rechazado: "Rechazado",
-  cancelado: "Cancelado"
-};
-function mapStageToDbStatus(stage, paymentCondition) {
-  switch (stage) {
-    case "en_validacion":
-      return "Pendiente";
-    case "en_preparacion":
-    case "listo_para_envio":
-      return paymentCondition === "completo" ? "Cobrado" : "Confirmado";
-    case "enviado":
-      return "Enviado";
-    case "entregado":
-    case "finalizado":
-      return "Entregado";
-    case "rechazado":
-      return "Rechazado";
-    case "cancelado":
-      return "Cancelado";
-    default:
-      return "Pendiente";
-  }
-}
-function mapDbStatusToDefaultStage(status) {
-  switch (status) {
-    case "Pendiente":
-      return "en_validacion";
-    case "Confirmado":
-    case "Cobrado":
-      return "en_preparacion";
-    case "Enviado":
-      return "enviado";
-    case "Entregado":
-      return "entregado";
-    case "Rechazado":
-      return "rechazado";
-    case "Cancelado":
-      return "cancelado";
-    case "Historico":
-    case "Hist\xF3rico":
-      return "finalizado";
-    default:
-      return "en_validacion";
-  }
-}
-async function generateNextStoreOrderNumber(prisma2, storeId) {
-  return generateNextStoreOrderNumberInRepo(prisma2, storeId);
-}
-function serializeFullOrder(order) {
-  if (!order) return null;
-  return {
-    id: order.id,
-    storeId: order.storeId,
-    orderNumber: order.orderNumber || order.id,
-    amount: Number(order.amount || 0),
-    currency: order.currency || "PEN",
-    status: order.status === "Historico" ? "Hist\xF3rico" : order.status,
-    workflowStage: order.workflowStage || mapDbStatusToDefaultStage(order.status),
-    paymentCondition: order.paymentCondition || "pendiente",
-    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : null,
-    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : null,
-    salesChannel: order.salesChannel || "P\xE1gina web",
-    orderOrigin: order.orderOrigin || "Cat\xE1logo web",
-    isTestOrder: Boolean(order.isTestOrder),
-    customerId: order.customerId || void 0,
-    customerName: order.customerName || void 0,
-    customerPhone: order.customerPhone || void 0,
-    customerEmail: order.customerEmail || void 0,
-    customerDocType: order.customerDocType || void 0,
-    customerDocNumber: order.customerDocNumber || void 0,
-    paymentMethod: order.paymentMethod || void 0,
-    deliveryMethod: order.deliveryMethod || void 0,
-    shippingCarrier: order.shippingCarrier || void 0,
-    shippingCost: Number(order.shippingCost || 0),
-    trackingCode: order.trackingCode || void 0,
-    trackingStatus: order.trackingStatus || void 0,
-    trackingUrl: order.trackingUrl || void 0,
-    shippingAddress: order.shippingAddress || void 0,
-    shippingDistrict: order.shippingDistrict || void 0,
-    shippingCity: order.shippingCity || void 0,
-    shippingRegion: order.shippingRegion || void 0,
-    deliveryInstructions: order.deliveryInstructions || void 0,
-    billingType: order.billingType || void 0,
-    billingCountry: order.billingCountry || "Per\xFA",
-    billingName: order.billingName || void 0,
-    billingDocType: order.billingDocType || void 0,
-    billingDocNumber: order.billingDocNumber || void 0,
-    promotionId: order.promotionId || void 0,
-    promotionName: order.promotionName || void 0,
-    discountAmount: Number(order.discountAmount || 0),
-    rejectionReason: order.rejectionReason || void 0,
-    rejectionComment: order.rejectionComment || void 0,
-    notes: order.notes || void 0,
-    additionalFieldValues: order.additionalFieldValues || void 0,
-    stockCommitted: Boolean(order.stockCommitted),
-    chatbotConversationId: order.chatbotConversationId || void 0,
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-    items: (Array.isArray(order.items) ? order.items : Array.isArray(order.items?.create) ? order.items.create : []).map((it) => ({
-      id: it.id,
-      orderId: it.orderId,
-      name: it.name,
-      price: Number(it.price || 0),
-      quantity: it.quantity || 1,
-      productId: it.productId || null,
-      imageUrl: it.imageUrl || it.product?.images?.[0] || null,
-      variantOptionIds: it.variantOptionIds || []
-    })),
-    history: (Array.isArray(order.history) ? order.history : Array.isArray(order.history?.create) ? order.history.create : order.history?.create ? [order.history.create] : []).map((h) => ({
-      id: h.id,
-      orderId: h.orderId,
-      action: h.action,
-      fromStage: h.fromStage || void 0,
-      toStage: h.toStage || void 0,
-      title: h.title,
-      details: h.details || void 0,
-      actor: h.actor || "Tienda",
-      createdAt: h.createdAt
-    })),
-    onlinePayments: Array.isArray(order.onlinePayments) ? order.onlinePayments.map((op) => ({
-      id: op.id,
-      provider: op.provider || "mercadopago",
-      mpOrderId: op.mpOrderId,
-      checkoutUrl: op.checkoutUrl,
-      providerPaymentId: op.providerPaymentId || null,
-      status: op.status || "pending",
-      amount: Number(op.amount || 0),
-      statusDetail: op.statusDetail || null,
-      paidAt: op.paidAt || null,
-      createdAt: op.createdAt,
-      updatedAt: op.updatedAt
-    })) : []
-  };
-}
-var VALID_DB_STATUSES = /* @__PURE__ */ new Set([
-  "Pendiente",
-  "Confirmado",
-  "Cobrado",
-  "Enviado",
-  "Entregado",
-  "Cancelado",
-  "Rechazado",
-  "Historico"
-]);
-async function applyOrderStatusTransition(deps, params) {
-  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
-  const { existing, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment, actor } = params;
-  if (existing.workflowStage === "finalizado") {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Un pedido finalizado es de solo vista y no se puede editar."
-    };
-  }
-  let nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : existing.workflowStage;
-  let cleanStatus = "";
-  if (status) {
-    const normalizedStatus = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
-    cleanStatus = VALID_DB_STATUSES.has(normalizedStatus) ? normalizedStatus : "";
-    if (!cleanStatus) {
-      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
-    }
-    if (!VALID_WORKFLOW_STAGES.has(rawWorkflowStage)) {
-      if (cleanStatus === "Pendiente") nextStage = "en_validacion";
-      else if (cleanStatus === "Confirmado" || cleanStatus === "Cobrado") {
-        nextStage = existing.workflowStage === "listo_para_envio" ? "listo_para_envio" : "en_preparacion";
-      } else if (cleanStatus === "Enviado") nextStage = "enviado";
-      else if (cleanStatus === "Entregado") {
-        nextStage = "entregado";
-      } else if (cleanStatus === "Rechazado") nextStage = "rechazado";
-      else if (cleanStatus === "Cancelado") nextStage = "cancelado";
-      else if (cleanStatus === "Historico") nextStage = "finalizado";
-    }
-  } else {
-    cleanStatus = mapStageToDbStatus(nextStage, existing.paymentCondition);
-  }
-  const prevStage = existing.workflowStage || mapDbStatusToDefaultStage(existing.status);
-  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
-  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
-  const resolvedActor = typeof actor === "string" && actor.trim() ? actor.trim() : "Tienda";
-  const historyTitle = nextStage === "rechazado" ? `Pedido rechazado${cleanReason ? `: ${cleanReason}` : ""}` : nextStage === "cancelado" ? `Pedido cancelado${cleanReason ? `: ${cleanReason}` : ""}` : `Estado actualizado a ${STAGE_LABELS_ES[nextStage] || cleanStatus}`;
-  const historyDetails = cleanComment || (prevStage !== nextStage ? `${STAGE_LABELS_ES[prevStage] || existing.status} \u2192 ${STAGE_LABELS_ES[nextStage] || cleanStatus}` : `Estado: ${cleanStatus}`);
-  const updated = await updateOrderWithHistoryInRepo(prisma2, {
-    orderId: existing.id,
-    data: {
-      status: cleanStatus,
-      workflowStage: nextStage,
-      ...cleanReason ? { rejectionReason: cleanReason } : {},
-      ...cleanComment ? { rejectionComment: cleanComment } : {}
-    },
-    historyEntry: {
-      action: nextStage === "rechazado" ? "rejected" : nextStage === "cancelado" ? "cancelled" : "status_changed",
-      fromStage: prevStage,
-      toStage: nextStage,
-      title: historyTitle,
-      details: historyDetails,
-      actor: resolvedActor
-    }
-  });
-  invalidateStoreLookupCache(updated.storeId);
-  if (notifyOrderStatusChangeToWhatsapp) {
-    void notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
-  }
-  void domainEventBus.emit(
-    "order.status_changed",
-    {
-      storeId: updated.storeId,
-      orderId: updated.id,
-      orderNumber: updated.orderNumber ?? null,
-      fromStatus: existing.status,
-      toStatus: cleanStatus,
-      fromStage: prevStage,
-      toStage: nextStage,
-      actor: resolvedActor,
-      reason: cleanReason ?? null,
-      changedAt: (/* @__PURE__ */ new Date()).toISOString()
-    },
-    "orders"
-  );
-  return { ok: true, order: serializeFullOrder(updated), cleanStatus };
-}
-async function bulkApplyOrdersStatusTransition(deps, params) {
-  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
-  const { targetOrders, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment } = params;
-  const nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : null;
-  let normalizedBulkStatus = "";
-  if (status !== void 0 && status !== null && String(status).trim() !== "") {
-    const candidate = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
-    if (!VALID_DB_STATUSES.has(candidate)) {
-      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
-    }
-    normalizedBulkStatus = candidate;
-  }
-  if (!nextStage && !normalizedBulkStatus) {
-    return { ok: false, httpStatus: 400, error: "Debes indicar un estado o etapa v\xE1lida" };
-  }
-  const editableOrders = targetOrders.filter((o) => o.workflowStage !== "finalizado");
-  if (editableOrders.length === 0) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Los pedidos finalizados son de solo vista y no se pueden editar."
-    };
-  }
-  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
-  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
-  const groupMap = /* @__PURE__ */ new Map();
-  const historyRows = [];
-  const metaByOrderId = /* @__PURE__ */ new Map();
-  const storeIds = /* @__PURE__ */ new Set();
-  for (const o of editableOrders) {
-    const resolvedStage = nextStage || mapDbStatusToDefaultStage(normalizedBulkStatus || o.status);
-    const resolvedStatus = normalizedBulkStatus || mapStageToDbStatus(resolvedStage, o.paymentCondition);
-    const prevStage = o.workflowStage || mapDbStatusToDefaultStage(o.status);
-    storeIds.add(o.storeId);
-    metaByOrderId.set(o.id, {
-      prevStatus: o.status,
-      prevStage,
-      resolvedStatus,
-      resolvedStage
-    });
-    const groupKey = `${resolvedStatus}::${resolvedStage}::${cleanReason || ""}::${cleanComment || ""}`;
-    let group = groupMap.get(groupKey);
-    if (!group) {
-      group = {
-        orderIds: [],
-        data: {
-          status: resolvedStatus,
-          workflowStage: resolvedStage,
-          ...cleanReason ? { rejectionReason: cleanReason } : {},
-          ...cleanComment ? { rejectionComment: cleanComment } : {}
-        }
-      };
-      groupMap.set(groupKey, group);
-    }
-    group.orderIds.push(o.id);
-    historyRows.push({
-      orderId: o.id,
-      action: resolvedStage === "rechazado" ? "rejected" : "status_changed",
-      fromStage: prevStage,
-      toStage: resolvedStage,
-      title: `Actualizaci\xF3n masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-      details: `${STAGE_LABELS_ES[prevStage] || o.status} \u2192 ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-      actor: "Tienda"
-    });
-  }
-  const updatedRaw = await bulkUpdateOrdersWithHistoryInRepo(prisma2, {
-    groups: Array.from(groupMap.values()),
-    historyRows,
-    orderedIds: editableOrders.map((o) => o.id)
-  });
-  for (const sid of storeIds) {
-    invalidateStoreLookupCache(sid);
-  }
-  const updatedOrders = updatedRaw.map((upd) => serializeFullOrder(upd));
-  setImmediate(() => {
-    for (const upd of updatedRaw) {
-      const meta = metaByOrderId.get(upd.id);
-      if (!meta) continue;
-      if (notifyOrderStatusChangeToWhatsapp) {
-        void notifyOrderStatusChangeToWhatsapp(upd.id, meta.resolvedStatus);
-      }
-      void domainEventBus.emit(
-        "order.status_changed",
-        {
-          storeId: upd.storeId,
-          orderId: upd.id,
-          orderNumber: upd.orderNumber ?? null,
-          fromStatus: meta.prevStatus,
-          toStatus: meta.resolvedStatus,
-          fromStage: meta.prevStage,
-          toStage: meta.resolvedStage,
-          actor: "Tienda",
-          reason: cleanReason ?? null,
-          changedAt: (/* @__PURE__ */ new Date()).toISOString()
-        },
-        "orders"
-      );
-    }
-  });
-  return { ok: true, orders: updatedOrders };
-}
-async function patchFullOrder(prisma2, params) {
-  const { orderId, existing, body } = params;
-  const updateData = {};
-  const historyEvents = [];
-  if (body.paymentCondition !== void 0) {
-    if (!VALID_PAYMENT_CONDITIONS.has(body.paymentCondition)) {
-      return { ok: false, httpStatus: 400, error: "Condici\xF3n de pago inv\xE1lida" };
-    }
-    updateData.paymentCondition = body.paymentCondition;
-    const condLabelMap = {
-      pendiente: "Pendiente",
-      parcial: "Pago parcial",
-      completo: "Pago completo",
-      por_validar: "Pago por validar",
-      contra_entrega: "Contra entrega"
-    };
-    historyEvents.push({
-      action: "payment_updated",
-      title: `Condici\xF3n de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
-      details: body.paymentCondition === "parcial" && body.pendingPaymentAmount != null ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
-    });
-  }
-  if (body.pendingPaymentAmount !== void 0) {
-    updateData.pendingPaymentAmount = body.pendingPaymentAmount === null || body.pendingPaymentAmount === "" ? null : Math.max(0, Number(body.pendingPaymentAmount) || 0);
-  }
-  if (body.paidAmount !== void 0) {
-    updateData.paidAmount = body.paidAmount === null || body.paidAmount === "" ? null : Math.max(0, Number(body.paidAmount) || 0);
-  }
-  if (body.paymentMethod !== void 0) {
-    updateData.paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : null;
-  }
-  const strFields = [
-    "customerName",
-    "customerPhone",
-    "customerEmail",
-    "customerDocType",
-    "customerDocNumber",
-    "deliveryMethod",
-    "shippingCarrier",
-    "trackingCode",
-    "trackingStatus",
-    "trackingUrl",
-    "shippingAddress",
-    "shippingDistrict",
-    "shippingCity",
-    "shippingRegion",
-    "deliveryInstructions",
-    "billingType",
-    "billingCountry",
-    "billingName",
-    "billingDocType",
-    "billingDocNumber",
-    "salesChannel",
-    "orderOrigin",
-    "promotionId",
-    "promotionName",
-    "notes"
-  ];
-  let customerOrDeliveryEdited = false;
-  let shippingCarrierEdited = false;
-  for (const f of strFields) {
-    if (body[f] !== void 0) {
-      updateData[f] = body[f] === null || String(body[f]).trim() === "" ? null : String(body[f]).trim();
-      if ([
-        "customerName",
-        "customerPhone",
-        "customerEmail",
-        "customerDocType",
-        "customerDocNumber",
-        "shippingAddress",
-        "shippingDistrict",
-        "shippingCity",
-        "shippingRegion",
-        "deliveryInstructions"
-      ].includes(f)) {
-        customerOrDeliveryEdited = true;
-      }
-      if (["deliveryMethod", "shippingCarrier", "trackingCode"].includes(f)) {
-        shippingCarrierEdited = true;
-      }
-    }
-  }
-  if (body.isTestOrder !== void 0) {
-    updateData.isTestOrder = Boolean(body.isTestOrder);
-  }
-  if (customerOrDeliveryEdited) {
-    historyEvents.push({
-      action: "customer_updated",
-      title: "Datos de cliente y entrega actualizados",
-      details: updateData.shippingAddress || updateData.customerName || null
-    });
-  }
-  if (shippingCarrierEdited) {
-    historyEvents.push({
-      action: "shipping_updated",
-      title: `Env\xEDo actualizado: ${updateData.shippingCarrier || updateData.deliveryMethod || "Sin definir"}`,
-      details: updateData.trackingCode ? `Tracking: ${updateData.trackingCode}` : null
-    });
-  }
-  const nextShippingCost = body.shippingCost !== void 0 ? Math.max(0, Number(body.shippingCost) || 0) : Number(existing.shippingCost || 0);
-  const nextDiscountAmount = body.discountAmount !== void 0 ? Math.max(0, Number(body.discountAmount) || 0) : Number(existing.discountAmount || 0);
-  if (updateData.promotionId) {
-    const validPromo = await findStorePromotionByIdInRepo(
-      prisma2,
-      existing.storeId,
-      String(updateData.promotionId)
-    );
-    if (!validPromo) {
-      updateData.promotionId = null;
-    } else if (body.promotionName === void 0 && !existing.promotionName) {
-      updateData.promotionName = validPromo.name;
-    }
-  }
-  if (body.shippingCost !== void 0) {
-    updateData.shippingCost = nextShippingCost;
-  }
-  if (body.discountAmount !== void 0) {
-    updateData.discountAmount = nextDiscountAmount;
-  }
-  if (body.promotionName !== void 0 && body.promotionName) {
-    historyEvents.push({
-      action: "promotion_applied",
-      title: `Promoci\xF3n aplicada: ${String(body.promotionName)}`,
-      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
-    });
-  }
-  let replacementItems = null;
-  if (Array.isArray(body.items)) {
-    if (body.items.length === 0) {
-      return { ok: false, httpStatus: 400, error: "Un pedido necesita al menos un producto." };
-    }
-    const pIds = Array.from(
-      new Set(
-        body.items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
-      )
-    );
-    const dbProds = await findStoreProductsImagesByIdsInRepo(prisma2, existing.storeId, pIds);
-    const imgMap = /* @__PURE__ */ new Map();
-    for (const p of dbProds) {
-      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
-    }
-    const builtItems = body.items.map((it) => {
-      const pid = it.productId ? String(it.productId).trim() : null;
-      return {
-        name: String(it.name || "Producto").trim(),
-        price: Math.max(0, Number(it.price) || 0),
-        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
-        productId: pid,
-        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
-        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : []
-      };
-    });
-    replacementItems = builtItems;
-    const itemsSubtotal = builtItems.reduce(
-      (sum, it) => sum + it.price * it.quantity,
-      0
-    );
-    updateData.amount = Math.max(
-      0,
-      Number((itemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
-    );
-    historyEvents.push({
-      action: "items_updated",
-      title: "Productos y env\xEDo editados",
-      details: `${builtItems.reduce((s, i) => s + i.quantity, 0)} unidad(es) \xB7 Total S/ ${Number(updateData.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    });
-  } else if (body.shippingCost !== void 0 || body.discountAmount !== void 0) {
-    const currentItemsSubtotal = existing.items.reduce(
-      (sum, it) => sum + Number(it.price) * it.quantity,
-      0
-    );
-    updateData.amount = Math.max(
-      0,
-      Number((currentItemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
-    );
-  } else if (body.amount !== void 0 && Number.isFinite(Number(body.amount)) && Number(body.amount) >= 0) {
-    updateData.amount = Number(body.amount);
-  }
-  const finalAmt = Math.max(
-    0,
-    Number(updateData.amount !== void 0 ? updateData.amount : existing.amount) || 0
-  );
-  const effectivePayCond = updateData.paymentCondition ?? existing.paymentCondition;
-  const amountOrCondChanged = updateData.amount !== void 0 || updateData.paymentCondition !== void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.paidAmount !== void 0;
-  if (amountOrCondChanged) {
-    if (effectivePayCond === "completo") {
-      updateData.pendingPaymentAmount = 0;
-      updateData.paidAmount = finalAmt;
-    } else if (effectivePayCond === "pendiente" || effectivePayCond === "contra_entrega" || effectivePayCond === "por_validar") {
-      updateData.pendingPaymentAmount = finalAmt;
-      updateData.paidAmount = 0;
-    } else if (effectivePayCond === "parcial") {
-      const rawPending = updateData.pendingPaymentAmount !== void 0 ? Number(updateData.pendingPaymentAmount) : Number(existing.pendingPaymentAmount ?? 0);
-      const clampedPending = Math.min(
-        finalAmt,
-        Math.max(0, +(Number.isFinite(rawPending) ? rawPending : 0).toFixed(2))
-      );
-      updateData.pendingPaymentAmount = clampedPending;
-      if (updateData.paidAmount === void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.amount !== void 0) {
-        updateData.paidAmount = Math.max(0, +(finalAmt - clampedPending).toFixed(2));
-      } else {
-        updateData.paidAmount = Math.min(finalAmt, Math.max(0, Number(updateData.paidAmount) || 0));
-      }
-    }
-  }
-  let stageChanged = false;
-  if (body.workflowStage && VALID_WORKFLOW_STAGES.has(body.workflowStage)) {
-    const nextStage = body.workflowStage;
-    updateData.workflowStage = nextStage;
-    updateData.status = mapStageToDbStatus(nextStage, effectivePayCond);
-    if (nextStage !== existing.workflowStage) {
-      stageChanged = true;
-      historyEvents.push({
-        action: "status_changed",
-        fromStage: existing.workflowStage,
-        toStage: nextStage,
-        title: `Estado actualizado a ${STAGE_LABELS_ES[nextStage]}`,
-        details: null
-      });
-    }
-  } else if (updateData.paymentCondition !== void 0 && (existing.workflowStage === "en_preparacion" || existing.workflowStage === "listo_para_envio")) {
-    updateData.status = mapStageToDbStatus(
-      existing.workflowStage,
-      effectivePayCond
-    );
-  }
-  const updatedOrder = await applyOrderPatchTransactionInRepo(prisma2, {
-    orderId,
-    updateData,
-    replacementItems,
-    historyEvents
-  });
-  if (stageChanged || updateData.status && updateData.status !== existing.status) {
-    void domainEventBus.emit(
-      "order.status_changed",
-      {
-        storeId: updatedOrder.storeId,
-        orderId: updatedOrder.id,
-        orderNumber: updatedOrder.orderNumber ?? null,
-        fromStatus: existing.status,
-        toStatus: updatedOrder.status,
-        fromStage: existing.workflowStage,
-        toStage: updatedOrder.workflowStage,
-        actor: "Tienda",
-        reason: null,
-        changedAt: (/* @__PURE__ */ new Date()).toISOString()
-      },
-      "orders"
-    );
-  } else {
-    publishStoreInvalidate(updatedOrder.storeId, ["orders"], updatedOrder.id);
-  }
-  bumpStoreEtagVersion(`orders:${updatedOrder.storeId}`);
-  return { ok: true, order: serializeFullOrder(updatedOrder) };
-}
-function isMercadoPagoPaymentMethod(paymentMethod) {
-  const clean = String(paymentMethod || "").trim();
-  if (!clean) return false;
-  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
-}
-async function tryAutoGenerateMercadoPagoPaymentLink(params) {
-  const {
-    prisma: prisma2,
-    order,
-    fallbackStore,
-    req,
-    baseUrl,
-    prefetchedPayCfg,
-    prefetchedCredential,
-    skipExistingPaymentsCheck,
-    waitForOrderPersisted
-  } = params;
-  if (!order || order.isTestOrder) return null;
-  if (!isMercadoPagoPaymentMethod(order.paymentMethod)) return null;
-  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
-  if (order.status === "Cancelado" || effectiveStage === "cancelado" || effectiveStage === "rechazado" || order.paymentCondition === "completo" || Number(order.amount || 0) <= 0) {
-    return null;
-  }
-  let payCfg = prefetchedPayCfg;
-  let mpCred = prefetchedCredential;
-  if (payCfg === void 0 || mpCred === void 0) {
-    if (typeof prisma2?.storePaymentConfig?.findUnique !== "function" || typeof prisma2?.storeMercadoPagoCredential?.findUnique !== "function") {
-      return null;
-    }
-    const [fetchedPayCfg, fetchedMpCred] = await Promise.all([
-      payCfg !== void 0 ? Promise.resolve(payCfg) : prisma2.storePaymentConfig.findUnique({
-        where: { storeId: order.storeId },
-        select: { onlinePaymentEnabled: true }
-      }),
-      mpCred !== void 0 ? Promise.resolve(mpCred) : prisma2.storeMercadoPagoCredential.findUnique({
-        where: { storeId: order.storeId },
-        select: {
-          status: true,
-          accessTokenEnc: true,
-          expiresAt: true,
-          mpUserId: true,
-          accountLabel: true,
-          siteId: true
-        }
-      })
-    ]);
-    payCfg = fetchedPayCfg;
-    mpCred = fetchedMpCred;
-  }
-  if (!payCfg?.onlinePaymentEnabled || mpCred?.status !== "active") {
-    return null;
-  }
-  const storeSource = order.store || fallbackStore;
-  const orderCurrency = String(order.currency || storeSource?.currency || "PEN").trim().toUpperCase();
-  if (orderCurrency !== "PEN") {
-    return null;
-  }
-  let resolvedStore = storeSource;
-  if ((!resolvedStore?.username || !resolvedStore?.businessName) && typeof prisma2?.store?.findUnique === "function") {
-    resolvedStore = await prisma2.store.findUnique({
-      where: { id: order.storeId },
-      select: { id: true, username: true, businessName: true, currency: true }
-    }) || resolvedStore;
-  }
-  const link = await createMercadoPagoOrderPaymentLink({
-    prisma: prisma2,
-    order: {
-      id: order.id,
-      storeId: order.storeId,
-      orderNumber: order.orderNumber ?? null,
-      amount: order.amount,
-      currency: orderCurrency,
-      status: order.status,
-      workflowStage: effectiveStage,
-      paymentMethod: order.paymentMethod ?? null,
-      paymentCondition: order.paymentCondition || "pendiente",
-      pendingPaymentAmount: order.pendingPaymentAmount ?? null,
-      shippingCost: order.shippingCost ?? 0,
-      customerName: order.customerName ?? null,
-      customerEmail: order.customerEmail ?? null,
-      customerPhone: order.customerPhone ?? null,
-      customerDocType: order.customerDocType ?? null,
-      customerDocNumber: order.customerDocNumber ?? null,
-      items: (Array.isArray(order.items) ? order.items : []).map((it, idx) => ({
-        id: it.id || `item_${idx}`,
-        productId: it.productId ?? null,
-        name: it.name,
-        price: it.price,
-        quantity: it.quantity || 1
-      })),
-      store: {
-        id: resolvedStore?.id || order.storeId,
-        username: resolvedStore?.username || "",
-        businessName: resolvedStore?.businessName || resolvedStore?.username || "Tienda",
-        currency: resolvedStore?.currency || "PEN"
-      }
-    },
-    req,
-    baseUrl,
-    invalidateStoreLookupCache,
-    skipExistingPaymentsCheck,
-    prefetchedCredential: mpCred,
-    waitForOrderPersisted
-  });
-  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    id: link.paymentId,
-    provider: "mercadopago",
-    mpOrderId: link.mpOrderId,
-    checkoutUrl: link.checkoutUrl,
-    providerPaymentId: null,
-    status: link.status,
-    amount: link.amount,
-    statusDetail: null,
-    paidAt: null,
-    createdAt: nowIso,
-    updatedAt: nowIso
-  };
-}
-async function createFullOrder(prisma2, params) {
-  const { targetStore, isOwnerOrAdminCaller, body, req, baseUrl, deferBackgroundTasks } = params;
-  const targetStoreId = targetStore.id;
-  const {
-    id: providedOrderId,
-    orderNumber: providedOrderNumber,
-    amount,
-    currency = "PEN",
-    status: providedStatus,
-    workflowStage: providedWorkflowStage,
-    paymentCondition: providedPaymentCondition,
-    pendingPaymentAmount,
-    paidAmount,
-    salesChannel: providedSalesChannel,
-    orderOrigin: providedOrderOrigin,
-    isTestOrder,
-    customerId: providedCustomerId,
-    customerName,
-    customerPhone,
-    customerEmail,
-    customerDocType,
-    customerDocNumber,
-    paymentMethod,
-    deliveryMethod,
-    shippingCarrier,
-    shippingCost: providedShippingCost,
-    shippingAddress,
-    shippingDistrict,
-    shippingCity,
-    shippingRegion,
-    deliveryInstructions,
-    billingType,
-    billingCountry,
-    billingName,
-    billingDocType,
-    billingDocNumber,
-    promotionId,
-    promotionName,
-    chatbotConversationId,
-    discountAmount: providedDiscountAmount,
-    notes,
-    additionalFieldValues,
-    couponCode,
-    items
-  } = body;
-  const hasDatabase = Boolean(process.env.DATABASE_URL);
-  const publicProductIds = hasDatabase && !isOwnerOrAdminCaller ? Array.from(
-    new Set(
-      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
-    )
-  ) : [];
-  if (hasDatabase && !isOwnerOrAdminCaller && (publicProductIds.length === 0 || items.some((it) => !it?.productId || typeof it.productId !== "string"))) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Cada producto del pedido debe incluir un productId v\xE1lido de la tienda."
-    };
-  }
-  const ownerProductIds = !hasDatabase || isOwnerOrAdminCaller ? Array.from(
-    new Set(
-      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
-    )
-  ) : [];
-  const normalizeStr = (s) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const normalizedDelivery = normalizeStr(deliveryMethod);
-  const normalizedCarrier = normalizeStr(shippingCarrier);
-  const isPickupSelected = normalizedDelivery.includes("recojo") || normalizedDelivery.includes("retiro") || normalizedDelivery.includes("tienda");
-  const shouldLoadShippingZones = hasDatabase && !isOwnerOrAdminCaller && !isPickupSelected && Boolean(
-    normalizedDelivery.includes("envio") || normalizedDelivery.includes("domicilio") || normalizedCarrier || normalizedDelivery
-  );
-  const cleanCouponCode = typeof couponCode === "string" ? couponCode.trim() : "";
-  const cleanPromoId = typeof promotionId === "string" ? promotionId.trim() : "";
-  const cleanProvidedOrderNumber = typeof providedOrderNumber === "string" && providedOrderNumber.trim() ? providedOrderNumber.trim() : "";
-  const cleanProvidedCustomerId = typeof providedCustomerId === "string" && providedCustomerId.trim() ? providedCustomerId.trim() : "";
-  const cleanConversationId = typeof chatbotConversationId === "string" && chatbotConversationId.trim() ? chatbotConversationId.trim() : "";
-  const cleanCustName = customerName ? String(customerName).trim() : "";
-  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, "") : "";
-  const cleanCustPhone = rawCustDigits.length === 9 && rawCustDigits.startsWith("9") ? `51${rawCustDigits}` : rawCustDigits;
-  const cleanCustEmail = customerEmail ? String(customerEmail).trim() : "";
-  const isGenericCounterName = cleanCustName.toLowerCase() === "cliente mostrador";
-  const canLookupCustomerByPhoneOrName = Boolean(
-    cleanCustPhone.length >= 5 || cleanCustName && !isGenericCounterName
-  );
-  const payMethodLower = String(paymentMethod || "").toLowerCase();
-  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
-  const defaultPayCondition = isMpMethod ? "pendiente" : /yape|plin|transfer|tarjeta/.test(payMethodLower) ? "por_validar" : /efectivo|contra/.test(payMethodLower) ? "contra_entrega" : "pendiente";
-  const resolvedPayCondition = isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition) ? providedPaymentCondition : defaultPayCondition;
-  const resolvedStage = isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage) ? providedWorkflowStage : isOwnerOrAdminCaller && providedStatus && ["Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? mapDbStatusToDefaultStage(String(providedStatus)) : "en_validacion";
-  const resolvedStatus = isOwnerOrAdminCaller ? providedStatus && ["Pendiente", "Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? String(providedStatus) : mapStageToDbStatus(resolvedStage, resolvedPayCondition) : "Pendiente";
-  const resolvedChannel = isOwnerOrAdminCaller && typeof providedSalesChannel === "string" && providedSalesChannel.trim() ? providedSalesChannel.trim() : "P\xE1gina web";
-  const resolvedOrigin = isOwnerOrAdminCaller && typeof providedOrderOrigin === "string" && providedOrderOrigin.trim() ? providedOrderOrigin.trim() : "Cat\xE1logo web";
-  const shouldPrefetchMp = !isTestOrder && isMpMethod && resolvedStatus !== "Cancelado" && resolvedStage !== "cancelado" && resolvedStage !== "rechazado" && resolvedPayCondition !== "completo" && typeof prisma2?.storePaymentConfig?.findUnique === "function" && typeof prisma2?.storeMercadoPagoCredential?.findUnique === "function";
-  const [
-    publicDbProducts,
-    ownerDbProducts,
-    prefetchedActiveZones,
-    generatedOrderNumber,
-    matchedCustomerById,
-    matchedCustomerByPhoneOrName,
-    prefetchedPromoById,
-    matchedConversation,
-    prefetchedMpPayCfg,
-    prefetchedMpCred
-  ] = await Promise.all([
-    hasDatabase && !isOwnerOrAdminCaller ? findPublicAvailableStoreProductsInRepo(prisma2, targetStoreId, publicProductIds) : Promise.resolve([]),
-    !hasDatabase || isOwnerOrAdminCaller ? findStoreProductsWithVariantsByIdsInRepo(prisma2, targetStoreId, ownerProductIds) : Promise.resolve([]),
-    shouldLoadShippingZones ? findActiveShippingZonesWithTypesInRepo(prisma2, targetStoreId) : Promise.resolve([]),
-    cleanProvidedOrderNumber ? Promise.resolve(cleanProvidedOrderNumber) : generateNextStoreOrderNumber(prisma2, targetStoreId),
-    hasDatabase && !isTestOrder && cleanProvidedCustomerId ? findStoreCustomerByIdInRepo(prisma2, targetStoreId, cleanProvidedCustomerId).catch(() => null) : Promise.resolve(null),
-    hasDatabase && !isTestOrder && !cleanProvidedCustomerId && canLookupCustomerByPhoneOrName ? findStoreCustomerByPhoneOrNameInRepo(
-      prisma2,
-      targetStoreId,
-      cleanCustPhone,
-      cleanCustName
-    ).catch(() => null) : Promise.resolve(null),
-    cleanPromoId ? findStorePromotionByIdInRepo(prisma2, targetStoreId, cleanPromoId).catch(() => null) : Promise.resolve(null),
-    cleanConversationId ? findStoreConversationByIdInRepo(prisma2, targetStoreId, cleanConversationId).catch(() => null) : Promise.resolve(null),
-    shouldPrefetchMp ? prisma2.storePaymentConfig.findUnique({
-      where: { storeId: targetStoreId },
-      select: { onlinePaymentEnabled: true }
-    }).catch(() => null) : Promise.resolve(void 0),
-    shouldPrefetchMp ? prisma2.storeMercadoPagoCredential.findUnique({
-      where: { storeId: targetStoreId },
-      select: {
-        status: true,
-        accessTokenEnc: true,
-        expiresAt: true,
-        mpUserId: true,
-        accountLabel: true,
-        siteId: true
-      }
-    }).catch(() => null) : Promise.resolve(void 0)
-  ]);
-  let normalizedItems = [];
-  let calculatedAmount = 0;
-  let resolvedShippingCost = Math.max(0, Number(providedShippingCost) || 0);
-  let resolvedDiscountAmount = Math.max(0, Number(providedDiscountAmount) || 0);
-  let evaluatedPromotionId = null;
-  let evaluatedPromotionName = null;
-  if (hasDatabase && !isOwnerOrAdminCaller) {
-    const productMap = /* @__PURE__ */ new Map();
-    for (const p of publicDbProducts) {
-      productMap.set(p.id, p);
-    }
-    const totalQtyByProduct = /* @__PURE__ */ new Map();
-    for (const it of items) {
-      const pid = String(it.productId).trim();
-      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
-      totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
-    }
-    const isWholesaleEnabled = Boolean(targetStore?.moduleMayoristas);
-    const requestedProductTotals = /* @__PURE__ */ new Map();
-    const requestedOptionTotals = /* @__PURE__ */ new Map();
-    const evaluableItems = [];
-    let itemsSubtotal = 0;
-    for (const it of items) {
-      const pid = String(it.productId).trim();
-      const dbProduct = productMap.get(pid);
-      const disallowedType = dbProduct && (dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:");
-      if (!dbProduct || disallowedType || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
-        return {
-          ok: false,
-          httpStatus: 400,
-          error: `El producto "${String(it.name || pid)}" no est\xE1 disponible en esta tienda.`
-        };
-      }
-      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
-      requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
-      const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
-      const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
-      if (isWholesaleEnabled && !isTestOrder && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
-        const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
-        return {
-          ok: false,
-          httpStatus: 400,
-          error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
-        };
-      }
-      const optionMap = /* @__PURE__ */ new Map();
-      for (const variant of dbProduct.variants || []) {
-        for (const opt of variant.options || []) {
-          if (opt.visible !== false) {
-            optionMap.set(opt.id, {
-              price: Number(opt.price) || 0,
-              name: opt.name,
-              hasStock: Boolean(opt.hasStock),
-              stockQuantity: typeof opt.stockQuantity === "number" ? opt.stockQuantity : null,
-              imageUrl: opt.imageUrl || null
-            });
-          }
-        }
-      }
-      const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(
-        new Set(
-          it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))
-        )
-      ) : [];
-      for (const optId of requestedOptionIds) {
-        const prev = requestedOptionTotals.get(optId);
-        requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
-      }
-      const optionsDelta = requestedOptionIds.reduce(
-        (sum, id) => sum + (optionMap.get(id)?.price || 0),
-        0
-      );
-      let baseProductPrice = Number(dbProduct.price) || 0;
-      const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
-      if (isWholesaleEnabled && rawTiers.length > 0) {
-        let bestTierQty = 0;
-        for (const t of rawTiers) {
-          const tMin = Number(t?.minQuantity) || 0;
-          if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
-            bestTierQty = tMin;
-            baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
-          }
-        }
-      }
-      const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
-      const optionImageUrl = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
-      itemsSubtotal += unitPrice * qty;
-      evaluableItems.push({
-        productId: dbProduct.id,
-        categoryId: dbProduct.categoryId ?? null,
-        price: unitPrice,
-        quantity: qty
-      });
-      normalizedItems.push({
-        name: String(it.name || dbProduct.name).trim(),
-        price: unitPrice,
-        quantity: qty,
-        productId: dbProduct.id,
-        imageUrl: optionImageUrl || (Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null),
-        variantOptionIds: requestedOptionIds
-      });
-    }
-    if (!isTestOrder) {
-      for (const [pid, reqQty] of requestedProductTotals.entries()) {
-        const dbProduct = productMap.get(pid);
-        if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === "number") {
-          if (reqQty > dbProduct.stockQuantity) {
-            return {
-              ok: false,
-              httpStatus: 400,
-              error: dbProduct.stockQuantity <= 0 ? `"${dbProduct.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`
-            };
-          }
-        }
-      }
-      for (const [optId, info] of requestedOptionTotals.entries()) {
-        const dbProduct = productMap.get(info.productId);
-        const optObj = (dbProduct?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
-        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number") {
-          if (info.qty > optObj.stockQuantity) {
-            return {
-              ok: false,
-              httpStatus: 400,
-              error: optObj.stockQuantity <= 0 ? `"${dbProduct?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
-            };
-          }
-        }
-      }
-    }
-    let discountAmount = 0;
-    let freeShippingFromPromo = false;
-    if (cleanCouponCode || cleanPromoId) {
-      const promoEval = await evaluatePromotionForOrder(prisma2, {
-        storeId: targetStoreId,
-        couponCode: cleanCouponCode || null,
-        promotionId: cleanPromoId || null,
-        items: evaluableItems,
-        itemsSubtotal,
-        customerId: cleanProvidedCustomerId || null,
-        customerPhone: customerPhone ? String(customerPhone).trim() : null
-      });
-      if (promoEval.applied) {
-        discountAmount = promoEval.discountAmount;
-        freeShippingFromPromo = promoEval.freeShipping;
-        evaluatedPromotionId = promoEval.promotionId;
-        evaluatedPromotionName = promoEval.promotionName;
-      }
-    }
-    resolvedDiscountAmount = discountAmount;
-    const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
-    let shippingCost = 0;
-    if (!freeShippingFromPromo && shouldLoadShippingZones) {
-      const allReadyTypes = prefetchedActiveZones.flatMap((z19) => z19.deliveryTypes || []);
-      const matchedDeliveryType = allReadyTypes.find((dt) => {
-        const tplName = normalizeStr(dt.template);
-        const customName = normalizeStr(dt.customName);
-        return normalizedCarrier && (tplName === normalizedCarrier || customName === normalizedCarrier || normalizedCarrier.includes(tplName)) || normalizedDelivery && (tplName === normalizedDelivery || customName && (normalizedDelivery === customName || normalizedDelivery.includes(customName)));
-      });
-      if (matchedDeliveryType) {
-        if (matchedDeliveryType.costMode === "gratis") {
-          shippingCost = 0;
-        } else if (matchedDeliveryType.costMode === "fijo") {
-          const freeFrom = Number(matchedDeliveryType.freeShippingFrom || 0);
-          if (freeFrom > 0 && discountedSubtotal >= freeFrom) {
-            shippingCost = 0;
-          } else {
-            shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
-          }
-        }
-      }
-    }
-    resolvedShippingCost = shippingCost;
-    calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
-  } else {
-    const imgMap = /* @__PURE__ */ new Map();
-    const ownerProductMap = /* @__PURE__ */ new Map();
-    for (const p of ownerDbProducts) {
-      ownerProductMap.set(p.id, p);
-      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
-    }
-    normalizedItems = items.map((it) => {
-      const pid = it.productId ? String(it.productId).trim() : null;
-      return {
-        name: String(it.name || "Producto").trim(),
-        price: Math.max(0, Number(it.price) || 0),
-        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
-        productId: pid,
-        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
-        variantOptionIds: Array.isArray(it.variantOptionIds) ? Array.from(
-          new Set(
-            it.variantOptionIds.map((id) => String(id).trim()).filter(Boolean)
-          )
-        ) : []
-      };
-    });
-    if (hasDatabase && providedOrderOrigin === "Caja" && !isTestOrder) {
-      const reqProdTotals = /* @__PURE__ */ new Map();
-      const reqOptTotals = /* @__PURE__ */ new Map();
-      for (const it of normalizedItems) {
-        if (!it.productId) continue;
-        const dbP = ownerProductMap.get(it.productId);
-        if (!dbP || dbP.isArchived || dbP.productType === "Oculto:" || dbP.productType === "Sin stock:" || dbP.productType === "A consultar:") {
-          return {
-            ok: false,
-            httpStatus: 400,
-            error: `El producto "${it.name}" ya no est\xE1 disponible para la venta en Caja.`
-          };
-        }
-        reqProdTotals.set(it.productId, (reqProdTotals.get(it.productId) || 0) + it.quantity);
-        for (const optId of it.variantOptionIds) {
-          const prev = reqOptTotals.get(optId);
-          reqOptTotals.set(optId, { qty: (prev?.qty || 0) + it.quantity, productId: it.productId });
-        }
-      }
-      for (const [pid, reqQty] of reqProdTotals.entries()) {
-        const dbP = ownerProductMap.get(pid);
-        if (dbP && dbP.manageStock && typeof dbP.stockQuantity === "number" && reqQty > dbP.stockQuantity) {
-          return {
-            ok: false,
-            httpStatus: 400,
-            error: dbP.stockQuantity <= 0 ? `"${dbP.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP.name}" (disponible: ${dbP.stockQuantity}).`
-          };
-        }
-      }
-      for (const [optId, info] of reqOptTotals.entries()) {
-        const dbP = ownerProductMap.get(info.productId);
-        const optObj = (dbP?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
-        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number" && info.qty > optObj.stockQuantity) {
-          return {
-            ok: false,
-            httpStatus: 400,
-            error: optObj.stockQuantity <= 0 ? `"${dbP?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
-          };
-        }
-      }
-    }
-    const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
-    const expectedAmount = Math.max(
-      0,
-      Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2))
-    );
-    const parsedAmount = Number(amount);
-    if (!isTestOrder && normalizedItems.length > 0 && Number.isFinite(parsedAmount) && parsedAmount >= 0 && Math.abs(parsedAmount - expectedAmount) > 0.5) {
-      if (!isOwnerOrAdminCaller) {
-        return {
-          ok: false,
-          httpStatus: 400,
-          error: `El monto total del pedido (${parsedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) no coincide con el c\xE1lculo esperado (${expectedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
-        };
-      }
-      calculatedAmount = parsedAmount;
-    } else {
-      calculatedAmount = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : expectedAmount;
-    }
-  }
-  const cleanOrderId = typeof providedOrderId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim()) ? providedOrderId.trim() : void 0;
-  const resolvedOrderId = cleanOrderId || crypto12.randomUUID();
-  const orderNumber = generatedOrderNumber;
-  let normalizedPaidAmount = 0;
-  let normalizedPendingPayment = calculatedAmount;
-  if (resolvedPayCondition === "completo") {
-    normalizedPaidAmount = calculatedAmount;
-    normalizedPendingPayment = 0;
-  } else if (resolvedPayCondition === "parcial") {
-    if (paidAmount != null && Number.isFinite(Number(paidAmount))) {
-      normalizedPaidAmount = Math.min(
-        calculatedAmount,
-        Math.max(0, +(Number(paidAmount) || 0).toFixed(2))
-      );
-      normalizedPendingPayment = Math.max(
-        0,
-        +(calculatedAmount - normalizedPaidAmount).toFixed(2)
-      );
-    } else if (pendingPaymentAmount != null && Number.isFinite(Number(pendingPaymentAmount))) {
-      normalizedPendingPayment = Math.min(
-        calculatedAmount,
-        Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2))
-      );
-      normalizedPaidAmount = Math.max(
-        0,
-        +(calculatedAmount - normalizedPendingPayment).toFixed(2)
-      );
-    } else {
-      normalizedPaidAmount = 0;
-      normalizedPendingPayment = calculatedAmount;
-    }
-  }
-  let resolvedCustomerId = null;
-  let deferredCustomerTouch = null;
-  const deferredCustomerEvents = [];
-  if (hasDatabase && !isTestOrder) {
-    try {
-      let existingCust = matchedCustomerById || matchedCustomerByPhoneOrName || null;
-      if (!existingCust && cleanProvidedCustomerId && canLookupCustomerByPhoneOrName) {
-        existingCust = await findStoreCustomerByPhoneOrNameInRepo(
-          prisma2,
-          targetStoreId,
-          cleanCustPhone,
-          cleanCustName
-        );
-      }
-      if (existingCust) {
-        resolvedCustomerId = existingCust.id;
-        const patch = {
-          lastActivityAt: /* @__PURE__ */ new Date(),
-          ...cleanCustName && !isGenericCounterName && (!existingCust.name || existingCust.name === existingCust.phone) ? { name: cleanCustName } : {},
-          ...cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}
-        };
-        deferredCustomerTouch = { id: existingCust.id, patch };
-      } else if (canLookupCustomerByPhoneOrName) {
-        const nowCust = /* @__PURE__ */ new Date();
-        const newCust = await createStoreCustomerInRepo(prisma2, {
-          storeId: targetStoreId,
-          name: isGenericCounterName ? "" : cleanCustName,
-          phone: cleanCustPhone || null,
-          countryCode: "+51",
-          email: cleanCustEmail || null,
-          docType: customerDocType ? String(customerDocType).trim() : null,
-          docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-          ordersCount: 0,
-          totalSpent: 0,
-          lastOrderAt: null,
-          lastActivityAt: nowCust
-        });
-        resolvedCustomerId = newCust.id;
-        deferredCustomerEvents.push({
-          storeId: targetStoreId,
-          customerId: newCust.id,
-          eventType: "contacto_creado",
-          title: "Contacto creado",
-          occurredAt: nowCust
-        });
-      }
-      if (resolvedCustomerId) {
-        deferredCustomerEvents.push({
-          storeId: targetStoreId,
-          customerId: resolvedCustomerId,
-          eventType: "compra",
-          title: "\xDAltima compra",
-          occurredAt: /* @__PURE__ */ new Date()
-        });
-      }
-    } catch (custErr) {
-      console.warn("No se pudo vincular store_customer en pedido:", custErr);
-    }
-  }
-  let validPromotionId = evaluatedPromotionId;
-  let resolvedPromotionName = evaluatedPromotionName || (promotionName ? String(promotionName).trim() : null);
-  if (!validPromotionId && prefetchedPromoById) {
-    validPromotionId = prefetchedPromoById.id;
-    if (!resolvedPromotionName) resolvedPromotionName = prefetchedPromoById.name;
-  }
-  const validConversationId = matchedConversation ? matchedConversation.id : null;
-  const orderCreateInput = {
-    id: resolvedOrderId,
-    storeId: targetStoreId,
-    orderNumber,
-    amount: calculatedAmount,
-    currency: currency || "PEN",
-    status: resolvedStatus,
-    workflowStage: resolvedStage,
-    paymentCondition: resolvedPayCondition,
-    pendingPaymentAmount: normalizedPendingPayment,
-    paidAmount: normalizedPaidAmount,
-    salesChannel: resolvedChannel,
-    orderOrigin: resolvedOrigin,
-    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
-    customerId: resolvedCustomerId,
-    customerName: cleanCustName || null,
-    customerPhone: customerPhone ? String(customerPhone).trim() : null,
-    customerEmail: cleanCustEmail || null,
-    customerDocType: customerDocType ? String(customerDocType).trim() : null,
-    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
-    deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
-    shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
-    shippingCost: resolvedShippingCost,
-    shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
-    shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
-    shippingCity: shippingCity ? String(shippingCity).trim() : null,
-    shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
-    deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
-    billingType: billingType ? String(billingType).trim() : null,
-    billingCountry: billingCountry ? String(billingCountry).trim() : "Per\xFA",
-    billingName: billingName ? String(billingName).trim() : null,
-    billingDocType: billingDocType ? String(billingDocType).trim() : null,
-    billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
-    promotionId: validPromotionId,
-    promotionName: resolvedPromotionName,
-    chatbotConversationId: validConversationId,
-    discountAmount: resolvedDiscountAmount,
-    notes: notes ? String(notes).trim() : null,
-    additionalFieldValues: additionalFieldValues || null,
-    items: {
-      create: normalizedItems
-    },
-    history: {
-      create: {
-        action: "created",
-        fromStage: null,
-        toStage: resolvedStage,
-        title: "Pedido registrado",
-        details: `Pedido #${orderNumber} registrado v\xEDa ${resolvedChannel} (${resolvedOrigin}).`,
-        actor: resolvedOrigin
-      }
-    }
-  };
-  const orderCreatePromise = createOrderRecordInRepo(prisma2, orderCreateInput, {
-    lightIncludes: true
-  });
-  const shouldGenerateMpNow = shouldPrefetchMp && calculatedAmount > 0 && Boolean(prefetchedMpPayCfg?.onlinePaymentEnabled) && prefetchedMpCred?.status === "active";
-  const syntheticOrderForMp = shouldGenerateMpNow ? {
-    id: resolvedOrderId,
-    storeId: targetStoreId,
-    orderNumber,
-    amount: calculatedAmount,
-    currency: currency || "PEN",
-    status: resolvedStatus,
-    workflowStage: resolvedStage,
-    paymentCondition: resolvedPayCondition,
-    pendingPaymentAmount: normalizedPendingPayment,
-    shippingCost: resolvedShippingCost,
-    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
-    customerName: cleanCustName || null,
-    customerPhone: customerPhone ? String(customerPhone).trim() : null,
-    customerEmail: cleanCustEmail || null,
-    customerDocType: customerDocType ? String(customerDocType).trim() : null,
-    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
-    items: normalizedItems,
-    store: targetStore
-  } : null;
-  const mpPromise = shouldGenerateMpNow ? tryAutoGenerateMercadoPagoPaymentLink({
-    prisma: prisma2,
-    order: syntheticOrderForMp,
-    fallbackStore: targetStore,
-    req,
-    baseUrl,
-    prefetchedPayCfg: prefetchedMpPayCfg,
-    prefetchedCredential: prefetchedMpCred,
-    skipExistingPaymentsCheck: true,
-    waitForOrderPersisted: orderCreatePromise
-  }) : Promise.resolve(null);
-  const [orderSettlement, mpSettlement] = await Promise.allSettled([
-    orderCreatePromise,
-    mpPromise
-  ]);
-  if (orderSettlement.status === "rejected") {
-    throw orderSettlement.reason;
-  }
-  const createdOrder = orderSettlement.value;
-  if (!createdOrder.store) {
-    createdOrder.store = {
-      id: targetStore.id,
-      username: targetStore.username || "",
-      businessName: targetStore.businessName || "",
-      currency: targetStore.currency || "PEN"
-    };
-  }
-  if (!Array.isArray(createdOrder.onlinePayments)) {
-    createdOrder.onlinePayments = [];
-  }
-  let orderForResponse = createdOrder;
-  if (mpSettlement.status === "fulfilled") {
-    const autoPayment = mpSettlement.value;
-    if (autoPayment) {
-      const existingList = Array.isArray(createdOrder.onlinePayments) ? createdOrder.onlinePayments : [];
-      const alreadyIncluded = existingList.some((p) => p.id === autoPayment.id);
-      if (!alreadyIncluded) {
-        orderForResponse = {
-          ...createdOrder,
-          onlinePayments: [autoPayment, ...existingList]
-        };
-      }
-    }
-  } else {
-    const mpErr = mpSettlement.reason;
-    console.warn("[Orders] No se pudo generar autom\xE1ticamente el link de Mercado Pago:", {
-      orderId: createdOrder.id,
-      storeId: targetStoreId,
-      error: mpErr?.message || mpErr
-    });
-  }
-  const runBackgroundTasks = () => {
-    if (!createdOrder.isTestOrder) {
-      invalidateStoreLookupCache(targetStoreId);
-    }
-    if (deferredCustomerTouch) {
-      void updateStoreCustomerActivityInRepo(
-        prisma2,
-        deferredCustomerTouch.id,
-        deferredCustomerTouch.patch
-      ).catch(() => {
-      });
-    }
-    for (const ev of deferredCustomerEvents) {
-      void createStoreCustomerEventSafeInRepo(prisma2, ev);
-    }
-    if (validConversationId && resolvedOrigin !== "Atenci\xF3n de IA") {
-      void (async () => {
-        try {
-          const cfg = await getOrCreateChatbotConfig(prisma2, targetStoreId);
-          const shouldPauseOnSale = cfg.rules.saleWhenOccurs === "El vendedor se pausa";
-          await updateConversationFields(prisma2, validConversationId, {
-            isSale: true,
-            ...shouldPauseOnSale ? {
-              mode: "PERSONAL",
-              pauseReason: "sale",
-              autoResumeAt: null
-            } : {}
-          });
-          if (shouldPauseOnSale) {
-            cancelAllChatbotDebounceForStore(targetStoreId);
-          }
-          publishStoreEvent({
-            type: "conversation:updated",
-            storeId: targetStoreId,
-            conversationId: validConversationId,
-            patch: {
-              isSale: true,
-              ...shouldPauseOnSale ? {
-                mode: "PERSONAL",
-                pauseReason: "sale",
-                autoResumeAt: null
-              } : {}
-            }
-          });
-        } catch {
-        }
-      })();
-    }
-    if (resolvedCustomerId) {
-      void domainEventBus.emit(
-        "contact.updated",
-        {
-          storeId: targetStoreId,
-          customerId: resolvedCustomerId,
-          changedFields: ["lastActivityAt", "lastOrder"],
-          source: resolvedOrigin === "Caja" ? "caja" : "orders",
-          actor: resolvedOrigin,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        },
-        "orders"
-      );
-    }
-    void domainEventBus.emit(
-      "order.created",
-      {
-        storeId: targetStoreId,
-        orderId: createdOrder.id,
-        orderNumber: createdOrder.orderNumber ?? null,
-        amount: Number(createdOrder.amount || 0),
-        currency: createdOrder.currency || "PEN",
-        salesChannel: resolvedChannel,
-        orderOrigin: resolvedOrigin,
-        customerId: resolvedCustomerId,
-        customerName: createdOrder.customerName ?? null,
-        chatbotConversationId: validConversationId,
-        promotionId: validPromotionId,
-        itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
-        paymentCondition: String(createdOrder.paymentCondition || "pendiente"),
-        isTestOrder: Boolean(createdOrder.isTestOrder),
-        createdAt: createdOrder.createdAt instanceof Date ? createdOrder.createdAt.toISOString() : String(createdOrder.createdAt)
-      },
-      "orders"
-    );
-    if (String(createdOrder.paymentCondition || "") === "por_validar") {
-      void prisma2.storePaymentConfig.findUnique({
-        where: { storeId: targetStoreId },
-        select: { notifyNewReceipts: true }
-      }).then((payCfg) => {
-        if (!payCfg?.notifyNewReceipts) return;
-        publishStoreEvent({
-          type: "receipt:received",
-          storeId: targetStoreId,
-          conversationId: validConversationId,
-          orderId: createdOrder.id,
-          orderNumber: createdOrder.orderNumber ?? null,
-          customerName: createdOrder.customerName ?? null,
-          customerPhone: createdOrder.customerPhone ?? null,
-          receivedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }).catch(() => {
-      });
-    }
-  };
-  if (!deferBackgroundTasks) {
-    setImmediate(runBackgroundTasks);
-  }
-  return {
-    ok: true,
-    order: serializeFullOrder(orderForResponse),
-    ...deferBackgroundTasks ? { runBackgroundTasks } : {}
-  };
-}
-async function listStoreOrdersForAgent(prisma2, storeId, options) {
-  const limit = Math.min(100, Math.max(1, Number(options?.limit) || 25));
-  const where = {
-    storeId,
-    ...options?.includeTestOrders ? {} : { isTestOrder: false }
-  };
-  if (options?.status && VALID_DB_STATUSES.has(options.status)) {
-    where.status = options.status;
-  }
-  if (options?.workflowStage && VALID_WORKFLOW_STAGES.has(options.workflowStage)) {
-    where.workflowStage = options.workflowStage;
-  }
-  if (options?.onlyToday) {
-    const startOfDay = /* @__PURE__ */ new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    where.createdAt = { gte: startOfDay };
-  }
-  if (options?.search && options.search.trim()) {
-    const q = options.search.trim().replace(/^#/, "");
-    where.OR = [
-      { orderNumber: { contains: q, mode: "insensitive" } },
-      { id: { contains: q, mode: "insensitive" } },
-      { customerName: { contains: q, mode: "insensitive" } },
-      { customerPhone: { contains: q } }
-    ];
-  }
-  const rows = await findStoreOrdersForAgentInRepo(prisma2, where, limit);
-  return rows.map((o) => ({
-    id: o.id,
-    orderNumber: o.orderNumber || o.id,
-    amount: Number(o.amount || 0),
-    currency: o.currency || "PEN",
-    status: o.status === "Historico" ? "Hist\xF3rico" : o.status,
-    workflowStage: o.workflowStage,
-    paymentCondition: o.paymentCondition,
-    customerName: o.customerName || "Cliente",
-    customerPhone: o.customerPhone || null,
-    deliveryMethod: o.deliveryMethod || null,
-    salesChannel: o.salesChannel,
-    orderOrigin: o.orderOrigin,
-    itemsCount: o.items.reduce((s, it) => s + (it.quantity || 1), 0),
-    itemsSummary: o.items.map((it) => `${it.quantity}x ${it.name}`).join(", "),
-    createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : String(o.createdAt)
-  }));
-}
-async function getOrderDetailForAgent(prisma2, storeId, orderIdentifier) {
-  const clean = String(orderIdentifier || "").trim().replace(/^#/, "");
-  if (!clean) return null;
-  const order = await findOrderByIdentifierInRepo(prisma2, storeId, clean, true);
-  return serializeFullOrder(order);
-}
-async function updateOrderStatusForAgent(deps, params) {
-  const clean = String(params.orderIdentifier || "").trim().replace(/^#/, "");
-  if (!clean) {
-    return { ok: false, httpStatus: 400, error: "Falta identificador de pedido" };
-  }
-  const existing = await findOrderByIdentifierInRepo(deps.prisma, params.storeId, clean, false);
-  if (!existing) {
-    return { ok: false, httpStatus: 404, error: `Pedido "${params.orderIdentifier}" no encontrado` };
-  }
-  return applyOrderStatusTransition(deps, {
-    existing,
-    status: params.status,
-    workflowStage: params.workflowStage,
-    rejectionReason: params.rejectionReason,
-    rejectionComment: params.rejectionComment,
-    actor: params.actorLabel || "Agente IA"
-  });
-}
-async function deleteAuthorizedOrder(prisma2, params) {
-  const {
-    orderId,
-    auth,
-    selfPauseReason,
-    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
-    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
-    isStoreAdminSuspended: isStoreAdminSuspended2
-  } = params;
-  const managerCheck = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
-  const authEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
-  if (process.env.DATABASE_URL) {
-    const r = await deleteOrderAtomicSqlInRepo(prisma2, {
-      orderId,
-      isAdmin: auth.isAdmin,
-      authUserId: auth.user.id,
-      selfPauseReasonLower: selfPauseReason.toLowerCase(),
-      resolvedDbUserId: auth.dbUser?.id || auth.user.id,
-      authUserEmail: authEmail
-    });
-    if (!r || !r.found) {
-      return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
-    }
-    if (!managerCheck(auth, r.userId, r.storeId)) {
-      return {
-        ok: false,
-        httpStatus: 403,
-        error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
-      };
-    }
-    if (!auth.isAdmin && isStoreAdminSuspended2({
-      isDisabled: r.isDisabled,
-      disabledReason: r.disabledReason,
-      suspensionReason: r.suspensionReason
-    })) {
-      return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
-    }
-    if (r.workflowStage === "finalizado") {
-      return {
-        ok: false,
-        httpStatus: 400,
-        error: "Un pedido finalizado es de solo vista y no se puede eliminar."
-      };
-    }
-    if (r.storeId) {
-      invalidateStoreLookupCache(r.storeId);
-      publishStoreInvalidate(r.storeId, ["orders"], orderId);
-    }
-    return { ok: true };
-  }
-  const order = await findOrderForDeleteFallbackInRepo(prisma2, orderId);
-  if (!order) {
-    return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
-  }
-  if (!managerCheck(auth, order.store.userId, order.storeId)) {
-    return {
-      ok: false,
-      httpStatus: 403,
-      error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
-    };
-  }
-  if (order.workflowStage === "finalizado") {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Un pedido finalizado es de solo vista y no se puede eliminar."
-    };
-  }
-  if (!auth.isAdmin && isStoreAdminSuspended2(order.store)) {
-    return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
-  }
-  await deleteOrderByIdInRepo(prisma2, orderId);
-  if (order.storeId) {
-    invalidateStoreLookupCache(order.storeId);
-    publishStoreInvalidate(order.storeId, ["orders"], orderId);
-  }
-  return { ok: true };
-}
-async function trackOrderPublic(prisma2, orderId, maskers) {
-  const order = await findOrderForPublicTrackingInRepo(prisma2, orderId);
-  if (!order) {
-    return null;
-  }
-  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
-  const stageProgression = {
-    en_validacion: 1,
-    en_preparacion: 2,
-    listo_para_envio: 3,
-    enviado: 4,
-    entregado: 5,
-    finalizado: 5,
-    cancelado: -1,
-    rechazado: -1
-  };
-  const currentStep = stageProgression[effectiveStage] ?? 1;
-  const stageLabel = STAGE_LABELS_ES[effectiveStage] || (order.status === "Historico" ? "Hist\xF3rico" : order.status);
-  const isCancelled = effectiveStage === "cancelado" || effectiveStage === "rechazado";
-  const isTerminal = isCancelled || effectiveStage === "entregado" || effectiveStage === "finalizado";
-  const rawOnlinePayments = Array.isArray(order.onlinePayments) ? order.onlinePayments : [];
-  let onlinePayments = rawOnlinePayments.map((op) => ({
-    id: op.id,
-    provider: op.provider || "mercadopago",
-    mpOrderId: op.mpOrderId || null,
-    checkoutUrl: op.checkoutUrl || null,
-    status: op.status || "pending",
-    amount: Number(op.amount || 0),
-    paidAt: op.paidAt || null,
-    createdAt: op.createdAt,
-    updatedAt: op.updatedAt
-  }));
-  const hasApprovedOnlinePayment = onlinePayments.some((op) => op.status === "approved");
-  const hasActivePendingLink = onlinePayments.some(
-    (op) => op.status === "pending" && Boolean(op.checkoutUrl)
-  );
-  if (!hasApprovedOnlinePayment && !hasActivePendingLink && !isCancelled && order.paymentCondition !== "completo" && isMercadoPagoPaymentMethod(order.paymentMethod)) {
-    try {
-      const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
-        prisma: prisma2,
-        order,
-        fallbackStore: order.store || void 0,
-        req: maskers.req
-      });
-      if (autoPayment) {
-        onlinePayments = [
-          {
-            id: autoPayment.id,
-            provider: autoPayment.provider,
-            mpOrderId: autoPayment.mpOrderId,
-            checkoutUrl: autoPayment.checkoutUrl,
-            status: autoPayment.status,
-            amount: autoPayment.amount,
-            paidAt: autoPayment.paidAt,
-            createdAt: autoPayment.createdAt,
-            updatedAt: autoPayment.updatedAt
-          },
-          ...onlinePayments
-        ];
-      }
-    } catch (mpErr) {
-      console.warn("[TrackOrder] No se pudo generar link autom\xE1tico de Mercado Pago:", {
-        orderId: order.id,
-        error: mpErr?.message || mpErr
-      });
-    }
-  }
-  const isMpOrder = isMercadoPagoPaymentMethod(order.paymentMethod);
-  const activePendingPayment = isMpOrder ? onlinePayments.find((op) => op.status === "pending" && Boolean(op.checkoutUrl)) || null : null;
-  return {
-    id: order.id,
-    status: stageLabel,
-    rawStatus: order.status,
-    workflowStage: effectiveStage,
-    stageLabel,
-    paymentCondition: order.paymentCondition || "pendiente",
-    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : 0,
-    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : Number(order.amount || 0),
-    step: currentStep,
-    isTerminal,
-    isCancelled,
-    amount: Number(order.amount),
-    currency: order.currency || "PEN",
-    customerName: maskers.maskPersonName(order.customerName),
-    customerPhone: maskers.maskPhoneNumber(order.customerPhone),
-    paymentMethod: order.paymentMethod,
-    deliveryMethod: order.deliveryMethod,
-    shippingAddress: maskers.maskShippingAddress(order.shippingAddress),
-    notes: order.notes,
-    additionalFieldValues: null,
-    createdAt: order.createdAt,
-    items: order.items.map((it) => ({
-      id: it.id,
-      name: it.name,
-      price: Number(it.price),
-      quantity: it.quantity,
-      productId: it.productId,
-      variantOptionIds: it.variantOptionIds
-    })),
-    onlinePayments,
-    onlinePayment: activePendingPayment || (isMpOrder ? onlinePayments[0] || null : onlinePayments.find((op) => op.status === "approved") || null),
-    checkoutUrl: activePendingPayment?.checkoutUrl || null,
-    store: order.store ? {
-      id: order.store.id,
-      username: order.store.username,
-      businessName: order.store.businessName,
-      whatsappNumber: order.store.whatsappNumber,
-      primaryColor: order.store.primaryColor,
-      logoUrl: order.store.logoUrl
-    } : null
-  };
 }
 
 // server/modules/orders/ordersSchemas.ts
@@ -46115,7 +48814,7 @@ ${JSON.stringify(userPayload)}`,
 }
 
 // server/modules/chatbot/webhookHandler.ts
-import crypto13 from "node:crypto";
+import crypto14 from "node:crypto";
 var EVOLUTION_MESSAGE_WRAPPER_KEYS = [
   "ephemeralMessage",
   "EphemeralMessage",
@@ -46419,7 +49118,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
       ).trim();
       const expectedBuf = Buffer.from(evoCfg.webhookSecret, "utf8");
       const incomingBuf = Buffer.from(incomingSecret, "utf8");
-      if (expectedBuf.length !== incomingBuf.length || !crypto13.timingSafeEqual(expectedBuf, incomingBuf)) {
+      if (expectedBuf.length !== incomingBuf.length || !crypto14.timingSafeEqual(expectedBuf, incomingBuf)) {
         return res.status(401).json({ success: false, error: "Invalid webhook secret" });
       }
       const body = req.body || {};
@@ -46809,7 +49508,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
             }
           }
           if (buffer && buffer.length > 0) {
-            const mediaSha256 = crypto13.createHash("sha256").update(buffer).digest("hex");
+            const mediaSha256 = crypto14.createHash("sha256").update(buffer).digest("hex");
             const contentKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaSha256}:${cleanText}`;
             if (checkAndMarkTimedKey(
               seenIncomingMediaHashes,
@@ -52328,7 +55027,7 @@ var adminSaasModule = {
 // server/modules/media_r2/mediaR2Service.ts
 import path3 from "path";
 import fs2 from "fs";
-import crypto14 from "node:crypto";
+import crypto15 from "node:crypto";
 import {
   DeleteObjectCommand as DeleteObjectCommand2,
   DeleteObjectsCommand as DeleteObjectsCommand2,
@@ -52872,7 +55571,7 @@ async function deleteUnreferencedMediaUrls(prisma2, candidateUrls) {
 }
 async function uploadToStorage(prisma2, buffer, originalName, mimeType, folder, oldUrl, options) {
   const validated = validateUploadAsset(buffer, folder, mimeType, originalName);
-  const fileName = `${crypto14.randomUUID()}${validated.ext}`;
+  const fileName = `${crypto15.randomUUID()}${validated.ext}`;
   const key = validated.isPublic ? `${validated.folder}/${fileName}` : `private/${validated.folder}/${fileName}`;
   const { s3, config } = getS3Client();
   if (validated.isPublic) {
@@ -53564,6 +56263,3748 @@ var mediaR2Module = {
   subscribesTo: {}
 };
 
+// server/modules/storefront_api/storefrontApiRouter.ts
+import express17 from "express";
+
+// server/modules/storefront_api/storefrontApiSchemas.ts
+import { z as z17 } from "zod";
+var storefrontOtpSendSchema = z17.object({
+  channel: z17.enum(["whatsapp", "email"]),
+  destination: z17.string().trim().min(4, "Ingresa un n\xFAmero o correo v\xE1lido.").max(160),
+  turnstileToken: z17.string().trim().max(2048).optional()
+});
+var storefrontOtpVerifySchema = z17.object({
+  channel: z17.enum(["whatsapp", "email"]),
+  destination: z17.string().trim().min(4).max(160),
+  code: z17.string().trim().regex(/^\d{6}$/, "El c\xF3digo debe tener exactamente 6 d\xEDgitos."),
+  fullName: z17.string().trim().max(120).optional()
+});
+var storefrontGoogleLoginSchema = z17.object({
+  idToken: z17.string().trim().min(20, "ID token de Google inv\xE1lido.").max(4096)
+});
+var storefrontRefreshSchema = z17.object({
+  refreshToken: z17.string().trim().min(20, "Refresh token requerido.").max(512)
+});
+var storefrontLogoutSchema = z17.object({
+  refreshToken: z17.string().trim().min(20).max(512).optional()
+});
+var storefrontPatchMeSchema = z17.object({
+  fullName: z17.string().trim().min(1, "El nombre no puede estar vac\xEDo.").max(120).optional(),
+  email: z17.string().trim().email("Correo electr\xF3nico inv\xE1lido.").max(160).optional(),
+  phone: z17.string().trim().min(6).max(30).optional(),
+  docType: z17.string().trim().max(20).optional(),
+  docNumber: z17.string().trim().max(30).optional()
+});
+var storefrontAddressCreateSchema = z17.object({
+  label: z17.string().trim().min(1).max(50).default("Casa"),
+  recipientName: z17.string().trim().max(120).default(""),
+  phone: z17.string().trim().max(30).default(""),
+  country: z17.string().trim().max(60).default("Per\xFA"),
+  department: z17.string().trim().max(80).default(""),
+  province: z17.string().trim().max(80).default(""),
+  district: z17.string().trim().max(80).default(""),
+  addressLine: z17.string().trim().min(3, "Ingresa la direcci\xF3n exacta.").max(240),
+  reference: z17.string().trim().max(240).default(""),
+  postalCode: z17.string().trim().max(20).default(""),
+  isDefault: z17.boolean().default(false)
+});
+var storefrontAddressPatchSchema = storefrontAddressCreateSchema.partial();
+var storefrontOrderItemSchema = z17.object({
+  productId: z17.string().trim().min(1, "Cada item requiere productId."),
+  quantity: z17.number().int().min(1).max(1e3),
+  variantOptionIds: z17.array(z17.string().trim().min(1)).max(30).optional()
+});
+var storefrontCreateOrderSchema = z17.object({
+  items: z17.array(storefrontOrderItemSchema).min(1, "El pedido debe contener al menos 1 producto.").max(100),
+  customerName: z17.string().trim().min(1, "Ingresa el nombre del comprador.").max(120).optional(),
+  customerPhone: z17.string().trim().max(30).optional(),
+  customerEmail: z17.string().trim().email("Correo inv\xE1lido.").max(160).optional(),
+  customerDocType: z17.string().trim().max(20).optional(),
+  customerDocNumber: z17.string().trim().max(30).optional(),
+  paymentMethod: z17.string().trim().max(80).optional(),
+  deliveryMethod: z17.string().trim().max(80).optional(),
+  shippingCarrier: z17.string().trim().max(80).optional(),
+  shippingAddress: z17.string().trim().max(240).optional(),
+  shippingDistrict: z17.string().trim().max(80).optional(),
+  shippingCity: z17.string().trim().max(80).optional(),
+  shippingRegion: z17.string().trim().max(80).optional(),
+  deliveryInstructions: z17.string().trim().max(300).optional(),
+  billingType: z17.string().trim().max(40).optional(),
+  billingCountry: z17.string().trim().max(60).optional(),
+  billingName: z17.string().trim().max(120).optional(),
+  billingDocType: z17.string().trim().max(20).optional(),
+  billingDocNumber: z17.string().trim().max(30).optional(),
+  couponCode: z17.string().trim().max(60).optional(),
+  promotionId: z17.string().trim().max(80).optional(),
+  notes: z17.string().trim().max(500).optional(),
+  additionalFieldValues: z17.record(z17.string(), z17.any()).optional()
+});
+var oauthPkceBaseSchema = z17.object({
+  client_id: z17.string().trim().min(10).max(160),
+  redirect_uri: z17.string().trim().url("redirect_uri debe ser una URL v\xE1lida."),
+  code_challenge: z17.string().trim().min(43, "code_challenge PKCE inv\xE1lido.").max(128).regex(/^[A-Za-z0-9_-]+$/, "code_challenge debe estar en formato base64url."),
+  code_challenge_method: z17.literal("S256").default("S256"),
+  state: z17.string().trim().max(256).optional(),
+  scope: z17.string().trim().max(160).default("profile addresses orders")
+});
+var oauthOtpSendSchema = oauthPkceBaseSchema.extend({
+  channel: z17.enum(["whatsapp", "email"]),
+  destination: z17.string().trim().min(4).max(160)
+});
+var oauthOtpVerifySchema = oauthPkceBaseSchema.extend({
+  channel: z17.enum(["whatsapp", "email"]),
+  destination: z17.string().trim().min(4).max(160),
+  code: z17.string().trim().regex(/^\d{6}$/, "El c\xF3digo debe tener exactamente 6 d\xEDgitos."),
+  fullName: z17.string().trim().max(120).optional()
+});
+var oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
+  idToken: z17.string().trim().min(20).max(4096)
+});
+var oauthGoogleStartSchema = oauthPkceBaseSchema;
+var storefrontPasswordRegisterSchema = z17.object({
+  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
+  password: z17.string().min(8, "La contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga."),
+  fullName: z17.string().trim().max(120).optional()
+});
+var storefrontPasswordLoginSchema = z17.object({
+  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
+  password: z17.string().min(1, "Ingresa tu contrase\xF1a.").max(128)
+});
+var storefrontSetPasswordSchema = z17.object({
+  currentPassword: z17.string().min(1).max(128).optional(),
+  newPassword: z17.string().min(8, "La nueva contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga.")
+});
+var oauthPasswordRegisterSchema = oauthPkceBaseSchema.extend({
+  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
+  password: z17.string().min(8, "La contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga."),
+  fullName: z17.string().trim().max(120).optional()
+});
+var oauthPasswordLoginSchema = oauthPkceBaseSchema.extend({
+  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
+  password: z17.string().min(1, "Ingresa tu contrase\xF1a.").max(128)
+});
+var oauthPasskeyLoginOptionsSchema = oauthPkceBaseSchema.extend({
+  identifier: z17.string().trim().max(160).optional()
+});
+var oauthPasskeyLoginVerifySchema = oauthPkceBaseSchema.extend({
+  challengeId: z17.string().trim().min(16).max(256),
+  credential: z17.record(z17.string(), z17.any())
+});
+var oauthPasskeyRegisterOptionsSchema = z17.object({
+  passkeySetupToken: z17.string().trim().min(20).max(1024)
+});
+var oauthPasskeyRegisterVerifySchema = z17.object({
+  passkeySetupToken: z17.string().trim().min(20).max(1024),
+  challengeId: z17.string().trim().min(16).max(256),
+  credential: z17.record(z17.string(), z17.any()),
+  friendlyName: z17.string().trim().max(80).optional()
+});
+var oauthTokenExchangeSchema = z17.object({
+  grant_type: z17.literal("authorization_code"),
+  code: z17.string().trim().min(16).max(256),
+  code_verifier: z17.string().trim().min(43, "code_verifier PKCE inv\xE1lido.").max(128).regex(/^[A-Za-z0-9._~-]+$/, "code_verifier contiene caracteres inv\xE1lidos."),
+  client_id: z17.string().trim().min(10).max(160),
+  redirect_uri: z17.string().trim().url("redirect_uri debe ser una URL v\xE1lida.")
+});
+
+// server/modules/storefront_api/storefrontSkillTemplate.ts
+function buildStorefrontSdkSource(defaultBaseUrl = "https://app.lidini.com") {
+  return `// lib/lidiniClient.ts \u2014 SDK ligero para Storefronts Headless en Lidini
+export interface LidiniClientOptions {
+  baseUrl?: string;
+  publishableKey: string;
+  getTokens?: () => { accessToken?: string | null; refreshToken?: string | null } | null;
+  setTokens?: (tokens: { accessToken: string; refreshToken: string } | null) => void;
+}
+
+export interface LidiniCustomerAddress {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  country: string;
+  department: string;
+  province: string;
+  district: string;
+  addressLine: string;
+  reference: string;
+  postalCode: string;
+  isDefault: boolean;
+}
+
+export interface LidiniCreateOrderPayload {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    variantOptionIds?: string[];
+  }>;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  customerDocType?: string;
+  customerDocNumber?: string;
+  paymentMethod?: string;
+  deliveryMethod?: string;
+  shippingCarrier?: string;
+  shippingAddress?: string;
+  shippingDistrict?: string;
+  shippingCity?: string;
+  shippingRegion?: string;
+  deliveryInstructions?: string;
+  couponCode?: string;
+  promotionId?: string;
+  notes?: string;
+}
+
+export function createLidiniClient(opts: LidiniClientOptions) {
+  const baseUrl = (opts.baseUrl || '${defaultBaseUrl}').replace(/\\/+$/, '');
+  const publishableKey = opts.publishableKey;
+  let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
+
+  const readTokens = () => (opts.getTokens ? opts.getTokens() : memoryTokens) || {};
+  const writeTokens = (tokens: { accessToken: string; refreshToken: string } | null) => {
+    memoryTokens = tokens || {};
+    if (opts.setTokens) opts.setTokens(tokens);
+  };
+
+  async function request<T = any>(
+    path: string,
+    init: RequestInit & { auth?: boolean; retryOn401?: boolean } = {}
+  ): Promise<T> {
+    const { auth = false, retryOn401 = true, ...fetchInit } = init;
+    const headers = new Headers(fetchInit.headers || {});
+    headers.set('x-lidini-key', publishableKey);
+    if (fetchInit.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (auth) {
+      const { accessToken } = readTokens();
+      if (accessToken) {
+        headers.set('Authorization', \`Bearer \${accessToken}\`);
+      }
+    }
+
+    const res = await fetch(\`\${baseUrl}/api/storefront/v1\${path}\`, {
+      ...fetchInit,
+      headers,
+    });
+
+    if (res.status === 401 && auth && retryOn401) {
+      const { refreshToken } = readTokens();
+      if (refreshToken) {
+        const refreshed = await fetch(\`\${baseUrl}/api/storefront/v1/auth/refresh\`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-lidini-key': publishableKey,
+          },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (refreshed.ok) {
+          const data = await refreshed.json();
+          if (data?.accessToken && data?.refreshToken) {
+            writeTokens({
+              accessToken: data.accessToken,
+              refreshToken: data.refreshToken,
+            });
+            return request<T>(path, { ...init, retryOn401: false });
+          }
+        }
+        writeTokens(null);
+      }
+    }
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json?.error || \`HTTP \${res.status}\`);
+    }
+    return json as T;
+  }
+
+  return {
+    catalog: {
+      getStore: () => request('/store'),
+      listProducts: (params?: { category?: string; search?: string; featured?: boolean }) => {
+        const qs = new URLSearchParams();
+        if (params?.category) qs.set('category', params.category);
+        if (params?.search) qs.set('search', params.search);
+        if (params?.featured) qs.set('featured', 'true');
+        const q = qs.toString();
+        return request(\`/products\${q ? \`?\${q}\` : ''}\`);
+      },
+      getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
+    },
+    auth: {
+      registerWithPassword: async (params: {
+        identifier: string;
+        password: string;
+        fullName?: string;
+      }) => {
+        const data = await request('/auth/password/register', {
+          method: 'POST',
+          body: JSON.stringify(params),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      loginWithPassword: async (identifier: string, password: string) => {
+        const data = await request('/auth/password/login', {
+          method: 'POST',
+          body: JSON.stringify({ identifier, password }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      setPassword: (newPassword: string, currentPassword?: string) =>
+        request('/auth/password/set', {
+          method: 'POST',
+          auth: true,
+          body: JSON.stringify({ newPassword, currentPassword }),
+        }),
+      loginWithGoogleIdToken: async (idToken: string) => {
+        const data = await request('/auth/google', {
+          method: 'POST',
+          body: JSON.stringify({ idToken }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      exchangeOAuthCode: async (params: {
+        code: string;
+        codeVerifier: string;
+        redirectUri: string;
+      }) => {
+        const data = await request('/oauth/token', {
+          method: 'POST',
+          body: JSON.stringify({
+            grant_type: 'authorization_code',
+            code: params.code,
+            code_verifier: params.codeVerifier,
+            client_id: publishableKey,
+            redirect_uri: params.redirectUri,
+          }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      buildContinueWithLidiniUrl: async (redirectUri: string, state?: string) => {
+        const bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        const toBase64Url = (buf: Uint8Array) =>
+          btoa(String.fromCharCode(...buf)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+        const codeVerifier = toBase64Url(bytes);
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier));
+        const codeChallenge = toBase64Url(new Uint8Array(digest));
+        const qs = new URLSearchParams({
+          client_id: publishableKey,
+          redirect_uri: redirectUri,
+          response_type: 'code',
+          code_challenge: codeChallenge,
+          code_challenge_method: 'S256',
+          ...(state ? { state } : {}),
+        });
+        return {
+          authorizeUrl: \`\${baseUrl}/oauth/authorize?\${qs.toString()}\`,
+          codeVerifier,
+        };
+      },
+      logout: async () => {
+        const { refreshToken } = readTokens();
+        try {
+          await request('/auth/logout', {
+            method: 'POST',
+            body: JSON.stringify({ refreshToken }),
+          });
+        } finally {
+          writeTokens(null);
+        }
+      },
+    },
+    account: {
+      getProfile: () => request('/me', { auth: true }),
+      updateProfile: (patch: {
+        fullName?: string;
+        email?: string;
+        phone?: string;
+        docType?: string;
+        docNumber?: string;
+      }) =>
+        request('/me', {
+          method: 'PATCH',
+          auth: true,
+          body: JSON.stringify(patch),
+        }),
+      listAddresses: () => request<{ addresses: LidiniCustomerAddress[] }>('/me/addresses', { auth: true }),
+      createAddress: (payload: Omit<LidiniCustomerAddress, 'id'>) =>
+        request('/me/addresses', {
+          method: 'POST',
+          auth: true,
+          body: JSON.stringify(payload),
+        }),
+      updateAddress: (id: string, payload: Partial<LidiniCustomerAddress>) =>
+        request(\`/me/addresses/\${encodeURIComponent(id)}\`, {
+          method: 'PATCH',
+          auth: true,
+          body: JSON.stringify(payload),
+        }),
+      deleteAddress: (id: string) =>
+        request(\`/me/addresses/\${encodeURIComponent(id)}\`, {
+          method: 'DELETE',
+          auth: true,
+        }),
+      listMyOrders: (params?: { limit?: number; offset?: number }) => {
+        const qs = new URLSearchParams();
+        if (params?.limit) qs.set('limit', String(params.limit));
+        if (params?.offset) qs.set('offset', String(params.offset));
+        const q = qs.toString();
+        return request(\`/my-orders\${q ? \`?\${q}\` : ''}\`, { auth: true });
+      },
+      getMyOrder: (orderId: string) =>
+        request(\`/my-orders/\${encodeURIComponent(orderId)}\`, { auth: true }),
+    },
+    orders: {
+      createOrder: (payload: LidiniCreateOrderPayload) =>
+        request('/orders', {
+          method: 'POST',
+          auth: Boolean(readTokens().accessToken),
+          body: JSON.stringify(payload),
+        }),
+    },
+  };
+}
+`;
+}
+function buildStorefrontSkillMarkdown(ctx) {
+  const baseUrl = (ctx.baseUrl || "https://app.lidini.com").replace(/\/+$/, "");
+  const storeSlug = ctx.storeSlug || "mi-tienda";
+  const storeName = ctx.storeName || storeSlug;
+  const currency = ctx.currency || "PEN";
+  const pk = ctx.publishableKey || "pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA";
+  const includeSdk = ctx.includeSdk !== false;
+  const sdkSection = includeSdk ? `
+## 4. Mini-SDK (\`lib/lidiniClient.ts\`)
+
+\`\`\`ts
+${buildStorefrontSdkSource(baseUrl)}\`\`\`
+` : "";
+  return `---
+name: lidini-headless-storefront
+description: Contrato oficial para conectar un storefront headless a Lidini (${storeName}).
+---
+
+# Storefront Headless de Lidini \u2014 ${storeName}
+
+Tienda: \`${storeSlug}\` \xB7 Moneda: \`${currency}\` \xB7 Base URL: \`${baseUrl}\`
+
+## 1. Reglas de Seguridad
+
+1. Usa \xFAnicamente la llave p\xFAblica \`pk_live_...\` en el header \`x-lidini-key\` desde el frontend (nunca \`sk_live_...\`).
+2. Configura los or\xEDgenes CORS permitidos en **Configuraci\xF3n \u2192 Claves API**.
+3. En \`POST /api/storefront/v1/orders\`, env\xEDa solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, descuentos, env\xEDo y totales.
+4. Usa \`POST /api/storefront/v1/auth/refresh\` al recibir \`401\` y consulta pedidos del comprador v\xEDa \`GET /api/storefront/v1/my-orders\`.
+
+## 2. Variables de Entorno
+
+\`\`\`env
+VITE_LIDINI_API_URL=${baseUrl}
+VITE_LIDINI_PUBLISHABLE_KEY=${pk}
+
+NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
+NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
+\`\`\`
+
+## 3. Endpoints (\`${baseUrl}/api/storefront/v1/*\`)
+
+Header obligatorio: \`x-lidini-key: ${pk}\`
+
+### Cat\xE1logo y Tienda
+- \`GET /api/storefront/v1/store\`
+- \`GET /api/storefront/v1/products?category=&search=&featured=\`
+- \`GET /api/storefront/v1/products/:id\`
+
+### Autenticaci\xF3n del Comprador
+- OAuth PKCE (recomendado \u2014 incluye **Google, Passkeys / Face ID y correo/tel\xE9fono + contrase\xF1a** sin registrar tu dominio en Google): redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
+- \`POST /api/storefront/v1/auth/password/register\` \u2192 \`{ identifier, password, fullName? }\`
+- \`POST /api/storefront/v1/auth/password/login\` \u2192 \`{ identifier, password }\`
+- \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* \u2192 \`{ newPassword, currentPassword? }\`
+- \`POST /api/storefront/v1/auth/refresh\` \u2192 \`{ refreshToken }\`
+- \`POST /api/storefront/v1/auth/logout\` \u2192 \`{ refreshToken? }\`
+
+### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
+- \`GET | PATCH /api/storefront/v1/me\`
+- \`GET | POST /api/storefront/v1/me/addresses\` \xB7 \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
+- \`GET /api/storefront/v1/my-orders\` \xB7 \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/orders\` *(opcionalmente sin Bearer en modo invitado)*
+${sdkSection}`;
+}
+
+// server/modules/storefront_api/storefrontApiRouter.ts
+function resolveRequestBaseUrl(req) {
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (envUrl) return envUrl.replace(/\/+$/, "");
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  const host = req.get("host") || "app.lidini.com";
+  return `${proto}://${host}`;
+}
+function isSelfPlatformOrigin(req, requestOrigin) {
+  const normalized = normalizeAllowedOriginUrl(requestOrigin);
+  if (!normalized) return false;
+  const host = req.get("host");
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  if (host) {
+    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
+    if (selfOrigin && selfOrigin === normalized) return true;
+  }
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
+  return appOrigins.includes(normalized);
+}
+function applyOAuthCors(res, origin) {
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-lidini-key, Accept");
+  res.setHeader("Access-Control-Max-Age", "600");
+}
+function createStorefrontApiRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express17.Router();
+  router.get("/api/storefront/skill.md", async (req, res) => {
+    try {
+      const storeQuery = String(req.query.store || "").trim().toLowerCase();
+      const pkQuery = String(req.query.pk || "").trim();
+      let storeInfo = null;
+      let resolvedPk = pkQuery.startsWith("pk_live_") ? pkQuery : "";
+      if (storeQuery) {
+        storeInfo = await prisma2.store.findFirst({
+          where: {
+            deletedAt: null,
+            OR: [{ username: storeQuery }, { id: storeQuery }]
+          },
+          select: {
+            businessName: true,
+            username: true,
+            currency: true
+          }
+        });
+      }
+      const md = buildStorefrontSkillMarkdown({
+        baseUrl: resolveRequestBaseUrl(req),
+        storeSlug: storeInfo?.username || storeQuery || null,
+        storeName: storeInfo?.businessName || null,
+        currency: storeInfo?.currency || "PEN",
+        publishableKey: resolvedPk || null
+      });
+      res.setHeader("Cache-Control", "no-store");
+      return res.type("text/markdown; charset=utf-8").send(md);
+    } catch (err) {
+      console.error("Error generando SKILL.md:", err);
+      return res.status(500).json({ success: false, error: "Error generando SKILL.md" });
+    }
+  });
+  router.options("/api/storefront/v1/oauth/token", (req, res) => {
+    const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+    if (origin && normalizeAllowedOriginUrl(origin)) {
+      applyOAuthCors(res, origin);
+      return res.status(204).end();
+    }
+    return res.status(403).json({ success: false, error: "Origen inv\xE1lido para OAuth token." });
+  });
+  router.get("/api/storefront/v1/oauth/client-info", async (req, res) => {
+    try {
+      const parsed = oauthPkceBaseSchema.safeParse({
+        client_id: req.query.client_id,
+        redirect_uri: req.query.redirect_uri,
+        code_challenge: req.query.code_challenge,
+        code_challenge_method: req.query.code_challenge_method || "S256",
+        state: typeof req.query.state === "string" ? req.query.state : void 0,
+        scope: typeof req.query.scope === "string" ? req.query.scope : "profile addresses orders"
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth PKCE inv\xE1lidos."
+        });
+      }
+      const check = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!check.ok) {
+        return res.status(check.status).json({ success: false, error: check.error });
+      }
+      return res.json({
+        success: true,
+        store: {
+          id: check.store.id,
+          username: check.store.username,
+          businessName: check.store.businessName,
+          logoUrl: check.store.logoUrl,
+          currency: check.store.currency
+        },
+        redirectOrigin: check.redirectOrigin,
+        scope: parsed.data.scope,
+        googleEnabled: isDirectGoogleOAuthConfigured()
+      });
+    } catch (err) {
+      console.error("Error en OAuth client-info:", err);
+      return res.status(500).json({ success: false, error: "Error validando aplicaci\xF3n OAuth." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/otp-send", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthOtpSendSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const result = await sendStorefrontOtp(prisma2, {
+        store: clientCheck.store,
+        channel: parsed.data.channel,
+        rawDestination: parsed.data.destination,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en OAuth otp-send:", err);
+      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/otp-verify", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthOtpVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const verifyRes = await verifyStorefrontOtpAndLogin(prisma2, {
+        store: clientCheck.store,
+        channel: parsed.data.channel,
+        rawDestination: parsed.data.destination,
+        code: parsed.data.code,
+        fullName: parsed.data.fullName,
+        req
+      });
+      if (verifyRes.status !== 200 || !verifyRes.account) {
+        return res.status(verifyRes.status).json(verifyRes.body);
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: verifyRes.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo
+      });
+    } catch (err) {
+      console.error("Error en OAuth otp-verify:", err);
+      return res.status(500).json({ success: false, error: "Error autorizando la sesi\xF3n." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/google", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthGoogleAuthorizeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const loginRes = await loginCustomerWithGoogleIdToken(prisma2, {
+        store: clientCheck.store,
+        idToken: parsed.data.idToken,
+        req
+      });
+      if (loginRes.status !== 200 || !loginRes.account) {
+        return res.status(loginRes.status).json(loginRes.body);
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: loginRes.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo
+      });
+    } catch (err) {
+      console.error("Error en OAuth google authorize:", err);
+      return res.status(500).json({ success: false, error: "Error autorizando con Google." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/google/start", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthGoogleStartSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const started = startCustomerDirectGoogleOAuth({
+        req,
+        customerOAuth: {
+          storeId: clientCheck.store.id,
+          clientId: parsed.data.client_id,
+          redirectUri: parsed.data.redirect_uri,
+          codeChallenge: parsed.data.code_challenge,
+          codeChallengeMethod: parsed.data.code_challenge_method,
+          scope: parsed.data.scope,
+          state: parsed.data.state
+        }
+      });
+      if (!started.ok) {
+        return res.status(started.status).json({ success: false, error: started.error });
+      }
+      return res.json({ success: true, authUrl: started.authUrl });
+    } catch (err) {
+      console.error("Error en OAuth google/start:", err);
+      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n con Google." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/password/register", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthPasswordRegisterSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const regRes = await registerCustomerAccountWithPassword(prisma2, {
+        store: clientCheck.store,
+        identifier: parsed.data.identifier,
+        password: parsed.data.password,
+        fullName: parsed.data.fullName,
+        req
+      });
+      if (regRes.status !== 201 || !regRes.account) {
+        return res.status(regRes.status).json(regRes.body);
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: regRes.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      const passkeySetupToken = issuePasskeySetupToken(regRes.account.id, clientCheck.store.id);
+      return res.status(201).json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo,
+        hasPasskey: false,
+        passkeySetupToken
+      });
+    } catch (err) {
+      console.error("Error en OAuth password/register:", err);
+      return res.status(500).json({ success: false, error: "No se pudo crear la cuenta." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/password/login", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthPasswordLoginSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Credenciales inv\xE1lidas."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const authRes = await authenticateCustomerWithPassword(prisma2, {
+        identifier: parsed.data.identifier,
+        password: parsed.data.password,
+        req
+      });
+      if (authRes.status !== 200 || !authRes.account) {
+        return res.status(authRes.status).json(authRes.body);
+      }
+      const [issued, passkeyCount] = await Promise.all([
+        issueCustomerOAuthAuthorizationCode(prisma2, {
+          storeId: clientCheck.store.id,
+          customerAccountId: authRes.account.id,
+          redirectUri: parsed.data.redirect_uri,
+          codeChallenge: parsed.data.code_challenge,
+          codeChallengeMethod: parsed.data.code_challenge_method,
+          scope: parsed.data.scope,
+          state: parsed.data.state
+        }),
+        countCustomerPasskeysInRepo(prisma2, authRes.account.id)
+      ]);
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo,
+        hasPasskey: passkeyCount > 0,
+        passkeySetupToken: passkeyCount === 0 ? issuePasskeySetupToken(authRes.account.id, clientCheck.store.id) : void 0
+      });
+    } catch (err) {
+      console.error("Error en OAuth password/login:", err);
+      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/passkey/login-options", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
+      }
+      const parsed = oauthPasskeyLoginOptionsSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const data = await beginPasskeyAuthenticationForOAuth(prisma2, {
+        storeId: clientCheck.store.id,
+        identifier: parsed.data.identifier,
+        req
+      });
+      return res.json({ success: true, ...data });
+    } catch (err) {
+      console.error("Error en OAuth passkey/login-options:", err);
+      return res.status(500).json({ success: false, error: "No se pudo preparar el acceso con Passkey." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/passkey/login-verify", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
+      }
+      const parsed = oauthPasskeyLoginVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Respuesta Passkey inv\xE1lida."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const verified = await verifyPasskeyAuthenticationForOAuth(prisma2, {
+        storeId: clientCheck.store.id,
+        challengeId: parsed.data.challengeId,
+        credential: parsed.data.credential,
+        req
+      });
+      if (!verified.ok) {
+        return res.status(verified.status).json({ success: false, error: verified.error });
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: verified.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo
+      });
+    } catch (err) {
+      console.error("Error en OAuth passkey/login-verify:", err);
+      return res.status(500).json({ success: false, error: "No se pudo verificar el Passkey." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/passkey/register-options", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
+      }
+      const parsed = oauthPasskeyRegisterOptionsSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Token de configuraci\xF3n requerido." });
+      }
+      const setup = verifyPasskeySetupToken(parsed.data.passkeySetupToken);
+      if (!setup) {
+        return res.status(401).json({
+          success: false,
+          error: "La sesi\xF3n para activar Passkey expir\xF3. Contin\xFAa a la tienda."
+        });
+      }
+      const data = await beginPasskeyRegistration(prisma2, {
+        customerAccountId: setup.customerAccountId,
+        storeId: setup.storeId,
+        req
+      });
+      if (!data) {
+        return res.status(404).json({ success: false, error: "Cuenta no encontrada." });
+      }
+      return res.json({ success: true, ...data });
+    } catch (err) {
+      console.error("Error en OAuth passkey/register-options:", err);
+      return res.status(500).json({ success: false, error: "No se pudo iniciar el registro de Passkey." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/passkey/register-verify", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para Passkey." });
+      }
+      const parsed = oauthPasskeyRegisterVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Datos de Passkey inv\xE1lidos." });
+      }
+      const setup = verifyPasskeySetupToken(parsed.data.passkeySetupToken);
+      if (!setup) {
+        return res.status(401).json({
+          success: false,
+          error: "La sesi\xF3n para activar Passkey expir\xF3."
+        });
+      }
+      const result = await verifyPasskeyRegistration(prisma2, {
+        customerAccountId: setup.customerAccountId,
+        storeId: setup.storeId,
+        challengeId: parsed.data.challengeId,
+        credential: parsed.data.credential,
+        friendlyName: parsed.data.friendlyName
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.status(201).json({ success: true, passkey: result.passkey });
+    } catch (err) {
+      console.error("Error en OAuth passkey/register-verify:", err);
+      return res.status(500).json({ success: false, error: "No se pudo guardar el Passkey." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/token", async (req, res) => {
+    try {
+      const parsed = oauthTokenExchangeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Payload de token OAuth inv\xE1lido."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin) {
+        const normalizedOrigin = normalizeAllowedOriginUrl(origin);
+        if (!normalizedOrigin || !isSelfPlatformOrigin(req, origin) && !clientCheck.allowedOrigins.includes(normalizedOrigin)) {
+          return res.status(403).json({
+            success: false,
+            error: "Origen no autorizado para intercambiar este c\xF3digo OAuth."
+          });
+        }
+        applyOAuthCors(res, origin);
+      }
+      const exchanged = await exchangeCustomerOAuthCode(prisma2, {
+        clientId: parsed.data.client_id,
+        redirectUri: parsed.data.redirect_uri,
+        code: parsed.data.code,
+        codeVerifier: parsed.data.code_verifier,
+        req
+      });
+      return res.status(exchanged.status).json(exchanged.body);
+    } catch (err) {
+      console.error("Error en OAuth token exchange:", err);
+      return res.status(500).json({ success: false, error: "Error intercambiando c\xF3digo OAuth." });
+    }
+  });
+  const v1 = express17.Router();
+  v1.use(createRequirePublishableKeyMiddleware(prisma2));
+  v1.get("/store", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const store = await getPublicStoreOverviewForStorefront(prisma2, req.storefrontStore);
+      if (!store) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      return res.json({ success: true, store });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/store:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo configuraci\xF3n de tienda." });
+    }
+  });
+  v1.get("/products", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const category = typeof req.query.category === "string" ? req.query.category : void 0;
+      const search = typeof req.query.search === "string" ? req.query.search : void 0;
+      const featuredOnly = req.query.featured === "true" || req.query.featured === "1";
+      const data = await getStorefrontCatalog(prisma2, req.storefrontStore.id, {
+        category,
+        search,
+        featuredOnly
+      });
+      return res.json({ success: true, ...data });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/products:", err);
+      return res.status(500).json({ success: false, error: "Error listando productos." });
+    }
+  });
+  v1.get("/products/:id", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const product = await getStorefrontProductDetail(
+        prisma2,
+        req.storefrontStore.id,
+        String(req.params.id || "")
+      );
+      if (!product) {
+        return res.status(404).json({ success: false, error: "Producto no encontrado." });
+      }
+      return res.json({ success: true, product });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/products/:id:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo producto." });
+    }
+  });
+  v1.post("/auth/otp/send", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontOtpSendSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Solicitud OTP inv\xE1lida."
+        });
+      }
+      const result = await sendStorefrontOtp(prisma2, {
+        store: req.storefrontStore,
+        channel: parsed.data.channel,
+        rawDestination: parsed.data.destination,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/otp/send:", err);
+      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
+    }
+  });
+  v1.post("/auth/otp/verify", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontOtpVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "C\xF3digo o destino inv\xE1lido."
+        });
+      }
+      const result = await verifyStorefrontOtpAndLogin(prisma2, {
+        store: req.storefrontStore,
+        channel: parsed.data.channel,
+        rawDestination: parsed.data.destination,
+        code: parsed.data.code,
+        fullName: parsed.data.fullName,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/otp/verify:", err);
+      return res.status(500).json({ success: false, error: "No se pudo verificar el c\xF3digo." });
+    }
+  });
+  v1.post("/auth/password/register", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontPasswordRegisterSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
+        });
+      }
+      const regRes = await registerCustomerAccountWithPassword(prisma2, {
+        store: req.storefrontStore,
+        identifier: parsed.data.identifier,
+        password: parsed.data.password,
+        fullName: parsed.data.fullName,
+        req
+      });
+      if (regRes.status !== 201 || !regRes.account) {
+        return res.status(regRes.status).json(regRes.body);
+      }
+      const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+        account: regRes.account,
+        storeId: req.storefrontStore.id,
+        fullNameHint: parsed.data.fullName,
+        req
+      });
+      return res.status(201).json({ success: true, ...sessionPayload });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/password/register:", err);
+      return res.status(500).json({ success: false, error: "No se pudo crear la cuenta." });
+    }
+  });
+  v1.post("/auth/password/login", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontPasswordLoginSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Credenciales inv\xE1lidas."
+        });
+      }
+      const authRes = await authenticateCustomerWithPassword(prisma2, {
+        identifier: parsed.data.identifier,
+        password: parsed.data.password,
+        req
+      });
+      if (authRes.status !== 200 || !authRes.account) {
+        return res.status(authRes.status).json(authRes.body);
+      }
+      const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+        account: authRes.account,
+        storeId: req.storefrontStore.id,
+        req
+      });
+      return res.json({ success: true, ...sessionPayload });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/password/login:", err);
+      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
+    }
+  });
+  v1.post("/auth/password/set", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontSetPasswordSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Contrase\xF1a inv\xE1lida."
+        });
+      }
+      const result = await setCustomerAccountPassword(prisma2, {
+        customerAccountId: req.storefrontCustomer.customerAccountId,
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/password/set:", err);
+      return res.status(500).json({ success: false, error: "No se pudo actualizar la contrase\xF1a." });
+    }
+  });
+  v1.post("/auth/google", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontGoogleLoginSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Token de Google inv\xE1lido."
+        });
+      }
+      const result = await loginCustomerWithGoogleIdToken(prisma2, {
+        store: req.storefrontStore,
+        idToken: parsed.data.idToken,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/google:", err);
+      return res.status(500).json({ success: false, error: "Error autenticando con Google." });
+    }
+  });
+  v1.post("/auth/refresh", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontRefreshSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Refresh token requerido."
+        });
+      }
+      const result = await refreshCustomerSession(prisma2, {
+        store: req.storefrontStore,
+        refreshToken: parsed.data.refreshToken,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/refresh:", err);
+      return res.status(500).json({ success: false, error: "No se pudo renovar la sesi\xF3n." });
+    }
+  });
+  v1.post("/auth/logout", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontLogoutSchema.safeParse(req.body || {});
+      const refreshToken = parsed.success ? parsed.data.refreshToken : void 0;
+      const result = await logoutCustomerSession(prisma2, req.storefrontStore.id, refreshToken);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/logout:", err);
+      return res.status(500).json({ success: false, error: "Error cerrando sesi\xF3n." });
+    }
+  });
+  v1.get("/me", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const customer = await getCustomerMe(prisma2, req.storefrontCustomer);
+      if (!customer) {
+        return res.status(404).json({ success: false, error: "Perfil de comprador no encontrado." });
+      }
+      return res.json({ success: true, customer });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/me:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo perfil." });
+    }
+  });
+  v1.patch("/me", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontPatchMeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de perfil inv\xE1lidos."
+        });
+      }
+      const customer = await patchCustomerMe(prisma2, req.storefrontCustomer, parsed.data);
+      return res.json({ success: true, customer });
+    } catch (err) {
+      console.error("Error en PATCH /storefront/v1/me:", err);
+      return res.status(500).json({ success: false, error: "Error actualizando perfil." });
+    }
+  });
+  v1.get("/me/addresses", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const addresses = await listCustomerAddressesInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId
+      );
+      return res.json({ success: true, addresses });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/me/addresses:", err);
+      return res.status(500).json({ success: false, error: "Error listando direcciones." });
+    }
+  });
+  v1.post("/me/addresses", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontAddressCreateSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Direcci\xF3n inv\xE1lida."
+        });
+      }
+      const address = await createCustomerAddressInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        parsed.data
+      );
+      return res.status(201).json({ success: true, address });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/me/addresses:", err);
+      return res.status(500).json({ success: false, error: "Error guardando direcci\xF3n." });
+    }
+  });
+  v1.patch("/me/addresses/:id", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontAddressPatchSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
+        });
+      }
+      const updated = await updateCustomerAddressInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        String(req.params.id || ""),
+        parsed.data
+      );
+      if (!updated) {
+        return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
+      }
+      return res.json({ success: true, address: updated });
+    } catch (err) {
+      console.error("Error en PATCH /storefront/v1/me/addresses/:id:", err);
+      return res.status(500).json({ success: false, error: "Error actualizando direcci\xF3n." });
+    }
+  });
+  v1.delete("/me/addresses/:id", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const deleted = await deleteCustomerAddressInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        String(req.params.id || "")
+      );
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("Error en DELETE /storefront/v1/me/addresses/:id:", err);
+      return res.status(500).json({ success: false, error: "Error eliminando direcci\xF3n." });
+    }
+  });
+  v1.get("/me/passkeys", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const passkeys = await listCustomerPasskeysInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId
+      );
+      return res.json({ success: true, passkeys });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/me/passkeys:", err);
+      return res.status(500).json({ success: false, error: "Error listando Passkeys." });
+    }
+  });
+  v1.delete("/me/passkeys/:id", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const deleted = await deleteCustomerPasskeyInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        String(req.params.id || "")
+      );
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: "Passkey no encontrado." });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("Error en DELETE /storefront/v1/me/passkeys/:id:", err);
+      return res.status(500).json({ success: false, error: "Error eliminando Passkey." });
+    }
+  });
+  v1.get("/my-orders", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const rawLimit = Number(req.query.limit);
+      const rawOffset = Number(req.query.offset);
+      const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
+      const orders = await listMyStoreOrders(prisma2, req.storefrontCustomer, limit, offset);
+      return res.json({ success: true, orders });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/my-orders:", err);
+      return res.status(500).json({ success: false, error: "Error consultando tus pedidos." });
+    }
+  });
+  v1.get("/my-orders/:orderId", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const order = await getMyStoreOrderDetail(
+        prisma2,
+        req.storefrontCustomer,
+        String(req.params.orderId || "")
+      );
+      if (!order) {
+        return res.status(404).json({ success: false, error: "Pedido no encontrado." });
+      }
+      return res.json({ success: true, order });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/my-orders/:orderId:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo detalle de pedido." });
+    }
+  });
+  v1.post("/orders", optionalCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontCreateOrderSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de pedido inv\xE1lidos."
+        });
+      }
+      const result = await createServerAuthoritativeStorefrontOrder(prisma2, {
+        store: req.storefrontStore,
+        customerClaims: req.storefrontCustomer,
+        body: parsed.data,
+        req
+      });
+      if (!result.ok) {
+        return res.status(result.httpStatus).json({ success: false, error: result.error });
+      }
+      bumpStoreEtagVersion(`orders:${req.storefrontStore.id}`);
+      return res.status(201).json({
+        success: true,
+        order: result.order
+      });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/orders:", err);
+      return res.status(500).json({ success: false, error: "Error creando pedido." });
+    }
+  });
+  router.use("/api/storefront/v1", v1);
+  return router;
+}
+
+// server/modules/storefront_api/index.ts
+var storefrontApiModule = {
+  key: "storefront_api",
+  name: "Storefront Headless API v1 y Customer Auth",
+  description: "Expone cat\xE1logo p\xFAblico, checkout server-authoritative, OTP WhatsApp/Email, Google Sign-In, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.",
+  version: "1.0.0",
+  requiresPlan: null,
+  defaultEnabled: true,
+  permissions: ["store:read", "catalog:read", "orders:write", "crm:read"],
+  services: {
+    signCustomerJwt,
+    verifyCustomerJwt,
+    buildStorefrontSdkSource,
+    buildStorefrontSkillMarkdown
+  },
+  tools: [],
+  emits: [],
+  subscribesTo: {}
+};
+
+// server/modules/mcp/mcpRouter.ts
+import express18 from "express";
+
+// server/modules/mcp/mcpSchemas.ts
+import { z as z18 } from "zod";
+var mcpJsonRpcRequestSchema = z18.object({
+  jsonrpc: z18.literal("2.0").default("2.0"),
+  id: z18.union([z18.string(), z18.number(), z18.null()]).optional(),
+  method: z18.string().trim().min(1),
+  params: z18.record(z18.string(), z18.any()).optional()
+});
+var mcpGetStoreOverviewInputSchema = z18.object({});
+var mcpListProductsInputSchema = z18.object({
+  search: z18.string().trim().max(120).optional(),
+  category: z18.string().trim().max(120).optional(),
+  includeUnavailable: z18.boolean().optional(),
+  limit: z18.number().int().min(1).max(200).optional()
+});
+var mcpGetOrCreatePublishableKeyInputSchema = z18.object({
+  name: z18.string().trim().min(1).max(80).optional(),
+  allowedOrigins: z18.array(z18.string().trim().min(1).max(240)).max(30).optional()
+});
+var mcpGetApiContractsInputSchema = z18.object({});
+var emptyStrToUndefined = (val) => {
+  if (typeof val !== "string") return val == null ? void 0 : val;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : void 0;
+};
+var mcpOAuthRegisterSchema = z18.object({
+  client_name: z18.preprocess(emptyStrToUndefined, z18.string().trim().min(1).max(120).optional()),
+  client_uri: z18.preprocess(emptyStrToUndefined, z18.string().trim().max(500).optional()),
+  redirect_uris: z18.array(z18.string().trim().min(1).max(1e3)).min(1).max(10),
+  grant_types: z18.array(z18.string().trim().min(1).max(60)).max(10).optional(),
+  response_types: z18.array(z18.string().trim().min(1).max(40)).max(10).optional(),
+  token_endpoint_auth_method: z18.preprocess(
+    emptyStrToUndefined,
+    z18.enum(["none", "client_secret_post", "client_secret_basic"]).optional().default("none")
+  ),
+  scope: z18.preprocess(emptyStrToUndefined, z18.string().trim().max(500).optional())
+});
+var mcpOAuthAuthorizeQuerySchema = z18.object({
+  client_id: z18.string().trim().min(10).max(4e3),
+  redirect_uri: z18.string().trim().min(8).max(1e3),
+  response_type: z18.literal("code"),
+  code_challenge: z18.string().trim().min(43).max(128).regex(/^[A-Za-z0-9_-]+=*$/, "code_challenge debe usar codificaci\xF3n base64url v\xE1lida."),
+  code_challenge_method: z18.literal("S256"),
+  state: z18.string().trim().max(4096).optional(),
+  scope: z18.string().trim().max(500).optional(),
+  resource: z18.string().trim().max(1e3).optional()
+});
+var mcpOAuthDecisionSchema = mcpOAuthAuthorizeQuerySchema.extend({
+  action: z18.enum(["approve", "deny"]),
+  storeId: z18.string().trim().min(1).max(120).optional()
+});
+var mcpOAuthTokenSchema = z18.object({
+  grant_type: z18.enum(["authorization_code", "refresh_token"]),
+  code: z18.string().trim().max(4e3).optional(),
+  code_verifier: z18.string().trim().max(256).optional(),
+  redirect_uri: z18.string().trim().max(1e3).optional(),
+  client_id: z18.string().trim().max(4e3).optional(),
+  client_secret: z18.string().trim().max(512).optional(),
+  refresh_token: z18.string().trim().max(4e3).optional(),
+  resource: z18.string().trim().max(1e3).optional()
+});
+var mcpOAuthRevokeSchema = z18.object({
+  token: z18.string().trim().min(1).max(4e3),
+  token_type_hint: z18.enum(["access_token", "refresh_token"]).optional(),
+  client_id: z18.string().trim().max(4e3).optional()
+});
+
+// server/modules/mcp/mcpService.ts
+import crypto18 from "node:crypto";
+
+// server/modules/mcp/mcpRepo.ts
+import crypto16 from "node:crypto";
+async function findSecretApiKeyInRepo(prisma2, keyHash) {
+  return measureDb(
+    "mcpRepo.findSecretApiKey",
+    () => prisma2.storeApiKey.findFirst({
+      where: {
+        keyType: "secret",
+        active: true,
+        keyHash
+      },
+      select: {
+        id: true,
+        storeId: true,
+        name: true,
+        prefix: true,
+        lastUsedAt: true,
+        store: {
+          select: {
+            id: true,
+            username: true,
+            userId: true,
+            businessName: true,
+            currency: true,
+            country: true,
+            isDisabled: true,
+            deletedAt: true,
+            suspensionReason: true,
+            moduleMayoristas: true
+          }
+        }
+      }
+    })
+  );
+}
+async function touchSecretApiKeyLastUsedInRepo(prisma2, keyId) {
+  await prisma2.storeApiKey.update({
+    where: { id: keyId },
+    data: { lastUsedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function getStoreOverviewForMcpInRepo(prisma2, storeId) {
+  return measureDb(
+    "mcpRepo.getStoreOverview",
+    () => prisma2.store.findUnique({
+      where: { id: storeId },
+      select: {
+        id: true,
+        username: true,
+        businessName: true,
+        description: true,
+        category: true,
+        country: true,
+        currency: true,
+        hideDecimals: true,
+        whatsappNumber: true,
+        address: true,
+        primaryColor: true,
+        isDarkMode: true,
+        hasBusinessHours: true,
+        businessHoursTimezone: true,
+        minOrderGeneral: true,
+        minOrderPickup: true,
+        minOrderDelivery: true,
+        moduleMayoristas: true,
+        shippingZones: {
+          where: { isActive: true },
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            name: true,
+            regions: true,
+            deliveryTypes: {
+              where: { isReady: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                template: true,
+                customName: true,
+                costMode: true,
+                fixedCost: true,
+                minCost: true,
+                maxCost: true,
+                freeShippingFrom: true,
+                carrierReference: true,
+                pickupPointName: true,
+                pickupAddress: true
+              }
+            }
+          }
+        },
+        paymentConfig: {
+          select: {
+            onlinePaymentEnabled: true,
+            mercadoPagoConnected: true,
+            paymentTiming: true,
+            qrAttachmentEnabled: true,
+            manualMethods: {
+              where: { isActive: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                name: true,
+                category: true,
+                instructions: true,
+                qrAttachmentEnabled: true
+              }
+            }
+          }
+        },
+        domains: {
+          orderBy: { creadoEn: "asc" },
+          select: {
+            id: true,
+            tipo: true,
+            hostname: true,
+            estado: true,
+            sslEstado: true,
+            canonicalRedirect: true
+          }
+        }
+      }
+    })
+  );
+}
+async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
+  return measureDb("mcpRepo.listProductsAndCategories", async () => {
+    const cleanSearch = (opts.search || "").trim();
+    const cleanCategory = (opts.category || "").trim();
+    const limit = Math.min(200, Math.max(1, opts.limit || 100));
+    const [categories, products] = await Promise.all([
+      prisma2.category.findMany({
+        where: { storeId },
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true
+        }
+      }),
+      prisma2.product.findMany({
+        where: {
+          storeId,
+          isArchived: false,
+          productType: { not: "Oculto:" },
+          ...opts.includeUnavailable ? {} : { isAvailable: true },
+          ...cleanCategory ? { category: { name: { equals: cleanCategory, mode: "insensitive" } } } : {},
+          ...cleanSearch ? {
+            OR: [
+              { name: { contains: cleanSearch, mode: "insensitive" } },
+              { description: { contains: cleanSearch, mode: "insensitive" } },
+              { sku: { contains: cleanSearch, mode: "insensitive" } }
+            ]
+          } : {}
+        },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        take: limit,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          price: true,
+          previousPrice: true,
+          sku: true,
+          productType: true,
+          isAvailable: true,
+          isFeatured: true,
+          manageStock: true,
+          stockQuantity: true,
+          hasStock: true,
+          images: true,
+          wholesaleMinQuantity: true,
+          wholesaleSumVariants: true,
+          category: { select: { id: true, name: true } },
+          variants: {
+            orderBy: { sortOrder: "asc" },
+            select: {
+              id: true,
+              title: true,
+              isRequired: true,
+              selectionType: true,
+              minSelections: true,
+              maxSelections: true,
+              options: {
+                where: { visible: true },
+                orderBy: { sortOrder: "asc" },
+                select: {
+                  id: true,
+                  name: true,
+                  price: true,
+                  hasStock: true,
+                  stockQuantity: true,
+                  manageStock: true
+                }
+              }
+            }
+          },
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
+            select: {
+              id: true,
+              minQuantity: true,
+              unitPrice: true
+            }
+          }
+        }
+      })
+    ]);
+    return { categories, products };
+  });
+}
+async function getOrCreatePublishableKeyInRepo(prisma2, storeId, params) {
+  return measureDb(
+    "mcpRepo.getOrCreatePublishableKey",
+    () => prisma2.$transaction(async (tx) => {
+      const existing = await tx.storeApiKey.findFirst({
+        where: {
+          storeId,
+          keyType: "publishable",
+          active: true
+        },
+        orderBy: { createdAt: "asc" }
+      });
+      if (existing) {
+        const mergedOrigins = Array.from(
+          /* @__PURE__ */ new Set([...existing.allowedOrigins || [], ...params.normalizedOrigins])
+        ).slice(0, 30);
+        let updated = existing;
+        let rawKey2 = existing.publicKey || "";
+        const needsNewRaw = !rawKey2.startsWith("pk_live_");
+        const originsChanged = mergedOrigins.length !== (existing.allowedOrigins || []).length || mergedOrigins.some((o, idx) => o !== (existing.allowedOrigins || [])[idx]);
+        if (needsNewRaw || originsChanged) {
+          if (needsNewRaw) {
+            rawKey2 = `pk_live_${crypto16.randomBytes(18).toString("hex")}`;
+          }
+          const keyHash2 = crypto16.createHash("sha256").update(rawKey2).digest("hex");
+          updated = await tx.storeApiKey.update({
+            where: { id: existing.id },
+            data: {
+              ...needsNewRaw ? {
+                publicKey: rawKey2,
+                keyHash: keyHash2,
+                secretPreview: `${rawKey2.slice(0, 12)}...${rawKey2.slice(-4)}`,
+                prefix: "pk_live_"
+              } : {},
+              allowedOrigins: mergedOrigins
+            }
+          });
+        }
+        return {
+          created: false,
+          mutated: needsNewRaw || originsChanged,
+          key: {
+            id: updated.id,
+            name: updated.name,
+            publishableKey: updated.publicKey || rawKey2,
+            allowedOrigins: updated.allowedOrigins || [],
+            scope: updated.scope,
+            createdAt: updated.createdAt
+          }
+        };
+      }
+      const rawKey = `pk_live_${crypto16.randomBytes(18).toString("hex")}`;
+      const keyHash = crypto16.createHash("sha256").update(rawKey).digest("hex");
+      const created = await tx.storeApiKey.create({
+        data: {
+          storeId,
+          keyType: "publishable",
+          name: params.name?.trim() || "Storefront Web (MCP)",
+          prefix: "pk_live_",
+          secretPreview: `${rawKey.slice(0, 12)}...${rawKey.slice(-4)}`,
+          publicKey: rawKey,
+          keyHash,
+          allowedOrigins: params.normalizedOrigins.slice(0, 30),
+          scope: "Storefront p\xFAblico",
+          active: true
+        }
+      });
+      return {
+        created: true,
+        mutated: true,
+        key: {
+          id: created.id,
+          name: created.name,
+          publishableKey: created.publicKey || rawKey,
+          allowedOrigins: created.allowedOrigins || [],
+          scope: created.scope,
+          createdAt: created.createdAt
+        }
+      };
+    })
+  );
+}
+async function listManageableStoresForUserInRepo(prisma2, params) {
+  return measureDb("mcpRepo.listManageableStoresForUser", async () => {
+    const userIds = Array.from(
+      new Set([params.userId, params.dbUserId || ""].map((v) => v.trim()).filter(Boolean))
+    );
+    const cleanEmail = params.cleanEmail.trim().toLowerCase();
+    const ownerOr = userIds.map((id) => ({ userId: id }));
+    if (cleanEmail) {
+      ownerOr.push({ emailNormalized: cleanEmail });
+      ownerOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+    }
+    const memberOr = userIds.map((id) => ({ userId: id }));
+    if (cleanEmail) {
+      memberOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+    }
+    const [ownedStores, memberRows] = await Promise.all([
+      ownerOr.length > 0 ? prisma2.store.findMany({
+        where: {
+          deletedAt: null,
+          isDisabled: false,
+          OR: ownerOr
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          category: true,
+          logoUrl: true,
+          currency: true
+        }
+      }) : Promise.resolve([]),
+      memberOr.length > 0 ? prisma2.storeMember.findMany({
+        where: {
+          status: { equals: "active", mode: "insensitive" },
+          role: { equals: "Admin", mode: "insensitive" },
+          store: { deletedAt: null, isDisabled: false },
+          OR: memberOr
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          store: {
+            select: {
+              id: true,
+              username: true,
+              businessName: true,
+              category: true,
+              logoUrl: true,
+              currency: true
+            }
+          }
+        }
+      }) : Promise.resolve([])
+    ]);
+    const byId = /* @__PURE__ */ new Map();
+    for (const s of ownedStores) {
+      byId.set(s.id, {
+        id: s.id,
+        username: s.username,
+        businessName: s.businessName,
+        category: s.category,
+        logoUrl: s.logoUrl,
+        currency: s.currency,
+        accessRole: "Propietario"
+      });
+    }
+    for (const row of memberRows) {
+      const s = row.store;
+      if (s && !byId.has(s.id)) {
+        byId.set(s.id, {
+          id: s.id,
+          username: s.username,
+          businessName: s.businessName,
+          category: s.category,
+          logoUrl: s.logoUrl,
+          currency: s.currency,
+          accessRole: "Admin"
+        });
+      }
+    }
+    if (byId.size === 0 && params.isAdmin) {
+      const adminFallback = await prisma2.store.findMany({
+        where: { deletedAt: null, isDisabled: false },
+        orderBy: { createdAt: "asc" },
+        take: 25,
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          category: true,
+          logoUrl: true,
+          currency: true
+        }
+      });
+      for (const s of adminFallback) {
+        byId.set(s.id, {
+          id: s.id,
+          username: s.username,
+          businessName: s.businessName,
+          category: s.category,
+          logoUrl: s.logoUrl,
+          currency: s.currency,
+          accessRole: "Superadmin"
+        });
+      }
+    }
+    return Array.from(byId.values());
+  });
+}
+async function verifyUserStoreAccessForMcpTokenInRepo(prisma2, params) {
+  return measureDb("mcpRepo.verifyUserStoreAccessForMcpToken", async () => {
+    const [user, store] = await Promise.all([
+      prisma2.user.findUnique({
+        where: { id: params.userId },
+        select: { id: true, email: true, role: true, isActive: true }
+      }),
+      prisma2.store.findUnique({
+        where: { id: params.storeId },
+        select: {
+          id: true,
+          username: true,
+          userId: true,
+          email: true,
+          emailNormalized: true,
+          businessName: true,
+          currency: true,
+          country: true,
+          isDisabled: true,
+          deletedAt: true,
+          moduleMayoristas: true
+        }
+      })
+    ]);
+    if (!user || !user.isActive) {
+      return { ok: false, status: 401, error: "La cuenta de usuario ya no est\xE1 activa." };
+    }
+    if (!store || store.deletedAt) {
+      return { ok: false, status: 404, error: "Tienda no encontrada o eliminada." };
+    }
+    if (store.isDisabled) {
+      return { ok: false, status: 403, error: "La tienda se encuentra suspendida." };
+    }
+    const isPlatformAdmin = user.role === "admin" || user.role === "superadmin";
+    const cleanEmail = String(user.email || "").trim().toLowerCase();
+    const isOwner = store.userId === user.id || cleanEmail && (String(store.emailNormalized || "").toLowerCase() === cleanEmail || String(store.email || "").toLowerCase() === cleanEmail);
+    let isAdminMember = false;
+    if (!isPlatformAdmin && !isOwner) {
+      const memberOr = [{ userId: user.id }];
+      if (cleanEmail) {
+        memberOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+      }
+      const member = await prisma2.storeMember.findFirst({
+        where: {
+          storeId: store.id,
+          status: { equals: "active", mode: "insensitive" },
+          role: { equals: "Admin", mode: "insensitive" },
+          OR: memberOr
+        },
+        select: { id: true }
+      });
+      isAdminMember = Boolean(member);
+    }
+    if (!isPlatformAdmin && !isOwner && !isAdminMember) {
+      return {
+        ok: false,
+        status: 403,
+        error: "El usuario ya no tiene permisos de administraci\xF3n sobre esta tienda."
+      };
+    }
+    return {
+      ok: true,
+      store: {
+        id: store.id,
+        username: store.username,
+        businessName: store.businessName,
+        currency: store.currency,
+        country: store.country,
+        moduleMayoristas: Boolean(store.moduleMayoristas)
+      }
+    };
+  });
+}
+
+// server/modules/mcp/mcpOAuthService.ts
+import crypto17 from "node:crypto";
+var EPHEMERAL_FALLBACK_SECRET2 = crypto17.randomBytes(32).toString("hex");
+var MCP_CLIENT_PREFIX = "ldn_mcp_cli_";
+var MCP_CLIENT_SECRET_PREFIX = "ldn_mcp_sec_";
+var MCP_AUTH_CODE_PREFIX = "ldn_mcp_ac_";
+var MCP_ACCESS_TOKEN_PREFIX = "ldn_mcp_at_";
+var MCP_REFRESH_TOKEN_PREFIX = "ldn_mcp_rt_";
+var MCP_ACCESS_TTL_SECONDS = 60 * 60;
+var MCP_REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+var MCP_AUTH_CODE_TTL_SECONDS = 5 * 60;
+var MCP_SUPPORTED_SCOPES = ["mcp:read", "mcp:write"];
+var consumedAuthCodesCache = createDistributedCache({
+  namespace: "mcp_oauth_used_codes",
+  max: 1e4,
+  ttlMs: 10 * 6e4
+});
+var revokedMcpTokensCache = createDistributedCache({
+  namespace: "mcp_oauth_revoked",
+  max: 1e4,
+  ttlMs: 31 * 24 * 60 * 6e4
+});
+function getMcpSigningSecret() {
+  return String(process.env.MCP_OAUTH_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || String(process.env.CUSTOMER_JWT_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET2;
+}
+function base64UrlEncode2(input) {
+  return Buffer.from(input).toString("base64url");
+}
+function signEnvelope(purpose, payload) {
+  const encoded = base64UrlEncode2(JSON.stringify(payload));
+  const sig = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+function verifyEnvelope(purpose, prefix, rawToken) {
+  if (!rawToken || !rawToken.startsWith(prefix)) return null;
+  const body = rawToken.slice(prefix.length);
+  const dotIdx = body.indexOf(".");
+  if (dotIdx <= 0 || dotIdx >= body.length - 1) return null;
+  const encoded = body.slice(0, dotIdx);
+  const providedSig = body.slice(dotIdx + 1);
+  const expectedSig = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
+  const a = Buffer.from(providedSig, "utf8");
+  const b = Buffer.from(expectedSig, "utf8");
+  if (a.length !== b.length || !crypto17.timingSafeEqual(a, b)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function verifyPkceS2562(codeVerifier, codeChallenge) {
+  if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
+  const computed = crypto17.createHash("sha256").update(codeVerifier).digest("base64url");
+  const normalizedChallenge = codeChallenge.replace(/=+$/, "");
+  const a = Buffer.from(computed, "utf8");
+  const b = Buffer.from(normalizedChallenge, "utf8");
+  return a.length === b.length && crypto17.timingSafeEqual(a, b);
+}
+function isPrivateOrReservedNonLoopbackIp(hostname) {
+  const h = hostname.toLowerCase();
+  if (h === "0.0.0.0" || h === "169.254.169.254") return true;
+  if (/^10\./.test(h)) return true;
+  if (/^192\.168\./.test(h)) return true;
+  if (/^169\.254\./.test(h)) return true;
+  const m172 = h.match(/^172\.(\d+)\./);
+  if (m172) {
+    const second = Number(m172[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+function validateMcpRedirectUri(rawUri) {
+  try {
+    const url = new URL(rawUri.trim());
+    if (url.hash) {
+      return { ok: false, error: "redirect_uri no puede contener fragmentos (#)." };
+    }
+    if (url.username || url.password) {
+      return { ok: false, error: "redirect_uri no puede incluir credenciales embebidas." };
+    }
+    const host = url.hostname.toLowerCase();
+    const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+    if (url.protocol === "https:") {
+      if (isPrivateOrReservedNonLoopbackIp(host)) {
+        return { ok: false, error: "redirect_uri apunta a una direcci\xF3n privada no permitida." };
+      }
+      return { ok: true, normalized: url.toString(), origin: url.origin };
+    }
+    if (url.protocol === "http:" && isLoopback) {
+      return { ok: true, normalized: url.toString(), origin: url.origin };
+    }
+    return {
+      ok: false,
+      error: "redirect_uri debe usar HTTPS (o http://localhost / http://127.0.0.1 para clientes locales)."
+    };
+  } catch {
+    return { ok: false, error: "redirect_uri no es una URL v\xE1lida." };
+  }
+}
+function resolveMcpOrigin(req) {
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  const isValidHost = /^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:\d{1,5})?$/.test(rawHost);
+  if (rawHost && isValidHost) {
+    const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+    const proto = rawProto === "http" || rawProto === "https" ? rawProto : req.protocol === "http" || req.protocol === "https" ? req.protocol : "https";
+    return `${proto}://${rawHost}`.replace(/\/+$/, "");
+  }
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (envUrl) return envUrl.replace(/\/+$/, "");
+  return "https://app.lidini.com";
+}
+function normalizeMcpScopes(rawScope) {
+  const requested = String(rawScope || "").split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  const allowed = requested.filter(
+    (s) => MCP_SUPPORTED_SCOPES.includes(s)
+  );
+  if (allowed.length === 0) {
+    return "mcp:read mcp:write";
+  }
+  return Array.from(new Set(allowed)).join(" ");
+}
+function deriveClientSecret(clientId) {
+  const mac = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`mcp_client_secret:${clientId}`).digest("base64url");
+  return `${MCP_CLIENT_SECRET_PREFIX}${mac}`;
+}
+function registerMcpOAuthClient(input) {
+  const normalizedUris = [];
+  for (const rawUri of input.redirect_uris) {
+    const check = validateMcpRedirectUri(rawUri);
+    if (!check.ok || !check.normalized) {
+      return {
+        ok: false,
+        errorCode: "invalid_redirect_uri",
+        error: check.error || "redirect_uri inv\xE1lida."
+      };
+    }
+    normalizedUris.push(check.normalized);
+  }
+  const uniqueUris = Array.from(new Set(normalizedUris));
+  const grantTypes = input.grant_types?.length ? input.grant_types : ["authorization_code", "refresh_token"];
+  if (!grantTypes.includes("authorization_code")) {
+    return {
+      ok: false,
+      errorCode: "invalid_client_metadata",
+      error: "grant_types debe incluir authorization_code."
+    };
+  }
+  const responseTypes = input.response_types?.length ? input.response_types : ["code"];
+  if (!responseTypes.includes("code")) {
+    return {
+      ok: false,
+      errorCode: "invalid_client_metadata",
+      error: "response_types debe incluir code."
+    };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const authMethod = input.token_endpoint_auth_method || "none";
+  const clientName = (input.client_name || "Cliente MCP").trim().slice(0, 120);
+  const scope = normalizeMcpScopes(input.scope);
+  const payload = {
+    v: 1,
+    jti: crypto17.randomBytes(12).toString("base64url"),
+    name: clientName,
+    uris: uniqueUris,
+    authMethod,
+    scope,
+    iat: nowSec
+  };
+  const clientId = `${MCP_CLIENT_PREFIX}${signEnvelope("mcp_client", payload)}`;
+  const registration = {
+    client_id: clientId,
+    client_id_issued_at: nowSec,
+    client_name: clientName,
+    redirect_uris: uniqueUris,
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: authMethod,
+    scope
+  };
+  if (authMethod !== "none") {
+    registration.client_secret = deriveClientSecret(clientId);
+    registration.client_secret_expires_at = 0;
+  }
+  return { ok: true, registration };
+}
+function verifyRegisteredMcpClient(clientId, redirectUri) {
+  const payload = verifyEnvelope(
+    "mcp_client",
+    MCP_CLIENT_PREFIX,
+    clientId.trim()
+  );
+  if (!payload || payload.v !== 1 || !Array.isArray(payload.uris) || payload.uris.length === 0) {
+    return { ok: false, error: "client_id MCP inv\xE1lido o no reconocido." };
+  }
+  let redirectOrigin;
+  if (redirectUri !== void 0) {
+    const check = validateMcpRedirectUri(redirectUri);
+    if (!check.ok || !check.normalized) {
+      return { ok: false, error: check.error || "redirect_uri inv\xE1lida." };
+    }
+    const matched = payload.uris.includes(check.normalized);
+    if (!matched) {
+      return {
+        ok: false,
+        error: "redirect_uri no coincide con las URLs registradas para este cliente."
+      };
+    }
+    redirectOrigin = check.origin;
+  }
+  return {
+    ok: true,
+    client: {
+      ...payload,
+      clientId: clientId.trim(),
+      redirectOrigin
+    }
+  };
+}
+function parseClientBasicAuthHeader(req) {
+  const auth = String(req.headers.authorization || "").trim();
+  if (!auth.toLowerCase().startsWith("basic ")) return {};
+  try {
+    const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8");
+    const sep = decoded.indexOf(":");
+    if (sep === -1) return {};
+    return {
+      clientId: decodeURIComponent(decoded.slice(0, sep)),
+      clientSecret: decodeURIComponent(decoded.slice(sep + 1))
+    };
+  } catch {
+    return {};
+  }
+}
+function verifyMcpClientAuthentication(client, providedSecret) {
+  if (client.authMethod === "none") {
+    return !providedSecret;
+  }
+  if (!providedSecret) return false;
+  const expected = deriveClientSecret(client.clientId);
+  const a = Buffer.from(providedSecret, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && crypto17.timingSafeEqual(a, b);
+}
+function issueMcpAuthorizationCode(params) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const payload = {
+    v: 1,
+    jti: crypto17.randomBytes(16).toString("base64url"),
+    uid: params.userId,
+    sid: params.storeId,
+    cid: params.clientId,
+    ru: params.redirectUri,
+    cc: params.codeChallenge,
+    ccm: "S256",
+    sc: normalizeMcpScopes(params.scope),
+    ...params.resource ? { res: params.resource } : {},
+    iat: nowSec,
+    exp: nowSec + MCP_AUTH_CODE_TTL_SECONDS
+  };
+  const code = `${MCP_AUTH_CODE_PREFIX}${signEnvelope("mcp_code", payload)}`;
+  return { code, redirectTo: "" };
+}
+async function consumeAndVerifyMcpAuthorizationCode(params) {
+  const payload = verifyEnvelope(
+    "mcp_code",
+    MCP_AUTH_CODE_PREFIX,
+    params.code.trim()
+  );
+  if (!payload || payload.v !== 1) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "C\xF3digo de autorizaci\xF3n inv\xE1lido."
+    };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "El c\xF3digo de autorizaci\xF3n ha expirado."
+    };
+  }
+  if (payload.cid !== params.clientId.trim()) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "client_id no coincide con el c\xF3digo emitido."
+    };
+  }
+  const ruCheck = validateMcpRedirectUri(params.redirectUri);
+  if (!ruCheck.ok || ruCheck.normalized !== payload.ru) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "redirect_uri no coincide con la solicitud de autorizaci\xF3n."
+    };
+  }
+  if (payload.ccm !== "S256" || !verifyPkceS2562(params.codeVerifier.trim(), payload.cc)) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "Verificaci\xF3n PKCE (code_verifier) fallida."
+    };
+  }
+  const alreadyUsed = await consumedAuthCodesCache.get(payload.jti);
+  if (alreadyUsed) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "El c\xF3digo de autorizaci\xF3n ya fue utilizado."
+    };
+  }
+  await consumedAuthCodesCache.set(payload.jti, { usedAt: Date.now() });
+  return {
+    ok: true,
+    userId: payload.uid,
+    storeId: payload.sid,
+    clientId: payload.cid,
+    scope: payload.sc,
+    resource: payload.res
+  };
+}
+function issueMcpTokens(params) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const scope = normalizeMcpScopes(params.scope);
+  const familyId = params.familyId || crypto17.randomBytes(12).toString("base64url");
+  const accessPayload = {
+    v: 1,
+    typ: "access",
+    aud: "lidini-mcp",
+    jti: crypto17.randomBytes(16).toString("base64url"),
+    fam: familyId,
+    uid: params.userId,
+    sid: params.storeId,
+    cid: params.clientId,
+    sc: scope,
+    ...params.resource ? { res: params.resource } : {},
+    iat: nowSec,
+    exp: nowSec + MCP_ACCESS_TTL_SECONDS
+  };
+  const refreshPayload = {
+    v: 1,
+    typ: "refresh",
+    aud: "lidini-mcp",
+    jti: crypto17.randomBytes(16).toString("base64url"),
+    fam: familyId,
+    uid: params.userId,
+    sid: params.storeId,
+    cid: params.clientId,
+    sc: scope,
+    ...params.resource ? { res: params.resource } : {},
+    iat: nowSec,
+    exp: nowSec + MCP_REFRESH_TTL_SECONDS
+  };
+  const accessToken = `${MCP_ACCESS_TOKEN_PREFIX}${signEnvelope("mcp_at", accessPayload)}`;
+  const refreshToken = `${MCP_REFRESH_TOKEN_PREFIX}${signEnvelope("mcp_rt", refreshPayload)}`;
+  return {
+    access_token: accessToken,
+    token_type: "Bearer",
+    expires_in: MCP_ACCESS_TTL_SECONDS,
+    refresh_token: refreshToken,
+    scope
+  };
+}
+async function verifyMcpAccessToken(rawToken) {
+  const payload = verifyEnvelope(
+    "mcp_at",
+    MCP_ACCESS_TOKEN_PREFIX,
+    rawToken.trim()
+  );
+  if (!payload || payload.v !== 1 || payload.typ !== "access" || payload.aud !== "lidini-mcp") {
+    return { ok: false, error: "Token OAuth MCP inv\xE1lido." };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
+    return { ok: false, error: "Token OAuth MCP expirado." };
+  }
+  const [jtiRevoked, famRevoked] = await Promise.all([
+    revokedMcpTokensCache.get(payload.jti),
+    revokedMcpTokensCache.get(`fam:${payload.fam}`)
+  ]);
+  if (jtiRevoked || famRevoked) {
+    return { ok: false, error: "Token OAuth MCP revocado." };
+  }
+  return { ok: true, payload };
+}
+async function verifyAndRotateMcpRefreshToken(rawToken, expectedClientId) {
+  const payload = verifyEnvelope(
+    "mcp_rt",
+    MCP_REFRESH_TOKEN_PREFIX,
+    rawToken.trim()
+  );
+  if (!payload || payload.v !== 1 || payload.typ !== "refresh" || payload.aud !== "lidini-mcp") {
+    return { ok: false, errorCode: "invalid_grant", error: "refresh_token inv\xE1lido." };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
+    return { ok: false, errorCode: "invalid_grant", error: "refresh_token expirado." };
+  }
+  if (expectedClientId && payload.cid !== expectedClientId.trim()) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "refresh_token no pertenece a este client_id."
+    };
+  }
+  const [jtiRevoked, famRevoked, alreadyRotated] = await Promise.all([
+    revokedMcpTokensCache.get(payload.jti),
+    revokedMcpTokensCache.get(`fam:${payload.fam}`),
+    revokedMcpTokensCache.get(`rot:${payload.jti}`)
+  ]);
+  if (alreadyRotated) {
+    if (payload.fam) {
+      await revokedMcpTokensCache.set(`fam:${payload.fam}`, { revokedAt: Date.now() });
+    }
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "refresh_token reutilizado; sesi\xF3n revocada por seguridad."
+    };
+  }
+  if (jtiRevoked || famRevoked) {
+    return { ok: false, errorCode: "invalid_grant", error: "refresh_token revocado." };
+  }
+  await revokedMcpTokensCache.set(`rot:${payload.jti}`, { revokedAt: Date.now() });
+  return { ok: true, payload };
+}
+async function revokeMcpToken(rawToken) {
+  const clean = rawToken.trim();
+  const accessPayload = verifyEnvelope(
+    "mcp_at",
+    MCP_ACCESS_TOKEN_PREFIX,
+    clean
+  );
+  if (accessPayload?.jti) {
+    await revokedMcpTokensCache.set(accessPayload.jti, { revokedAt: Date.now() });
+    return;
+  }
+  const refreshPayload = verifyEnvelope(
+    "mcp_rt",
+    MCP_REFRESH_TOKEN_PREFIX,
+    clean
+  );
+  if (refreshPayload?.jti) {
+    await revokedMcpTokensCache.set(refreshPayload.jti, { revokedAt: Date.now() });
+    if (refreshPayload.fam) {
+      await revokedMcpTokensCache.set(`fam:${refreshPayload.fam}`, { revokedAt: Date.now() });
+    }
+  }
+}
+
+// server/modules/mcp/mcpService.ts
+var MCP_PROTOCOL_VERSION = "2025-03-26";
+var SUPPORTED_MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+var secretLastUsedCache = /* @__PURE__ */ new Map();
+var MCP_TOOL_DEFINITIONS = [
+  {
+    name: "lidini_get_store_overview",
+    description: "Obtiene la configuraci\xF3n general de la tienda en Lidini: moneda, m\xE9todos de pago activos, zonas/tarifas de env\xEDo, dominios y datos p\xFAblicos del negocio.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_list_products_and_categories",
+    description: "Lista categor\xEDas, productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para dise\xF1ar el storefront con datos reales.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
+        category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
+        includeUnavailable: {
+          type: "boolean",
+          description: "Si es true incluye productos temporalmente no disponibles."
+        },
+        limit: {
+          type: "number",
+          description: "M\xE1ximo de productos a devolver (1 a 200, por defecto 100)."
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_get_or_create_publishable_key",
+    description: "Obtiene la llave p\xFAblica pk_live_ activa de la tienda o crea una autom\xE1ticamente, agregando los or\xEDgenes CORS permitidos (ej. http://localhost:3000, https://mitienda.com).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nombre descriptivo si se crea una nueva llave." },
+        allowedOrigins: {
+          type: "array",
+          items: { type: "string", description: "Origen permitido https://... o http://localhost:puerto" },
+          description: "Or\xEDgenes CORS a habilitar (https://... o http://localhost:puerto). Se agregan sin borrar or\xEDgenes existentes."
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_get_api_contracts",
+    description: "Devuelve el contrato actualizado de endpoints /api/storefront/v1/*, reglas de seguridad, el SKILL.md completo y el mini-SDK TypeScript (lib/lidiniClient.ts).",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    }
+  }
+];
+function extractSecretKeyCandidate(req) {
+  const headerKey = String(req.headers["x-lidini-secret-key"] || req.headers["x-lidini-key"] || "").trim();
+  if (headerKey) return headerKey;
+  const auth = String(req.headers.authorization || "").trim();
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  return "";
+}
+async function authenticateMcpRequest(deps, req, res) {
+  const { prisma: prisma2 } = deps;
+  const candidate = extractSecretKeyCandidate(req);
+  if (candidate.startsWith("pk_live_")) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Las llaves p\xFAblicas (pk_live_) no pueden usarse para conectar al servidor MCP. Usa OAuth 2.1 o una llave secreta (sk_live_)."
+    };
+  }
+  if (candidate && verifyCustomerJwt(candidate)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Los tokens de comprador no tienen acceso al servidor MCP."
+    };
+  }
+  if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
+    const tokenCheck = await verifyMcpAccessToken(candidate);
+    if (!tokenCheck.ok) {
+      return { ok: false, status: 401, error: tokenCheck.error };
+    }
+    const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma2, {
+      userId: tokenCheck.payload.uid,
+      storeId: tokenCheck.payload.sid
+    });
+    if (!accessCheck.ok) {
+      return { ok: false, status: accessCheck.status, error: accessCheck.error };
+    }
+    return {
+      ok: true,
+      authMode: "oauth_token",
+      scope: tokenCheck.payload.sc,
+      store: accessCheck.store
+    };
+  }
+  if (candidate.startsWith("sk_live_") || candidate.startsWith("ldn_live_")) {
+    const keyHash = crypto18.createHash("sha256").update(candidate).digest("hex");
+    const keyRecord = await findSecretApiKeyInRepo(prisma2, keyHash);
+    if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
+      return { ok: false, status: 401, error: "Llave secreta inv\xE1lida o revocada." };
+    }
+    if (keyRecord.store.isDisabled) {
+      return { ok: false, status: 403, error: "La tienda asociada se encuentra suspendida." };
+    }
+    const nowMs = Date.now();
+    const prev = secretLastUsedCache.get(keyRecord.id) || 0;
+    if (nowMs - prev > 6e4) {
+      secretLastUsedCache.set(keyRecord.id, nowMs);
+      void touchSecretApiKeyLastUsedInRepo(prisma2, keyRecord.id);
+    }
+    return {
+      ok: true,
+      authMode: "secret_key",
+      scope: "mcp:read mcp:write",
+      store: {
+        id: keyRecord.store.id,
+        username: keyRecord.store.username,
+        businessName: keyRecord.store.businessName,
+        currency: keyRecord.store.currency,
+        country: keyRecord.store.country,
+        moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
+      }
+    };
+  }
+  if (deps.getVerifiedAuth && deps.isStoreManagerOrAdmin) {
+    const auth = await deps.getVerifiedAuth(req, res);
+    if (auth?.authenticated && auth.user) {
+      const storeKey = String(
+        req.headers["x-lidini-store"] || req.query.store || ""
+      ).trim().toLowerCase();
+      if (!storeKey) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Indica tu tienda con el header x-lidini-store o autent\xEDcate con tu llave sk_live_."
+        };
+      }
+      const summary = await getCachedStoreSummary(prisma2, storeKey);
+      if (!summary) {
+        return { ok: false, status: 404, error: "Tienda no encontrada." };
+      }
+      if (!deps.isStoreManagerOrAdmin(auth, summary.userId, summary.id)) {
+        return { ok: false, status: 403, error: "No tienes permisos para administrar esta tienda." };
+      }
+      if (!auth.isAdmin && deps.isStoreAdminSuspended?.(summary)) {
+        return { ok: false, status: 403, error: "La tienda se encuentra suspendida." };
+      }
+      const overview = await getStoreOverviewForMcpInRepo(prisma2, summary.id);
+      if (!overview) {
+        return { ok: false, status: 404, error: "Tienda no encontrada." };
+      }
+      return {
+        ok: true,
+        authMode: "merchant_session",
+        store: {
+          id: overview.id,
+          username: overview.username,
+          businessName: overview.businessName,
+          currency: overview.currency,
+          country: overview.country,
+          moduleMayoristas: Boolean(overview.moduleMayoristas)
+        }
+      };
+    }
+  }
+  return {
+    ok: false,
+    status: 401,
+    error: "Autenticaci\xF3n requerida. Usa OAuth 2.1 o env\xEDa Authorization: Bearer sk_live_... (o header x-lidini-secret-key)."
+  };
+}
+function resolveBaseUrlForMcp(req) {
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (envUrl) return envUrl.replace(/\/+$/, "");
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  const host = req.get("host") || "app.lidini.com";
+  return `${proto}://${host}`;
+}
+async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
+  if (toolName === "lidini_get_store_overview") {
+    const parsed = mcpGetStoreOverviewInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const overview = await getStoreOverviewForMcpInRepo(prisma2, store.id);
+    if (!overview) {
+      return { ok: false, code: -32004, message: "Tienda no encontrada." };
+    }
+    const serialized = {
+      ...overview,
+      minOrderGeneral: Number(overview.minOrderGeneral || 0)
+    };
+    return {
+      ok: true,
+      data: serialized,
+      summaryText: JSON.stringify(serialized, null, 2)
+    };
+  }
+  if (toolName === "lidini_list_products_and_categories") {
+    const parsed = mcpListProductsInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const raw = await listProductsAndCategoriesForMcpInRepo(prisma2, store.id, parsed.data);
+    const data = {
+      currency: store.currency,
+      moduleMayoristas: store.moduleMayoristas,
+      categories: raw.categories,
+      products: raw.products.map((p) => ({
+        ...p,
+        price: Number(p.price),
+        previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+        categoryName: p.category?.name || "General",
+        variants: (p.variants || []).map((v) => ({
+          ...v,
+          options: (v.options || []).map((o) => ({
+            id: o.id,
+            name: o.name,
+            priceDelta: Number(o.price),
+            hasStock: o.hasStock,
+            stockQuantity: o.stockQuantity,
+            manageStock: o.manageStock
+          }))
+        })),
+        wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+          ...t,
+          unitPrice: Number(t.unitPrice)
+        }))
+      }))
+    };
+    return {
+      ok: true,
+      data,
+      summaryText: JSON.stringify(data, null, 2)
+    };
+  }
+  if (toolName === "lidini_get_or_create_publishable_key") {
+    const parsed = mcpGetOrCreatePublishableKeyInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const rawOrigins = parsed.data.allowedOrigins || [];
+    const normalizedOrigins = [];
+    const rejectedOrigins = [];
+    for (const orig of rawOrigins) {
+      const clean = normalizeAllowedOriginUrl(orig);
+      if (clean) normalizedOrigins.push(clean);
+      else rejectedOrigins.push(orig);
+    }
+    const res = await getOrCreatePublishableKeyInRepo(prisma2, store.id, {
+      name: parsed.data.name,
+      normalizedOrigins: Array.from(new Set(normalizedOrigins))
+    });
+    if (res.mutated) {
+      invalidateStoreLookupCache(store.id);
+      invalidateStoreLookupCache(store.username);
+      publishStoreInvalidate(store.id, ["workspace", "settings", "core"]);
+    }
+    const payload = {
+      created: res.created,
+      key: res.key,
+      rejectedOrigins,
+      envSnippet: {
+        VITE_LIDINI_API_URL: baseUrl,
+        VITE_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
+        NEXT_PUBLIC_LIDINI_API_URL: baseUrl,
+        NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey
+      }
+    };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2)
+    };
+  }
+  if (toolName === "lidini_get_api_contracts") {
+    const parsed = mcpGetApiContractsInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: "Argumentos inv\xE1lidos." };
+    }
+    const keyRes = await prisma2.storeApiKey.findFirst({
+      where: { storeId: store.id, keyType: "publishable", active: true },
+      orderBy: { createdAt: "asc" },
+      select: { publicKey: true, allowedOrigins: true }
+    });
+    const pk = keyRes?.publicKey || null;
+    const contracts = {
+      baseUrl,
+      storefrontApiBase: `${baseUrl}/api/storefront/v1`,
+      oauthAuthorizeUrl: `${baseUrl}/oauth/authorize`,
+      publishableKey: pk,
+      allowedOrigins: keyRes?.allowedOrigins || [],
+      requiredHeaders: {
+        "x-lidini-key": pk || "pk_live_...",
+        Authorization: "Bearer <customerJwt> (solo en rutas autenticadas del comprador)"
+      },
+      securityRules: [
+        "Nunca exponer sk_live_ ni credenciales de administrador en c\xF3digo navegador.",
+        "Todos los totales y descuentos en POST /api/storefront/v1/orders los calcula el servidor desde PostgreSQL.",
+        "Los pedidos del comprador deben consultarse \xFAnicamente mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT."
+      ],
+      endpoints: [
+        { method: "GET", path: "/api/storefront/v1/store", auth: "pk_live_" },
+        { method: "GET", path: "/api/storefront/v1/products", auth: "pk_live_", query: ["category", "search", "featured"] },
+        { method: "GET", path: "/api/storefront/v1/products/:id", auth: "pk_live_" },
+        { method: "POST", path: "/api/storefront/v1/auth/password/register", auth: "pk_live_", body: { identifier: "email | phone", password: "string (min 8)", fullName: "string?" } },
+        { method: "POST", path: "/api/storefront/v1/auth/password/login", auth: "pk_live_", body: { identifier: "email | phone", password: "string" } },
+        { method: "POST", path: "/api/storefront/v1/auth/password/set", auth: "pk_live_ + Bearer customerJwt", body: { newPassword: "string (min 8)", currentPassword: "string?" } },
+        { method: "POST", path: "/api/storefront/v1/auth/refresh", auth: "pk_live_", body: { refreshToken: "string" } },
+        { method: "POST", path: "/api/storefront/v1/auth/logout", auth: "pk_live_", body: { refreshToken: "string?" } },
+        { method: "POST", path: "/api/storefront/v1/oauth/token", auth: "PKCE (Google, Passkeys, Contrase\xF1a)", body: { grant_type: "authorization_code", code: "string", code_verifier: "string", client_id: "pk_live_...", redirect_uri: "url" } },
+        { method: "GET", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "PATCH", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "GET", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "POST", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "PATCH", path: "/api/storefront/v1/me/addresses/:id", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "DELETE", path: "/api/storefront/v1/me/addresses/:id", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "GET", path: "/api/storefront/v1/my-orders", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "GET", path: "/api/storefront/v1/my-orders/:orderId", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "POST", path: "/api/storefront/v1/orders", auth: "pk_live_ (+ Bearer customerJwt opcional)" }
+      ],
+      sdkSource: buildStorefrontSdkSource(baseUrl),
+      skillMarkdown: buildStorefrontSkillMarkdown({
+        baseUrl,
+        storeSlug: store.username,
+        storeName: store.businessName,
+        currency: store.currency,
+        publishableKey: pk,
+        includeSdk: false
+      })
+    };
+    return {
+      ok: true,
+      data: contracts,
+      summaryText: JSON.stringify(contracts, null, 2)
+    };
+  }
+  return { ok: false, code: -32601, message: `Herramienta MCP desconocida: ${toolName}` };
+}
+async function handleMcpJsonRpc(prisma2, store, rpc, req, authScope) {
+  const id = rpc.id ?? null;
+  const method = rpc.method;
+  if (method === "notifications/initialized" || method.startsWith("notifications/")) {
+    return { status: 202 };
+  }
+  if (method === "initialize") {
+    const requestedVersion = String(rpc.params?.protocolVersion || "").trim();
+    const protocolVersion = SUPPORTED_MCP_PROTOCOL_VERSIONS.includes(requestedVersion) ? requestedVersion : MCP_PROTOCOL_VERSION;
+    return {
+      status: 200,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion,
+          capabilities: {
+            tools: { listChanged: false }
+          },
+          serverInfo: {
+            name: "lidini-mcp-server",
+            version: "1.0.0"
+          },
+          instructions: "Usa lidini_get_store_overview, lidini_list_products_and_categories, lidini_get_or_create_publishable_key y lidini_get_api_contracts para construir storefronts headless conectados a Lidini."
+        }
+      }
+    };
+  }
+  if (method === "ping") {
+    return {
+      status: 200,
+      body: { jsonrpc: "2.0", id, result: {} }
+    };
+  }
+  if (method === "tools/list") {
+    return {
+      status: 200,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: MCP_TOOL_DEFINITIONS
+        }
+      }
+    };
+  }
+  if (method === "tools/call") {
+    const toolName = String(rpc.params?.name || "").trim();
+    const args = rpc.params?.arguments && typeof rpc.params.arguments === "object" ? rpc.params.arguments : {};
+    if (!toolName) {
+      return {
+        status: 200,
+        body: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Falta params.name en tools/call." }
+        }
+      };
+    }
+    if (toolName === "lidini_get_or_create_publishable_key" && authScope) {
+      const scopes = authScope.split(/\s+/).filter(Boolean);
+      if (!scopes.includes("mcp:write")) {
+        return {
+          status: 200,
+          body: {
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32003,
+              message: "Esta herramienta requiere el permiso mcp:write."
+            }
+          }
+        };
+      }
+    }
+    const baseUrl = resolveBaseUrlForMcp(req);
+    const exec = await executeMcpTool(prisma2, store, toolName, args, baseUrl);
+    if (!exec.ok) {
+      return {
+        status: 200,
+        body: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: exec.code, message: exec.message }
+        }
+      };
+    }
+    return {
+      status: 200,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: exec.summaryText }],
+          structuredContent: exec.data,
+          isError: false
+        }
+      }
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32601, message: `M\xE9todo MCP no soportado: ${method}` }
+    }
+  };
+}
+
+// server/modules/mcp/mcpRouter.ts
+var mcpOAuthRegisterRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 20
+});
+var mcpOAuthTokenRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 60
+});
+function getClientIp2(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket?.remoteAddress || "unknown";
+}
+function setDiscoveryCorsHeaders(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Accept, MCP-Protocol-Version, Mcp-Session-Id"
+  );
+  res.setHeader("Access-Control-Max-Age", "600");
+}
+function setMcpEndpointCorsHeaders(req, res) {
+  const origin = req.headers.origin;
+  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  if (origin) {
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version, x-lidini-secret-key, x-lidini-key, x-lidini-store"
+  );
+  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
+}
+function setWwwAuthenticateHeader(req, res) {
+  const origin = resolveMcpOrigin(req);
+  res.setHeader(
+    "WWW-Authenticate",
+    `Bearer realm="lidini-mcp", resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp", scope="${MCP_SUPPORTED_SCOPES.join(" ")}"`
+  );
+}
+function isSameOriginConsentRequest(req) {
+  const origin = String(req.headers.origin || "").trim();
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (origin) {
+    if (!host) return false;
+    try {
+      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+    return true;
+  }
+  const hasCsrfHeader = String(req.headers["x-requested-with"] || "").toLowerCase() === "xmlhttprequest";
+  return hasCsrfHeader;
+}
+function createMcpRouter(deps) {
+  const router = express18.Router();
+  const protectedResourcePaths = [
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/api/mcp"
+  ];
+  router.options(protectedResourcePaths, (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.get(protectedResourcePaths, (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    const origin = resolveMcpOrigin(req);
+    return res.json({
+      resource: `${origin}/api/mcp`,
+      authorization_servers: [origin],
+      scopes_supported: [...MCP_SUPPORTED_SCOPES],
+      bearer_methods_supported: ["header"],
+      resource_name: "Lidini MCP Server"
+    });
+  });
+  const authServerMetadataPaths = [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-authorization-server/api/mcp",
+    "/.well-known/openid-configuration"
+  ];
+  router.options(authServerMetadataPaths, (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.get(authServerMetadataPaths, (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    const origin = resolveMcpOrigin(req);
+    return res.json({
+      issuer: origin,
+      authorization_endpoint: `${origin}/mcp/oauth/authorize`,
+      token_endpoint: `${origin}/api/mcp/oauth/token`,
+      registration_endpoint: `${origin}/api/mcp/oauth/register`,
+      revocation_endpoint: `${origin}/api/mcp/oauth/revoke`,
+      scopes_supported: [...MCP_SUPPORTED_SCOPES],
+      response_types_supported: ["code"],
+      response_modes_supported: ["query"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+      code_challenge_methods_supported: ["S256"],
+      service_documentation: `${origin}/api/mcp`
+    });
+  });
+  router.options("/api/mcp/oauth/register", (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.post("/api/mcp/oauth/register", (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    const rl = mcpOAuthRegisterRateLimiter.check(`mcp-dcr:${getClientIp2(req)}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({
+        error: "too_many_requests",
+        error_description: "Demasiados registros de clientes MCP. Intenta nuevamente en un minuto."
+      });
+    }
+    const parsed = mcpOAuthRegisterSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "invalid_client_metadata",
+        error_description: parsed.error.issues[0]?.message || "Metadatos de cliente inv\xE1lidos."
+      });
+    }
+    const registered = registerMcpOAuthClient(parsed.data);
+    if (!registered.ok) {
+      return res.status(400).json({
+        error: registered.errorCode,
+        error_description: registered.error
+      });
+    }
+    return res.status(201).json(registered.registration);
+  });
+  router.get("/api/mcp/oauth/authorize/context", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const parsed = mcpOAuthAuthorizeQuerySchema.safeParse({
+        client_id: req.query.client_id,
+        redirect_uri: req.query.redirect_uri,
+        response_type: req.query.response_type || "code",
+        code_challenge: req.query.code_challenge,
+        code_challenge_method: req.query.code_challenge_method || "S256",
+        state: typeof req.query.state === "string" ? req.query.state : void 0,
+        scope: typeof req.query.scope === "string" ? req.query.scope : void 0,
+        resource: typeof req.query.resource === "string" ? req.query.resource : void 0
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth PKCE inv\xE1lidos."
+        });
+      }
+      const clientCheck = verifyRegisteredMcpClient(
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(400).json({ success: false, error: clientCheck.error });
+      }
+      const clientSummary = {
+        clientId: clientCheck.client.clientId,
+        clientName: clientCheck.client.name,
+        redirectOrigin: clientCheck.client.redirectOrigin || "",
+        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope)
+      };
+      if (!deps.getVerifiedAuth) {
+        return res.status(503).json({
+          success: false,
+          error: "Servicio de autenticaci\xF3n no disponible."
+        });
+      }
+      const auth = await deps.getVerifiedAuth(req, res);
+      if (!auth?.authenticated || !auth.user) {
+        return res.json({
+          success: true,
+          authenticated: false,
+          client: clientSummary,
+          stores: []
+        });
+      }
+      const cleanEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
+      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
+        userId: auth.user.id,
+        dbUserId: auth.dbUser?.id || null,
+        cleanEmail,
+        isAdmin: Boolean(auth.isAdmin)
+      });
+      return res.json({
+        success: true,
+        authenticated: true,
+        user: {
+          email: cleanEmail,
+          fullName: String(auth.dbUser?.fullName || "").trim() || cleanEmail
+        },
+        client: clientSummary,
+        stores
+      });
+    } catch (err) {
+      console.error("Error en GET /api/mcp/oauth/authorize/context:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Error al verificar la solicitud de autorizaci\xF3n MCP."
+      });
+    }
+  });
+  router.post("/api/mcp/oauth/authorize/decision", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      if (!isSameOriginConsentRequest(req)) {
+        return res.status(403).json({
+          success: false,
+          error: "Solicitud de autorizaci\xF3n rechazada por pol\xEDtica de origen."
+        });
+      }
+      if (!deps.getVerifiedAuth) {
+        return res.status(503).json({
+          success: false,
+          error: "Servicio de autenticaci\xF3n no disponible."
+        });
+      }
+      const auth = await deps.getVerifiedAuth(req, res);
+      if (!auth?.authenticated || !auth.user) {
+        return res.status(401).json({
+          success: false,
+          error: "Inicia sesi\xF3n en Lidini para autorizar este conector."
+        });
+      }
+      const parsed = mcpOAuthDecisionSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de autorizaci\xF3n inv\xE1lidos."
+        });
+      }
+      const clientCheck = verifyRegisteredMcpClient(
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(400).json({ success: false, error: clientCheck.error });
+      }
+      const target = new URL(parsed.data.redirect_uri);
+      if (parsed.data.action === "deny") {
+        target.searchParams.set("error", "access_denied");
+        target.searchParams.set("error_description", "El usuario deneg\xF3 el acceso.");
+        if (parsed.data.state) {
+          target.searchParams.set("state", parsed.data.state);
+        }
+        return res.json({ success: true, redirectTo: target.toString() });
+      }
+      const cleanEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
+      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
+        userId: auth.user.id,
+        dbUserId: auth.dbUser?.id || null,
+        cleanEmail,
+        isAdmin: Boolean(auth.isAdmin)
+      });
+      if (stores.length === 0) {
+        return res.status(403).json({
+          success: false,
+          error: "No tienes ninguna tienda activa donde seas propietario o administrador."
+        });
+      }
+      const chosenStore = parsed.data.storeId ? stores.find((s) => s.id === parsed.data.storeId) : stores.length === 1 ? stores[0] : void 0;
+      if (!chosenStore) {
+        return res.status(403).json({
+          success: false,
+          error: "Selecciona una tienda v\xE1lida sobre la que tengas permisos de administraci\xF3n."
+        });
+      }
+      const ownerOrDbUserId = String(auth.dbUser?.id || auth.user.id);
+      const issued = issueMcpAuthorizationCode({
+        userId: ownerOrDbUserId,
+        storeId: chosenStore.id,
+        clientId: clientCheck.client.clientId,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope),
+        resource: parsed.data.resource
+      });
+      target.searchParams.set("code", issued.code);
+      if (parsed.data.state) {
+        target.searchParams.set("state", parsed.data.state);
+      }
+      return res.json({
+        success: true,
+        redirectTo: target.toString(),
+        store: chosenStore
+      });
+    } catch (err) {
+      console.error("Error en POST /api/mcp/oauth/authorize/decision:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Error al procesar la autorizaci\xF3n MCP."
+      });
+    }
+  });
+  router.options(["/api/mcp/oauth/token", "/api/mcp/oauth/revoke"], (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.post("/api/mcp/oauth/token", async (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Pragma", "no-cache");
+    const rl = mcpOAuthTokenRateLimiter.check(`mcp-token:${getClientIp2(req)}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({
+        error: "too_many_requests",
+        error_description: "Demasiadas solicitudes de token. Intenta en un minuto."
+      });
+    }
+    try {
+      const basicAuth = parseClientBasicAuthHeader(req);
+      const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+      if (basicAuth.clientId && typeof rawBody.client_id === "string" && rawBody.client_id.trim() && basicAuth.clientId !== rawBody.client_id.trim()) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "client_id en Authorization Basic no coincide con el cuerpo."
+        });
+      }
+      const parsed = mcpOAuthTokenSchema.safeParse({
+        ...rawBody,
+        client_id: rawBody.client_id || basicAuth.clientId,
+        client_secret: rawBody.client_secret || basicAuth.clientSecret
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: parsed.error.issues[0]?.message || "Par\xE1metros de token OAuth inv\xE1lidos."
+        });
+      }
+      const data = parsed.data;
+      if (!data.client_id) {
+        return res.status(400).json({
+          error: "invalid_client",
+          error_description: "Falta client_id."
+        });
+      }
+      const clientCheck = verifyRegisteredMcpClient(data.client_id);
+      if (!clientCheck.ok) {
+        return res.status(401).json({
+          error: "invalid_client",
+          error_description: clientCheck.error
+        });
+      }
+      if (!verifyMcpClientAuthentication(clientCheck.client, data.client_secret)) {
+        return res.status(401).json({
+          error: "invalid_client",
+          error_description: "Autenticaci\xF3n de cliente inv\xE1lida."
+        });
+      }
+      if (data.grant_type === "authorization_code") {
+        if (!data.code || !data.code_verifier || !data.redirect_uri) {
+          return res.status(400).json({
+            error: "invalid_request",
+            error_description: "authorization_code requiere code, code_verifier y redirect_uri."
+          });
+        }
+        const codeCheck = await consumeAndVerifyMcpAuthorizationCode({
+          code: data.code,
+          clientId: clientCheck.client.clientId,
+          redirectUri: data.redirect_uri,
+          codeVerifier: data.code_verifier
+        });
+        if (!codeCheck.ok) {
+          return res.status(400).json({
+            error: codeCheck.errorCode,
+            error_description: codeCheck.error
+          });
+        }
+        const accessCheck2 = await verifyUserStoreAccessForMcpTokenInRepo(deps.prisma, {
+          userId: codeCheck.userId,
+          storeId: codeCheck.storeId
+        });
+        if (!accessCheck2.ok) {
+          return res.status(403).json({
+            error: "access_denied",
+            error_description: accessCheck2.error
+          });
+        }
+        const tokens2 = issueMcpTokens({
+          userId: codeCheck.userId,
+          storeId: codeCheck.storeId,
+          clientId: codeCheck.clientId,
+          scope: codeCheck.scope,
+          resource: data.resource || codeCheck.resource
+        });
+        return res.status(200).json(tokens2);
+      }
+      if (!data.refresh_token) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "Falta refresh_token."
+        });
+      }
+      const rtCheck = await verifyAndRotateMcpRefreshToken(
+        data.refresh_token,
+        clientCheck.client.clientId
+      );
+      if (!rtCheck.ok) {
+        return res.status(400).json({
+          error: rtCheck.errorCode,
+          error_description: rtCheck.error
+        });
+      }
+      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(deps.prisma, {
+        userId: rtCheck.payload.uid,
+        storeId: rtCheck.payload.sid
+      });
+      if (!accessCheck.ok) {
+        return res.status(403).json({
+          error: "access_denied",
+          error_description: accessCheck.error
+        });
+      }
+      const tokens = issueMcpTokens({
+        userId: rtCheck.payload.uid,
+        storeId: rtCheck.payload.sid,
+        clientId: rtCheck.payload.cid,
+        scope: rtCheck.payload.sc,
+        resource: data.resource || rtCheck.payload.res,
+        familyId: rtCheck.payload.fam
+      });
+      return res.status(200).json(tokens);
+    } catch (err) {
+      console.error("Error en POST /api/mcp/oauth/token:", err);
+      return res.status(500).json({
+        error: "server_error",
+        error_description: "Error interno emitiendo tokens OAuth MCP."
+      });
+    }
+  });
+  router.post("/api/mcp/oauth/revoke", async (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const parsed = mcpOAuthRevokeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "Par\xE1metros de revocaci\xF3n inv\xE1lidos."
+        });
+      }
+      await revokeMcpToken(parsed.data.token);
+      return res.status(200).json({ success: true });
+    } catch {
+      return res.status(200).json({ success: true });
+    }
+  });
+  router.options("/api/mcp", (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    return res.status(204).end();
+  });
+  router.get("/api/mcp", async (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    res.setHeader("Cache-Control", "no-store");
+    const accept = String(req.headers.accept || "").toLowerCase();
+    const hasAuthHeader = Boolean(
+      req.headers.authorization || req.headers["x-lidini-secret-key"] || req.headers["x-lidini-key"]
+    );
+    if (hasAuthHeader || accept.includes("text/event-stream")) {
+      const auth = await authenticateMcpRequest(deps, req, res);
+      if (!auth.ok) {
+        if (auth.status === 401) {
+          setWwwAuthenticateHeader(req, res);
+        }
+        return res.status(auth.status).json({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32001, message: auth.error }
+        });
+      }
+      if (accept.includes("text/event-stream") && !accept.includes("application/json")) {
+        return res.status(405).json({
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: -32e3,
+            message: "Usa POST /api/mcp para solicitudes Streamable HTTP."
+          }
+        });
+      }
+    }
+    const origin = resolveMcpOrigin(req);
+    return res.json({
+      name: "lidini-mcp-server",
+      version: "1.0.0",
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      transport: "streamable-http",
+      endpoint: "/api/mcp",
+      authentication: ["OAuth 2.1 (PKCE + DCR)", "Authorization: Bearer sk_live_..."],
+      oauth: {
+        protectedResourceMetadata: `${origin}/.well-known/oauth-protected-resource/api/mcp`,
+        authorizationServerMetadata: `${origin}/.well-known/oauth-authorization-server`
+      },
+      tools: MCP_TOOL_DEFINITIONS.map((t) => ({ name: t.name, description: t.description }))
+    });
+  });
+  router.delete("/api/mcp", (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    return res.status(204).end();
+  });
+  router.post("/api/mcp", async (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const auth = await authenticateMcpRequest(deps, req, res);
+      if (!auth.ok) {
+        if (auth.status === 401) {
+          setWwwAuthenticateHeader(req, res);
+        }
+        return res.status(auth.status).json({
+          jsonrpc: "2.0",
+          id: req.body?.id ?? null,
+          error: {
+            code: -32001,
+            message: auth.error
+          }
+        });
+      }
+      const parsed = mcpJsonRpcRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          jsonrpc: "2.0",
+          id: req.body?.id ?? null,
+          error: {
+            code: -32600,
+            message: parsed.error.issues[0]?.message || "Solicitud JSON-RPC 2.0 inv\xE1lida."
+          }
+        });
+      }
+      const out = await handleMcpJsonRpc(
+        deps.prisma,
+        auth.store,
+        parsed.data,
+        req,
+        auth.scope
+      );
+      if (!out.body) {
+        return res.status(out.status).end();
+      }
+      return res.status(out.status).json(out.body);
+    } catch (err) {
+      console.error("Error en POST /api/mcp:", err);
+      return res.status(500).json({
+        jsonrpc: "2.0",
+        id: req.body?.id ?? null,
+        error: {
+          code: -32603,
+          message: "Error interno ejecutando solicitud MCP."
+        }
+      });
+    }
+  });
+  return router;
+}
+
+// server/modules/mcp/index.ts
+var mcpModule = {
+  key: "mcp",
+  name: "Servidor MCP Remoto para IA Builders",
+  description: "Expone /api/mcp (JSON-RPC 2.0) autenticado con OAuth 2.1 (PKCE + DCR para Claude.ai) o sk_live_ para inspeccionar cat\xE1logo, tienda, contratos API y gestionar llaves pk_live_.",
+  version: "1.0.0",
+  requiresPlan: null,
+  defaultEnabled: true,
+  permissions: ["store:read", "catalog:read", "store:write"],
+  services: {
+    authenticateMcpRequest,
+    executeMcpTool,
+    handleMcpJsonRpc
+  },
+  tools: [
+    {
+      name: "lidini_get_store_overview",
+      description: MCP_TOOL_DEFINITIONS[0].description,
+      parameters: { type: "object", properties: {} },
+      inputSchema: mcpGetStoreOverviewInputSchema,
+      requiredPermissions: ["store:read"],
+      isMutating: false,
+      execute: async (ctx) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_get_store_overview",
+          {},
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Resumen de tienda obtenido." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    },
+    {
+      name: "lidini_list_products_and_categories",
+      description: MCP_TOOL_DEFINITIONS[1].description,
+      parameters: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
+          category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
+          includeUnavailable: {
+            type: "boolean",
+            description: "Si es true incluye productos temporalmente no disponibles."
+          },
+          limit: {
+            type: "number",
+            description: "M\xE1ximo de productos a devolver (1 a 200, por defecto 100)."
+          }
+        }
+      },
+      inputSchema: mcpListProductsInputSchema,
+      requiredPermissions: ["catalog:read"],
+      isMutating: false,
+      execute: async (ctx, args) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_list_products_and_categories",
+          args,
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Cat\xE1logo listado." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    },
+    {
+      name: "lidini_get_or_create_publishable_key",
+      description: MCP_TOOL_DEFINITIONS[2].description,
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Nombre descriptivo si se crea una nueva llave." },
+          allowedOrigins: {
+            type: "array",
+            items: {
+              type: "string",
+              description: "Origen permitido https://... o http://localhost:puerto"
+            },
+            description: "Or\xEDgenes CORS a habilitar (https://... o http://localhost:puerto). Se agregan sin borrar or\xEDgenes existentes."
+          }
+        }
+      },
+      inputSchema: mcpGetOrCreatePublishableKeyInputSchema,
+      requiredPermissions: ["store:write"],
+      isMutating: true,
+      requiresConfirmation: false,
+      execute: async (ctx, args) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_get_or_create_publishable_key",
+          args,
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Llave p\xFAblica pk_live_ lista." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    },
+    {
+      name: "lidini_get_api_contracts",
+      description: MCP_TOOL_DEFINITIONS[3].description,
+      parameters: { type: "object", properties: {} },
+      inputSchema: mcpGetApiContractsInputSchema,
+      requiredPermissions: ["store:read"],
+      isMutating: false,
+      execute: async (ctx) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_get_api_contracts",
+          {},
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Contratos API y SKILL.md generados." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    }
+  ],
+  emits: [],
+  subscribesTo: {}
+};
+
 // server/modules/index.ts
 var initialized = false;
 function registerAllPlatformModules() {
@@ -53582,6 +60023,8 @@ function registerAllPlatformModules() {
     moduleRegistry.register(adminSaasModule);
     moduleRegistry.register(mediaR2Module);
     moduleRegistry.register(storeSettingsModule);
+    moduleRegistry.register(storefrontApiModule);
+    moduleRegistry.register(mcpModule);
     domainEventBus.subscribe("order.created", (p) => {
       publishStoreInvalidate(p.storeId, ["orders", "contacts"], p.orderId);
     }, "sse_order_created");
@@ -53790,7 +60233,7 @@ async function searchPlatformHelp(params) {
 }
 
 // server/agent/confirmationStore.ts
-import crypto15 from "node:crypto";
+import crypto19 from "node:crypto";
 var CONFIRMATION_TTL_MS = 15 * 60 * 1e3;
 var pendingConfirmations = /* @__PURE__ */ new Map();
 var pendingConfirmationsCache = createDistributedCache({
@@ -53832,7 +60275,7 @@ function resolveActorRoleForMode(mode) {
 }
 async function recordAiActionLog(prisma2, input) {
   const record = {
-    id: input.id || crypto15.randomUUID(),
+    id: input.id || crypto19.randomUUID(),
     storeId: input.storeId,
     userId: input.userId || null,
     actorRole: input.actorRole,
@@ -54085,7 +60528,7 @@ async function buildToolImpactPreview(params) {
       const data = spRes.data || null;
       if (toolName === "shipping_toggle_zone") {
         const zone = (data?.shippingZones || []).find(
-          (z19) => z19.id === args.zoneIdentifier || String(z19.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
+          (z21) => z21.id === args.zoneIdentifier || String(z21.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
         );
         const beforeJson2 = zone ? {
           kind: "shipping_zone",
@@ -54223,7 +60666,7 @@ async function createPendingConfirmation(params) {
   const preview = await buildToolImpactPreview(params);
   const createdAt = /* @__PURE__ */ new Date();
   const expiresAtMs = createdAt.getTime() + CONFIRMATION_TTL_MS;
-  const confirmationId = crypto15.randomUUID();
+  const confirmationId = crypto19.randomUUID();
   const publicEntry = {
     confirmationId,
     storeId: params.storeId,
@@ -55300,23 +61743,23 @@ ${sanitized.cleanText}` : sanitized.cleanText;
 }
 
 // server/agent/agentRouter.ts
-import express17 from "express";
-import { z as z17 } from "zod";
-var agentChatBodySchema = z17.object({
-  mode: z17.enum(["ventas", "administracion"]).default("administracion"),
-  message: z17.string().trim().min(1).max(4e3),
-  storeId: z17.string().trim().optional(),
-  history: z17.array(
-    z17.object({
-      role: z17.enum(["user", "assistant"]),
-      text: z17.string()
+import express19 from "express";
+import { z as z19 } from "zod";
+var agentChatBodySchema = z19.object({
+  mode: z19.enum(["ventas", "administracion"]).default("administracion"),
+  message: z19.string().trim().min(1).max(4e3),
+  storeId: z19.string().trim().optional(),
+  history: z19.array(
+    z19.object({
+      role: z19.enum(["user", "assistant"]),
+      text: z19.string()
     })
   ).max(20).optional()
 });
-var agentConfirmBodySchema = z17.object({
-  confirmationId: z17.string().trim().min(1),
-  approve: z17.boolean().default(true),
-  storeId: z17.string().trim().optional()
+var agentConfirmBodySchema = z19.object({
+  confirmationId: z19.string().trim().min(1),
+  approve: z19.boolean().default(true),
+  storeId: z19.string().trim().optional()
 });
 var OWNER_PERMISSIONS = [
   "store:read",
@@ -55358,7 +61801,7 @@ var STAFF_READONLY_PERMISSIONS = [
   "auth:read"
 ];
 function createAgentRouter(deps) {
-  const router = express17.Router();
+  const router = express19.Router();
   const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
   async function resolveOwnerStore(req, res, requestedStoreId, options = {}) {
     const cleanRequestedId = String(
@@ -55585,30 +62028,30 @@ function createAgentRouter(deps) {
 }
 
 // server/push/pushRouter.ts
-import express18 from "express";
-import { z as z18 } from "zod";
-var subscribeBodySchema = z18.object({
-  storeId: z18.string().trim().min(1).optional(),
-  storeSlug: z18.string().trim().min(1).optional(),
-  deviceLabel: z18.string().trim().max(120).optional(),
-  subscription: z18.object({
-    endpoint: z18.string().trim().url().max(2e3),
-    expirationTime: z18.number().nullable().optional(),
-    keys: z18.object({
-      p256dh: z18.string().trim().min(8).max(512),
-      auth: z18.string().trim().min(4).max(256)
+import express20 from "express";
+import { z as z20 } from "zod";
+var subscribeBodySchema = z20.object({
+  storeId: z20.string().trim().min(1).optional(),
+  storeSlug: z20.string().trim().min(1).optional(),
+  deviceLabel: z20.string().trim().max(120).optional(),
+  subscription: z20.object({
+    endpoint: z20.string().trim().url().max(2e3),
+    expirationTime: z20.number().nullable().optional(),
+    keys: z20.object({
+      p256dh: z20.string().trim().min(8).max(512),
+      auth: z20.string().trim().min(4).max(256)
     })
   })
 });
-var unsubscribeBodySchema = z18.object({
-  storeId: z18.string().trim().min(1).optional(),
-  storeSlug: z18.string().trim().min(1).optional(),
-  endpoint: z18.string().trim().url().max(2e3).optional()
+var unsubscribeBodySchema = z20.object({
+  storeId: z20.string().trim().min(1).optional(),
+  storeSlug: z20.string().trim().min(1).optional(),
+  endpoint: z20.string().trim().url().max(2e3).optional()
 });
-var testPushBodySchema = z18.object({
-  storeId: z18.string().trim().min(1).optional(),
-  storeSlug: z18.string().trim().min(1).optional(),
-  endpoint: z18.string().trim().url().max(2e3).optional()
+var testPushBodySchema = z20.object({
+  storeId: z20.string().trim().min(1).optional(),
+  storeSlug: z20.string().trim().min(1).optional(),
+  endpoint: z20.string().trim().url().max(2e3).optional()
 });
 async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   const cleanTarget = String(storeIdOrSlug || "").trim();
@@ -55657,7 +62100,7 @@ async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   });
 }
 function createPushRouter(deps) {
-  const router = express18.Router();
+  const router = express20.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3, getCachedStoreSummary: getCachedStoreSummary3, isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2 } = deps;
   router.get("/api/push/vapid-public-key", async (req, res) => {
     try {
@@ -55962,12 +62405,15 @@ if (!normalizedDatabaseUrl) {
     prisma = createMockPrisma();
   }
 }
-var app = express19();
+var app = express21();
 app.set("etag", "weak");
 var portArgIdx = process.argv.indexOf("--port");
 var cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
 var port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3e3;
 app.use((req, res, next) => {
+  if (req.path.startsWith("/api/storefront/v1") || req.path === "/api/mcp" || req.path.startsWith("/api/mcp/") || req.path.startsWith("/.well-known/oauth-") || req.path === "/.well-known/openid-configuration") {
+    return next();
+  }
   const origin = req.headers.origin;
   if (origin) {
     res.setHeader("Access-Control-Allow-Origin", origin);
@@ -56004,11 +62450,11 @@ var chatbotModule2 = createChatbotModule({
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(prisma, cutoffDate)
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule2.invalidateStoreCache?.(keyOrId));
-var webhookJsonParser = express19.json({ limit: "30mb" });
+var webhookJsonParser = express21.json({ limit: "30mb" });
 app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
 app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
-app.use("/api/r2/upload", express19.json({ limit: "25mb" }));
-var mpWebhookJsonParser = express19.json({ limit: "1mb" });
+app.use("/api/r2/upload", express21.json({ limit: "25mb" }));
+var mpWebhookJsonParser = express21.json({ limit: "1mb" });
 app.post(
   "/api/webhooks/mercadopago",
   mpWebhookJsonParser,
@@ -56018,8 +62464,8 @@ app.post(
     notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
   })
 );
-app.use(express19.json({ limit: "1mb" }));
-app.use(express19.urlencoded({ extended: true, limit: "1mb" }));
+app.use(express21.json({ limit: "1mb" }));
+app.use(express21.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(createHostResolutionMiddleware({ prisma }));
 app.use("/api", createRouteTimingMiddleware(200));
@@ -56102,12 +62548,12 @@ function getAppVersionInfo() {
   };
 }
 app.use("/api", createApiAuthContextMiddleware());
-function getClientIp(req) {
+function getClientIp3(req) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   return forwarded || req.socket?.remoteAddress || "unknown";
 }
 function enforceIpRateLimit(limiter, req, res, prefix, errorMessage) {
-  const clientIp = getClientIp(req);
+  const clientIp = getClientIp3(req);
   const check = limiter.check(`${prefix}:${clientIp}`);
   if (!check.allowed) {
     res.setHeader("Retry-After", String(check.retryAfterSeconds));
@@ -56346,6 +62792,15 @@ app.use(
     fetchPublicStorefrontBySlug
   })
 );
+app.use(createStorefrontApiRouter({ prisma }));
+app.use(
+  createMcpRouter({
+    prisma,
+    getVerifiedAuth: getVerifiedAuth2,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended
+  })
+);
 app.all("/api/{*splat}", (_req, res) => {
   res.status(404).json({ success: false, error: "Ruta API no encontrada" });
 });
@@ -56431,7 +62886,7 @@ async function startServer() {
       "version.json"
     ]);
     app.use(
-      express19.static(distDir, {
+      express21.static(distDir, {
         setHeaders(res, filePath) {
           const base = path5.basename(filePath);
           if (NO_CACHE_FILES.has(base) || /^workbox-.*\.js$/i.test(base)) {

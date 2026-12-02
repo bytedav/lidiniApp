@@ -8,16 +8,34 @@ import {
   invalidateUserCache,
   primeUserCache,
 } from './authService';
+import { upsertCustomerAccountFromAuthInRepo } from '../storefront_api/storefrontApiRepo';
+import {
+  issueCustomerOAuthAuthorizationCode,
+  verifyGoogleIdTokenForCustomer,
+} from '../storefront_api/storefrontApiService';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_CALLBACK_PATH = '/api/auth/google/callback';
 const GOOGLE_STATE_TTL_MS = 10 * 60 * 1000;
 
+export interface CustomerOAuthGoogleParams {
+  storeId: string;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  scope: string;
+  state?: string;
+}
+
 interface GoogleOAuthStateEntry {
+  purpose?: 'merchant' | 'customer_oauth';
+  isPopup?: boolean;
   rawNonce: string;
   redirectUri: string;
   returnOrigin: string;
+  customerOAuth?: CustomerOAuthGoogleParams;
   createdAt: number;
 }
 
@@ -136,6 +154,7 @@ function serializeForScript(value: unknown): string {
 
 function buildDirectGoogleCallbackHtml(params: {
   ok: boolean;
+  isPopup?: boolean;
   title: string;
   subtitle: string;
   returnOrigin: string;
@@ -143,6 +162,7 @@ function buildDirectGoogleCallbackHtml(params: {
 }): string {
   const serializedPayload = serializeForScript(params.payload);
   const serializedOrigin = serializeForScript(params.returnOrigin);
+  const isPopupJson = params.isPopup ? 'true' : 'false';
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -209,8 +229,9 @@ function buildDirectGoogleCallbackHtml(params: {
     (function () {
       var payload = ${serializedPayload};
       var targetOrigin = ${serializedOrigin} || window.location.origin;
+      var isPopup = ${isPopupJson};
       try {
-        if (window.opener && !window.opener.closed) {
+        if (isPopup && window.opener && !window.opener.closed) {
           window.opener.postMessage(payload, targetOrigin);
           window.setTimeout(function () {
             try { window.close(); } catch (e) {}
@@ -235,9 +256,129 @@ function buildDirectGoogleCallbackHtml(params: {
 </html>`;
 }
 
+function buildCustomerOAuthRedirectHtml(params: {
+  ok: boolean;
+  title: string;
+  subtitle: string;
+  redirectTo: string;
+}): string {
+  const safeHref = escapeHtml(params.redirectTo);
+  const serializedTarget = serializeForScript(params.redirectTo);
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(params.title)} · Lidini</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f6f3;
+      color: #0f172a;
+      padding: 20px;
+    }
+    .card {
+      max-width: 400px;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      background: ${params.ok ? '#ecfdf5' : '#fef2f2'};
+      color: ${params.ok ? '#164e43' : '#dc2626'};
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; color: #0f172a; }
+    p { font-size: 13.5px; color: #475569; margin: 0 0 18px; line-height: 1.45; }
+    a.btn {
+      display: inline-block;
+      text-decoration: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #164e43;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${params.ok ? '✓' : '!'}</div>
+    <h1>${escapeHtml(params.title)}</h1>
+    <p>${escapeHtml(params.subtitle)}</p>
+    <a class="btn" href="${safeHref}">Continuar</a>
+  </div>
+  <script>
+    (function () {
+      var target = ${serializedTarget};
+      try {
+        var parsed = new URL(target);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          window.location.replace(parsed.toString());
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+function buildCustomerAuthorizeReturnUrl(
+  returnOrigin: string,
+  customerOAuth: CustomerOAuthGoogleParams,
+  googleErrorMessage?: string
+): string {
+  const url = new URL('/oauth/authorize', returnOrigin);
+  url.searchParams.set('client_id', customerOAuth.clientId);
+  url.searchParams.set('redirect_uri', customerOAuth.redirectUri);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('code_challenge', customerOAuth.codeChallenge);
+  url.searchParams.set('code_challenge_method', customerOAuth.codeChallengeMethod || 'S256');
+  if (customerOAuth.state) url.searchParams.set('state', customerOAuth.state);
+  if (customerOAuth.scope) url.searchParams.set('scope', customerOAuth.scope);
+  if (googleErrorMessage) url.searchParams.set('google_error', googleErrorMessage);
+  return url.toString();
+}
+
+function verifyGoogleIdTokenNonce(idToken: string, rawNonce: string): boolean {
+  try {
+    const parts = idToken.split('.');
+    if (parts.length !== 3) return false;
+    const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((parts[1].length + 3) % 4);
+    const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+    const tokenNonce = typeof payload?.nonce === 'string' ? payload.nonce : '';
+    const expectedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
+    const a = Buffer.from(tokenNonce, 'utf8');
+    const b = Buffer.from(expectedNonce, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
 export function startDirectGoogleOAuth(params: {
   req: express.Request;
   clientOrigin?: string | null;
+  isPopup?: boolean;
 }): { status: number; body: Record<string, any> } {
   const creds = getConfiguredGoogleCredentials();
   if (!creds) {
@@ -261,6 +402,8 @@ export function startDirectGoogleOAuth(params: {
   const hashedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
 
   googleOAuthStateStore.set(stateHash, {
+    purpose: 'merchant',
+    isPopup: Boolean(params.isPopup),
     rawNonce,
     redirectUri,
     returnOrigin,
@@ -288,6 +431,48 @@ export function startDirectGoogleOAuth(params: {
   };
 }
 
+export function startCustomerDirectGoogleOAuth(params: {
+  req: express.Request;
+  customerOAuth: CustomerOAuthGoogleParams;
+}): { ok: true; authUrl: string } | { ok: false; status: number; error: string } {
+  const creds = getConfiguredGoogleCredentials();
+  if (!creds) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Google OAuth aún no está configurado en este servidor. Usa tu correo o teléfono con contraseña o Passkey.',
+    };
+  }
+
+  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(params.req);
+
+  const rawState = crypto.randomBytes(32).toString('base64url');
+  const stateHash = hashStateToken(rawState);
+  const rawNonce = crypto.randomBytes(32).toString('base64url');
+  const hashedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
+
+  googleOAuthStateStore.set(stateHash, {
+    purpose: 'customer_oauth',
+    rawNonce,
+    redirectUri,
+    returnOrigin,
+    customerOAuth: params.customerOAuth,
+    createdAt: Date.now(),
+  });
+
+  const authUrl = new URL(GOOGLE_AUTH_URL);
+  authUrl.searchParams.set('client_id', creds.clientId);
+  authUrl.searchParams.set('redirect_uri', redirectUri);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('scope', 'openid email profile');
+  authUrl.searchParams.set('state', rawState);
+  authUrl.searchParams.set('nonce', hashedNonce);
+  authUrl.searchParams.set('prompt', 'select_account');
+
+  return { ok: true, authUrl: authUrl.toString() };
+}
+
 export async function handleDirectGoogleOAuthCallback(params: {
   prisma: PrismaClient;
   req: express.Request;
@@ -312,12 +497,143 @@ export async function handleDirectGoogleOAuthCallback(params: {
 
   const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
 
+  if (stateEntry?.purpose === 'customer_oauth' && stateEntry.customerOAuth) {
+    const custCtx = stateEntry.customerOAuth;
+    if (error) {
+      const msg =
+        error === 'access_denied'
+          ? 'Cancelaste el inicio de sesión con Google.'
+          : 'No se pudo completar el inicio de sesión con Google.';
+      return {
+        status: 200,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: false,
+          title: 'Volviendo a Lidini',
+          subtitle: msg,
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+        }),
+      };
+    }
+
+    const creds = getConfiguredGoogleCredentials();
+    if (!code || !creds) {
+      const msg = 'La autorización con Google expiró. Inténtalo nuevamente.';
+      return {
+        status: 400,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: false,
+          title: 'Sesión expirada',
+          subtitle: msg,
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+        }),
+      };
+    }
+
+    try {
+      const tokenBody = new URLSearchParams({
+        code,
+        client_id: creds.clientId,
+        client_secret: creds.clientSecret,
+        redirect_uri: stateEntry.redirectUri,
+        grant_type: 'authorization_code',
+      });
+      const googleTokenRes = await fetch(GOOGLE_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: tokenBody.toString(),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const tokenJson: any = await googleTokenRes.json().catch(() => null);
+      const idToken = typeof tokenJson?.id_token === 'string' ? tokenJson.id_token.trim() : '';
+
+      if (!googleTokenRes.ok || !idToken) {
+        const msg = 'No se pudo validar la respuesta de Google. Inténtalo nuevamente.';
+        return {
+          status: 400,
+          html: buildCustomerOAuthRedirectHtml({
+            ok: false,
+            title: 'Error validando Google',
+            subtitle: msg,
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+          }),
+        };
+      }
+
+      if (!verifyGoogleIdTokenNonce(idToken, stateEntry.rawNonce)) {
+        const msg = 'La verificación de seguridad de Google falló. Intenta nuevamente.';
+        return {
+          status: 401,
+          html: buildCustomerOAuthRedirectHtml({
+            ok: false,
+            title: 'Verificación fallida',
+            subtitle: msg,
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+          }),
+        };
+      }
+
+      const verified = await verifyGoogleIdTokenForCustomer(idToken);
+      if (!verified.ok) {
+        return {
+          status: verified.status,
+          html: buildCustomerOAuthRedirectHtml({
+            ok: false,
+            title: 'Cuenta de Google no válida',
+            subtitle: verified.error,
+            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, verified.error),
+          }),
+        };
+      }
+
+      const account = await upsertCustomerAccountFromAuthInRepo(prisma, {
+        googleSub: verified.sub,
+        emailNormalized: verified.emailNormalized,
+        markEmailVerified: true,
+        fullName: verified.fullName,
+        avatarUrl: verified.avatarUrl,
+      });
+
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma, {
+        storeId: custCtx.storeId,
+        customerAccountId: account.id,
+        redirectUri: custCtx.redirectUri,
+        codeChallenge: custCtx.codeChallenge,
+        codeChallengeMethod: custCtx.codeChallengeMethod,
+        scope: custCtx.scope,
+        state: custCtx.state,
+      });
+
+      return {
+        status: 200,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: true,
+          title: 'Acceso autorizado',
+          subtitle: 'Tu cuenta de Google fue verificada. Volviendo a la tienda...',
+          redirectTo: issued.redirectTo,
+        }),
+      };
+    } catch (err: any) {
+      console.error('[Customer Google OAuth] Callback error:', err?.message || err);
+      const msg = 'Ocurrió un error al conectar con Google. Inténtalo nuevamente.';
+      return {
+        status: 500,
+        html: buildCustomerOAuthRedirectHtml({
+          ok: false,
+          title: 'Error de conexión',
+          subtitle: msg,
+          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
+        }),
+      };
+    }
+  }
+
   if (error) {
     const isCancelled = error === 'access_denied';
     return {
       status: 200,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: isCancelled ? 'Acceso cancelado' : 'No se pudo completar el acceso',
         subtitle: isCancelled
           ? 'Cancelaste el inicio de sesión con Google.'
@@ -361,6 +677,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
       status: 503,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: 'Configuración incompleta',
         subtitle: 'Faltan las credenciales de Google en el servidor.',
         returnOrigin,
@@ -400,6 +717,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
         status: 400,
         html: buildDirectGoogleCallbackHtml({
           ok: false,
+          isPopup: Boolean(stateEntry?.isPopup),
           title: 'No se pudo validar con Google',
           subtitle: 'Cierra esta ventana e intenta nuevamente.',
           returnOrigin,
@@ -431,6 +749,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
         status: 400,
         html: buildDirectGoogleCallbackHtml({
           ok: false,
+          isPopup: Boolean(stateEntry?.isPopup),
           title: 'No se pudo iniciar sesión en Lidini',
           subtitle: 'Cierra esta ventana e intenta nuevamente.',
           returnOrigin,
@@ -466,6 +785,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
       status: 200,
       html: buildDirectGoogleCallbackHtml({
         ok: true,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: 'Conectando con Lidini',
         subtitle: 'Tu cuenta de Google fue verificada. Volviendo a Lidini...',
         returnOrigin,
@@ -483,6 +803,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
       status: 500,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
+        isPopup: Boolean(stateEntry?.isPopup),
         title: 'Error de conexión con Google',
         subtitle: 'Ocurrió un error temporal. Cierra esta ventana e intenta nuevamente.',
         returnOrigin,

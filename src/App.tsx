@@ -126,6 +126,7 @@ import {
   adminTabFromPath,
   buildLoginWithNextUrl,
   ChatbotInboxFilter,
+  consumePendingMcpOAuthNext,
   DashboardRouteState,
   DEFAULT_DASHBOARD_PATH,
   extractSafeAdminNext,
@@ -146,6 +147,7 @@ import {
   pathFromState,
   PromotionsStatusTab,
   resolveAccessibleDashboardState,
+  savePendingMcpOAuthNext,
   stateFromPath,
 } from './routing/dashboardRoutes';
 import type { AuthResultKind } from './views/AuthResultView';
@@ -1155,8 +1157,9 @@ export default function App() {
 
     if (verified) {
       const safeMcpNext =
-        typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null;
-      if (safeMcpNext && (route === 'login' || rawPath.toLowerCase().startsWith('/login'))) {
+        (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
+        consumePendingMcpOAuthNext();
+      if (safeMcpNext) {
         setScreen('mcp-oauth-authorize');
         setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, safeMcpNext.search);
         document.title = 'Conectar con Lidini · MCP';
@@ -2459,7 +2462,8 @@ export default function App() {
     }
 
     const safeMcpNext =
-      typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null;
+      (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
+      consumePendingMcpOAuthNext();
     if (safeMcpNext) {
       setScreen('mcp-oauth-authorize');
       if (typeof window !== 'undefined') {
@@ -2532,7 +2536,8 @@ export default function App() {
   const handleAdminLoginSuccess = () => {
     setIsUserAdmin(true);
     const safeMcpNext =
-      typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null;
+      (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
+      consumePendingMcpOAuthNext();
     if (safeMcpNext) {
       setScreen('mcp-oauth-authorize');
       if (typeof window !== 'undefined') {
@@ -4525,6 +4530,7 @@ export default function App() {
         {screen === 'mcp-oauth-authorize' && (
           <McpOAuthAuthorizeView
             onNavigateToLogin={(nextFullUrl) => {
+              savePendingMcpOAuthNext(nextFullUrl);
               window.history.pushState(null, '', buildLoginWithNextUrl(nextFullUrl));
               setScreen('login');
               document.title = 'Iniciar sesión · Lidini';

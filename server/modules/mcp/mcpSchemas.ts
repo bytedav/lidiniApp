@@ -23,17 +23,23 @@ export const mcpGetOrCreatePublishableKeyInputSchema = z.object({
 
 export const mcpGetApiContractsInputSchema = z.object({});
 
+const emptyStrToUndefined = (val: unknown) => {
+  if (typeof val !== 'string') return val == null ? undefined : val;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+};
+
 export const mcpOAuthRegisterSchema = z.object({
-  client_name: z.string().trim().min(1).max(120).optional(),
-  client_uri: z.string().trim().max(500).optional(),
+  client_name: z.preprocess(emptyStrToUndefined, z.string().trim().min(1).max(120).optional()),
+  client_uri: z.preprocess(emptyStrToUndefined, z.string().trim().max(500).optional()),
   redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(10),
   grant_types: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
   response_types: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
-  token_endpoint_auth_method: z
-    .enum(['none', 'client_secret_post', 'client_secret_basic'])
-    .optional()
-    .default('none'),
-  scope: z.string().trim().max(240).optional(),
+  token_endpoint_auth_method: z.preprocess(
+    emptyStrToUndefined,
+    z.enum(['none', 'client_secret_post', 'client_secret_basic']).optional().default('none')
+  ),
+  scope: z.preprocess(emptyStrToUndefined, z.string().trim().max(500).optional()),
 });
 
 export const mcpOAuthAuthorizeQuerySchema = z.object({
@@ -45,10 +51,10 @@ export const mcpOAuthAuthorizeQuerySchema = z.object({
     .trim()
     .min(43)
     .max(128)
-    .regex(/^[A-Za-z0-9_-]+$/, 'code_challenge debe usar codificación base64url válida.'),
+    .regex(/^[A-Za-z0-9_-]+=*$/, 'code_challenge debe usar codificación base64url válida.'),
   code_challenge_method: z.literal('S256'),
-  state: z.string().trim().max(512).optional(),
-  scope: z.string().trim().max(240).optional(),
+  state: z.string().trim().max(4096).optional(),
+  scope: z.string().trim().max(500).optional(),
   resource: z.string().trim().max(1000).optional(),
 });
 

@@ -1007,3 +1007,208 @@ export async function consumeCustomerOAuthCodeAtomicInRepo(
     })
   );
 }
+
+export async function findCustomerAccountByIdentifierInRepo(
+  prisma: PrismaClient,
+  params: { emailNormalized?: string | null; phone?: string | null }
+) {
+  return measureDb('storefrontApiRepo.findCustomerByIdentifier', () => {
+    if (params.emailNormalized) {
+      return prisma.customerAccount.findUnique({
+        where: { emailNormalized: params.emailNormalized },
+      });
+    }
+    if (params.phone) {
+      return prisma.customerAccount.findUnique({
+        where: { phone: params.phone },
+      });
+    }
+    return Promise.resolve(null);
+  });
+}
+
+export async function findCustomerAccountByIdInRepo(
+  prisma: PrismaClient,
+  customerAccountId: string
+) {
+  return measureDb('storefrontApiRepo.findCustomerById', () =>
+    prisma.customerAccount.findUnique({
+      where: { id: customerAccountId },
+    })
+  );
+}
+
+export async function createCustomerAccountWithPasswordInRepo(
+  prisma: PrismaClient,
+  input: {
+    emailNormalized?: string | null;
+    phone?: string | null;
+    passwordHash: string;
+    fullName?: string | null;
+  }
+) {
+  return measureDb('storefrontApiRepo.createCustomerWithPassword', () =>
+    prisma.$transaction(async (tx) => {
+      if (input.emailNormalized) {
+        const existingEmail = await tx.customerAccount.findUnique({
+          where: { emailNormalized: input.emailNormalized },
+        });
+        if (existingEmail) {
+          return { conflict: true as const, hasPassword: Boolean(existingEmail.passwordHash) };
+        }
+      }
+      if (input.phone) {
+        const existingPhone = await tx.customerAccount.findUnique({
+          where: { phone: input.phone },
+        });
+        if (existingPhone) {
+          return { conflict: true as const, hasPassword: Boolean(existingPhone.passwordHash) };
+        }
+      }
+
+      const account = await tx.customerAccount.create({
+        data: {
+          emailNormalized: input.emailNormalized || null,
+          phone: input.phone || null,
+          passwordHash: input.passwordHash,
+          passwordUpdatedAt: new Date(),
+          fullName: String(input.fullName || '').trim(),
+        },
+      });
+      return { conflict: false as const, account };
+    })
+  );
+}
+
+export async function updateCustomerAccountPasswordInRepo(
+  prisma: PrismaClient,
+  customerAccountId: string,
+  passwordHash: string
+) {
+  return measureDb('storefrontApiRepo.updateCustomerPassword', () =>
+    prisma.customerAccount.update({
+      where: { id: customerAccountId },
+      data: {
+        passwordHash,
+        passwordUpdatedAt: new Date(),
+      },
+      select: { id: true, passwordUpdatedAt: true },
+    })
+  );
+}
+
+export async function listCustomerPasskeysInRepo(
+  prisma: PrismaClient,
+  customerAccountId: string
+) {
+  return measureDb('storefrontApiRepo.listCustomerPasskeys', () =>
+    prisma.customerPasskey.findMany({
+      where: { customerAccountId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        credentialId: true,
+        deviceType: true,
+        backedUp: true,
+        transports: true,
+        rpId: true,
+        friendlyName: true,
+        lastUsedAt: true,
+        createdAt: true,
+      },
+    })
+  );
+}
+
+export async function countCustomerPasskeysInRepo(
+  prisma: PrismaClient,
+  customerAccountId: string
+): Promise<number> {
+  return measureDb('storefrontApiRepo.countCustomerPasskeys', () =>
+    prisma.customerPasskey.count({
+      where: { customerAccountId },
+    })
+  );
+}
+
+export async function findCustomerPasskeyByCredentialIdInRepo(
+  prisma: PrismaClient,
+  credentialId: string
+) {
+  return measureDb('storefrontApiRepo.findPasskeyByCredentialId', () =>
+    prisma.customerPasskey.findUnique({
+      where: { credentialId },
+      include: { customerAccount: true },
+    })
+  );
+}
+
+export async function createCustomerPasskeyInRepo(
+  prisma: PrismaClient,
+  data: {
+    customerAccountId: string;
+    credentialId: string;
+    publicKey: Buffer;
+    counter: number;
+    deviceType: string;
+    backedUp: boolean;
+    transports: string[];
+    rpId: string;
+    friendlyName?: string;
+  }
+) {
+  return measureDb('storefrontApiRepo.createCustomerPasskey', () =>
+    prisma.customerPasskey.create({
+      data: {
+        customerAccountId: data.customerAccountId,
+        credentialId: data.credentialId,
+        publicKey: data.publicKey,
+        counter: BigInt(data.counter),
+        deviceType: data.deviceType,
+        backedUp: data.backedUp,
+        transports: data.transports,
+        rpId: data.rpId,
+        friendlyName: (data.friendlyName || '').trim().slice(0, 80),
+        lastUsedAt: new Date(),
+      },
+      select: {
+        id: true,
+        credentialId: true,
+        deviceType: true,
+        backedUp: true,
+        friendlyName: true,
+        createdAt: true,
+      },
+    })
+  );
+}
+
+export async function updateCustomerPasskeyCounterInRepo(
+  prisma: PrismaClient,
+  passkeyId: string,
+  newCounter: number
+) {
+  await prisma.customerPasskey
+    .update({
+      where: { id: passkeyId },
+      data: {
+        counter: BigInt(newCounter),
+        lastUsedAt: new Date(),
+      },
+    })
+    .catch(() => {});
+}
+
+export async function deleteCustomerPasskeyInRepo(
+  prisma: PrismaClient,
+  customerAccountId: string,
+  passkeyId: string
+): Promise<boolean> {
+  return measureDb('storefrontApiRepo.deleteCustomerPasskey', async () => {
+    const res = await prisma.customerPasskey.deleteMany({
+      where: { id: passkeyId, customerAccountId },
+    });
+    return res.count > 0;
+  });
+}
+

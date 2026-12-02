@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  browserSupportsWebAuthn,
+  startAuthentication,
+  startRegistration,
+} from '@simplewebauthn/browser';
+import { Fingerprint } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Spinner } from '../components/ui/spinner';
 import {
   IoAlertCircleOutline,
-  IoArrowBackOutline,
   IoCheckmarkCircle,
+  IoEyeOffOutline,
+  IoEyeOutline,
   IoLockClosedOutline,
-  IoLogoWhatsapp,
-  IoMailOutline,
   IoShieldCheckmarkOutline,
   IoStorefrontOutline,
 } from '../components/Icons';
@@ -24,7 +29,29 @@ interface OAuthClientInfo {
   };
   redirectOrigin: string;
   scope: string;
+  googleEnabled: boolean;
 }
+
+const GoogleLogoSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+    />
+  </svg>
+);
 
 export const CustomerOAuthAuthorizeView: React.FC = () => {
   const params = useMemo(() => {
@@ -37,6 +64,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
         codeChallengeMethod: 'S256',
         state: '',
         scope: 'profile addresses orders',
+        googleError: '',
       };
     }
     const qs = new URLSearchParams(window.location.search);
@@ -48,21 +76,35 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
       codeChallengeMethod: (qs.get('code_challenge_method') || 'S256').trim(),
       state: (qs.get('state') || '').trim(),
       scope: (qs.get('scope') || 'profile addresses orders').trim(),
+      googleError: (qs.get('google_error') || '').trim(),
     };
   }, []);
+
+  const webAuthnSupported = useMemo(
+    () => typeof window !== 'undefined' && browserSupportsWebAuthn(),
+    []
+  );
 
   const [loadingClient, setLoadingClient] = useState(true);
   const [clientError, setClientError] = useState<string | null>(null);
   const [clientInfo, setClientInfo] = useState<OAuthClientInfo | null>(null);
 
-  const [channel, setChannel] = useState<'whatsapp' | 'email'>('whatsapp');
-  const [destination, setDestination] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [identifier, setIdentifier] = useState('');
   const [fullName, setFullName] = useState('');
-  const [code, setCode] = useState('');
-  const [step, setStep] = useState<'destination' | 'verify'>('destination');
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [sentInfo, setSentInfo] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [step, setStep] = useState<'auth' | 'offer_passkey'>('auth');
+  const [pendingAuth, setPendingAuth] = useState<{
+    redirectTo: string;
+    passkeySetupToken: string;
+  } | null>(null);
+
+  const [busyAction, setBusyAction] = useState<
+    null | 'google' | 'passkey_login' | 'password' | 'passkey_register'
+  >(null);
+  const [formError, setFormError] = useState<string | null>(params.googleError || null);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +142,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
           store: json.store,
           redirectOrigin: json.redirectOrigin,
           scope: json.scope || params.scope,
+          googleEnabled: Boolean(json.googleEnabled),
         });
       } catch {
         if (!active) return;
@@ -139,96 +182,207 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
     }
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientInfo || submitting) return;
-    setFormError(null);
-    setSentInfo(null);
-    const cleanDest = destination.trim();
-    if (!cleanDest) {
-      setFormError(
-        channel === 'whatsapp'
-          ? 'Ingresa tu número de WhatsApp.'
-          : 'Ingresa tu correo electrónico.'
-      );
-      return;
-    }
+  const pkcePayload = {
+    client_id: params.clientId,
+    redirect_uri: params.redirectUri,
+    code_challenge: params.codeChallenge,
+    code_challenge_method: 'S256' as const,
+    ...(params.state ? { state: params.state } : {}),
+    scope: params.scope,
+  };
 
-    setSubmitting(true);
+  const handleGoogleContinue = async () => {
+    if (!clientInfo || busyAction) return;
+    setFormError(null);
+    setBusyAction('google');
     try {
-      const res = await fetch('/api/storefront/v1/oauth/authorize/otp-send', {
+      const res = await fetch('/api/storefront/v1/oauth/authorize/google/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_id: params.clientId,
-          redirect_uri: params.redirectUri,
-          code_challenge: params.codeChallenge,
-          code_challenge_method: 'S256',
-          state: params.state || undefined,
-          scope: params.scope,
-          channel,
-          destination: cleanDest,
-        }),
+        body: JSON.stringify(pkcePayload),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json?.success) {
-        setFormError(json?.error || 'No se pudo enviar el código de verificación.');
+      if (!res.ok || !json?.success || !json?.authUrl) {
+        setFormError(json?.error || 'No se pudo iniciar sesión con Google.');
+        setBusyAction(null);
         return;
       }
-      setSentInfo(`Código enviado a ${json.destination || cleanDest}.`);
-      setStep('verify');
+      window.location.assign(json.authUrl);
     } catch {
-      setFormError('Error de conexión enviando el código.');
-    } finally {
-      setSubmitting(false);
+      setFormError('Error de conexión al iniciar sesión con Google.');
+      setBusyAction(null);
     }
   };
 
-  const handleVerifyAndAuthorize = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientInfo || submitting) return;
-    setFormError(null);
-    const cleanCode = code.trim();
-    if (!/^\d{6}$/.test(cleanCode)) {
-      setFormError('Ingresa el código de 6 dígitos que recibiste.');
+  const handlePasskeyLogin = async () => {
+    if (!clientInfo || busyAction) return;
+    if (!webAuthnSupported) {
+      setFormError('Este navegador o dispositivo no admite Passkeys.');
       return;
     }
-
-    setSubmitting(true);
+    setFormError(null);
+    setBusyAction('passkey_login');
     try {
-      const res = await fetch('/api/storefront/v1/oauth/authorize/otp-verify', {
+      const optRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/login-options', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          client_id: params.clientId,
-          redirect_uri: params.redirectUri,
-          code_challenge: params.codeChallenge,
-          code_challenge_method: 'S256',
-          state: params.state || undefined,
-          scope: params.scope,
-          channel,
-          destination: destination.trim(),
-          code: cleanCode,
-          ...(fullName.trim() ? { fullName: fullName.trim() } : {}),
+          ...pkcePayload,
+          ...(identifier.trim() ? { identifier: identifier.trim() } : {}),
+        }),
+      });
+      const optJson = await optRes.json().catch(() => ({}));
+      if (!optRes.ok || !optJson?.success || !optJson?.challengeId || !optJson?.options) {
+        setFormError(optJson?.error || 'No se pudo preparar la verificación con Passkey.');
+        return;
+      }
+
+      const credential = await startAuthentication({ optionsJSON: optJson.options });
+
+      const verifyRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/login-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...pkcePayload,
+          challengeId: optJson.challengeId,
+          credential,
+        }),
+      });
+      const verifyJson = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok || !verifyJson?.success || !verifyJson?.redirectTo) {
+        setFormError(verifyJson?.error || 'No se pudo verificar tu Passkey.');
+        return;
+      }
+      safeRedirectTo(verifyJson.redirectTo);
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError') {
+        setFormError('Se canceló la verificación con Passkey.');
+      } else {
+        setFormError('No se pudo completar el acceso con Passkey en este dispositivo.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientInfo || busyAction) return;
+    setFormError(null);
+
+    const cleanId = identifier.trim();
+    if (!cleanId) {
+      setFormError('Ingresa tu correo electrónico o número de WhatsApp.');
+      return;
+    }
+    if (authMode === 'register' && password.length < 8) {
+      setFormError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (!password) {
+      setFormError('Ingresa tu contraseña.');
+      return;
+    }
+
+    setBusyAction('password');
+    try {
+      const endpoint =
+        authMode === 'register'
+          ? '/api/storefront/v1/oauth/authorize/password/register'
+          : '/api/storefront/v1/oauth/authorize/password/login';
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...pkcePayload,
+          identifier: cleanId,
+          password,
+          ...(authMode === 'register' && fullName.trim() ? { fullName: fullName.trim() } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.success || !json?.redirectTo) {
-        setFormError(json?.error || 'Código incorrecto o expirado.');
+        setFormError(
+          json?.error ||
+            (authMode === 'register'
+              ? 'No se pudo crear la cuenta.'
+              : 'Correo/teléfono o contraseña incorrectos.')
+        );
         return;
       }
+
+      if (!json.hasPasskey && json.passkeySetupToken && webAuthnSupported) {
+        setPendingAuth({
+          redirectTo: json.redirectTo,
+          passkeySetupToken: json.passkeySetupToken,
+        });
+        setStep('offer_passkey');
+        return;
+      }
+
       safeRedirectTo(json.redirectTo);
     } catch {
-      setFormError('No se pudo completar la autorización.');
+      setFormError('Error de conexión al autorizar tu cuenta.');
     } finally {
-      setSubmitting(false);
+      setBusyAction(null);
+    }
+  };
+
+  const handleRegisterPasskey = async () => {
+    if (!pendingAuth || busyAction) return;
+    setFormError(null);
+    setBusyAction('passkey_register');
+    try {
+      const optRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/register-options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passkeySetupToken: pendingAuth.passkeySetupToken }),
+      });
+      const optJson = await optRes.json().catch(() => ({}));
+      if (!optRes.ok || !optJson?.success || !optJson?.challengeId || !optJson?.options) {
+        setFormError(optJson?.error || 'No se pudo iniciar el registro de Passkey.');
+        return;
+      }
+
+      const credential = await startRegistration({ optionsJSON: optJson.options });
+
+      const verifyRes = await fetch('/api/storefront/v1/oauth/authorize/passkey/register-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          passkeySetupToken: pendingAuth.passkeySetupToken,
+          challengeId: optJson.challengeId,
+          credential,
+          friendlyName:
+            typeof navigator !== 'undefined' && /iPhone|iPad|Mac/i.test(navigator.userAgent)
+              ? 'Dispositivo Apple'
+              : /Android/i.test(navigator?.userAgent || '')
+                ? 'Dispositivo Android'
+                : 'Este dispositivo',
+        }),
+      });
+      const verifyJson = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok || !verifyJson?.success) {
+        setFormError(verifyJson?.error || 'No se pudo guardar el Passkey.');
+        return;
+      }
+
+      safeRedirectTo(pendingAuth.redirectTo);
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError') {
+        setFormError('Se canceló la creación del Passkey. Puedes continuar a la tienda.');
+      } else {
+        setFormError('No se pudo activar el Passkey en este navegador.');
+      }
+    } finally {
+      setBusyAction(null);
     }
   };
 
   return (
     <div className="min-h-screen bg-[#f5f6f3] flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-[0_18px_45px_rgba(15,23,42,0.08)] overflow-hidden">
-        {/* Cabecera Lidini */}
         <div className="bg-[#164e43] px-6 py-4 text-white flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
             <IoLockClosedOutline className="w-4 h-4 text-emerald-200" />
@@ -254,19 +408,69 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                 </div>
               </div>
             </div>
-          ) : (
+          ) : step === 'offer_passkey' && pendingAuth ? (
             <div className="space-y-5">
+              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#164e43] text-white flex items-center justify-center shrink-0">
+                  <Fingerprint className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900">
+                    Activa Passkey para entrar en 1 toque
+                  </p>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    Usa la huella, Face ID o PIN de este dispositivo la próxima vez en cualquier
+                    tienda conectada a Lidini, sin recordar contraseñas.
+                  </p>
+                </div>
+              </div>
+
+              {formError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                  <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <Button
+                  type="button"
+                  disabled={Boolean(busyAction)}
+                  onClick={handleRegisterPasskey}
+                  className="w-full h-11 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                >
+                  <Fingerprint className="w-4 h-4" />
+                  <span>
+                    {busyAction === 'passkey_register'
+                      ? 'Guardando Passkey...'
+                      : 'Activar Passkey en este dispositivo'}
+                  </span>
+                </Button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(busyAction)}
+                  onClick={() => safeRedirectTo(pendingAuth.redirectTo)}
+                  className="w-full py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  Ahora no, continuar a {clientInfo.store.businessName}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
               {/* Tarjeta de tienda solicitante */}
               <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 {clientInfo.store.logoUrl ? (
                   <img
                     src={clientInfo.store.logoUrl}
                     alt={clientInfo.store.businessName}
-                    className="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-xl bg-emerald-100 text-[#164e43] flex items-center justify-center font-bold text-lg shrink-0">
-                    <IoStorefrontOutline className="w-6 h-6" />
+                  <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#164e43] flex items-center justify-center font-bold text-lg shrink-0">
+                    <IoStorefrontOutline className="w-5 h-5" />
                   </div>
                 )}
                 <div className="min-w-0">
@@ -299,44 +503,6 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                 </ul>
               </div>
 
-              {/* Selector canal OTP */}
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChannel('whatsapp');
-                    setStep('destination');
-                    setFormError(null);
-                    setSentInfo(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    channel === 'whatsapp'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <IoLogoWhatsapp className="w-4 h-4 text-emerald-600" />
-                  WhatsApp
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChannel('email');
-                    setStep('destination');
-                    setFormError(null);
-                    setSentInfo(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    channel === 'email'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <IoMailOutline className="w-4 h-4 text-slate-600" />
-                  Correo
-                </button>
-              </div>
-
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
                   <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -344,95 +510,158 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                 </div>
               )}
 
-              {sentInfo && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                  {sentInfo}
+              {/* Opciones rápidas sin contraseña */}
+              <div className="space-y-2.5">
+                {clientInfo.googleEnabled && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={Boolean(busyAction)}
+                    onClick={handleGoogleContinue}
+                    className="w-full h-10 bg-white hover:bg-slate-50 border-slate-200 text-slate-800 font-semibold rounded-xl text-sm flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0"
+                  >
+                    <GoogleLogoSvg className="w-4 h-4 shrink-0" />
+                    <span>
+                      {busyAction === 'google' ? 'Conectando con Google...' : 'Continuar con Google'}
+                    </span>
+                  </Button>
+                )}
+
+                {webAuthnSupported && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={Boolean(busyAction)}
+                    onClick={handlePasskeyLogin}
+                    className="w-full h-10 bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800 font-semibold rounded-xl text-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  >
+                    <Fingerprint className="w-4 h-4 text-[#164e43] shrink-0" />
+                    <span>
+                      {busyAction === 'passkey_login'
+                        ? 'Verificando Passkey...'
+                        : 'Entrar con Passkey (Huella / Face ID)'}
+                    </span>
+                  </Button>
+                )}
+              </div>
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="mx-3 text-[11px] font-medium text-slate-400 whitespace-nowrap">
+                  o usa tu correo o WhatsApp
+                </span>
+                <div className="flex-grow border-t border-slate-200" />
+              </div>
+
+              {/* Selector Iniciar sesión / Crear cuenta */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setFormError(null);
+                  }}
+                  className={`py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    authMode === 'login'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Iniciar sesión
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setFormError(null);
+                  }}
+                  className={`py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    authMode === 'register'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Crear cuenta
+                </button>
+              </div>
+
+              <form onSubmit={handlePasswordSubmit} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="oauth-identifier" className="text-xs font-semibold text-slate-700">
+                    Correo o número de WhatsApp
+                  </Label>
+                  <Input
+                    id="oauth-identifier"
+                    type="text"
+                    autoComplete="username webauthn"
+                    placeholder="tucorreo@ejemplo.com o +51 999 888 777"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    required
+                    className="h-10 text-sm"
+                  />
                 </div>
-              )}
 
-              {step === 'destination' ? (
-                <form onSubmit={handleSendOtp} className="space-y-3.5">
+                {authMode === 'register' && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="oauth-dest" className="text-xs font-semibold text-slate-700">
-                      {channel === 'whatsapp' ? 'Número de WhatsApp' : 'Correo electrónico'}
+                    <Label htmlFor="oauth-fullname" className="text-xs font-semibold text-slate-700">
+                      Tu nombre completo
                     </Label>
                     <Input
-                      id="oauth-dest"
-                      type={channel === 'whatsapp' ? 'tel' : 'email'}
-                      placeholder={
-                        channel === 'whatsapp' ? '+51 999 888 777' : 'tucorreo@ejemplo.com'
-                      }
-                      value={destination}
-                      onChange={(e) => setDestination(e.target.value)}
-                      required
-                      className="h-10 text-sm"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="oauth-name" className="text-xs font-semibold text-slate-700">
-                      Tu nombre (opcional si ya tienes cuenta)
-                    </Label>
-                    <Input
-                      id="oauth-name"
+                      id="oauth-fullname"
                       type="text"
+                      autoComplete="name"
                       placeholder="Ej. María García"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       className="h-10 text-sm"
                     />
                   </div>
+                )}
 
-                  <Button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full h-10 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm"
-                  >
-                    {submitting ? 'Enviando código...' : 'Enviar código de verificación'}
-                  </Button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyAndAuthorize} className="space-y-3.5">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="oauth-code" className="text-xs font-semibold text-slate-700">
-                      Código de 6 dígitos
-                    </Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="oauth-password" className="text-xs font-semibold text-slate-700">
+                    Contraseña
+                  </Label>
+                  <div className="relative">
                     <Input
-                      id="oauth-code"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="000000"
-                      value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      id="oauth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                      placeholder={authMode === 'register' ? 'Mínimo 8 caracteres' : '••••••••'}
+                      minLength={authMode === 'register' ? 8 : 1}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
                       required
-                      autoFocus
-                      className="h-11 text-center text-lg font-mono tracking-[0.35em]"
+                      className="h-10 text-sm pr-10"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-700"
+                    >
+                      {showPassword ? (
+                        <IoEyeOffOutline className="w-4 h-4" />
+                      ) : (
+                        <IoEyeOutline className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
+                </div>
 
-                  <Button
-                    type="submit"
-                    disabled={submitting || code.length < 6}
-                    className="w-full h-10 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm"
-                  >
-                    {submitting ? 'Autorizando...' : `Continuar a ${clientInfo.store.businessName}`}
-                  </Button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep('destination');
-                      setCode('');
-                      setFormError(null);
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 py-1"
-                  >
-                    <IoArrowBackOutline className="w-3.5 h-3.5" />
-                    Cambiar número o correo
-                  </button>
-                </form>
-              )}
+                <Button
+                  type="submit"
+                  disabled={Boolean(busyAction)}
+                  className="w-full h-10 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm whitespace-nowrap shrink-0"
+                >
+                  {busyAction === 'password'
+                    ? 'Verificando...'
+                    : authMode === 'register'
+                      ? 'Crear cuenta y continuar'
+                      : `Continuar a ${clientInfo.store.businessName}`}
+                </Button>
+              </form>
 
               <div className="pt-2 border-t border-slate-100 flex items-center justify-start">
                 <button

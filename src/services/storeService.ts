@@ -1024,12 +1024,19 @@ export async function signInWithGoogleOAuth(): Promise<GoogleOAuthResult> {
     // Opción B (directa): si GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET están configurados en el servidor,
     // Google muestra el dominio propio en la pantalla de consentimiento y autentica en Supabase vía signInWithIdToken.
     try {
+      if (typeof window !== 'undefined') {
+        const nextParam = new URLSearchParams(window.location.search).get('next') || '';
+        if (nextParam.startsWith('/mcp/oauth/authorize')) {
+          window.sessionStorage?.setItem('lidini_pending_mcp_oauth_next', nextParam);
+        }
+      }
       const startRes = await fetch('/api/auth/google/start', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+          isPopup: inIframe,
         }),
         signal: AbortSignal.timeout(8000),
       });

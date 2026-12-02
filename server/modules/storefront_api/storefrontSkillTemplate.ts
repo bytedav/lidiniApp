@@ -134,26 +134,36 @@ export function createLidiniClient(opts: LidiniClientOptions) {
       getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
     },
     auth: {
-      sendOtp: (channel: 'whatsapp' | 'email', destination: string) =>
-        request('/auth/otp/send', {
+      registerWithPassword: async (params: {
+        identifier: string;
+        password: string;
+        fullName?: string;
+      }) => {
+        const data = await request('/auth/password/register', {
           method: 'POST',
-          body: JSON.stringify({ channel, destination }),
-        }),
-      verifyOtp: async (
-        channel: 'whatsapp' | 'email',
-        destination: string,
-        code: string,
-        fullName?: string
-      ) => {
-        const data = await request('/auth/otp/verify', {
-          method: 'POST',
-          body: JSON.stringify({ channel, destination, code, fullName }),
+          body: JSON.stringify(params),
         });
         if (data?.accessToken && data?.refreshToken) {
           writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
         }
         return data;
       },
+      loginWithPassword: async (identifier: string, password: string) => {
+        const data = await request('/auth/password/login', {
+          method: 'POST',
+          body: JSON.stringify({ identifier, password }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      setPassword: (newPassword: string, currentPassword?: string) =>
+        request('/auth/password/set', {
+          method: 'POST',
+          auth: true,
+          body: JSON.stringify({ newPassword, currentPassword }),
+        }),
       loginWithGoogleIdToken: async (idToken: string) => {
         const data = await request('/auth/google', {
           method: 'POST',
@@ -319,12 +329,12 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 - \`GET /api/storefront/v1/products/:id\`
 
 ### Autenticación del Comprador
-- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: "whatsapp" | "email", destination }\`
-- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\`
-- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\`
+- OAuth PKCE (recomendado — incluye **Google, Passkeys / Face ID y correo/teléfono + contraseña** sin registrar tu dominio en Google): redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
+- \`POST /api/storefront/v1/auth/password/register\` → \`{ identifier, password, fullName? }\`
+- \`POST /api/storefront/v1/auth/password/login\` → \`{ identifier, password }\`
+- \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* → \`{ newPassword, currentPassword? }\`
 - \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\`
 - \`POST /api/storefront/v1/auth/logout\` → \`{ refreshToken? }\`
-- OAuth PKCE: redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
 
 ### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
 - \`GET | PATCH /api/storefront/v1/me\`

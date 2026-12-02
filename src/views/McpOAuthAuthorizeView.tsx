@@ -10,7 +10,11 @@ import {
   IoStorefrontOutline,
 } from '../components/Icons';
 import { fetchWithAuthRetry } from '../services/storeService';
-import { buildLoginWithNextUrl, MCP_OAUTH_AUTHORIZE_PATH } from '../routing/dashboardRoutes';
+import {
+  buildLoginWithNextUrl,
+  MCP_OAUTH_AUTHORIZE_PATH,
+  savePendingMcpOAuthNext,
+} from '../routing/dashboardRoutes';
 
 interface McpClientSummary {
   clientId: string;
@@ -202,6 +206,7 @@ export const McpOAuthAuthorizeView: React.FC<{
 
   const handleGoToLogin = () => {
     const nextFull = `${MCP_OAUTH_AUTHORIZE_PATH}${params.fullSearch}`;
+    savePendingMcpOAuthNext(nextFull);
     if (onNavigateToLogin) {
       onNavigateToLogin(nextFull);
       return;

@@ -86,8 +86,9 @@ function verifyEnvelope<T extends Record<string, unknown>>(
 function verifyPkceS256(codeVerifier: string, codeChallenge: string): boolean {
   if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
   const computed = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  const normalizedChallenge = codeChallenge.replace(/=+$/, '');
   const a = Buffer.from(computed, 'utf8');
-  const b = Buffer.from(codeChallenge, 'utf8');
+  const b = Buffer.from(normalizedChallenge, 'utf8');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 

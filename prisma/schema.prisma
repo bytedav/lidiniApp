@@ -1960,22 +1960,45 @@ enum CustomerOtpChannel {
 
 /// GLOBAL (identidad única de comprador final; acceso exclusivo backend).
 model CustomerAccount {
-  id              String              @id @default(dbgenerated("(gen_random_uuid())::text"))
-  phone           String?             @unique
-  phoneVerifiedAt DateTime?           @db.Timestamptz(6)
-  emailNormalized String?             @unique
-  emailVerifiedAt DateTime?           @db.Timestamptz(6)
-  googleSub       String?             @unique
-  fullName        String              @default("")
-  avatarUrl       String?
-  createdAt       DateTime            @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
-  addresses       CustomerAddress[]
-  sessions        CustomerSession[]
-  storeCustomers  StoreCustomer[]
-  oauthCodes      CustomerOAuthCode[]
+  id                String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  phone             String?             @unique
+  phoneVerifiedAt   DateTime?           @db.Timestamptz(6)
+  emailNormalized   String?             @unique
+  emailVerifiedAt   DateTime?           @db.Timestamptz(6)
+  googleSub         String?             @unique
+  passwordHash      String?
+  passwordUpdatedAt DateTime?           @db.Timestamptz(6)
+  fullName          String              @default("")
+  avatarUrl         String?
+  createdAt         DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  addresses         CustomerAddress[]
+  sessions          CustomerSession[]
+  storeCustomers    StoreCustomer[]
+  oauthCodes        CustomerOAuthCode[]
+  passkeys          CustomerPasskey[]
 
   @@map("customer_accounts")
+}
+
+/// GLOBAL (credenciales WebAuthn / Passkey por comprador; acceso exclusivo backend).
+model CustomerPasskey {
+  id                String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  customerAccountId String
+  credentialId      String          @unique
+  publicKey         Bytes
+  counter           BigInt          @default(0)
+  deviceType        String          @default("singleDevice")
+  backedUp          Boolean         @default(false)
+  transports        String[]        @default([])
+  rpId              String
+  friendlyName      String          @default("")
+  lastUsedAt        DateTime?       @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(6)
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([customerAccountId])
+  @@map("customer_passkeys")
 }
 
 /// GLOBAL (vía CustomerAccount; acceso exclusivo backend).

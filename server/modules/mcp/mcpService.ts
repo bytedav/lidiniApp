@@ -32,7 +32,7 @@ import {
 } from './mcpSchemas';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
-const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 export interface McpStoreContext {
   id: string;
@@ -415,12 +415,12 @@ export async function executeMcpTool(
         { method: 'GET', path: '/api/storefront/v1/store', auth: 'pk_live_' },
         { method: 'GET', path: '/api/storefront/v1/products', auth: 'pk_live_', query: ['category', 'search', 'featured'] },
         { method: 'GET', path: '/api/storefront/v1/products/:id', auth: 'pk_live_' },
-        { method: 'POST', path: '/api/storefront/v1/auth/otp/send', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string' } },
-        { method: 'POST', path: '/api/storefront/v1/auth/otp/verify', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string', code: '6 digits', fullName: 'string?' } },
-        { method: 'POST', path: '/api/storefront/v1/auth/google', auth: 'pk_live_', body: { idToken: 'string' } },
+        { method: 'POST', path: '/api/storefront/v1/auth/password/register', auth: 'pk_live_', body: { identifier: 'email | phone', password: 'string (min 8)', fullName: 'string?' } },
+        { method: 'POST', path: '/api/storefront/v1/auth/password/login', auth: 'pk_live_', body: { identifier: 'email | phone', password: 'string' } },
+        { method: 'POST', path: '/api/storefront/v1/auth/password/set', auth: 'pk_live_ + Bearer customerJwt', body: { newPassword: 'string (min 8)', currentPassword: 'string?' } },
         { method: 'POST', path: '/api/storefront/v1/auth/refresh', auth: 'pk_live_', body: { refreshToken: 'string' } },
         { method: 'POST', path: '/api/storefront/v1/auth/logout', auth: 'pk_live_', body: { refreshToken: 'string?' } },
-        { method: 'POST', path: '/api/storefront/v1/oauth/token', auth: 'PKCE', body: { grant_type: 'authorization_code', code: 'string', code_verifier: 'string', client_id: 'pk_live_...', redirect_uri: 'url' } },
+        { method: 'POST', path: '/api/storefront/v1/oauth/token', auth: 'PKCE (Google, Passkeys, Contraseña)', body: { grant_type: 'authorization_code', code: 'string', code_verifier: 'string', client_id: 'pk_live_...', redirect_uri: 'url' } },
         { method: 'GET', path: '/api/storefront/v1/me', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'PATCH', path: '/api/storefront/v1/me', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'GET', path: '/api/storefront/v1/me/addresses', auth: 'pk_live_ + Bearer customerJwt' },

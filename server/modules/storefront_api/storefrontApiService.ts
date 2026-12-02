@@ -1,6 +1,16 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response, NextFunction } from 'express';
+import { LRUCache } from 'lru-cache';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJSON,
+  type AuthenticatorTransport,
+  type RegistrationResponseJSON,
+} from '@simplewebauthn/server';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
 import { createFullOrder } from '../orders/ordersService';
@@ -10,13 +20,20 @@ import {
 } from '../store_settings';
 import {
   consumeCustomerOAuthCodeAtomicInRepo,
+  countCustomerPasskeysInRepo,
+  createCustomerAccountWithPasswordInRepo,
   createCustomerAddressInRepo,
   createCustomerOAuthCodeInRepo,
+  createCustomerPasskeyInRepo,
   createCustomerSessionInRepo,
   createOtpChallengeInRepo,
   deleteCustomerAddressInRepo,
+  deleteCustomerPasskeyInRepo,
   ensureStoreCustomerLinkedInRepo,
+  findCustomerAccountByIdInRepo,
+  findCustomerAccountByIdentifierInRepo,
   findCustomerOrderByIdForStoreInRepo,
+  findCustomerPasskeyByCredentialIdInRepo,
   findCustomerProfileInRepo,
   findPublishableApiKeyInRepo,
   findStoreChatbotInstanceInRepo,
@@ -24,11 +41,14 @@ import {
   invalidateOtpChallengeInRepo,
   listCustomerAddressesInRepo,
   listCustomerOrdersForStoreInRepo,
+  listCustomerPasskeysInRepo,
   listStorefrontProductsInRepo,
   revokeCustomerSessionByHashInRepo,
   rotateCustomerSessionAtomicInRepo,
   touchApiKeyLastUsedInRepo,
+  updateCustomerAccountPasswordInRepo,
   updateCustomerAddressInRepo,
+  updateCustomerPasskeyCounterInRepo,
   updateCustomerProfileInRepo,
   upsertCustomerAccountFromAuthInRepo,
   verifyAndConsumeOtpChallengeAtomicInRepo,
@@ -1352,9 +1372,555 @@ export async function exchangeCustomerOAuthCode(
   };
 }
 
+export function hashCustomerPassword(password: string): string {
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$16384$8$1$${salt.toString('base64url')}$${derived.toString('base64url')}`;
+}
+
+const DUMMY_CUSTOMER_PASSWORD_HASH = hashCustomerPassword('lidini-timing-guard-placeholder');
+
+export function verifyCustomerPassword(password: string, storedHash: string | null | undefined): boolean {
+  try {
+    if (!storedHash || !storedHash.startsWith('scrypt$')) {
+      // Ejecutar scrypt dummy para igualar tiempo de respuesta
+      const [, nStr, rStr, pStr, saltStr, hashStr] = DUMMY_CUSTOMER_PASSWORD_HASH.split('$');
+      const salt = Buffer.from(saltStr, 'base64url');
+      const expected = Buffer.from(hashStr, 'base64url');
+      crypto.scryptSync(password, salt, expected.length, {
+        N: Number(nStr),
+        r: Number(rStr),
+        p: Number(pStr),
+      });
+      return false;
+    }
+    const parts = storedHash.split('$');
+    if (parts.length !== 6) return false;
+    const [, nStr, rStr, pStr, saltStr, hashStr] = parts;
+    const N = Number(nStr);
+    const r = Number(rStr);
+    const p = Number(pStr);
+    if (!N || !r || !p) return false;
+    const salt = Buffer.from(saltStr, 'base64url');
+    const expected = Buffer.from(hashStr, 'base64url');
+    const actual = crypto.scryptSync(password, salt, expected.length, { N, r, p });
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function parseCustomerIdentifier(raw: string):
+  | { ok: true; kind: 'email'; emailNormalized: string }
+  | { ok: true; kind: 'phone'; phone: string }
+  | { ok: false; error: string } {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Ingresa tu correo electrónico o número de WhatsApp.' };
+  }
+  if (trimmed.includes('@')) {
+    const emailNormalized = normalizeEmailDestination(trimmed);
+    if (!emailNormalized) {
+      return { ok: false, error: 'Ingresa un correo electrónico válido.' };
+    }
+    return { ok: true, kind: 'email', emailNormalized };
+  }
+  const phone = normalizePhoneE164(trimmed);
+  if (!phone) {
+    return {
+      ok: false,
+      error: 'Ingresa un correo electrónico válido o un número de WhatsApp con código de país (ej. +51999888777).',
+    };
+  }
+  return { ok: true, kind: 'phone', phone };
+}
+
+export async function registerCustomerAccountWithPassword(
+  prisma: PrismaClient,
+  params: {
+    store: StorefrontStoreContext;
+    identifier: string;
+    password: string;
+    fullName?: string;
+    req: Request;
+  }
+): Promise<{
+  status: number;
+  body: Record<string, any>;
+  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
+}> {
+  const ipCheck = storefrontAuthLimiter.check(`pwd:reg:ip:${getClientIp(params.req)}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: 'Demasiados intentos. Espera unos segundos.' },
+    };
+  }
+
+  const parsedId = parseCustomerIdentifier(params.identifier);
+  if (!parsedId.ok) {
+    return { status: 400, body: { success: false, error: parsedId.error } };
+  }
+
+  const passwordHash = hashCustomerPassword(params.password);
+  const created = await createCustomerAccountWithPasswordInRepo(prisma, {
+    ...(parsedId.kind === 'email'
+      ? { emailNormalized: parsedId.emailNormalized }
+      : { phone: parsedId.phone }),
+    passwordHash,
+    fullName: params.fullName,
+  });
+
+  if (created.conflict) {
+    return {
+      status: 409,
+      body: {
+        success: false,
+        error: created.hasPassword
+          ? 'Ya existe una cuenta con ese correo o teléfono. Inicia sesión con tu contraseña.'
+          : 'Ya existe una cuenta asociada a ese correo o teléfono. Inicia sesión con Google o Passkey.',
+      },
+    };
+  }
+
+  return {
+    status: 201,
+    account: created.account,
+    body: { success: true },
+  };
+}
+
+export async function authenticateCustomerWithPassword(
+  prisma: PrismaClient,
+  params: {
+    identifier: string;
+    password: string;
+    req: Request;
+  }
+): Promise<{
+  status: number;
+  body: Record<string, any>;
+  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
+}> {
+  const ip = getClientIp(params.req);
+  const ipCheck = storefrontAuthLimiter.check(`pwd:login:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: 'Demasiados intentos. Espera unos segundos.' },
+    };
+  }
+
+  const parsedId = parseCustomerIdentifier(params.identifier);
+  if (!parsedId.ok) {
+    return { status: 400, body: { success: false, error: parsedId.error } };
+  }
+
+  const destKey = parsedId.kind === 'email' ? parsedId.emailNormalized : parsedId.phone;
+  const destCheck = storefrontAuthLimiter.check(`pwd:login:dest:${destKey}`);
+  if (!destCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: 'Demasiados intentos para esta cuenta. Espera un minuto.' },
+    };
+  }
+
+  const account = await findCustomerAccountByIdentifierInRepo(
+    prisma,
+    parsedId.kind === 'email'
+      ? { emailNormalized: parsedId.emailNormalized }
+      : { phone: parsedId.phone }
+  );
+
+  const valid = verifyCustomerPassword(params.password, account?.passwordHash);
+  if (!account || !valid) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error:
+          'Correo/teléfono o contraseña incorrectos. Si creaste tu cuenta con Google o Passkey, usa esa opción.',
+      },
+    };
+  }
+
+  return {
+    status: 200,
+    account,
+    body: { success: true },
+  };
+}
+
+export async function setCustomerAccountPassword(
+  prisma: PrismaClient,
+  params: {
+    customerAccountId: string;
+    currentPassword?: string;
+    newPassword: string;
+  }
+): Promise<{ status: number; body: Record<string, any> }> {
+  const account = await findCustomerAccountByIdInRepo(prisma, params.customerAccountId);
+  if (!account) {
+    return { status: 404, body: { success: false, error: 'Cuenta de comprador no encontrada.' } };
+  }
+  if (account.passwordHash) {
+    if (!params.currentPassword || !verifyCustomerPassword(params.currentPassword, account.passwordHash)) {
+      return { status: 401, body: { success: false, error: 'La contraseña actual es incorrecta.' } };
+    }
+  }
+  const newHash = hashCustomerPassword(params.newPassword);
+  await updateCustomerAccountPasswordInRepo(prisma, account.id, newHash);
+  return { status: 200, body: { success: true } };
+}
+
+export function issuePasskeySetupToken(customerAccountId: string, storeId: string): string {
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: customerAccountId,
+      sid: storeId,
+      purpose: 'passkey_setup',
+      exp: Math.floor(Date.now() / 1000) + 5 * 60,
+    })
+  );
+  const sig = base64UrlEncode(
+    crypto.createHmac('sha256', getCustomerJwtSecret()).update(`pksetup:${payload}`).digest()
+  );
+  return `${payload}.${sig}`;
+}
+
+export function verifyPasskeySetupToken(
+  token: string
+): { customerAccountId: string; storeId: string } | null {
+  try {
+    const parts = String(token || '').trim().split('.');
+    if (parts.length !== 2) return null;
+    const [payloadB64, sigB64] = parts;
+    if (!payloadB64 || !sigB64) return null;
+    const expectedSig = base64UrlEncode(
+      crypto.createHmac('sha256', getCustomerJwtSecret()).update(`pksetup:${payloadB64}`).digest()
+    );
+    const a = Buffer.from(sigB64, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(base64UrlDecode(payloadB64).toString('utf8'));
+    if (payload?.purpose !== 'passkey_setup') return null;
+    if (typeof payload?.exp !== 'number' || payload.exp <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    if (!payload?.sub || !payload?.sid) return null;
+    return { customerAccountId: String(payload.sub), storeId: String(payload.sid) };
+  } catch {
+    return null;
+  }
+}
+
+interface WebAuthnChallengeEntry {
+  challenge: string;
+  kind: 'register' | 'login';
+  rpID: string;
+  expectedOrigin: string;
+  storeId: string;
+  customerAccountId?: string;
+}
+
+const webAuthnChallengeStore = new LRUCache<string, WebAuthnChallengeEntry>({
+  max: 5000,
+  ttl: 5 * 60 * 1000,
+});
+
+export function resolveWebAuthnRpAndOrigin(req: Request): {
+  rpID: string;
+  expectedOrigin: string;
+} {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = forwardedProto === 'https' || req.secure ? 'https' : 'http';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+
+  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
+    const effectiveProto = isLocal ? proto : forwardedProto || 'https';
+    const parsed = new URL(`${effectiveProto}://${rawHost}`);
+    return {
+      rpID: parsed.hostname,
+      expectedOrigin: parsed.origin,
+    };
+  }
+
+  const appUrlRaw = String(process.env.APP_URL || '').trim();
+  if (appUrlRaw) {
+    try {
+      const parsed = new URL(appUrlRaw);
+      return { rpID: parsed.hostname, expectedOrigin: parsed.origin };
+    } catch {
+      // fallback
+    }
+  }
+
+  return {
+    rpID: 'localhost',
+    expectedOrigin: `http://localhost:${process.env.PORT || 3000}`,
+  };
+}
+
+export async function beginPasskeyAuthenticationForOAuth(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    identifier?: string;
+    req: Request;
+  }
+) {
+  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
+  let allowCredentials: { id: string; transports?: AuthenticatorTransport[] }[] | undefined;
+
+  if (params.identifier && params.identifier.trim()) {
+    const parsedId = parseCustomerIdentifier(params.identifier);
+    if (parsedId.ok) {
+      const acc = await findCustomerAccountByIdentifierInRepo(
+        prisma,
+        parsedId.kind === 'email'
+          ? { emailNormalized: parsedId.emailNormalized }
+          : { phone: parsedId.phone }
+      );
+      if (acc) {
+        const keys = await listCustomerPasskeysInRepo(prisma, acc.id);
+        const matching = keys.filter((k) => k.rpId === rpID);
+        if (matching.length > 0) {
+          allowCredentials = matching.map((k) => ({
+            id: k.credentialId,
+            transports: (k.transports || []) as AuthenticatorTransport[],
+          }));
+        }
+      }
+    }
+  }
+
+  const options = await generateAuthenticationOptions({
+    rpID,
+    allowCredentials,
+    userVerification: 'preferred',
+    timeout: 60_000,
+  });
+
+  const challengeId = crypto.randomBytes(24).toString('base64url');
+  webAuthnChallengeStore.set(challengeId, {
+    challenge: options.challenge,
+    kind: 'login',
+    rpID,
+    expectedOrigin,
+    storeId: params.storeId,
+  });
+
+  return { challengeId, options };
+}
+
+export async function verifyPasskeyAuthenticationForOAuth(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    challengeId: string;
+    credential: Record<string, any>;
+    req: Request;
+  }
+): Promise<
+  | {
+      ok: true;
+      account: {
+        id: string;
+        phone: string | null;
+        emailNormalized: string | null;
+        fullName: string;
+        avatarUrl: string | null;
+      };
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const entry = webAuthnChallengeStore.get(params.challengeId);
+  webAuthnChallengeStore.delete(params.challengeId);
+
+  if (!entry || entry.kind !== 'login' || entry.storeId !== params.storeId) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'El desafío de Passkey expiró o no es válido. Inténtalo nuevamente.',
+    };
+  }
+
+  const credentialId = String(params.credential?.id || '').trim();
+  if (!credentialId) {
+    return { ok: false, status: 400, error: 'Credencial Passkey inválida.' };
+  }
+
+  const passkeyRow = await findCustomerPasskeyByCredentialIdInRepo(prisma, credentialId);
+  if (!passkeyRow || !passkeyRow.customerAccount) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'No encontramos una cuenta asociada a este Passkey en este dominio.',
+    };
+  }
+
+  try {
+    const verification = await verifyAuthenticationResponse({
+      response: params.credential as AuthenticationResponseJSON,
+      expectedChallenge: entry.challenge,
+      expectedOrigin: entry.expectedOrigin,
+      expectedRPID: entry.rpID,
+      credential: {
+        id: passkeyRow.credentialId,
+        publicKey: new Uint8Array(passkeyRow.publicKey),
+        counter: Number(passkeyRow.counter),
+        transports: (passkeyRow.transports || []) as AuthenticatorTransport[],
+      },
+      requireUserVerification: false,
+    });
+
+    if (!verification.verified) {
+      return { ok: false, status: 401, error: 'No se pudo verificar tu Passkey.' };
+    }
+
+    await updateCustomerPasskeyCounterInRepo(
+      prisma,
+      passkeyRow.id,
+      verification.authenticationInfo.newCounter
+    );
+
+    return { ok: true, account: passkeyRow.customerAccount };
+  } catch (err: any) {
+    return {
+      ok: false,
+      status: 401,
+      error: err?.message ? 'No se pudo verificar el Passkey del dispositivo.' : 'Verificación Passkey fallida.',
+    };
+  }
+}
+
+export async function beginPasskeyRegistration(
+  prisma: PrismaClient,
+  params: {
+    customerAccountId: string;
+    storeId: string;
+    req: Request;
+  }
+) {
+  const account = await findCustomerAccountByIdInRepo(prisma, params.customerAccountId);
+  if (!account) return null;
+
+  const { rpID, expectedOrigin } = resolveWebAuthnRpAndOrigin(params.req);
+  const existingKeys = await listCustomerPasskeysInRepo(prisma, account.id);
+  const userName = account.emailNormalized || account.phone || `comprador-${account.id.slice(0, 8)}`;
+  const userDisplayName = account.fullName?.trim() || userName;
+
+  const options = await generateRegistrationOptions({
+    rpName: 'Lidini',
+    rpID,
+    userID: new TextEncoder().encode(account.id),
+    userName,
+    userDisplayName,
+    timeout: 60_000,
+    attestationType: 'none',
+    excludeCredentials: existingKeys
+      .filter((k) => k.rpId === rpID)
+      .map((k) => ({
+        id: k.credentialId,
+        transports: (k.transports || []) as AuthenticatorTransport[],
+      })),
+    authenticatorSelection: {
+      residentKey: 'required',
+      requireResidentKey: true,
+      userVerification: 'preferred',
+    },
+  });
+
+  const challengeId = crypto.randomBytes(24).toString('base64url');
+  webAuthnChallengeStore.set(challengeId, {
+    challenge: options.challenge,
+    kind: 'register',
+    rpID,
+    expectedOrigin,
+    storeId: params.storeId,
+    customerAccountId: account.id,
+  });
+
+  return { challengeId, options };
+}
+
+export async function verifyPasskeyRegistration(
+  prisma: PrismaClient,
+  params: {
+    customerAccountId: string;
+    storeId: string;
+    challengeId: string;
+    credential: Record<string, any>;
+    friendlyName?: string;
+  }
+): Promise<
+  | { ok: true; passkey: any }
+  | { ok: false; status: number; error: string }
+> {
+  const entry = webAuthnChallengeStore.get(params.challengeId);
+  webAuthnChallengeStore.delete(params.challengeId);
+
+  if (
+    !entry ||
+    entry.kind !== 'register' ||
+    entry.customerAccountId !== params.customerAccountId ||
+    entry.storeId !== params.storeId
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'El registro de Passkey expiró o no es válido. Intenta nuevamente.',
+    };
+  }
+
+  try {
+    const verification = await verifyRegistrationResponse({
+      response: params.credential as RegistrationResponseJSON,
+      expectedChallenge: entry.challenge,
+      expectedOrigin: entry.expectedOrigin,
+      expectedRPID: entry.rpID,
+      requireUserVerification: false,
+    });
+
+    if (!verification.verified || !verification.registrationInfo) {
+      return { ok: false, status: 400, error: 'No se pudo validar el Passkey.' };
+    }
+
+    const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+    const saved = await createCustomerPasskeyInRepo(prisma, {
+      customerAccountId: params.customerAccountId,
+      credentialId: credential.id,
+      publicKey: Buffer.from(credential.publicKey),
+      counter: credential.counter,
+      deviceType: credentialDeviceType,
+      backedUp: credentialBackedUp,
+      transports: (credential.transports || []) as string[],
+      rpId: entry.rpID,
+      friendlyName: params.friendlyName || 'Este dispositivo',
+    });
+
+    return { ok: true, passkey: saved };
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      error: 'No se pudo registrar el Passkey en este dispositivo.',
+    };
+  }
+}
+
 export {
+  countCustomerPasskeysInRepo,
   createCustomerAddressInRepo,
   deleteCustomerAddressInRepo,
+  deleteCustomerPasskeyInRepo,
   listCustomerAddressesInRepo,
+  listCustomerPasskeysInRepo,
   updateCustomerAddressInRepo,
 };

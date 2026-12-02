@@ -1028,17 +1028,15 @@ export function extractSafeAdminNext(search: string): {
 }
 
 export const MCP_OAUTH_AUTHORIZE_PATH = '/mcp/oauth/authorize';
+const PENDING_MCP_OAUTH_NEXT_KEY = 'lidini_pending_mcp_oauth_next';
 
-export function extractSafeMcpOAuthNext(search: string): {
+function parseSafeMcpOAuthTarget(rawTarget: string | null | undefined): {
   path: string;
   search: string;
   fullUrl: string;
 } | null {
-  if (!search) return null;
-  const params = new URLSearchParams(search);
-  const rawNext = params.get('next');
-  if (!rawNext) return null;
-  const trimmed = rawNext.trim();
+  if (!rawTarget) return null;
+  const trimmed = rawTarget.trim();
   if (!trimmed.startsWith(MCP_OAUTH_AUTHORIZE_PATH) || trimmed.startsWith('//')) {
     return null;
   }
@@ -1061,6 +1059,55 @@ export function extractSafeMcpOAuthNext(search: string): {
   } catch {
     return null;
   }
+}
+
+export function extractSafeMcpOAuthNext(search: string): {
+  path: string;
+  search: string;
+  fullUrl: string;
+} | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  return parseSafeMcpOAuthTarget(params.get('next'));
+}
+
+export function savePendingMcpOAuthNext(fullUrl: string | null | undefined): void {
+  if (typeof window === 'undefined') return;
+  const parsed = parseSafeMcpOAuthTarget(fullUrl);
+  if (!parsed) return;
+  try {
+    window.sessionStorage?.setItem(PENDING_MCP_OAUTH_NEXT_KEY, parsed.fullUrl);
+  } catch {}
+}
+
+export function peekPendingMcpOAuthNext(): {
+  path: string;
+  search: string;
+  fullUrl: string;
+} | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return parseSafeMcpOAuthTarget(window.sessionStorage?.getItem(PENDING_MCP_OAUTH_NEXT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingMcpOAuthNext(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.removeItem(PENDING_MCP_OAUTH_NEXT_KEY);
+  } catch {}
+}
+
+export function consumePendingMcpOAuthNext(): {
+  path: string;
+  search: string;
+  fullUrl: string;
+} | null {
+  const parsed = peekPendingMcpOAuthNext();
+  if (parsed) clearPendingMcpOAuthNext();
+  return parsed;
 }
 
 export function isPlainLeftClick(e: React.MouseEvent): boolean {
