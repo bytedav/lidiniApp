@@ -45,6 +45,15 @@ import {
   upsertUserProfileOnSignup,
 } from './authRepo';
 import { verifyStoreInviteToken } from './inviteToken';
+import {
+  ADMIN_SESSION_COOKIE,
+  APP_SESSION_COOKIE,
+  clearHostOnlyCookie,
+  insertOAuthAuditLogInRepo,
+  isAdminSessionReauthFresh,
+  parseHostGroupFromReq,
+  readLocalOidcSessionFromReq,
+} from '../oidc/oidcService';
 
 // Cache en memoria de JWKS de Supabase Auth para verificar tokens JWT localmente (<1 ms, sin HTTPS)
 let cachedJwks: { keys: any[] } | null = null;
@@ -359,6 +368,54 @@ export function createExpressSupabaseClient(
 }
 
 export async function extractVerifiedUser(req: express.Request, res: express.Response) {
+  const hostCtx = parseHostGroupFromReq(req);
+
+  // En app.* y admin.*, las sesiones locales vienen de cookies host-only OIDC (sin leer la cookie del IdP)
+  if (hostCtx.group === 'admin') {
+    const adminOidc = readLocalOidcSessionFromReq(req, 'admin');
+    if (!adminOidc) return null;
+    (req as any).oidcSession = adminOidc;
+    (req as any).oidcGroup = 'admin';
+    return {
+      id: adminOidc.sub,
+      email: adminOidc.email,
+      user_metadata: { full_name: adminOidc.name },
+      app_metadata: { role: adminOidc.role },
+    };
+  }
+
+  if (hostCtx.group === 'app') {
+    const appOidc = readLocalOidcSessionFromReq(req, 'app');
+    if (appOidc) {
+      (req as any).oidcSession = appOidc;
+      (req as any).oidcGroup = 'app';
+      return {
+        id: appOidc.sub,
+        email: appOidc.email,
+        user_metadata: { full_name: appOidc.name },
+        app_metadata: { role: appOidc.role },
+      };
+    }
+    // En app.* puro no se aceptan cookies locales de Supabase sin flujo OIDC
+    return null;
+  }
+
+  if (hostCtx.group === 'preview') {
+    const previewAdmin = readLocalOidcSessionFromReq(req, 'admin');
+    const previewApp = readLocalOidcSessionFromReq(req, 'app');
+    const chosen = req.path.startsWith('/admin') ? previewAdmin : previewApp;
+    if (chosen) {
+      (req as any).oidcSession = chosen;
+      (req as any).oidcGroup = chosen === previewAdmin ? 'admin' : 'app';
+      return {
+        id: chosen.sub,
+        email: chosen.email,
+        user_metadata: { full_name: chosen.name },
+        app_metadata: { role: chosen.role },
+      };
+    }
+  }
+
   const hasAuthCookie = Object.keys(req.cookies || {}).some(
     (k) => k.startsWith('sb-') || k.includes('auth-token') || k.includes('supabase')
   );
@@ -499,11 +556,24 @@ export async function getVerifiedAdminUser(
   req: express.Request,
   res: express.Response
 ) {
+  const hostCtx = parseHostGroupFromReq(req);
   const user = (req as any)._authChecked
     ? (req as any).authUser
     : await extractVerifiedUser(req, res);
   if (!user) {
     return { authorized: false, error: 'No autenticado o sesión expirada', status: 401 };
+  }
+
+  const oidcSession = (req as any).oidcSession;
+  if (hostCtx.group === 'admin') {
+    if (!oidcSession || !isAdminSessionReauthFresh(oidcSession)) {
+      return {
+        authorized: false,
+        reauthRequired: true,
+        error: 'Se requiere verificación MFA y reautenticación reciente en accounts.lidini.com.',
+        status: 401,
+      };
+    }
   }
 
   const cleanEmail = (user.email || '').toLowerCase().trim();
@@ -521,9 +591,20 @@ export async function getVerifiedAdminUser(
   if (dbUser.role !== 'admin' && dbUser.role !== 'superadmin') {
     return {
       authorized: false,
-      error: 'Acceso denegado: Se requieren permisos de administrador',
+      error: 'Acceso denegado: Se requieren permisos de super_admin',
       status: 403,
     };
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    void insertOAuthAuditLogInRepo(prisma, {
+      actorUserId: dbUser.id,
+      action: `ADMIN_${req.method}_${req.path}`,
+      targetType: 'admin_route',
+      targetId: req.path,
+      ip: String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || ''),
+      userAgent: req.headers['user-agent'] || null,
+    });
   }
 
   return { authorized: true, user: dbUser };
@@ -2286,6 +2367,8 @@ export function logoutAuthSession(req: express.Request, res: express.Response) {
     });
     res.clearCookie(name, { path: '/' });
   }
+  clearHostOnlyCookie(req, res, APP_SESSION_COOKIE);
+  clearHostOnlyCookie(req, res, ADMIN_SESSION_COOKIE);
 }
 
 export async function getStoreAccessSummaryForAgent(prisma: PrismaClient, storeId: string) {

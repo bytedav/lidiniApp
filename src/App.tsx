@@ -258,6 +258,16 @@ const CajaView = React.lazy(() =>
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
+const AccountsGroupRoot = React.lazy(() =>
+  import('./groups/accounts/AccountsGroupRoot').then((m) => ({ default: m.AccountsGroupRoot }))
+);
+const AdminGroupRoot = React.lazy(() =>
+  import('./groups/admin/AdminGroupRoot').then((m) => ({ default: m.AdminGroupRoot }))
+);
+const AppOidcGate = React.lazy(() =>
+  import('./groups/app/AppOidcGate').then((m) => ({ default: m.AppOidcGate }))
+);
+import { buildOidcLoginRedirectHref, getClientHostGroup } from './lib/hostGroup';
 
 const getRouteScreen = (): AppScreen => {
   if (typeof window === 'undefined') return 'login';
@@ -333,7 +343,8 @@ const businessesSwrCache = createSessionSwrStore<BusinessesBootCache>('businesse
   maxEntries: 2,
 });
 
-export default function App() {
+function MainWorkspaceApp() {
+  const isStrictAppHost = getClientHostGroup() === 'app';
   const initialScreen = getRouteScreen();
   const hasHints = typeof window !== 'undefined' && !isAuthRedirect() && hasBrowserAuthHints();
   const [bootSnapshot] = useState(() =>
@@ -362,9 +373,10 @@ export default function App() {
   const canHydrateWelcome = Boolean(initialScreen === 'welcome' && bootSnapshot);
 
   const canRenderPublicImmediately =
-    initialScreen === 'signup' ||
-    initialScreen === 'oauth-authorize' ||
-    ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect());
+    !isStrictAppHost &&
+    (initialScreen === 'signup' ||
+      initialScreen === 'oauth-authorize' ||
+      ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect()));
 
   const [initialDash] = useState<DashboardRouteState | null>(() =>
     canHydrateDashboard ? stateFromPath(window.location.pathname) ?? getFallbackDashboardState() : null
@@ -1338,6 +1350,11 @@ export default function App() {
       return;
     }
     resetStoreState();
+    if (getClientHostGroup() === 'app') {
+      const targetFull = `${rawPath || '/'}${typeof window !== 'undefined' ? window.location.search : ''}`;
+      window.location.replace(buildOidcLoginRedirectHref('app', targetFull));
+      return;
+    }
     if (liveRoute === 'signup') {
       setScreen('signup');
       setCanonicalUrl('/signup');
@@ -2580,6 +2597,10 @@ export default function App() {
         await clearActiveSession();
       } catch {}
       setOauthPendingEmail(null);
+    }
+    if (getClientHostGroup() === 'app') {
+      window.location.assign(buildOidcLoginRedirectHref('app'));
+      return;
     }
     window.history.pushState(null, '', '/login');
     setScreen('login');
@@ -4434,15 +4455,18 @@ export default function App() {
           />
         )}
 
-        {screen === 'signup' && (
-          <SignupView
-            onSuccess={handleUserSignupSuccess}
-            onGoogleSuccess={handleLoginSuccess}
-            onNavigateToLogin={handleNavigateToLogin}
-            initialEmail={invitePreview?.invitedEmail || ''}
-            invitePreview={invitePreview}
-          />
-        )}
+        {screen === 'signup' &&
+          (isStrictAppHost ? (
+            <AppOidcGate />
+          ) : (
+            <SignupView
+              onSuccess={handleUserSignupSuccess}
+              onGoogleSuccess={handleLoginSuccess}
+              onNavigateToLogin={handleNavigateToLogin}
+              initialEmail={invitePreview?.invitedEmail || ''}
+              invitePreview={invitePreview}
+            />
+          ))}
 
         {screen === 'capture-phone' && (
           <CapturePhoneView
@@ -4554,23 +4578,32 @@ export default function App() {
           />
         )}
 
-        {screen === 'login' && (
-          <LoginView
-            onSuccess={handleLoginSuccess}
-            onAdminSuccess={handleAdminLoginSuccess}
-            onNavigateToSignup={handleNavigateToSignup}
-            initialEmail={invitePreview?.invitedEmail || ''}
-            invitePreview={invitePreview}
-            isPasswordRecoveryMode={isPasswordRecoveryMode}
-            onPasswordRecoveryFinished={() => {
-              // La sesión de recuperación/invitación ya está activa: se entra directo al panel
-              recoveryRef.current = false;
-              setIsPasswordRecoveryMode(false);
-              setAuthNotice({ type: 'success', text: 'Contraseña guardada. ¡Listo!' });
-              resolveRoute().catch(() => setScreen('login'));
-            }}
-          />
-        )}
+        {screen === 'login' &&
+          (isStrictAppHost ? (
+            <AppOidcGate
+              nextPath={
+                typeof window !== 'undefined'
+                  ? `${window.location.pathname}${window.location.search}`
+                  : '/dashboard/inicio'
+              }
+            />
+          ) : (
+            <LoginView
+              onSuccess={handleLoginSuccess}
+              onAdminSuccess={handleAdminLoginSuccess}
+              onNavigateToSignup={handleNavigateToSignup}
+              initialEmail={invitePreview?.invitedEmail || ''}
+              invitePreview={invitePreview}
+              isPasswordRecoveryMode={isPasswordRecoveryMode}
+              onPasswordRecoveryFinished={() => {
+                // La sesión de recuperación/invitación ya está activa: se entra directo al panel
+                recoveryRef.current = false;
+                setIsPasswordRecoveryMode(false);
+                setAuthNotice({ type: 'success', text: 'Contraseña guardada. ¡Listo!' });
+                resolveRoute().catch(() => setScreen('login'));
+              }}
+            />
+          ))}
       </Suspense>
 
       {authNotice && (
@@ -4775,4 +4808,23 @@ export default function App() {
       <AppUpdateBanner />
     </div>
   );
+}
+
+export default function App() {
+  const hostGroup = getClientHostGroup();
+  if (hostGroup === 'accounts') {
+    return (
+      <Suspense fallback={<AuthScreenSkeleton />}>
+        <AccountsGroupRoot />
+      </Suspense>
+    );
+  }
+  if (hostGroup === 'admin') {
+    return (
+      <Suspense fallback={<AdminShellSkeleton />}>
+        <AdminGroupRoot />
+      </Suspense>
+    );
+  }
+  return <MainWorkspaceApp />;
 }

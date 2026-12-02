@@ -14,6 +14,19 @@ import {
   verifyGoogleIdTokenForCustomer,
 } from '../storefront_api/storefrontApiService';
 
+import {
+  IDP_SESSION_COOKIE,
+  IDP_SESSION_TTL_MS,
+  createIdpSessionInRepo,
+  getRequestClientIp,
+  hashOidcToken,
+  insertOAuthAuditLogInRepo,
+  resolvePlatformUrlsForRequest,
+  setHostOnlyCookie,
+  validateRedirectToWhitelist,
+} from '../oidc/oidcService';
+import { generateRandomToken } from '../oidc/oidcCrypto';
+
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_CALLBACK_PATH = '/api/auth/google/callback';
@@ -30,11 +43,12 @@ export interface CustomerOAuthGoogleParams {
 }
 
 interface GoogleOAuthStateEntry {
-  purpose?: 'merchant' | 'customer_oauth';
+  purpose?: 'merchant' | 'customer_oauth' | 'idp_oidc';
   isPopup?: boolean;
   rawNonce: string;
   redirectUri: string;
   returnOrigin: string;
+  idpReturnPath?: string;
   customerOAuth?: CustomerOAuthGoogleParams;
   createdAt: number;
 }
@@ -137,17 +151,22 @@ function resolveOriginFromRequest(req: express.Request): string {
 
 function resolveGoogleRedirectAndReturnOrigin(
   req: express.Request,
-  clientOrigin?: string | null
+  clientOrigin?: string | null,
+  preferAccountsHost?: boolean
 ): { redirectUri: string; returnOrigin: string } {
   const reqOrigin = resolveOriginFromRequest(req);
   const reqParsed = parseSafeHttpOrigin(reqOrigin);
-  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL);
+  const urls = resolvePlatformUrlsForRequest(req);
+  const accountsParsed = parseSafeHttpOrigin(urls.accountsUrl);
+  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL || urls.appUrl);
   const clientParsed = parseSafeHttpOrigin(clientOrigin);
 
-  let returnOrigin = reqOrigin;
+  let returnOrigin = preferAccountsHost && accountsParsed ? accountsParsed.origin : reqOrigin;
   if (clientParsed) {
     const allowedHosts = new Set(
-      [reqParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
+      [reqParsed?.host, accountsParsed?.host, appUrlParsed?.host]
+        .filter(Boolean)
+        .map((h) => String(h).toLowerCase())
     );
     if (allowedHosts.has(clientParsed.host.toLowerCase())) {
       returnOrigin = clientParsed.origin;
@@ -159,6 +178,7 @@ function resolveGoogleRedirectAndReturnOrigin(
     !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
 
   if (
+    !preferAccountsHost &&
     configuredRedirect &&
     (!isPreviewOrLocal ||
       (reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase()))
@@ -169,8 +189,10 @@ function resolveGoogleRedirectAndReturnOrigin(
     };
   }
 
+  const callbackBase =
+    preferAccountsHost && accountsParsed ? accountsParsed.origin : returnOrigin;
   return {
-    redirectUri: `${returnOrigin.replace(/\/+$/, '')}${GOOGLE_CALLBACK_PATH}`,
+    redirectUri: `${callbackBase.replace(/\/+$/, '')}${GOOGLE_CALLBACK_PATH}`,
     returnOrigin,
   };
 }
@@ -443,6 +465,8 @@ export function startDirectGoogleOAuth(params: {
   req: express.Request;
   clientOrigin?: string | null;
   isPopup?: boolean;
+  purpose?: 'merchant' | 'idp_oidc';
+  idpReturnPath?: string | null;
 }): { status: number; body: Record<string, any> } {
   const creds = getConfiguredGoogleCredentials();
   if (!creds || !shouldUseDirectGoogleOAuth(params.req)) {
@@ -455,22 +479,28 @@ export function startDirectGoogleOAuth(params: {
     };
   }
 
+  const isIdp = params.purpose === 'idp_oidc';
   const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
     params.req,
-    params.clientOrigin
+    params.clientOrigin,
+    isIdp
   );
 
   const rawState = crypto.randomBytes(32).toString('base64url');
   const stateHash = hashStateToken(rawState);
   const rawNonce = crypto.randomBytes(32).toString('base64url');
   const hashedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
+  const safeIdpReturn = isIdp
+    ? validateRedirectToWhitelist(params.idpReturnPath, params.req) || '/settings'
+    : undefined;
 
   googleOAuthStateStore.set(stateHash, {
-    purpose: 'merchant',
+    purpose: isIdp ? 'idp_oidc' : 'merchant',
     isPopup: Boolean(params.isPopup),
     rawNonce,
     redirectUri,
     returnOrigin,
+    idpReturnPath: safeIdpReturn,
     createdAt: Date.now(),
   });
 
@@ -875,6 +905,41 @@ export async function handleDirectGoogleOAuthCallback(params: {
       if (dbUser) {
         invalidateUserCache(user.id);
         primeUserCache(dbUser, user.id);
+      }
+
+      if (stateEntry.purpose === 'idp_oidc') {
+        const rawSessionToken = generateRandomToken('ldn_idp_', 36);
+        const actorId = dbUser?.id || user.id;
+        await createIdpSessionInRepo(prisma, {
+          rawToken: rawSessionToken,
+          userId: actorId,
+          amr: ['pwd', 'google'],
+          userAgent: String(req.headers['user-agent'] || '').slice(0, 300) || null,
+          ipHash: hashOidcToken(getRequestClientIp(req)),
+          expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS),
+        });
+        setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
+        await insertOAuthAuditLogInRepo(prisma, {
+          actorUserId: actorId,
+          action: 'IDP_GOOGLE_SIGNIN',
+          ip: getRequestClientIp(req),
+          userAgent: req.headers['user-agent'] || null,
+        });
+        const nextHref = stateEntry.idpReturnPath || '/settings';
+        const resolvedRedirect = nextHref.startsWith('http')
+          ? nextHref
+          : `${returnOrigin.replace(/\/+$/, '')}${nextHref}`;
+        return {
+          status: 200,
+          html: buildCustomerOAuthCallbackResponseHtml({
+            ok: true,
+            isPopup: Boolean(stateEntry.isPopup),
+            title: 'Sesión iniciada con Google',
+            subtitle: 'Redirigiendo de vuelta a Lidini...',
+            redirectTo: resolvedRedirect,
+            returnOrigin,
+          }),
+        };
       }
     }
 

@@ -1,6 +1,7 @@
 export const LIDINI_ROOT_DOMAIN = 'lidini.com';
 
 export const RESERVED: ReadonlySet<string> = new Set([
+  'accounts',
   'app',
   'web',
   'www',

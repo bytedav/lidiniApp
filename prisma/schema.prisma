@@ -18,17 +18,27 @@ model User {
   onboardingCompletedAt   DateTime?               @db.Timestamptz(6)
   createdAt               DateTime                @default(now())
   updatedAt               DateTime                @default(now()) @updatedAt
-  isActive                Boolean                 @default(true)
-  role                    Role                    @default(user)
+  isActive                Boolean                  @default(true)
+  role                    Role                     @default(user)
+  accountRole             AccountRole              @default(owner)
+  mfaEnabled              Boolean                  @default(false)
+  mfaSecretEncrypted      String?
+  mfaVerifiedAt           DateTime?                @db.Timestamptz(6)
+  emailVerifiedAt         DateTime?                @db.Timestamptz(6)
   adminLogs               AdminAuditLog[]
-  approvedTransactions    BalanceTransaction[]    @relation("AdminBalanceTransactions")
+  approvedTransactions    BalanceTransaction[]     @relation("AdminBalanceTransactions")
   feedbacks               Feedback[]
   authoredNews            NewsItem[]
   stores                  Store[]
   pushSubscriptions       PushSubscription[]
   onboardingProfile       UserOnboardingProfile?
-  storeMemberships        StoreMember[]           @relation("UserStoreMemberships")
-  grantedStoreMemberships StoreMember[]           @relation("GrantedStoreMemberships")
+  storeMemberships        StoreMember[]            @relation("UserStoreMemberships")
+  grantedStoreMemberships StoreMember[]            @relation("GrantedStoreMemberships")
+  idpSessions             IdpSession[]
+  oauthAuthorizationCodes OAuthAuthorizationCode[]
+  oauthTokens             OAuthToken[]
+  oauthConsents           OAuthConsent[]
+  oauthAuditLogs          OAuthAuditLog[]
 
   @@map("users")
 }
@@ -2084,5 +2094,160 @@ model CustomerOAuthCode {
   @@index([expiresAt])
   @@map("customer_oauth_codes")
 }
+
+enum AccountRole {
+  owner
+  staff
+  customer
+  super_admin
+}
+
+/// GLOBAL (IdP OIDC / OAuth 2.1): Clientes OAuth registrados (primera parte y terceros).
+model OAuthClient {
+  id                     String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  clientId               String                   @unique
+  clientSecretHash       String?
+  name                   String
+  logoUrl                String?
+  redirectUris           String[]                 @default([])
+  postLogoutRedirectUris String[]                 @default([])
+  allowedScopes          String[]                 @default(["openid", "profile", "email"])
+  firstParty             Boolean                  @default(false)
+  isDynamic              Boolean                  @default(false)
+  isActive               Boolean                  @default(true)
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime                 @default(now()) @updatedAt @db.Timestamptz(6)
+  authorizationCodes     OAuthAuthorizationCode[]
+  tokens                 OAuthToken[]
+  consents               OAuthConsent[]
+  auditLogs              OAuthAuditLog[]
+
+  @@index([firstParty, isActive])
+  @@map("oauth_clients")
+}
+
+/// GLOBAL (IdP): Sesiones host-only en accounts.lidini.com.
+model IdpSession {
+  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  tokenHash     String    @unique
+  userId        String
+  authTime      DateTime  @default(now()) @db.Timestamptz(6)
+  mfaVerifiedAt DateTime? @db.Timestamptz(6)
+  amr           String[]  @default(["pwd"])
+  userAgent     String?
+  ipHash        String?
+  expiresAt     DateTime  @db.Timestamptz(6)
+  revokedAt     DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("idp_sessions")
+}
+
+/// GLOBAL (IdP): Códigos de autorización PKCE de un solo uso (expiran en 60 segundos).
+model OAuthAuthorizationCode {
+  id                  String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  codeHash            String      @unique
+  clientId            String
+  userId              String
+  storeId             String?
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String      @default("S256")
+  state               String?
+  nonce               String?
+  scope               String      @default("openid profile email")
+  resource            String?
+  acr                 String?
+  amr                 String[]    @default(["pwd"])
+  authTime            DateTime    @default(now()) @db.Timestamptz(6)
+  expiresAt           DateTime    @db.Timestamptz(6)
+  usedAt              DateTime?   @db.Timestamptz(6)
+  createdAt           DateTime    @default(now()) @db.Timestamptz(6)
+  client              OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, userId])
+  @@index([expiresAt])
+  @@map("authorization_codes")
+}
+
+/// GLOBAL (IdP): Access y Refresh Tokens con rotación por familia y revocación inmediata.
+model OAuthToken {
+  id            String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  tokenHash     String      @unique
+  tokenType     String
+  familyId      String
+  clientId      String
+  userId        String
+  storeId       String?
+  scope         String      @default("openid profile email")
+  resource      String?
+  rotatedFromId String?
+  expiresAt     DateTime    @db.Timestamptz(6)
+  revokedAt     DateTime?   @db.Timestamptz(6)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(6)
+  client        OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([clientId, userId])
+  @@index([expiresAt])
+  @@map("oauth_tokens")
+}
+
+/// GLOBAL (IdP): Registro de consentimientos otorgados por usuario a clientes de terceros.
+model OAuthConsent {
+  id        String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  userId    String
+  clientId  String
+  storeId   String?
+  scopes    String[]    @default([])
+  grantedAt DateTime    @default(now()) @db.Timestamptz(6)
+  revokedAt DateTime?   @db.Timestamptz(6)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client    OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([clientId])
+  @@map("oauth_consents")
+}
+
+/// GLOBAL (IdP): Llaves asimétricas RSA para firma de ID Tokens y publicación en /oauth/jwks.
+model OidcSigningKey {
+  id                  String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  kid                 String   @unique
+  algorithm           String   @default("RS256")
+  publicJwk           Json
+  privatePemEncrypted String
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([isActive, createdAt(sort: Desc)])
+  @@map("oidc_signing_keys")
+}
+
+/// GLOBAL (IdP): Auditoría inmutable de emisión, rotación, revocación y eventos MFA/login.
+model OAuthAuditLog {
+  id          String       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  actorUserId String?
+  clientId    String?
+  action      String
+  targetType  String?
+  targetId    String?
+  ip          String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  actorUser   User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  client      OAuthClient? @relation(fields: [clientId], references: [clientId], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([clientId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@map("oauth_audit_logs")
+}
+
 
 

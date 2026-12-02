@@ -6,6 +6,7 @@ import {
   normalizeHost,
   type HostClassification,
 } from '../../../lib/reserved';
+import { parseHostHeader } from '../../../lib/hostConfig';
 import { resolveHostToStore } from './domainsService';
 
 export interface ResolvedHostContext {
@@ -61,6 +62,17 @@ export function createHostResolutionMiddleware(options?: {
       const context = resolveRequestHost(rawHost, rootDomain);
       (res.locals as Record<string, unknown>).resolvedHost = context;
 
+      const hostGroup = parseHostHeader(rawHost).group;
+      if (
+        hostGroup === 'accounts' ||
+        hostGroup === 'app' ||
+        hostGroup === 'admin' ||
+        hostGroup === 'api' ||
+        hostGroup === 'preview'
+      ) {
+        return next();
+      }
+
       if (context.classification.kind === 'invalid_subdomain') {
         return res.status(404).send('Subdominio no encontrado');
       }
@@ -71,6 +83,7 @@ export function createHostResolutionMiddleware(options?: {
 
       const isApiOrAsset =
         req.path.startsWith('/api/') ||
+        req.path.startsWith('/.well-known/') ||
         req.path.startsWith('/assets/') ||
         req.path.startsWith('/uploads/');
 

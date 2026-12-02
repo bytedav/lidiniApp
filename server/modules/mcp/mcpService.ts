@@ -17,10 +17,12 @@ import {
   findSecretApiKeyInRepo,
   getOrCreatePublishableKeyInRepo,
   getStoreOverviewForMcpInRepo,
+  listManageableStoresForUserInRepo,
   listProductsAndCategoriesForMcpInRepo,
   touchSecretApiKeyLastUsedInRepo,
   verifyUserStoreAccessForMcpTokenInRepo,
 } from './mcpRepo';
+import { verifyOidcBearerToken } from '../oidc/oidcService';
 import {
   MCP_ACCESS_TOKEN_PREFIX,
   verifyMcpAccessToken,
@@ -157,6 +159,53 @@ export async function authenticateMcpRequest(
       status: 403,
       error: 'Los tokens de comprador no tienen acceso al servidor MCP.',
     };
+  }
+
+  // Token OAuth 2.1 unificado emitido por accounts.lidini.com / api.lidini.com/oauth/token
+  if (candidate && candidate.split('.').length === 3) {
+    const oidcCheck = await verifyOidcBearerToken(prisma, candidate);
+    if (oidcCheck.ok) {
+      const scopes = String(oidcCheck.claims.scope || '').split(/\s+/).filter(Boolean);
+      if (!scopes.includes('mcp:read') && !scopes.includes('mcp:write') && !scopes.includes('store:read')) {
+        return {
+          ok: false,
+          status: 403,
+          error: 'El token OAuth no incluye alcances mcp:read o mcp:write.',
+        };
+      }
+      let targetStoreId = String(oidcCheck.claims.sid || req.headers['x-lidini-store'] || '').trim();
+      if (!targetStoreId) {
+        const manageable = await listManageableStoresForUserInRepo(prisma, {
+          userId: oidcCheck.claims.sub,
+          dbUserId: oidcCheck.claims.sub,
+          cleanEmail: '',
+          isAdmin: oidcCheck.claims.role === 'super_admin',
+        });
+        if (manageable.length === 1) {
+          targetStoreId = manageable[0].id;
+        }
+      }
+      if (!targetStoreId) {
+        return {
+          ok: false,
+          status: 400,
+          error: 'El token no tiene una tienda asociada ni se indicó el header x-lidini-store.',
+        };
+      }
+      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma, {
+        userId: oidcCheck.claims.sub,
+        storeId: targetStoreId,
+      });
+      if (!accessCheck.ok) {
+        return { ok: false, status: accessCheck.status, error: accessCheck.error };
+      }
+      return {
+        ok: true,
+        authMode: 'oauth_token',
+        scope: oidcCheck.claims.scope,
+        store: accessCheck.store,
+      };
+    }
   }
 
   if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {

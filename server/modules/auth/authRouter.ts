@@ -369,7 +369,9 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     const clientOrigin =
       typeof req.body?.origin === 'string' ? req.body.origin : undefined;
     const isPopup = typeof req.body?.isPopup === 'boolean' ? req.body.isPopup : false;
-    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup });
+    const purpose = req.body?.mode === 'idp_oidc' ? 'idp_oidc' : 'merchant';
+    const idpReturnPath = typeof req.body?.redirectTo === 'string' ? req.body.redirectTo : undefined;
+    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup, purpose, idpReturnPath });
     return res.status(result.status).json(result.body);
   });
 

@@ -83,6 +83,8 @@ import {
 } from './server/modules/domains';
 import { createStorefrontApiRouter } from './server/modules/storefront_api';
 import { createMcpRouter } from './server/modules/mcp';
+import { createHostRouterMiddleware } from './server/middleware/hostRouter';
+import { createOidcRouter } from './server/modules/oidc';
 
 const runtimeNodeEnv = process.env.NODE_ENV;
 const runtimePort = process.env.PORT;
@@ -198,6 +200,10 @@ app.use((req, res, next) => {
     req.path.startsWith('/api/storefront/v1') ||
     req.path === '/api/mcp' ||
     req.path.startsWith('/api/mcp/') ||
+    req.path === '/mcp' ||
+    req.path.startsWith('/mcp/') ||
+    req.path.startsWith('/api/oauth/') ||
+    req.path.startsWith('/oauth/') ||
     req.path.startsWith('/.well-known/oauth-') ||
     req.path === '/.well-known/openid-configuration'
   ) {
@@ -250,6 +256,9 @@ const chatbotModule = createChatbotModule({
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(prisma, cutoffDate),
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule.invalidateStoreCache?.(keyOrId));
+
+// Middleware de separación y reescritura por subdominio (accounts / app / admin / api / storefronts)
+app.use(createHostRouterMiddleware());
 
 // Rutas de webhook y upload de archivos con límite específico ANTES del parser global de 1mb
 const webhookJsonParser = express.json({ limit: '30mb' });
@@ -584,6 +593,9 @@ app.use(
   })
 );
 
+
+// Módulo OIDC / OAuth 2.1 IdP (accounts.lidini.com + api.lidini.com/oauth/* + RP en app/admin)
+app.use(createOidcRouter({ prisma }));
 
 // Módulo Autenticación y Sesiones (/api/auth/*)
 app.use(

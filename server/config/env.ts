@@ -152,8 +152,15 @@ const envBaseSchema = z.object({
   // Redis opcional
   REDIS_URL: optionalRedisUrl('REDIS_URL'),
 
-  // URLs públicas
+  // URLs públicas y subdominios
   APP_URL: optionalHttpUrl('APP_URL'),
+  NEXT_PUBLIC_APP_URL: optionalHttpUrl('NEXT_PUBLIC_APP_URL'),
+  ADMIN_URL: optionalHttpUrl('ADMIN_URL'),
+  ACCOUNTS_URL: optionalHttpUrl('ACCOUNTS_URL'),
+  API_URL: optionalHttpUrl('API_URL'),
+  OAUTH_ISSUER: optionalHttpUrl('OAUTH_ISSUER'),
+  OIDC_ENCRYPTION_SECRET: optionalString(),
+  ALLOWED_CORS_ORIGINS: optionalString(),
   PUBLIC_APP_URL: optionalHttpUrl('PUBLIC_APP_URL').transform((v) => v ?? 'https://lidini.com'),
   PUBLIC_ORDERS_URL: optionalHttpUrl('PUBLIC_ORDERS_URL'),
   WEBHOOK_BASE_URL: optionalHttpUrl('WEBHOOK_BASE_URL'),

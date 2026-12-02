@@ -18,6 +18,7 @@ import {
 } from '../modules/store_settings';
 import { buildWeakPayloadEtag } from './httpCache';
 import { SLOW_TIMING_THRESHOLD_MS } from './timing';
+import { parseHostHeader } from '../../lib/hostConfig';
 
 export interface HotPublicFastifyDeps {
   prisma: PrismaClient;
@@ -376,6 +377,15 @@ export async function createHotPublicFastifyRouter(
       if (method !== 'GET' && method !== 'HEAD') return false;
       const pathname = extractPathname(req.url);
       if (!pathname.startsWith('/api/')) return false;
+
+      const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+      const hostCtx = parseHostHeader(rawHost);
+      if (hostCtx.group === 'accounts' || hostCtx.group === 'admin') {
+        return false;
+      }
+      if (hostCtx.group === 'app' && pathname !== '/api/app-version') {
+        return false;
+      }
 
       if (
         pathname === '/api/app-version' ||

@@ -20,6 +20,11 @@ import {
   verifyUserStoreAccessForMcpTokenInRepo,
 } from './mcpRepo';
 import {
+  getDiscoveryMetadata,
+  getProtectedResourceMetadata,
+  resolvePlatformUrlsForRequest,
+} from '../oidc/oidcService';
+import {
   MCP_SUPPORTED_SCOPES,
   consumeAndVerifyMcpAuthorizationCode,
   issueMcpAuthorizationCode,
@@ -81,10 +86,10 @@ function setMcpEndpointCorsHeaders(req: express.Request, res: express.Response) 
 }
 
 function setWwwAuthenticateHeader(req: express.Request, res: express.Response) {
-  const origin = resolveMcpOrigin(req);
+  const urls = resolvePlatformUrlsForRequest(req);
   res.setHeader(
     'WWW-Authenticate',
-    `Bearer realm="lidini-mcp", resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp", scope="${MCP_SUPPORTED_SCOPES.join(' ')}"`
+    `Bearer realm="lidini-mcp", resource_metadata="${urls.apiUrl}/.well-known/oauth-protected-resource", scope="${MCP_SUPPORTED_SCOPES.join(' ')}"`
   );
 }
 
@@ -114,9 +119,11 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
 
   // ---------------------------------------------------------------------------
   // 1. Descubrimiento OAuth 2.1 para MCP (RFC 9728 & RFC 8414)
+  //    authorization_servers apunta a https://accounts.lidini.com (OAUTH_ISSUER)
   // ---------------------------------------------------------------------------
   const protectedResourcePaths = [
     '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/mcp',
     '/.well-known/oauth-protected-resource/api/mcp',
   ];
 
@@ -128,20 +135,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   router.get(protectedResourcePaths, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
-    const origin = resolveMcpOrigin(req);
-    return res.json({
-      resource: `${origin}/api/mcp`,
-      authorization_servers: [origin],
-      scopes_supported: [...MCP_SUPPORTED_SCOPES],
-      bearer_methods_supported: ['header'],
-      resource_name: 'Lidini MCP Server',
-    });
+    return res.json(getProtectedResourceMetadata(req));
   });
 
   const authServerMetadataPaths = [
     '/.well-known/oauth-authorization-server',
     '/.well-known/oauth-authorization-server/api/mcp',
-    '/.well-known/openid-configuration',
   ];
 
   router.options(authServerMetadataPaths, (_req, res) => {
@@ -152,21 +151,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   router.get(authServerMetadataPaths, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
-    const origin = resolveMcpOrigin(req);
-    return res.json({
-      issuer: origin,
-      authorization_endpoint: `${origin}/mcp/oauth/authorize`,
-      token_endpoint: `${origin}/api/mcp/oauth/token`,
-      registration_endpoint: `${origin}/api/mcp/oauth/register`,
-      revocation_endpoint: `${origin}/api/mcp/oauth/revoke`,
-      scopes_supported: [...MCP_SUPPORTED_SCOPES],
-      response_types_supported: ['code'],
-      response_modes_supported: ['query'],
-      grant_types_supported: ['authorization_code', 'refresh_token'],
-      token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
-      code_challenge_methods_supported: ['S256'],
-      service_documentation: `${origin}/api/mcp`,
-    });
+    return res.json(getDiscoveryMetadata(req));
   });
 
   // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { CLIENT_TAB_ID } from '../utils/clientTabId';
 import { clearBootSnapshot } from '../lib/bootSnapshot';
 import { clearAllSessionSwrStores } from '../lib/swrStorage';
 import { validarNombre } from '@/lib/reserved';
+import { parseHostHeader } from '@/lib/hostConfig';
 import { 
   Product, 
   StoreSettings, 
@@ -494,9 +495,14 @@ export function clearPrefetchedStoreCache(): void {
   resolveStoreInFlight.clear();
 }
 
-// Comprueba de forma síncrona si el navegador tiene alguna cookie o token de sesión Supabase
+// Comprueba de forma síncrona si el navegador tiene alguna cookie o token de sesión Supabase,
+// o si estamos en app.*/admin.* donde la sesión OIDC es HttpOnly y debe consultarse al servidor.
 export function hasBrowserAuthHints(): boolean {
   if (typeof window === 'undefined') return false;
+  const hostGroup = parseHostHeader(window.location.host).group;
+  if (hostGroup === 'app' || hostGroup === 'admin') {
+    return true;
+  }
   if (inMemoryAccessToken?.token) return true;
   try {
     if (window.sessionStorage?.getItem(SESSION_TOKEN_STORAGE_KEY)) {
@@ -527,8 +533,8 @@ export function hasBrowserAuthHints(): boolean {
   return false;
 }
 
-// Cierre de sesión completo y rápido: limpia estado/cookies de inmediato y notifica al servidor en paralelo
-export function clearActiveSession(): Promise<void> {
+// Cierre de sesión completo y rápido: limpia estado/cookies de inmediato, notifica al servidor y cierra sesión en el IdP
+export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Promise<void> {
   if (clearingPromise) return clearingPromise;
 
   clearingPromise = (async () => {
@@ -539,6 +545,24 @@ export function clearActiveSession(): Promise<void> {
     clearClientAccessToken();
     clearPrefetchedStoreCache();
     wipeBrowserAuthStorage();
+
+    const hostGroup =
+      typeof window !== 'undefined' ? parseHostHeader(window.location.host).group : 'preview';
+
+    let endSessionUrl = '';
+    const oidcLogout =
+      hostGroup === 'app' || hostGroup === 'admin'
+        ? fetch('/api/auth/oidc/logout', {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store',
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => {
+              if (j?.endSessionUrl) endSessionUrl = String(j.endSessionUrl);
+            })
+            .catch(() => {})
+        : Promise.resolve();
 
     const serverLogout = (() => {
       try {
@@ -561,11 +585,20 @@ export function clearActiveSession(): Promise<void> {
     const clientSignOut = withTimeout(supabase.auth.signOut({ scope: 'local' }), 500, null);
 
     await Promise.race([
-      Promise.allSettled([serverLogout, clientSignOut]),
-      new Promise<void>((resolve) => setTimeout(resolve, 600)),
+      Promise.allSettled([oidcLogout, serverLogout, clientSignOut]),
+      new Promise<void>((resolve) => setTimeout(resolve, 1200)),
     ]);
 
     wipeBrowserAuthStorage();
+
+    if (
+      !options?.skipIdpRedirect &&
+      typeof window !== 'undefined' &&
+      endSessionUrl &&
+      (hostGroup === 'app' || hostGroup === 'admin')
+    ) {
+      window.location.assign(endSessionUrl);
+    }
   })().finally(() => {
     clearingPromise = null;
   });
