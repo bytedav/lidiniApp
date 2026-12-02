@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import type { AccountsLeftPanelMeta } from './AccountsLayout';
 import {
   ConsentView,
   type AuthorizeClientSummary,
   type ManageableStoreSummary,
 } from './ConsentView';
 import { SignInPage } from './SignInPage';
+import { McpOAuthConsentCard } from '../../components/McpOAuthConsentCard';
 
 interface AuthorizeContextPayload {
   success: boolean;
@@ -33,11 +35,15 @@ interface AuthorizeContextPayload {
 interface AuthorizePageProps {
   onNavigate?: (path: string) => void;
   onSessionChanged?: () => void;
+  onLeftMetaChange?: (meta: AccountsLeftPanelMeta | null) => void;
+  onFullScreenModeChange?: (fullScreen: boolean) => void;
 }
 
 export const AuthorizePage: React.FC<AuthorizePageProps> = ({
   onNavigate,
   onSessionChanged,
+  onLeftMetaChange,
+  onFullScreenModeChange,
 }) => {
   const [ctx, setCtx] = useState<AuthorizeContextPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,6 +90,72 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
   useEffect(() => {
     void loadContext();
   }, [loadContext]);
+
+  const searchHintsMcp =
+    typeof window !== 'undefined' &&
+    (/(?:^|\s)(?:mcp|store):/.test(
+      new URLSearchParams(window.location.search).get('scope') || ''
+    ) ||
+      (new URLSearchParams(window.location.search).get('resource') || '')
+        .toLowerCase()
+        .includes('/mcp'));
+
+  const isMcpConsentActive = Boolean(
+    !loading &&
+      ctx?.client &&
+      ctx?.user &&
+      ctx.requiresConsent &&
+      !ctx.selectAccountOnly &&
+      (ctx.needsStore ||
+        (ctx.requestedScopes || []).some(
+          (s) => s.startsWith('mcp:') || s.startsWith('store:')
+        ))
+  );
+
+  useEffect(() => {
+    if (!onFullScreenModeChange) return;
+    onFullScreenModeChange(Boolean((loading && searchHintsMcp) || isMcpConsentActive));
+    return () => {
+      onFullScreenModeChange(false);
+    };
+  }, [isMcpConsentActive, loading, onFullScreenModeChange, searchHintsMcp]);
+
+  useEffect(() => {
+    if (!onLeftMetaChange) return;
+    if (loading) {
+      onLeftMetaChange({
+        headerLabel: 'Acceder con Lidini',
+        title: 'Verificando solicitud',
+        subtitle: 'Un momento por favor...',
+      });
+      return;
+    }
+    if (!ctx?.success) {
+      onLeftMetaChange({
+        headerLabel: 'Acceder con Lidini',
+        title: 'No se pudo continuar',
+        subtitle: 'Revisa los detalles de la solicitud.',
+      });
+      return;
+    }
+    const clientBase = {
+      headerLabel: 'Acceder con Lidini',
+      clientName: ctx.client?.name || null,
+      clientLogoUrl: ctx.client?.logoUrl || null,
+      clientOrigin: ctx.client?.redirectOrigin || null,
+    };
+    if (ctx.requiresMfaSetup) {
+      onLeftMetaChange({ ...clientBase, title: 'Protege tu cuenta' });
+    } else if (ctx.requiresReauth) {
+      onLeftMetaChange({ ...clientBase, title: 'Confirma tu identidad' });
+    } else if (ctx.requiresLogin) {
+      onLeftMetaChange({ ...clientBase, title: 'Inicia sesión' });
+    } else if (ctx.selectAccountOnly) {
+      onLeftMetaChange({ ...clientBase, title: 'Elige una cuenta' });
+    } else {
+      onLeftMetaChange({ ...clientBase, title: 'Autorizar acceso' });
+    }
+  }, [ctx, loading, onLeftMetaChange]);
 
   const handleStartInlineMfaEnroll = async () => {
     setError(null);
@@ -180,20 +252,31 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
   };
 
   if (loading) {
+    if (searchHintsMcp) {
+      return (
+        <McpOAuthConsentCard
+          loading
+          loadingLabel="Verificando solicitud de conexión MCP..."
+          clientName=""
+          redirectTarget=""
+          requestedScopes={[]}
+        />
+      );
+    }
     return (
-      <div className="py-10 text-center space-y-3">
-        <div className="mx-auto w-8 h-8 rounded-full border-2 border-[#164e43] border-t-transparent animate-spin" />
-        <p className="text-xs text-slate-600">Validando solicitud OAuth 2.1 / PKCE...</p>
+      <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
+        <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
+        <span>Validando solicitud OAuth 2.1...</span>
       </div>
     );
   }
 
   if (error && !ctx?.requiresLogin && !ctx?.requiresMfaSetup && !ctx?.requiresReauth) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 leading-relaxed"
+          className="rounded-[8px] bg-[#fce8e6] px-4 py-3 text-[13px] leading-[1.5] text-[#b3261e]"
         >
           {error}
         </div>
@@ -201,23 +284,27 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
           <button
             type="button"
             onClick={handleSwitchAccount}
-            className="w-full rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold py-2.5 text-sm transition"
+            className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] border-b border-[#dadce0] transition-colors cursor-pointer"
           >
-            Cerrar sesión ({ctx.user.email}) y usar otra cuenta
+            <span className="text-[14px] font-medium text-[#1f1f1f]">
+              Cerrar sesión ({ctx.user.email}) y usar otra cuenta
+            </span>
           </button>
         )}
-        <a
-          href="/signin"
-          onClick={(e) => {
-            if (onNavigate) {
-              e.preventDefault();
-              onNavigate('/signin');
-            }
-          }}
-          className="block text-center text-xs font-semibold text-[#164e43] hover:underline"
-        >
-          Ir a Lidini Accounts
-        </a>
+        <div className="flex justify-end">
+          <a
+            href="/signin"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/signin');
+              }
+            }}
+            className="h-10 px-5 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors"
+          >
+            Ir a Lidini Accounts
+          </a>
+        </div>
       </div>
     );
   }
@@ -238,62 +325,69 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
 
   if (ctx?.requiresMfaSetup) {
     return (
-      <div className="space-y-4">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 leading-relaxed">
-          El panel <strong>{ctx.client?.name || 'Admin'}</strong> exige verificación en dos pasos
-          (TOTP) activa en tu cuenta antes de continuar.
-        </div>
+      <div className="space-y-5">
+        <p className="text-[14px] leading-[1.5] text-[#444746]">
+          <strong>{ctx.client?.name || 'Admin'}</strong> requiere activar la verificación en dos pasos (TOTP) antes de ingresar.
+        </p>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+          <div className="rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]">
             {error}
           </div>
         )}
 
         {!mfaQr ? (
-          <button
-            type="button"
-            disabled={mfaBusy}
-            onClick={handleStartInlineMfaEnroll}
-            className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-          >
-            {mfaBusy ? 'Preparando...' : 'Configurar autenticador TOTP ahora'}
-          </button>
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              disabled={mfaBusy}
+              onClick={handleStartInlineMfaEnroll}
+              className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors cursor-pointer"
+            >
+              {mfaBusy ? 'Preparando...' : 'Configurar autenticador TOTP'}
+            </button>
+          </div>
         ) : (
-          <form onSubmit={handleVerifyInlineMfa} className="space-y-4">
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <form onSubmit={handleVerifyInlineMfa} className="space-y-5">
+            <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-[#dadce0]">
               <img
                 src={mfaQr}
                 alt="QR TOTP MFA"
-                className="w-40 h-40 rounded-lg bg-white p-1.5 border border-slate-200"
+                className="w-36 h-36 rounded-lg bg-white p-1 border border-[#dadce0] shrink-0"
               />
               {mfaSecret && (
-                <div className="text-[11px] font-mono text-slate-600 break-all text-center">
-                  Clave manual: {mfaSecret}
+                <div className="space-y-1 min-w-0">
+                  <div className="text-[12px] font-medium text-[#444746]">Clave manual</div>
+                  <code className="block text-[12px] font-mono text-[#1f1f1f] break-all">
+                    {mfaSecret}
+                  </code>
                 </div>
               )}
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Código de 6 dígitos generado
+              <label htmlFor="auth-mfa-code" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+                Código de 6 dígitos
               </label>
               <input
+                id="auth-mfa-code"
                 type="text"
                 inputMode="numeric"
                 required
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 placeholder="123456"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center font-mono text-base tracking-[0.3em] focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+                className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-center font-mono text-[18px] tracking-[0.3em] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
               />
             </div>
-            <button
-              type="submit"
-              disabled={mfaBusy}
-              className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-            >
-              {mfaBusy ? 'Activando...' : 'Activar MFA y continuar'}
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={mfaBusy}
+                className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors cursor-pointer"
+              >
+                {mfaBusy ? 'Activando...' : 'Activar y continuar'}
+              </button>
+            </div>
           </form>
         )}
       </div>
@@ -303,60 +397,64 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
   if (ctx?.requiresReauth && ctx.user) {
     return (
       <form onSubmit={handleReauthSubmit} className="space-y-4">
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-900 leading-relaxed">
-          Por seguridad, el acceso a <strong>{ctx.client?.name || 'Admin'}</strong> requiere
-          reautenticación reciente con contraseña y MFA para <strong>{ctx.user.email}</strong>.
-        </div>
+        <p className="text-[14px] leading-[1.5] text-[#444746]">
+          Confirma la contraseña y código MFA para <strong>{ctx.user.email}</strong>.
+        </p>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+          <div className="rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]">
             {error}
           </div>
         )}
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Contraseña</label>
+          <label htmlFor="reauth-pw" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+            Contraseña
+          </label>
           <input
+            id="reauth-pw"
             type="password"
             required
             autoComplete="current-password"
             value={reauthPassword}
             onChange={(e) => setReauthPassword(e.target.value)}
             placeholder="••••••••"
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+            className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label htmlFor="reauth-totp" className="block text-[12px] font-medium text-[#444746] mb-1.5">
             Código MFA (6 dígitos)
           </label>
           <input
+            id="reauth-totp"
             type="text"
             inputMode="numeric"
             required
             value={reauthTotp}
             onChange={(e) => setReauthTotp(e.target.value)}
             placeholder="123456"
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center font-mono text-base tracking-[0.3em] focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+            className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-center font-mono text-[18px] tracking-[0.3em] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={reauthBusy}
-          className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-        >
-          {reauthBusy ? 'Verificando...' : 'Confirmar identidad'}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSwitchAccount}
-          className="w-full text-xs font-medium text-slate-600 hover:text-slate-900"
-        >
-          Cambiar de cuenta
-        </button>
+        <div className="flex items-center justify-between gap-3 pt-2">
+          <button
+            type="button"
+            onClick={handleSwitchAccount}
+            className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium transition-colors cursor-pointer"
+          >
+            Usar otra cuenta
+          </button>
+          <button
+            type="submit"
+            disabled={reauthBusy}
+            className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors cursor-pointer"
+          >
+            {reauthBusy ? 'Verificando...' : 'Continuar'}
+          </button>
+        </div>
       </form>
     );
   }

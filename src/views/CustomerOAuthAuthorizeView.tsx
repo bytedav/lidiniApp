@@ -1,17 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { Spinner } from '../components/ui/spinner';
 import {
-  IoAlertCircleOutline,
-  IoCheckmarkCircle,
-  IoEyeOffOutline,
-  IoEyeOutline,
-  IoLockClosedOutline,
-  IoShieldCheckmarkOutline,
-  IoStorefrontOutline,
-} from '../components/Icons';
+  AccountsLayout,
+  type AccountsLeftPanelMeta,
+} from '../groups/accounts/AccountsLayout';
 import { authRedirectUrl } from '../services/authRedirect';
 import { createEphemeralOAuthSupabaseClient } from '../utils/supabase';
 
@@ -29,7 +20,10 @@ interface OAuthClientInfo {
   googleMode?: 'direct_google' | 'supabase_fallback';
 }
 
-const GoogleLogoSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+const INPUT_CLASS =
+  'w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
+
+const GoogleLogoSvg: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
     <path
       fill="#4285F4"
@@ -59,7 +53,10 @@ function isRunningInIframe(): boolean {
   }
 }
 
-export const CustomerOAuthAuthorizeView: React.FC = () => {
+export const CustomerOAuthAuthorizeView: React.FC<{
+  embedded?: boolean;
+  onLeftMetaChange?: (meta: AccountsLeftPanelMeta | null) => void;
+}> = ({ embedded = false, onLeftMetaChange }) => {
   const params = useMemo(() => {
     if (typeof window === 'undefined') {
       return {
@@ -90,6 +87,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
   const [clientError, setClientError] = useState<string | null>(null);
   const [clientInfo, setClientInfo] = useState<OAuthClientInfo | null>(null);
 
+  const [step, setStep] = useState<'choose' | 'password'>('choose');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [identifier, setIdentifier] = useState('');
   const [fullName, setFullName] = useState('');
@@ -131,13 +129,17 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
           setLoadingClient(false);
           return;
         }
-        setClientInfo({
+        const info: OAuthClientInfo = {
           store: json.store,
           redirectOrigin: json.redirectOrigin,
           scope: json.scope || params.scope,
           googleEnabled: Boolean(json.googleEnabled),
           googleMode: json.googleMode,
-        });
+        };
+        setClientInfo(info);
+        if (!info.googleEnabled) {
+          setStep('password');
+        }
       } catch {
         if (!active) return;
         setClientError('Error de conexión validando la solicitud.');
@@ -150,6 +152,42 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
       active = false;
     };
   }, [params]);
+
+  const leftMeta: AccountsLeftPanelMeta = useMemo(() => {
+    if (loadingClient) {
+      return {
+        headerLabel: 'Acceder con Lidini',
+        title: 'Verificando solicitud',
+        subtitle: 'Un momento por favor...',
+      };
+    }
+    if (clientError || !clientInfo) {
+      return {
+        headerLabel: 'Acceder con Lidini',
+        title: 'No se pudo continuar',
+        subtitle: 'Revisa los parámetros de autorización.',
+      };
+    }
+    const title =
+      step === 'choose'
+        ? 'Elige una cuenta'
+        : authMode === 'register'
+          ? 'Crea tu cuenta'
+          : 'Inicia sesión';
+    return {
+      headerLabel: 'Acceder con Lidini',
+      title,
+      clientName: clientInfo.store.businessName,
+      clientLogoUrl: clientInfo.store.logoUrl,
+      clientOrigin: clientInfo.redirectOrigin,
+    };
+  }, [authMode, clientError, clientInfo, loadingClient, step]);
+
+  useEffect(() => {
+    if (onLeftMetaChange) {
+      onLeftMetaChange(leftMeta);
+    }
+  }, [leftMeta, onLeftMetaChange]);
 
   const safeRedirectTo = (targetUrl: string) => {
     try {
@@ -200,7 +238,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
       try {
         popup.document.title = 'Conectando con Google · Lidini';
         popup.document.body.innerHTML =
-          '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:90vh;color:#0f172a;text-align:center;padding:20px"><div><p style="font-size:15px;font-weight:600;margin:0 0 6px">Conectando con Google...</p><p style="font-size:13px;color:#64748b;margin:0">Un momento por favor.</p></div></div>';
+          '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:90vh;color:#1f1f1f;text-align:center;padding:20px"><div><p style="font-size:15px;font-weight:500;margin:0 0 6px">Conectando con Google...</p><p style="font-size:13px;color:#444746;margin:0">Un momento por favor.</p></div></div>';
       } catch {
         // noop
       }
@@ -485,235 +523,277 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#f5f6f3] flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-[0_18px_45px_rgba(15,23,42,0.08)] overflow-hidden">
-        <div className="bg-[#164e43] px-6 py-4 text-white flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
-            <IoLockClosedOutline className="w-4 h-4 text-emerald-200" />
-          </div>
-          <p className="text-sm font-bold leading-tight">Continuar con Lidini</p>
+  const innerContent = loadingClient ? (
+    <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
+      <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
+      <span>Verificando solicitud de la tienda...</span>
+    </div>
+  ) : clientError || !clientInfo ? (
+    <div className="rounded-[8px] bg-[#fce8e6] px-4 py-3 text-[13px] leading-[1.5] text-[#b3261e]">
+      {clientError || 'Parámetros de autorización inválidos.'}
+    </div>
+  ) : (
+    <div>
+      {formError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]"
+        >
+          {formError}
         </div>
+      )}
 
-        <div className="p-6">
-          {loadingClient ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-500">
-              <Spinner className="w-6 h-6 text-[#164e43]" />
-              <p className="text-sm font-medium">Verificando solicitud de la tienda...</p>
+      {clientInfo.googleEnabled && step === 'choose' ? (
+        <div>
+          {/* Fila 1: Acceso directo con Google */}
+          <button
+            type="button"
+            disabled={Boolean(busyAction)}
+            onClick={handleGoogleContinue}
+            className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] disabled:opacity-60 border-b border-[#dadce0] transition-colors cursor-pointer"
+          >
+            <div className="w-7 h-7 flex items-center justify-center shrink-0">
+              <GoogleLogoSvg className="w-5 h-5" />
             </div>
-          ) : clientError || !clientInfo ? (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-900">
-                <IoAlertCircleOutline className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-semibold">No se pudo autorizar esta solicitud</p>
-                  <p className="text-xs text-rose-700 mt-1 leading-relaxed">
-                    {clientError || 'Parámetros de autorización inválidos.'}
-                  </p>
-                </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[14px] font-medium text-[#1f1f1f]">
+                {busyAction === 'google' ? 'Conectando con Google...' : 'Continuar con Google'}
+              </div>
+              <div className="text-[12px] text-[#444746]">
+                Usa tu cuenta de Google para continuar a {clientInfo.store.businessName}
               </div>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Tarjeta de tienda solicitante */}
-              <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                {clientInfo.store.logoUrl ? (
-                  <img
-                    src={clientInfo.store.logoUrl}
-                    alt={clientInfo.store.businessName}
-                    referrerPolicy="no-referrer"
-                    className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
-                  />
-                ) : (
-                  <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#164e43] flex items-center justify-center font-bold text-lg shrink-0">
-                    <IoStorefrontOutline className="w-5 h-5" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 truncate">
-                    {clientInfo.store.businessName}
-                  </p>
-                  <p className="text-xs text-slate-500 truncate">{clientInfo.redirectOrigin}</p>
-                </div>
+          </button>
+
+          {/* Fila 2: Usar correo o WhatsApp */}
+          <button
+            type="button"
+            disabled={Boolean(busyAction)}
+            onClick={() => {
+              setFormError(null);
+              setStep('password');
+            }}
+            className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] disabled:opacity-60 border-b border-[#dadce0] transition-colors cursor-pointer"
+          >
+            <div className="w-7 h-7 flex items-center justify-center text-[#444746] shrink-0">
+              <svg viewBox="0 0 24 24" fill="none" className="w-6 h-6" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.6" />
+                <circle cx="12" cy="9.25" r="3" stroke="currentColor" strokeWidth="1.6" />
+                <path
+                  d="M6.75 18.25c1.1-2.2 3-3.25 5.25-3.25s4.15 1.05 5.25 3.25"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+            <span className="text-[14px] font-medium text-[#1f1f1f]">
+              Usar correo o WhatsApp
+            </span>
+          </button>
+
+          <p className="mt-8 text-[12px] leading-[1.6] text-[#444746]">
+            Antes de usar {clientInfo.store.businessName}, revisa su{' '}
+            <a
+              href={clientInfo.redirectOrigin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0b57d0] font-medium hover:underline"
+            >
+              Política de Privacidad
+            </a>{' '}
+            y{' '}
+            <a
+              href={clientInfo.redirectOrigin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0b57d0] font-medium hover:underline"
+            >
+              Condiciones del Servicio
+            </a>
+            .
+          </p>
+
+          <div className="mt-4 flex justify-start">
+            <button
+              type="button"
+              onClick={handleCancelAndReturn}
+              className="text-[13px] font-medium text-[#0b57d0] hover:underline cursor-pointer"
+            >
+              Cancelar y volver a la tienda
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* Pestañas minimalistas Iniciar sesión / Crear cuenta */}
+          <div className="flex border-b border-[#dadce0] gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setFormError(null);
+              }}
+              className={`pb-2.5 text-[14px] font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                authMode === 'login'
+                  ? 'border-[#0b57d0] text-[#0b57d0]'
+                  : 'border-transparent text-[#444746] hover:text-[#1f1f1f]'
+              }`}
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('register');
+                setFormError(null);
+              }}
+              className={`pb-2.5 text-[14px] font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                authMode === 'register'
+                  ? 'border-[#0b57d0] text-[#0b57d0]'
+                  : 'border-transparent text-[#444746] hover:text-[#1f1f1f]'
+              }`}
+            >
+              Crear cuenta
+            </button>
+          </div>
+
+          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="oauth-identifier" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+                Correo o número de WhatsApp
+              </label>
+              <input
+                id="oauth-identifier"
+                type="text"
+                autoComplete="username"
+                placeholder="tucorreo@ejemplo.com o +51 999 888 777"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                required
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            {authMode === 'register' && (
+              <div>
+                <label htmlFor="oauth-fullname" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+                  Tu nombre completo
+                </label>
+                <input
+                  id="oauth-fullname"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Ej. María García"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className={INPUT_CLASS}
+                />
               </div>
+            )}
 
-              {/* Permisos */}
-              <div className="rounded-xl border border-slate-200/80 p-3.5 bg-white space-y-2">
-                <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <IoShieldCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
-                  Acceso autorizado para {clientInfo.store.businessName}:
-                </p>
-                <ul className="text-xs text-slate-600 space-y-1.5 pl-1">
-                  <li className="flex items-center gap-2">
-                    <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Perfil y contacto verificado
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Direcciones de envío guardadas
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Historial de pedidos en esta tienda
-                  </li>
-                </ul>
+            <div>
+              <label htmlFor="oauth-password" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+                Contraseña
+              </label>
+              <div className="relative">
+                <input
+                  id="oauth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                  placeholder={authMode === 'register' ? 'Mínimo 8 caracteres' : 'Ingresa tu contraseña'}
+                  minLength={authMode === 'register' ? 8 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className={`${INPUT_CLASS} pr-16`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute inset-y-0 right-2 px-2 text-[12px] font-medium text-[#0b57d0] hover:underline cursor-pointer"
+                >
+                  {showPassword ? 'Ocultar' : 'Mostrar'}
+                </button>
               </div>
+            </div>
 
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
-                  <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{formError}</span>
-                </div>
-              )}
+            <p className="text-[12px] leading-[1.6] text-[#444746] pt-1">
+              Al continuar compartes con {clientInfo.store.businessName} tu perfil, direcciones guardadas e historial de pedidos en esta tienda. Revisa su{' '}
+              <a
+                href={clientInfo.redirectOrigin}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#0b57d0] font-medium hover:underline"
+              >
+                Política de Privacidad
+              </a>{' '}
+              y{' '}
+              <a
+                href={clientInfo.redirectOrigin}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#0b57d0] font-medium hover:underline"
+              >
+                Condiciones del Servicio
+              </a>
+              .
+            </p>
 
-              {clientInfo.googleEnabled && (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={Boolean(busyAction)}
-                    onClick={handleGoogleContinue}
-                    className="w-full h-10 bg-white hover:bg-slate-50 border-slate-200 text-slate-800 font-semibold rounded-xl text-sm flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0"
-                  >
-                    <GoogleLogoSvg className="w-4 h-4 shrink-0" />
-                    <span>
-                      {busyAction === 'google' ? 'Conectando con Google...' : 'Continuar con Google'}
-                    </span>
-                  </Button>
-
-                  <div className="relative flex items-center py-0.5">
-                    <div className="flex-grow border-t border-slate-200" />
-                    <span className="mx-3 text-[11px] font-medium text-slate-400 whitespace-nowrap">
-                      o usa tu correo o WhatsApp
-                    </span>
-                    <div className="flex-grow border-t border-slate-200" />
-                  </div>
-                </>
-              )}
-
-              {/* Selector Iniciar sesión / Crear cuenta */}
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
+            <div className="flex items-center justify-between gap-3 pt-2">
+              {clientInfo.googleEnabled ? (
                 <button
                   type="button"
                   onClick={() => {
-                    setAuthMode('login');
                     setFormError(null);
+                    setStep('choose');
                   }}
-                  className={`py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    authMode === 'login'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium transition-colors cursor-pointer"
                 >
-                  Iniciar sesión
+                  Atrás
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setFormError(null);
-                  }}
-                  className={`py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    authMode === 'register'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Crear cuenta
-                </button>
-              </div>
-
-              <form onSubmit={handlePasswordSubmit} className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="oauth-identifier" className="text-xs font-semibold text-slate-700">
-                    Correo o número de WhatsApp
-                  </Label>
-                  <Input
-                    id="oauth-identifier"
-                    type="text"
-                    autoComplete="username"
-                    placeholder="tucorreo@ejemplo.com o +51 999 888 777"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    required
-                    className="h-10 text-sm"
-                  />
-                </div>
-
-                {authMode === 'register' && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="oauth-fullname" className="text-xs font-semibold text-slate-700">
-                      Tu nombre completo
-                    </Label>
-                    <Input
-                      id="oauth-fullname"
-                      type="text"
-                      autoComplete="name"
-                      placeholder="Ej. María García"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="h-10 text-sm"
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="oauth-password" className="text-xs font-semibold text-slate-700">
-                    Contraseña
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="oauth-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
-                      placeholder={authMode === 'register' ? 'Mínimo 8 caracteres' : '••••••••'}
-                      minLength={authMode === 'register' ? 8 : 1}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      className="h-10 text-sm pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                      className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-700"
-                    >
-                      {showPassword ? (
-                        <IoEyeOffOutline className="w-4 h-4" />
-                      ) : (
-                        <IoEyeOutline className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={Boolean(busyAction)}
-                  className="w-full h-10 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm whitespace-nowrap shrink-0"
-                >
-                  {busyAction === 'password'
-                    ? 'Verificando...'
-                    : authMode === 'register'
-                      ? 'Crear cuenta y continuar'
-                      : `Continuar a ${clientInfo.store.businessName}`}
-                </Button>
-              </form>
-
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-start">
+              ) : (
                 <button
                   type="button"
                   onClick={handleCancelAndReturn}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-medium"
+                  className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium transition-colors cursor-pointer"
                 >
-                  Cancelar y volver a la tienda
+                  Cancelar
                 </button>
-              </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={Boolean(busyAction)}
+                className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {busyAction === 'password'
+                  ? 'Verificando...'
+                  : authMode === 'register'
+                    ? 'Crear cuenta'
+                    : 'Continuar'}
+              </button>
             </div>
-          )}
+          </form>
         </div>
-      </div>
+      )}
     </div>
+  );
+
+  if (embedded) {
+    return innerContent;
+  }
+
+  return (
+    <AccountsLayout
+      headerLabel={leftMeta.headerLabel}
+      title={leftMeta.title}
+      subtitle={leftMeta.subtitle}
+      clientName={leftMeta.clientName}
+      clientLogoUrl={leftMeta.clientLogoUrl}
+      clientOrigin={leftMeta.clientOrigin}
+    >
+      {innerContent}
+    </AccountsLayout>
   );
 };

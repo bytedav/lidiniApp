@@ -549,7 +549,8 @@ export function startCustomerDirectGoogleOAuth(params: {
 
   const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
     params.req,
-    params.clientOrigin
+    params.clientOrigin,
+    true
   );
 
   const rawState = crypto.randomBytes(32).toString('base64url');

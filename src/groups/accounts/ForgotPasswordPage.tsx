@@ -38,62 +38,56 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onNaviga
 
   if (sentMessage) {
     return (
-      <div className="space-y-4 text-center">
-        <div className="mx-auto w-11 h-11 rounded-2xl bg-emerald-50 text-[#164e43] flex items-center justify-center font-bold">
-          ✓
+      <div className="space-y-6">
+        <div className="rounded-[8px] bg-[#e6f4ea] px-4 py-3.5 text-[14px] leading-[1.5] text-[#137333]">
+          {sentMessage}
         </div>
-        <p className="text-sm text-slate-700 leading-relaxed">{sentMessage}</p>
-        <a
-          href="/signin"
-          onClick={(e) => {
-            if (onNavigate) {
-              e.preventDefault();
-              onNavigate('/signin');
-            }
-          }}
-          className="inline-block w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white font-semibold py-2.5 text-sm transition"
-        >
-          Volver a iniciar sesión
-        </a>
+        <div className="flex justify-end">
+          <a
+            href="/signin"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/signin');
+              }
+            }}
+            className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium inline-flex items-center justify-center transition-colors whitespace-nowrap"
+          >
+            Volver a iniciar sesión
+          </a>
+        </div>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          className="rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]"
         >
           {error}
         </div>
       )}
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+        <label htmlFor="forgot-email" className="block text-[12px] font-medium text-[#444746] mb-1.5">
           Correo electrónico registrado
         </label>
         <input
+          id="forgot-email"
           type="email"
           required
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="tu@negocio.com"
-          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+          className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
         />
       </div>
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-      >
-        {loading ? 'Enviando...' : 'Enviar enlace de recuperación'}
-      </button>
-
-      <div className="text-center">
+      <div className="flex items-center justify-between gap-3 pt-2">
         <a
           href="/signin"
           onClick={(e) => {
@@ -102,10 +96,17 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onNaviga
               onNavigate('/signin');
             }
           }}
-          className="text-xs font-medium text-slate-600 hover:text-slate-900"
+          className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
         >
           Volver a iniciar sesión
         </a>
+        <button
+          type="submit"
+          disabled={loading}
+          className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {loading ? 'Enviando...' : 'Enviar enlace'}
+        </button>
       </div>
     </form>
   );

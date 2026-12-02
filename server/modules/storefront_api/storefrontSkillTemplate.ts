@@ -1,5 +1,6 @@
 export interface StorefrontSkillContext {
   baseUrl: string;
+  accountsUrl?: string;
   storeSlug?: string | null;
   storeName?: string | null;
   currency?: string | null;
@@ -7,10 +8,14 @@ export interface StorefrontSkillContext {
   includeSdk?: boolean;
 }
 
-export function buildStorefrontSdkSource(defaultBaseUrl = 'https://app.lidini.com'): string {
+export function buildStorefrontSdkSource(
+  defaultBaseUrl = 'https://api.lidini.com',
+  defaultAccountsUrl = 'https://accounts.lidini.com'
+): string {
   return `// lib/lidiniClient.ts — SDK para Storefronts Headless en Lidini
 export interface LidiniClientOptions {
   baseUrl?: string;
+  accountsUrl?: string;
   publishableKey: string;
   getTokens?: () => { accessToken?: string | null; refreshToken?: string | null } | null;
   setTokens?: (tokens: { accessToken: string; refreshToken: string } | null) => void;
@@ -63,6 +68,7 @@ export interface LidiniCreateOrderPayload {
 
 export function createLidiniClient(opts: LidiniClientOptions) {
   const baseUrl = (opts.baseUrl || '${defaultBaseUrl}').replace(/\\/+$/, '');
+  const accountsUrl = (opts.accountsUrl || '${defaultAccountsUrl}').replace(/\\/+$/, '');
   const publishableKey = opts.publishableKey;
   let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
 
@@ -217,7 +223,7 @@ export function createLidiniClient(opts: LidiniClientOptions) {
           ...(state ? { state } : {}),
         });
         return {
-          authorizeUrl: \`\${baseUrl}/oauth/authorize?\${qs.toString()}\`,
+          authorizeUrl: \`\${accountsUrl}/oauth/authorize?\${qs.toString()}\`,
           codeVerifier,
         };
       },
@@ -289,14 +295,15 @@ export function createLidiniClient(opts: LidiniClientOptions) {
 }
 
 export function buildStorefrontSkillMarkdown(ctx: StorefrontSkillContext): string {
-  const baseUrl = (ctx.baseUrl || 'https://app.lidini.com').replace(/\/+$/, '');
+  const baseUrl = (ctx.baseUrl || 'https://api.lidini.com').replace(/\/+$/, '');
+  const accountsUrl = (ctx.accountsUrl || 'https://accounts.lidini.com').replace(/\/+$/, '');
   const storeSlug = ctx.storeSlug || 'mi-tienda';
   const storeName = ctx.storeName || storeSlug;
   const currency = ctx.currency || 'PEN';
   const pk = ctx.publishableKey || 'pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA';
   const includeSdk = ctx.includeSdk !== false;
   const sdkSection = includeSdk
-    ? `\n## 4. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl)}\`\`\`\n`
+    ? `\n## 4. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl, accountsUrl)}\`\`\`\n`
     : '';
 
   return `---
@@ -306,7 +313,7 @@ description: Contrato API y SDK para storefronts headless conectados a Lidini ($
 
 # Storefront Headless — ${storeName}
 
-Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL: \`${baseUrl}\`
+Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · API URL: \`${baseUrl}\` · Identity URL: \`${accountsUrl}\`
 
 ## 1. Reglas de Seguridad
 
@@ -319,9 +326,11 @@ Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL: \`${baseUrl}\`
 
 \`\`\`env
 VITE_LIDINI_API_URL=${baseUrl}
+VITE_LIDINI_ACCOUNTS_URL=${accountsUrl}
 VITE_LIDINI_PUBLISHABLE_KEY=${pk}
 
 NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
+NEXT_PUBLIC_LIDINI_ACCOUNTS_URL=${accountsUrl}
 NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 \`\`\`
 
@@ -335,7 +344,7 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 - \`GET /api/storefront/v1/products/:id\`
 
 ### Autenticación del Comprador
-- **OAuth PKCE (recomendado):** flujo alojado «Continuar con Lidini» (Google y correo o WhatsApp con contraseña) en \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando el \`code\` en \`POST /api/storefront/v1/oauth/token\` → \`{ grant_type: 'authorization_code', code, code_verifier, client_id, redirect_uri }\`.
+- **OAuth PKCE (recomendado):** flujo alojado «Continuar con Lidini» (Google y correo o WhatsApp con contraseña) en \`${accountsUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando el \`code\` en \`POST ${baseUrl}/api/storefront/v1/oauth/token\` → \`{ grant_type: 'authorization_code', code, code_verifier, client_id, redirect_uri }\`.
 - \`POST /api/storefront/v1/auth/password/register\` → \`{ identifier, password, fullName? }\` *(correo o WhatsApp; contraseña mín. 8 caracteres)*
 - \`POST /api/storefront/v1/auth/password/login\` → \`{ identifier, password }\`
 - \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* → \`{ newPassword, currentPassword? }\`

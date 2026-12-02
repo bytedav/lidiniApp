@@ -1,6 +1,6 @@
 import type express from 'express';
 import { getEnvUrls, parseHostHeader, type HostGroup } from '../../lib/hostConfig';
-import { isHttpsRequest, getRequestOrigin } from '../modules/oidc/oidcService';
+import { isHttpsRequest } from '../modules/oidc/oidcService';
 
 const STATIC_OR_VITE_PREFIXES = [
   '/assets/',
@@ -50,6 +50,7 @@ const ACCOUNTS_ALLOWED_UI_PATHS = new Set([
   '/reset-password',
   '/verify-email',
   '/authorize',
+  '/oauth/authorize',
   '/consent',
   '/settings',
   '/auth/callback',
@@ -60,6 +61,7 @@ function isAccountsPathAllowed(pathname: string): boolean {
   if (pathname === '/.well-known/openid-configuration') return true;
   if (pathname === '/oauth/end_session') return true;
   if (pathname.startsWith('/api/idp/')) return true;
+  if (pathname.startsWith('/api/storefront/v1/oauth/')) return true;
   if (pathname.startsWith('/api/auth/google/')) return true;
   if (pathname === '/api/auth/oauth/callback') return true;
   if (pathname === '/api/app-version') return true;
@@ -97,8 +99,15 @@ function isAppBlockedPath(pathname: string): boolean {
     pathname === '/authorize' ||
     pathname === '/consent' ||
     pathname === '/settings' ||
-    pathname === '/oauth/end_session' ||
-    pathname === '/.well-known/openid-configuration' ||
+    pathname === '/mcp' ||
+    pathname.startsWith('/mcp/') ||
+    pathname === '/api/mcp' ||
+    pathname.startsWith('/api/mcp/') ||
+    pathname.startsWith('/oauth/') ||
+    pathname.startsWith('/webhooks/') ||
+    pathname.startsWith('/api/webhooks/') ||
+    pathname.startsWith('/api/storefront/v1/') ||
+    pathname.startsWith('/.well-known/') ||
     pathname.startsWith('/api/idp/') ||
     pathname.startsWith('/api/oauth/')
   ) {
@@ -140,19 +149,6 @@ function applySecurityHeadersForGroup(
       ].join('; ')
     );
   }
-}
-
-function applyAppApiDeprecationHeaders(
-  req: express.Request,
-  res: express.Response,
-  apiUrl: string
-) {
-  res.setHeader('Deprecation', 'true');
-  res.setHeader('Sunset', 'Sat, 01 Aug 2026 00:00:00 GMT');
-  const successorPath = req.originalUrl.startsWith('/api/mcp')
-    ? req.originalUrl.replace(/^\/api\/mcp/, '/mcp')
-    : req.originalUrl;
-  res.setHeader('Link', `<${apiUrl.replace(/\/+$/, '')}${successorPath}>; rel="successor-version"`);
 }
 
 function rewriteApiSubdomainUrl(req: express.Request): boolean {
@@ -202,7 +198,6 @@ function rewriteApiSubdomainUrl(req: express.Request): boolean {
  * - Lee Host / X-Forwarded-Host ignorando puerto y `www.`
  * - Reescribe internamente rutas técnicas en `api.*` (`/mcp` -> `/api/mcp`, `/oauth/*` -> `/api/oauth/*`)
  * - Bloquea acceso cruzado con HTTP 404 entre `accounts.*`, `app.*`, `admin.*`, `api.*` y storefronts
- * - Mantiene alias temporal en `app.lidini.com/api/*` y `/api/mcp` con headers `Deprecation` / `Sunset`
  * - Mantiene `preview` (*.run.app / localhost:3000) operativo dentro del entorno AI Studio
  */
 export function createHostRouterMiddleware(): express.RequestHandler {
@@ -274,18 +269,6 @@ export function createHostRouterMiddleware(): express.RequestHandler {
           });
         }
         return res.status(404).type('html').send(render404Html('app'));
-      }
-
-      // Alias temporal en app.lidini.com/api/* y /api/mcp con header Deprecation hasta migrar clientes
-      const isMigratingAppApi =
-        (pathname.startsWith('/api/') &&
-          !pathname.startsWith('/api/auth/oidc/') &&
-          pathname !== '/api/app-version') ||
-        pathname.startsWith('/.well-known/oauth-');
-
-      if (isMigratingAppApi) {
-        const urls = getEnvUrls(getRequestOrigin(req));
-        applyAppApiDeprecationHeaders(req, res, urls.apiUrl);
       }
 
       return next();

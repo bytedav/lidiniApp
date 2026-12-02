@@ -160,9 +160,9 @@ export function resolveMcpOrigin(req: Request): string {
         : 'https';
     return `${proto}://${rawHost}`.replace(/\/+$/, '');
   }
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
+  const envUrl = String(process.env.API_URL || process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
-  return 'https://app.lidini.com';
+  return 'https://api.lidini.com';
 }
 
 export function normalizeMcpScopes(rawScope: string | undefined): string {

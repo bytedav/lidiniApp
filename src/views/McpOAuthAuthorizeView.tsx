@@ -1,14 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button } from '../components/ui/button';
-import { Spinner } from '../components/ui/spinner';
-import {
-  IoAlertCircleOutline,
-  IoCheckmarkCircle,
-  IoLockClosedOutline,
-  IoShieldCheckmarkOutline,
-  IoSparklesOutline,
-  IoStorefrontOutline,
-} from '../components/Icons';
+import { McpOAuthConsentCard } from '../components/McpOAuthConsentCard';
 import { fetchWithAuthRetry } from '../services/storeService';
 import {
   buildLoginWithNextUrl,
@@ -219,209 +210,48 @@ export const McpOAuthAuthorizeView: React.FC<{
     .split(/\s+/)
     .filter(Boolean);
 
+  if (loading) {
+    return (
+      <McpOAuthConsentCard
+        loading
+        loadingLabel="Verificando solicitud de conexión MCP..."
+        clientName=""
+        redirectTarget=""
+        requestedScopes={[]}
+      />
+    );
+  }
+
+  if (errorMsg && !clientInfo) {
+    return (
+      <McpOAuthConsentCard
+        fatalError={errorMsg}
+        clientName=""
+        redirectTarget=""
+        requestedScopes={[]}
+      />
+    );
+  }
+
+  if (!clientInfo) {
+    return null;
+  }
+
   return (
-    <div className="min-h-screen bg-[#f5f6f3] flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-[0_18px_45px_rgba(15,23,42,0.08)] overflow-hidden">
-        <div className="bg-[#164e43] px-6 py-4 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
-              <IoLockClosedOutline className="w-4 h-4 text-emerald-200" />
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-emerald-200/90 font-semibold">
-                Conector MCP · OAuth 2.1
-              </p>
-              <p className="text-sm font-bold leading-tight">Conectar con Lidini</p>
-            </div>
-          </div>
-          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white/10 text-emerald-100">
-            PKCE S256
-          </span>
-        </div>
-
-        <div className="p-6">
-          {loading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-500">
-              <Spinner className="w-6 h-6 text-[#164e43]" />
-              <p className="text-sm font-medium">Verificando solicitud de conexión MCP...</p>
-            </div>
-          ) : errorMsg && !clientInfo ? (
-            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-900">
-              <IoAlertCircleOutline className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold">Solicitud OAuth MCP inválida</p>
-                <p className="text-xs text-rose-700 mt-1 leading-relaxed">{errorMsg}</p>
-              </div>
-            </div>
-          ) : clientInfo ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#164e43] flex items-center justify-center shrink-0">
-                  <IoSparklesOutline className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 truncate">
-                    {clientInfo.clientName || 'Cliente MCP'}
-                  </p>
-                  <p className="text-xs text-slate-500 truncate">
-                    {clientInfo.redirectOrigin || 'Aplicación externa'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 p-3.5 bg-white space-y-2">
-                <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <IoShieldCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
-                  Permisos solicitados para tu tienda:
-                </p>
-                <ul className="text-xs text-slate-600 space-y-1.5 pl-1">
-                  <li className="flex items-center gap-2">
-                    <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Consultar configuración de tienda, envíos, pagos y contratos API
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Listar categorías, productos, variantes y precios mayoristas
-                  </li>
-                  {requestedScopes.includes('mcp:write') && (
-                    <li className="flex items-center gap-2">
-                      <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      Obtener o crear tu llave pública <code>pk_live_</code> y orígenes CORS
-                    </li>
-                  )}
-                </ul>
-              </div>
-
-              {errorMsg && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
-                  <IoAlertCircleOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {!authenticated ? (
-                <div className="space-y-3 pt-1">
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Inicia sesión con tu cuenta de comerciante en Lidini para elegir la tienda que deseas conectar a{' '}
-                    <strong className="text-slate-900">{clientInfo.clientName}</strong>.
-                  </p>
-                  <Button
-                    type="button"
-                    onClick={handleGoToLogin}
-                    className="w-full h-10 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm"
-                  >
-                    Iniciar sesión en Lidini
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={() => handleDecision('deny')}
-                    className="w-full text-center text-xs text-slate-500 hover:text-slate-800 py-1 font-medium"
-                  >
-                    Cancelar y volver
-                  </button>
-                </div>
-              ) : stores.length === 0 ? (
-                <div className="space-y-3 pt-1">
-                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    Tu cuenta ({userEmail}) no tiene tiendas activas con permisos de propietario o administrador.
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => handleDecision('deny')}
-                    className="w-full h-10 rounded-xl text-sm"
-                  >
-                    Volver a {clientInfo.clientName}
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-slate-700">
-                        Selecciona la tienda a conectar
-                      </p>
-                      <span className="text-[11px] text-slate-400 truncate max-w-[180px]">
-                        {userEmail}
-                      </span>
-                    </div>
-                    <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
-                      {stores.map((store) => {
-                        const selected = store.id === selectedStoreId;
-                        return (
-                          <button
-                            key={store.id}
-                            type="button"
-                            onClick={() => setSelectedStoreId(store.id)}
-                            className={`w-full text-left flex items-center gap-3 p-3 rounded-xl border transition-colors ${
-                              selected
-                                ? 'border-[#164e43] bg-emerald-50/70'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
-                            }`}
-                          >
-                            {store.logoUrl ? (
-                              <img
-                                src={store.logoUrl}
-                                alt={store.businessName}
-                                className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg bg-emerald-100 text-[#164e43] flex items-center justify-center shrink-0">
-                                <IoStorefrontOutline className="w-5 h-5" />
-                              </div>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-slate-900 truncate">
-                                {store.businessName}
-                              </p>
-                              <p className="text-xs text-slate-500 truncate">
-                                @{store.username} · {store.accessRole}
-                              </p>
-                            </div>
-                            <span
-                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                selected
-                                  ? 'border-[#164e43] bg-[#164e43]'
-                                  : 'border-slate-300 bg-white'
-                              }`}
-                            >
-                              {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Button
-                      type="button"
-                      disabled={submitting || !selectedStoreId}
-                      onClick={() => handleDecision('approve')}
-                      className="w-full h-10 bg-[#164e43] hover:bg-[#123e35] text-white font-semibold rounded-xl text-sm"
-                    >
-                      {submitting ? 'Autorizando...' : `Autorizar a ${clientInfo.clientName}`}
-                    </Button>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleDecision('deny')}
-                      className="w-full text-center text-xs text-slate-500 hover:text-slate-800 py-1 font-medium"
-                    >
-                      Cancelar y denegar acceso
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] text-slate-400">OAuth 2.1 · Lidini MCP</span>
-                <span className="text-[11px] text-slate-400">Conexión cifrada</span>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <McpOAuthConsentCard
+      clientName={clientInfo.clientName || 'Cliente MCP'}
+      redirectTarget={params.redirectUri || clientInfo.redirectOrigin || ''}
+      requestedScopes={requestedScopes}
+      authenticated={authenticated}
+      userEmail={userEmail || null}
+      stores={stores}
+      selectedStoreId={selectedStoreId}
+      onSelectStoreId={setSelectedStoreId}
+      submitting={submitting}
+      error={errorMsg}
+      onApprove={() => handleDecision('approve')}
+      onDeny={() => handleDecision('deny')}
+      onLoginClick={handleGoToLogin}
+    />
   );
 };

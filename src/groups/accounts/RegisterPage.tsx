@@ -5,6 +5,9 @@ interface RegisterPageProps {
   onNavigate?: (path: string) => void;
 }
 
+const INPUT_CLASS =
+  'w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
+
 export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavigate }) => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -71,27 +74,24 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
 
   if (needsEmailConfirm) {
     return (
-      <div className="space-y-4 text-center">
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-50 text-[#164e43] flex items-center justify-center text-xl font-bold">
-          ✉
+      <div className="space-y-6">
+        <div className="rounded-[8px] bg-[#e6f4ea] px-4 py-3.5 text-[14px] leading-[1.5] text-[#137333]">
+          Enviamos un enlace de verificación a <strong>{email}</strong>. Ábrelo para activar tu cuenta de Lidini.
         </div>
-        <h2 className="text-base font-bold text-slate-900">Confirma tu correo electrónico</h2>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          Enviamos un enlace de verificación a <strong>{email}</strong>. Ábrelo para activar tu
-          identidad en Lidini.
-        </p>
-        <a
-          href="/signin"
-          onClick={(e) => {
-            if (onNavigate) {
-              e.preventDefault();
-              onNavigate('/signin');
-            }
-          }}
-          className="inline-block w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white font-semibold py-2.5 text-sm transition"
-        >
-          Ir a iniciar sesión
-        </a>
+        <div className="flex justify-end">
+          <a
+            href="/signin"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/signin');
+              }
+            }}
+            className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium inline-flex items-center justify-center transition-colors whitespace-nowrap"
+          >
+            Ir a iniciar sesión
+          </a>
+        </div>
       </div>
     );
   }
@@ -101,80 +101,81 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          className="rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]"
         >
           {error}
         </div>
       )}
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nombre completo</label>
+        <label htmlFor="reg-fullname" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+          Nombre completo
+        </label>
         <input
+          id="reg-fullname"
           type="text"
           required
           minLength={2}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           placeholder="María Paredes"
-          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+          className={INPUT_CLASS}
         />
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+        <label htmlFor="reg-email" className="block text-[12px] font-medium text-[#444746] mb-1.5">
           Correo electrónico
         </label>
         <input
+          id="reg-email"
           type="email"
           required
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="tu@negocio.com"
-          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+          className={INPUT_CLASS}
         />
       </div>
 
-      <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">Contraseña</label>
-        <input
-          type="password"
-          required
-          minLength={8}
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Mínimo 8 caracteres"
-          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label htmlFor="reg-pw" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+            Contraseña
+          </label>
+          <input
+            id="reg-pw"
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Mínimo 8 caracteres"
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="reg-pw2" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+            Confirmar contraseña
+          </label>
+          <input
+            id="reg-pw2"
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Repite la contraseña"
+            className={INPUT_CLASS}
+          />
+        </div>
       </div>
 
-      <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-          Confirmar contraseña
-        </label>
-        <input
-          type="password"
-          required
-          minLength={8}
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          placeholder="Repite tu contraseña"
-          className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
-        />
-      </div>
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-      >
-        {loading ? 'Creando cuenta...' : 'Crear cuenta en Lidini'}
-      </button>
-
-      <p className="text-center text-xs text-slate-600">
-        ¿Ya tienes una cuenta?{' '}
+      <div className="flex items-center justify-between gap-3 pt-3">
         <a
           href="/signin"
           onClick={(e) => {
@@ -183,11 +184,18 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
               onNavigate('/signin');
             }
           }}
-          className="font-semibold text-[#164e43] hover:underline"
+          className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
         >
-          Inicia sesión
+          Iniciar sesión en su lugar
         </a>
-      </p>
+        <button
+          type="submit"
+          disabled={loading}
+          className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {loading ? 'Creando cuenta...' : 'Siguiente'}
+        </button>
+      </div>
     </form>
   );
 };

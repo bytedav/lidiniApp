@@ -7,6 +7,7 @@ const ACCOUNTS_ROUTES = new Set([
   '/reset-password',
   '/verify-email',
   '/authorize',
+  '/oauth/authorize',
   '/consent',
   '/settings',
 ]);

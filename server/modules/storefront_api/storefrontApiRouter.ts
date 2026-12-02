@@ -60,6 +60,7 @@ import {
   verifyStorefrontOtpAndLogin,
 } from './storefrontApiService';
 import { buildStorefrontSkillMarkdown } from './storefrontSkillTemplate';
+import { resolvePlatformUrlsForRequest } from '../oidc/oidcService';
 
 export interface StorefrontApiRouterDeps {
   prisma: PrismaClient;
@@ -94,7 +95,15 @@ function isSelfPlatformOrigin(req: express.Request, requestOrigin: string): bool
     const httpsOrigin = normalizeAllowedOriginUrl(`https://${host}`);
     if (httpsOrigin && httpsOrigin === normalized) return true;
   }
-  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
+  const urls = resolvePlatformUrlsForRequest(req);
+  const appOrigins = [
+    process.env.APP_URL,
+    process.env.PUBLIC_APP_URL,
+    urls.accountsUrl,
+    urls.appUrl,
+    urls.adminUrl,
+    urls.apiUrl,
+  ]
     .map((u) => normalizeAllowedOriginUrl(u))
     .filter((v): v is string => Boolean(v));
   return appOrigins.includes(normalized);
@@ -134,8 +143,10 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         });
       }
 
+      const urls = resolvePlatformUrlsForRequest(req);
       const md = buildStorefrontSkillMarkdown({
-        baseUrl: resolveRequestBaseUrl(req),
+        baseUrl: urls.apiUrl || resolveRequestBaseUrl(req),
+        accountsUrl: urls.accountsUrl,
         storeSlug: storeInfo?.username || storeQuery || null,
         storeName: storeInfo?.businessName || null,
         currency: storeInfo?.currency || 'PEN',

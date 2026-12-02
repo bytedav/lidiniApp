@@ -246,7 +246,13 @@ function isOriginAllowedForKey(
       return { allowed: true, normalizedOrigin: normalized };
     }
   }
-  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
+  const appOrigins = [
+    process.env.APP_URL,
+    process.env.PUBLIC_APP_URL,
+    process.env.ACCOUNTS_URL,
+    process.env.API_URL,
+    process.env.ADMIN_URL,
+  ]
     .map((u) => normalizeAllowedOriginUrl(u))
     .filter((v): v is string => Boolean(v));
   if (appOrigins.includes(normalized)) {

@@ -8,12 +8,12 @@ Este documento resume la separación de la plataforma Lidini en 4 subdominios de
 
 | Subdominio (Prod) | Desarrollo local (`localhost:3000`) | Responsabilidad |
 |---|---|---|
-| `accounts.lidini.com` | `accounts.localhost:3000` | Proveedor único de identidad (OIDC / OAuth 2.1), login, registro, recuperación, verificación de email, `/authorize`, `/consent`, `/settings` (MFA TOTP, sesiones activas, apps conectadas), `/.well-known/openid-configuration`, `/oauth/end_session`, callback Google OAuth. |
-| `app.lidini.com` | `app.localhost:3000` | Panel de dueños y staff. Cliente OAuth 2.1 de primera parte (`lidini-app`, sin pantalla de consentimiento) con cookie local host-only (`lidini_app_session`). Mantiene `/api/*` y `/api/mcp` con headers `Deprecation` / `Sunset` / `Link` durante la transición. |
+| `accounts.lidini.com` | `accounts.localhost:3000` | Proveedor único de identidad (OIDC / OAuth 2.1), login, registro, recuperación, verificación de email, `/authorize`, `/oauth/authorize` (también para clientes storefront `pk_live_`), `/consent`, `/settings` (MFA TOTP, sesiones activas, apps conectadas), `/.well-known/openid-configuration`, `/oauth/end_session`, callback Google OAuth. |
+| `app.lidini.com` | `app.localhost:3000` | Panel de dueños y staff. Cliente OAuth 2.1 de primera parte (`lidini-app`, sin pantalla de consentimiento) con cookie local host-only (`lidini_app_session`). Bloquea con `HTTP 404` rutas externas de IdP, OAuth, MCP, webhooks y Storefront API. |
 | `admin.lidini.com` | `admin.localhost:3000` | Panel Super Admin. Cliente OAuth 2.1 de primera parte (`lidini-admin`), cookie host-only (`lidini_admin_session`), validación en servidor de rol `super_admin`, MFA TOTP obligatorio y reautenticación reciente (`<= 15 min`). |
-| `api.lidini.com` | `api.localhost:3000` | Servidor MCP (`/mcp` -> `/api/mcp`), `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/token`, `/oauth/userinfo`, `/oauth/jwks`, `/oauth/register` (DCR RFC 7591), `/oauth/revoke`, webhooks y API pública. |
+| `api.lidini.com` | `api.localhost:3000` | Servidor MCP (`/mcp` -> `/api/mcp`), `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/token`, `/oauth/userinfo`, `/oauth/jwks`, `/oauth/register` (DCR RFC 7591), `/oauth/revoke`, API storefront (`/api/storefront/v1/*`) y webhooks. |
 
-> **Nota sobre storefronts**: Los subdominios de tiendas (`*.lidini.com`) y dominios personalizados (`store_domains`) siguen resolviéndose normalmente con aislamiento total respecto a rutas de `/admin`, `/dashboard`, `/api/idp/*` y `/api/oauth/*`. El flujo `customer_oauth` del storefront (`/api/storefront/v1/oauth/*`) permanece independiente.
+> **Nota sobre storefronts**: Los subdominios de tiendas (`*.lidini.com`) y dominios personalizados (`store_domains`) siguen resolviéndose normalmente con aislamiento total respecto a rutas de `/admin`, `/dashboard`, `/api/idp/*` y `/api/oauth/*`. El flujo OAuth PKCE de compradores (`pk_live_`) se aloja exclusivamente en `accounts.lidini.com/oauth/authorize` (canje de código en `api.lidini.com/api/storefront/v1/oauth/token`).
 
 ---
 
@@ -32,7 +32,7 @@ Este documento resume la separación de la plataforma Lidini en 4 subdominios de
 │   ├── config/env.ts                 # Carga de OAUTH_ISSUER, ACCOUNTS_URL, APP_URL, ADMIN_URL, API_URL
 │   ├── core/hotPublicFastify.ts      # Defer de accounts.*, admin.* y app.* al middleware Express
 │   ├── middleware/
-│   │   └── hostRouter.ts             # Reescritura por Host, aislamiento 404, HSTS/CSP/XFO y Deprecation
+│   │   └── hostRouter.ts             # Reescritura por Host, aislamiento 404 y headers HSTS/CSP/XFO
 │   └── modules/
 │       ├── auth/
 │       │   ├── authService.ts        # Verificación host-only + super_admin + MFA + 15m reauth + audit log
@@ -153,7 +153,9 @@ En **APIs & Services -> Credentials -> OAuth 2.0 Client IDs**:
    - `GET https://api.lidini.com/.well-known/oauth-protected-resource` -> `authorization_servers: ["https://accounts.lidini.com"]`.
    - `POST https://api.lidini.com/mcp` sin token -> `401` con `WWW-Authenticate: Bearer ..., resource_metadata="https://api.lidini.com/.well-known/oauth-protected-resource"`.
    - `POST https://api.lidini.com/oauth/register` (DCR) -> registra cliente -> `/authorize` en `accounts.lidini.com` muestra pantalla de consentimiento con nombre, logo y selector de tienda -> intercambio PKCE en `/oauth/token` + rotación en `refresh_token`.
-6. **Alias temporal en `app.lidini.com`**
-   - `POST https://app.lidini.com/api/mcp` -> sigue operando con headers `Deprecation: true`, `Sunset` y `Link`.
+6. **Aislamiento estricto sin redirecciones heredadas en `app.lidini.com`**
+   - `GET https://app.lidini.com/oauth/authorize` -> responde `404`.
+   - `POST https://app.lidini.com/api/mcp` -> responde `404`.
+   - `GET https://app.lidini.com/api/storefront/v1/products` -> responde `404`.
 7. **Headers de seguridad**
    - Verificar `X-Frame-Options: DENY`, `Strict-Transport-Security` (bajo HTTPS) y `Content-Security-Policy: ... frame-ancestors 'none'` en respuestas de `accounts.lidini.com` y `admin.lidini.com`.

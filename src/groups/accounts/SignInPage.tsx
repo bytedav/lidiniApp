@@ -5,20 +5,26 @@ import { supabase } from '../../utils/supabase';
 interface SignInPageProps {
   redirectTo?: string;
   embeddedInAuthorize?: boolean;
+  activeSessionUser?: { email: string; fullName?: string | null } | null;
   clientBanner?: { name: string; logoUrl?: string | null; redirectOrigin: string } | null;
   onSignedIn?: (user: any) => void;
   onNavigate?: (path: string) => void;
 }
 
+const INPUT_CLASS =
+  'w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
+
 export const SignInPage: React.FC<SignInPageProps> = ({
   redirectTo,
   embeddedInAuthorize = false,
-  clientBanner,
+  activeSessionUser = null,
   onSignedIn,
   onNavigate,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [useAnotherAccount, setUseAnotherAccount] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -62,7 +68,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       }
       if (onSignedIn) {
         onSignedIn(data.user);
-        return;
+        if (embeddedInAuthorize) return;
       }
       if (targetRedirect.startsWith('http')) {
         window.location.assign(data.redirectTo || targetRedirect);
@@ -103,7 +109,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       }
       if (onSignedIn) {
         onSignedIn(data.user);
-        return;
+        if (embeddedInAuthorize) return;
       }
       const targetRedirect = resolveDefaultRedirect();
       if (targetRedirect.startsWith('http')) {
@@ -173,49 +179,84 @@ export const SignInPage: React.FC<SignInPageProps> = ({
     }
   };
 
+  // Selector de cuenta rápido cuando visita /signin con sesión activa
+  if (!embeddedInAuthorize && activeSessionUser && !useAnotherAccount && !challengeToken) {
+    const displayName =
+      (activeSessionUser.fullName || '').trim() ||
+      activeSessionUser.email.split('@')[0] ||
+      'Tu cuenta';
+    const initials = displayName.slice(0, 2).toUpperCase();
+
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            const target = resolveDefaultRedirect();
+            if (target.startsWith('http')) {
+              window.location.assign(target);
+            } else if (onNavigate) {
+              onNavigate(target === '/' ? '/settings' : target);
+            } else {
+              window.location.assign('/settings');
+            }
+          }}
+          className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] border-b border-[#dadce0] transition-colors cursor-pointer"
+        >
+          <div className="w-7 h-7 rounded-full bg-[#164e43] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[14px] font-medium text-[#1f1f1f] truncate">{displayName}</div>
+            <div className="text-[12px] text-[#444746] truncate">{activeSessionUser.email}</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setUseAnotherAccount(true)}
+          className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] border-b border-[#dadce0] transition-colors cursor-pointer"
+        >
+          <div className="w-7 h-7 flex items-center justify-center text-[#444746] shrink-0">
+            <svg viewBox="0 0 24 24" fill="none" className="w-6 h-6" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.6" />
+              <circle cx="12" cy="9.25" r="3" stroke="currentColor" strokeWidth="1.6" />
+              <path
+                d="M6.75 18.25c1.1-2.2 3-3.25 5.25-3.25s4.15 1.05 5.25 3.25"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+          <span className="text-[14px] font-medium text-[#1f1f1f]">Usar otra cuenta</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      {clientBanner && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 flex items-center gap-3">
-          {clientBanner.logoUrl ? (
-            <img
-              src={clientBanner.logoUrl}
-              alt={clientBanner.name}
-              className="w-9 h-9 rounded-lg object-cover border border-slate-200 bg-white"
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-lg bg-[#164e43]/10 text-[#164e43] font-bold flex items-center justify-center text-sm">
-              {clientBanner.name.slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <div className="min-w-0">
-            <div className="text-xs text-slate-500">Solicitado por</div>
-            <div className="text-sm font-semibold text-slate-900 truncate">{clientBanner.name}</div>
-            <div className="text-[11px] text-slate-500 truncate">{clientBanner.redirectOrigin}</div>
-          </div>
-        </div>
-      )}
-
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          className="rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]"
         >
           {error}
         </div>
       )}
 
       {challengeToken ? (
-        <form onSubmit={handleMfaSubmit} className="space-y-4">
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 text-xs text-emerald-900">
-            Tu cuenta tiene verificación en dos pasos (TOTP) activada. Ingresa el código de 6 dígitos
-            de tu aplicación autenticadora.
-          </div>
+        <form onSubmit={handleMfaSubmit} className="space-y-5">
+          <p className="text-[14px] leading-[1.5] text-[#444746]">
+            Ingresa el código de 6 dígitos generado por tu aplicación autenticadora.
+          </p>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Código de autenticación (6 dígitos)
+            <label htmlFor="signin-totp" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+              Código de verificación (6 dígitos)
             </label>
             <input
+              id="signin-totp"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -224,49 +265,73 @@ export const SignInPage: React.FC<SignInPageProps> = ({
               value={totpCode}
               onChange={(e) => setTotpCode(e.target.value)}
               placeholder="123456"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-center text-lg tracking-[0.35em] font-mono focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+              className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-center text-[18px] tracking-[0.35em] font-mono text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
             />
           </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-          >
-            {loading ? 'Verificando...' : 'Verificar y continuar'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setChallengeToken(null);
-              setTotpCode('');
-              setError(null);
-            }}
-            className="w-full text-xs text-slate-600 hover:text-slate-900 py-1"
-          >
-            Volver al inicio de sesión
-          </button>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setChallengeToken(null);
+                setTotpCode('');
+                setError(null);
+              }}
+              className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium transition-colors cursor-pointer"
+            >
+              Volver
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {loading ? 'Verificando...' : 'Verificar'}
+            </button>
+          </div>
         </form>
       ) : (
         <>
           <form onSubmit={handlePasswordSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="signin-email" className="block text-[12px] font-medium text-[#444746] mb-1.5">
                 Correo electrónico
               </label>
               <input
+                id="signin-email"
                 type="email"
                 autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu@negocio.com"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700">Contraseña</label>
+              <label htmlFor="signin-password" className="block text-[12px] font-medium text-[#444746] mb-1.5">
+                Contraseña
+              </label>
+              <div className="relative">
+                <input
+                  id="signin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Ingresa tu contraseña"
+                  className={`${INPUT_CLASS} pr-16`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute inset-y-0 right-2 px-2 text-[12px] font-medium text-[#0b57d0] hover:underline cursor-pointer"
+                >
+                  {showPassword ? 'Ocultar' : 'Mostrar'}
+                </button>
+              </div>
+              <div className="mt-2">
                 <a
                   href="/forgot-password"
                   onClick={(e) => {
@@ -275,47 +340,54 @@ export const SignInPage: React.FC<SignInPageProps> = ({
                       onNavigate('/forgot-password');
                     }
                   }}
-                  className="text-xs font-medium text-[#164e43] hover:underline"
+                  className="text-[13px] font-medium text-[#0b57d0] hover:underline"
                 >
                   ¿Olvidaste tu contraseña?
                 </a>
               </div>
-              <input
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#164e43]"
-              />
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition"
-            >
-              {loading ? 'Ingresando...' : 'Iniciar sesión'}
-            </button>
+            <div className="flex items-center justify-between gap-3 pt-2">
+              {!embeddedInAuthorize ? (
+                <a
+                  href="/register"
+                  onClick={(e) => {
+                    if (onNavigate) {
+                      e.preventDefault();
+                      onNavigate('/register');
+                    }
+                  }}
+                  className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
+                >
+                  Crear cuenta
+                </a>
+              ) : (
+                <span />
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {loading ? 'Ingresando...' : 'Siguiente'}
+              </button>
+            </div>
           </form>
 
-          <div className="relative py-1">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-white px-2.5 text-slate-400">o continúa con</span>
-            </div>
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-[#dadce0]" />
+            <span className="mx-3 text-[12px] text-[#5f6368]">o</span>
+            <div className="flex-grow border-t border-[#dadce0]" />
           </div>
 
           <button
             type="button"
             disabled={googleLoading}
             onClick={handleGoogleSignIn}
-            className="w-full rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-medium py-2.5 text-sm flex items-center justify-center gap-2.5 transition"
+            className="w-full h-10 px-5 rounded-full border border-[#747775] bg-white hover:bg-[#f8f9fa] disabled:opacity-50 text-[#1f1f1f] text-[14px] font-medium flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+            <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="#4285F4"
                 d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -335,24 +407,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             </svg>
             <span>{googleLoading ? 'Conectando...' : 'Continuar con Google'}</span>
           </button>
-
-          {!embeddedInAuthorize && (
-            <p className="text-center text-xs text-slate-600">
-              ¿Aún no tienes cuenta?{' '}
-              <a
-                href="/register"
-                onClick={(e) => {
-                  if (onNavigate) {
-                    e.preventDefault();
-                    onNavigate('/register');
-                  }
-                }}
-                className="font-semibold text-[#164e43] hover:underline"
-              >
-                Crear cuenta en Lidini
-              </a>
-            </p>
-          )}
         </>
       )}
     </div>

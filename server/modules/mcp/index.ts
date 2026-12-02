@@ -57,7 +57,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_get_store_overview',
           {},
-          process.env.APP_URL || 'https://app.lidini.com'
+          process.env.API_URL || 'https://api.lidini.com'
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Resumen de tienda obtenido.' }
@@ -98,7 +98,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_list_products_and_categories',
           args,
-          process.env.APP_URL || 'https://app.lidini.com'
+          process.env.API_URL || 'https://api.lidini.com'
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Catálogo listado.' }
@@ -140,7 +140,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_get_or_create_publishable_key',
           args,
-          process.env.APP_URL || 'https://app.lidini.com'
+          process.env.API_URL || 'https://api.lidini.com'
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Llave pública pk_live_ lista.' }
@@ -167,7 +167,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_get_api_contracts',
           {},
-          process.env.APP_URL || 'https://app.lidini.com'
+          process.env.API_URL || 'https://api.lidini.com'
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Contratos API y SKILL.md generados.' }

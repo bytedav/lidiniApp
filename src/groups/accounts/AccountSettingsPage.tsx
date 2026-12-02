@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { getClientPlatformUrls } from '../../lib/hostGroup';
+import type { AccountsLeftPanelMeta } from './AccountsLayout';
 
 interface SettingsUser {
   id: string;
@@ -32,11 +33,13 @@ interface UserConsentEntry {
 interface AccountSettingsPageProps {
   onNavigate?: (path: string) => void;
   onSessionChanged?: () => void;
+  onLeftMetaChange?: (meta: AccountsLeftPanelMeta | null) => void;
 }
 
 export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
   onNavigate,
   onSessionChanged,
+  onLeftMetaChange,
 }) => {
   const [user, setUser] = useState<SettingsUser | null>(null);
   const [sessions, setSessions] = useState<IdpSessionEntry[]>([]);
@@ -88,6 +91,15 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
     void loadSettings();
   }, [loadSettings]);
 
+  useEffect(() => {
+    if (!onLeftMetaChange || !user) return;
+    onLeftMetaChange({
+      headerLabel: 'Lidini Accounts',
+      title: user.fullName || 'Tu cuenta de Lidini',
+      subtitle: `${user.email} · ${user.accountRole}`,
+    });
+  }, [onLeftMetaChange, user]);
+
   const handleEnrollMfa = async () => {
     setError(null);
     setNotice(null);
@@ -128,7 +140,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       setMfaQr(null);
       setMfaSecret(null);
       setMfaVerifyCode('');
-      setNotice('Autenticación en dos pasos (TOTP) activada correctamente.');
+      setNotice('Autenticación en dos pasos (TOTP) activada.');
       onSessionChanged?.();
       await loadSettings();
     } finally {
@@ -153,7 +165,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         return;
       }
       setMfaDisableCode('');
-      setNotice('MFA desactivado.');
+      setNotice('Autenticación en dos pasos desactivada.');
       onSessionChanged?.();
       await loadSettings();
     } finally {
@@ -210,146 +222,140 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
 
   if (loading) {
     return (
-      <div className="py-10 text-center space-y-2">
-        <div className="mx-auto w-7 h-7 rounded-full border-2 border-[#164e43] border-t-transparent animate-spin" />
-        <p className="text-xs text-slate-600">Cargando seguridad de tu cuenta...</p>
+      <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
+        <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
+        <span>Cargando configuración de tu cuenta...</span>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="text-center text-xs text-rose-700">
+      <div className="rounded-[8px] bg-[#fce8e6] px-4 py-3 text-[13px] text-[#b3261e]">
         {error || 'Sesión no encontrada.'}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 text-sm">
+    <div className="space-y-6">
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+        <div
+          role="alert"
+          className="rounded-[8px] bg-[#fce8e6] px-3.5 py-2.5 text-[13px] text-[#b3261e]"
+        >
           {error}
         </div>
       )}
       {notice && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+        <div className="rounded-[8px] bg-[#e6f4ea] px-3.5 py-2.5 text-[13px] text-[#137333]">
           {notice}
         </div>
       )}
 
-      {/* Perfil y accesos rápidos */}
-      <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-bold text-slate-900 truncate">
-              {user.fullName || user.email}
-            </div>
-            <div className="text-xs text-slate-600 truncate">{user.email}</div>
-          </div>
-          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[11px] font-semibold uppercase">
-            {user.accountRole}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2 pt-1">
+      {/* Accesos rápidos */}
+      <div className="flex flex-wrap items-center gap-3 pb-5 border-b border-[#dadce0]">
+        <a
+          href={urls.appUrl}
+          className="h-10 px-5 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
+        >
+          Ir al Panel Lidini
+        </a>
+        {user.accountRole === 'super_admin' && (
           <a
-            href={urls.appUrl}
-            className="px-3 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
+            href={`${urls.adminUrl.replace(/\/+$/, '')}/admin`}
+            className="h-10 px-5 rounded-full border border-[#747775] bg-white hover:bg-[#f8f9fa] text-[#1f1f1f] text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
           >
-            Ir al Panel Lidini
+            Panel Admin SaaS
           </a>
-          {user.accountRole === 'super_admin' && (
-            <a
-              href={`${urls.adminUrl.replace(/\/+$/, '')}/admin`}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-            >
-              Ir a Admin SaaS
-            </a>
-          )}
-        </div>
-      </section>
+        )}
+        <button
+          type="button"
+          disabled={busyAction === 'signout'}
+          onClick={handleSignOutAll}
+          className="h-10 px-4 rounded-full text-[#b3261e] hover:bg-[#fce8e6]/60 text-[14px] font-medium transition-colors whitespace-nowrap cursor-pointer"
+        >
+          {busyAction === 'signout' ? 'Cerrando...' : 'Cerrar sesión'}
+        </button>
+      </div>
 
-      {/* Seguridad MFA */}
-      <section className="rounded-xl border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      {/* Verificación en dos pasos (TOTP) */}
+      <section className="pb-5 border-b border-[#dadce0] space-y-3">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-              Autenticación en dos pasos (TOTP)
+            <h2 className="text-[15px] font-medium text-[#1f1f1f]">
+              Verificación en dos pasos (TOTP)
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[13px] text-[#444746] mt-0.5">
               {user.mfaEnabled
-                ? 'Tu cuenta está protegida con códigos TOTP de un solo uso.'
-                : 'Añade un autenticador (Google Authenticator / 1Password) para proteger tu cuenta.'}
+                ? 'Activa · Tu cuenta solicita código de un solo uso.'
+                : 'Inactiva · Protege tu identidad con Google Authenticator o 1Password.'}
             </p>
           </div>
-          <span
-            className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-              user.mfaEnabled
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {user.mfaEnabled ? 'Activo' : 'Inactivo'}
-          </span>
+          {!user.mfaEnabled && !mfaQr && (
+            <button
+              type="button"
+              disabled={busyAction === 'enroll'}
+              onClick={handleEnrollMfa}
+              className="h-9 px-4 rounded-full border border-[#747775] hover:bg-[#f8f9fa] text-[13px] font-medium text-[#0b57d0] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {busyAction === 'enroll' ? 'Generando...' : 'Activar'}
+            </button>
+          )}
         </div>
 
-        {!user.mfaEnabled && !mfaQr && (
-          <button
-            type="button"
-            disabled={busyAction === 'enroll'}
-            onClick={handleEnrollMfa}
-            className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold py-2 text-xs transition"
-          >
-            {busyAction === 'enroll' ? 'Generando QR...' : 'Activar MFA (TOTP)'}
-          </button>
-        )}
-
         {mfaQr && (
-          <form onSubmit={handleVerifyMfa} className="space-y-3 pt-1">
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <form onSubmit={handleVerifyMfa} className="space-y-4 pt-2">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
               <img
                 src={mfaQr}
                 alt="QR MFA Lidini"
-                className="w-36 h-36 rounded-lg bg-white p-1 border border-slate-200"
+                className="w-32 h-32 rounded-lg bg-white p-1 border border-[#dadce0] shrink-0"
               />
               {mfaSecret && (
-                <code className="text-[11px] text-slate-700 break-all">{mfaSecret}</code>
+                <div className="space-y-1 min-w-0">
+                  <div className="text-[12px] text-[#444746]">Clave manual</div>
+                  <code className="block text-[12px] font-mono text-[#1f1f1f] break-all">
+                    {mfaSecret}
+                  </code>
+                </div>
               )}
             </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              required
-              value={mfaVerifyCode}
-              onChange={(e) => setMfaVerifyCode(e.target.value)}
-              placeholder="Código de 6 dígitos"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-center font-mono text-sm tracking-[0.25em]"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMfaQr(null);
-                  setMfaSecret(null);
-                }}
-                className="flex-1 rounded-xl border border-slate-300 py-2 text-xs font-semibold text-slate-700"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={busyAction === 'verify-mfa'}
-                className="flex-1 rounded-xl bg-[#164e43] text-white py-2 text-xs font-semibold"
-              >
-                Confirmar código
-              </button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                value={mfaVerifyCode}
+                onChange={(e) => setMfaVerifyCode(e.target.value)}
+                placeholder="Código de 6 dígitos"
+                className="flex-1 h-11 rounded-[4px] border border-[#747775] px-3.5 text-center font-mono text-[15px] tracking-[0.25em] focus:border-[#0b57d0] focus:outline-none"
+              />
+              <div className="flex items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMfaQr(null);
+                    setMfaSecret(null);
+                  }}
+                  className="h-10 px-4 rounded-full text-[13px] font-medium text-[#444746] hover:bg-black/5 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyAction === 'verify-mfa'}
+                  className="h-10 px-5 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[13px] font-medium cursor-pointer"
+                >
+                  Confirmar
+                </button>
+              </div>
             </div>
           </form>
         )}
 
         {user.mfaEnabled && user.accountRole !== 'super_admin' && (
-          <form onSubmit={handleDisableMfa} className="flex gap-2 pt-1">
+          <form onSubmit={handleDisableMfa} className="flex items-center gap-2.5 pt-1">
             <input
               type="text"
               inputMode="numeric"
@@ -357,12 +363,12 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
               value={mfaDisableCode}
               onChange={(e) => setMfaDisableCode(e.target.value)}
               placeholder="Código TOTP para desactivar"
-              className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-mono"
+              className="flex-1 h-10 rounded-[4px] border border-[#747775] px-3 text-[13px] font-mono focus:border-[#0b57d0] focus:outline-none"
             />
             <button
               type="submit"
               disabled={busyAction === 'disable-mfa'}
-              className="rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 px-3 py-1.5 text-xs font-semibold"
+              className="h-10 px-4 rounded-full text-[13px] font-medium text-[#b3261e] hover:bg-[#fce8e6]/60 cursor-pointer"
             >
               Desactivar
             </button>
@@ -371,26 +377,23 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       </section>
 
       {/* Aplicaciones conectadas */}
-      <section className="rounded-xl border border-slate-200 p-4 space-y-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+      <section className="pb-5 border-b border-[#dadce0] space-y-2.5">
+        <h2 className="text-[15px] font-medium text-[#1f1f1f]">
           Aplicaciones conectadas ({consents.length})
         </h2>
         {consents.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-[13px] text-[#444746]">
             No hay aplicaciones de terceros autorizadas actualmente.
           </p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-[#dadce0]">
             {consents.map((c) => (
-              <li
-                key={c.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
-              >
+              <li key={c.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 truncate">
+                  <div className="text-[14px] font-medium text-[#1f1f1f] truncate">
                     {c.clientName || c.clientId}
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">
+                  <div className="text-[12px] text-[#444746] truncate">
                     Permisos: {c.scopes.join(', ')}
                   </div>
                 </div>
@@ -398,7 +401,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
                   type="button"
                   disabled={busyAction === `consent:${c.clientId}`}
                   onClick={() => handleRevokeConsent(c.clientId)}
-                  className="text-xs font-semibold text-rose-700 hover:underline shrink-0"
+                  className="text-[13px] font-medium text-[#b3261e] hover:underline shrink-0 cursor-pointer"
                 >
                   Revocar
                 </button>
@@ -409,21 +412,18 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       </section>
 
       {/* Sesiones activas */}
-      <section className="rounded-xl border border-slate-200 p-4 space-y-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-          Sesiones activas ({sessions.length})
+      <section className="space-y-2.5">
+        <h2 className="text-[15px] font-medium text-[#1f1f1f]">
+          Tus dispositivos ({sessions.length})
         </h2>
-        <ul className="space-y-2">
+        <ul className="divide-y divide-[#dadce0]">
           {sessions.map((s) => (
-            <li
-              key={s.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
-            >
+            <li key={s.id} className="py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 truncate">
-                  {s.current ? 'Sesión actual' : 'Otra sesión'}
+                <div className="text-[14px] font-medium text-[#1f1f1f] truncate">
+                  {s.current ? 'Sesión actual' : 'Sesión web'}
                 </div>
-                <div className="text-[11px] text-slate-500 truncate">
+                <div className="text-[12px] text-[#444746] truncate">
                   {s.userAgent || 'Navegador web'} ·{' '}
                   {new Date(s.authTime).toLocaleDateString('es-PE')}
                 </div>
@@ -433,7 +433,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
                   type="button"
                   disabled={busyAction === `sess:${s.id}`}
                   onClick={() => handleRevokeSession(s.id)}
-                  className="text-xs font-semibold text-rose-700 hover:underline shrink-0"
+                  className="text-[13px] font-medium text-[#b3261e] hover:underline shrink-0 cursor-pointer"
                 >
                   Cerrar
                 </button>
@@ -442,15 +442,6 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
           ))}
         </ul>
       </section>
-
-      <button
-        type="button"
-        disabled={busyAction === 'signout'}
-        onClick={handleSignOutAll}
-        className="w-full rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold py-2.5 text-xs transition"
-      >
-        {busyAction === 'signout' ? 'Cerrando sesión...' : 'Cerrar sesión en Lidini Accounts'}
-      </button>
     </div>
   );
 };

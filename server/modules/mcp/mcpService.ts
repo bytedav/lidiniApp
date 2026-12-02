@@ -22,7 +22,7 @@ import {
   touchSecretApiKeyLastUsedInRepo,
   verifyUserStoreAccessForMcpTokenInRepo,
 } from './mcpRepo';
-import { verifyOidcBearerToken } from '../oidc/oidcService';
+import { resolvePlatformUrlsForRequest, verifyOidcBearerToken } from '../oidc/oidcService';
 import {
   MCP_ACCESS_TOKEN_PREFIX,
   verifyMcpAccessToken,
@@ -323,13 +323,11 @@ export async function authenticateMcpRequest(
 }
 
 function resolveBaseUrlForMcp(req: Request): string {
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
-  if (envUrl) return envUrl.replace(/\/+$/, '');
-  const proto = req.headers['x-forwarded-proto']
-    ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
-    : req.protocol || 'https';
-  const host = req.get('host') || 'app.lidini.com';
-  return `${proto}://${host}`;
+  return resolvePlatformUrlsForRequest(req).apiUrl.replace(/\/+$/, '');
+}
+
+function resolveAccountsUrlForMcp(req: Request): string {
+  return resolvePlatformUrlsForRequest(req).accountsUrl.replace(/\/+$/, '');
 }
 
 export async function executeMcpTool(
@@ -337,7 +335,12 @@ export async function executeMcpTool(
   store: McpStoreContext,
   toolName: string,
   rawArgs: Record<string, any> | undefined,
-  baseUrl: string
+  baseUrl: string,
+  accountsUrl = (
+    process.env.ACCOUNTS_URL ||
+    process.env.OAUTH_ISSUER ||
+    'https://accounts.lidini.com'
+  ).replace(/\/+$/, '')
 ): Promise<
   | { ok: true; data: any; summaryText: string }
   | { ok: false; code: number; message: string }
@@ -440,8 +443,10 @@ export async function executeMcpTool(
       rejectedOrigins,
       envSnippet: {
         VITE_LIDINI_API_URL: baseUrl,
+        VITE_LIDINI_ACCOUNTS_URL: accountsUrl,
         VITE_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
         NEXT_PUBLIC_LIDINI_API_URL: baseUrl,
+        NEXT_PUBLIC_LIDINI_ACCOUNTS_URL: accountsUrl,
         NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
       },
     };
@@ -465,8 +470,9 @@ export async function executeMcpTool(
     const pk = keyRes?.publicKey || null;
     const contracts = {
       baseUrl,
+      accountsUrl,
       storefrontApiBase: `${baseUrl}/api/storefront/v1`,
-      oauthAuthorizeUrl: `${baseUrl}/oauth/authorize`,
+      oauthAuthorizeUrl: `${accountsUrl}/oauth/authorize`,
       publishableKey: pk,
       allowedOrigins: keyRes?.allowedOrigins || [],
       requiredHeaders: {
@@ -499,9 +505,10 @@ export async function executeMcpTool(
         { method: 'GET', path: '/api/storefront/v1/my-orders/:orderId', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'POST', path: '/api/storefront/v1/orders', auth: 'pk_live_ (+ Bearer customerJwt opcional)' },
       ],
-      sdkSource: buildStorefrontSdkSource(baseUrl),
+      sdkSource: buildStorefrontSdkSource(baseUrl, accountsUrl),
       skillMarkdown: buildStorefrontSkillMarkdown({
         baseUrl,
+        accountsUrl,
         storeSlug: store.username,
         storeName: store.businessName,
         currency: store.currency,
@@ -614,7 +621,8 @@ export async function handleMcpJsonRpc(
     }
 
     const baseUrl = resolveBaseUrlForMcp(req);
-    const exec = await executeMcpTool(prisma, store, toolName, args, baseUrl);
+    const accountsUrl = resolveAccountsUrlForMcp(req);
+    const exec = await executeMcpTool(prisma, store, toolName, args, baseUrl, accountsUrl);
     if (!exec.ok) {
       return {
         status: 200,

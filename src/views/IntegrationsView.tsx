@@ -40,6 +40,7 @@ import {
   pathFromState,
 } from '../routing/dashboardRoutes';
 import { resolveStorePermissions } from '../utils/rolePermissions';
+import { getClientPlatformUrls } from '../lib/hostGroup';
 
 type IntegrationCategory =
   | 'Todas'
@@ -568,9 +569,17 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const slideTargetItem = activeSlide.integrationId
     ? INTEGRATION_ITEMS.find((i) => i.id === activeSlide.integrationId) || null
     : null;
-  const originUrl =
-    typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
-  const mcpServerUrl = `${originUrl}/api/mcp`;
+  const platformUrls = getClientPlatformUrls();
+  const originUrl = (
+    platformUrls.apiUrl ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://api.lidini.com')
+  ).replace(/\/+$/, '');
+  const isPreviewHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.endsWith('.run.app'));
+  const mcpServerUrl = isPreviewHost ? `${originUrl}/api/mcp` : `${originUrl}/mcp`;
 
   return (
     <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-10 space-y-4">
