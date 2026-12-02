@@ -5,7 +5,6 @@ import {
   IoCheckmarkOutline,
   IoChevronDownOutline,
   IoCloseOutline,
-  IoCodeWorkingOutline,
   IoCopyOutline,
   IoCubeOutline,
   IoEyeOffOutline,
@@ -181,6 +180,8 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   useEffect(() => {
     if (!collapseSignal) return;
     setDangerZoneOpen(false);
+    setExpandedCorsIds({});
+    setOriginFormKeyId(null);
   }, [collapseSignal]);
 
   const activeSession = getActiveSession();
@@ -292,6 +293,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   const [sessionPlaintextKeys, setSessionPlaintextKeys] = useState<Record<string, string>>({});
   const [originFormKeyId, setOriginFormKeyId] = useState<string | null>(null);
   const [originDraftByKeyId, setOriginDraftByKeyId] = useState<Record<string, string>>({});
+  const [expandedCorsIds, setExpandedCorsIds] = useState<Record<string, boolean>>({});
 
   const tabsListRef = useRef<HTMLDivElement | null>(null);
 
@@ -530,13 +532,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     }
     return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
   };
-
-  const publishableApiKeys = biz.apiKeys.filter(
-    (k) => k.keyType === 'publishable' || String(k.prefix || '').startsWith('pk_live_')
-  );
-  const backendSecretKeys = biz.apiKeys.filter(
-    (k) => k.keyType !== 'publishable' && !String(k.prefix || '').startsWith('pk_live_')
-  );
 
   const normalizeClientOrigin = (raw: string): string | null => {
     const trimmed = raw.trim();
@@ -1743,7 +1738,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         </div>
       )}
 
-      {/* TAB 7: Claves API (Todas las integraciones con clave API · Solo Plan Premium) */}
+      {/* TAB 7: Claves API (Compacto · Solo Plan Premium) */}
       {activeTab === 'api_keys' && (
         <div className="space-y-3 animate-fade-in">
           {!perms.canManageApiKeys ? (
@@ -1751,23 +1746,18 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               Tienes rol <strong>Usuario</strong>. Solo propietarios y administradores pueden gestionar claves API.
             </div>
           ) : !isPremiumPlan ? (
-            <div className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden">
-              <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#164e43] flex items-center justify-center shrink-0">
-                    <IoKeyOutline className="w-5 h-5" />
+            <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
+              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#164e43] flex items-center justify-center shrink-0">
+                    <IoKeyOutline className="w-4.5 h-4.5" />
                   </div>
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <span className="font-semibold text-[#164e43]">Plan Premium</span>
-                      <span aria-hidden="true">·</span>
-                      <span>Integraciones con clave API</span>
-                    </div>
-                    <h2 className="text-base font-bold text-slate-900">
+                  <div className="space-y-0.5 min-w-0">
+                    <h2 className="text-sm sm:text-[0.9375rem] font-bold text-slate-900">
                       Claves API disponibles en Plan Premium
                     </h2>
-                    <p className="text-xs sm:text-[0.8125rem] text-slate-600 leading-relaxed max-w-xl">
-                      Genera llaves públicas <code className="font-mono text-slate-800">pk_live_</code> para Storefront Headless y llaves secretas <code className="font-mono text-slate-800">sk_live_</code> para backend, ERP y MCP CLI.
+                    <p className="text-xs text-slate-500">
+                      Crea claves <code className="font-mono text-slate-700">pk_live_</code> y <code className="font-mono text-slate-700">sk_live_</code> al activar el Plan Premium.
                     </p>
                   </div>
                 </div>
@@ -1776,7 +1766,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     type="button"
                     size="sm"
                     onClick={onNavigateToPlans}
-                    className="h-10 md:h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    className="h-9 px-4 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     Ver Plan Premium
                   </Button>
@@ -1785,17 +1775,13 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
               {biz.apiKeys.length > 0 && (
                 <div className="border-t border-slate-100 divide-y divide-slate-100 bg-slate-50/50">
-                  <div className="px-4 py-2 text-[0.6875rem] font-medium text-slate-500">
-                    Claves guardadas anteriormente (en pausa hasta activar Plan Premium)
-                  </div>
                   {biz.apiKeys.map((k) => (
                     <div
                       key={k.id}
-                      className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
+                      className="px-4 py-2 flex items-center justify-between gap-2 text-xs"
                     >
-                      <div className="min-w-0">
-                        <span className="font-semibold text-slate-700">{k.name}</span>
-                        <span className="mx-1.5 text-slate-300">·</span>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="font-semibold text-slate-700 truncate">{k.name}</span>
                         <code className="font-mono text-slate-500">{k.prefix}••••</code>
                       </div>
                       <Button
@@ -1820,354 +1806,276 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base md:text-[0.9375rem] font-semibold text-slate-900">
-                      Claves API
-                    </h2>
-                    <span className="text-xs text-slate-400">·</span>
-                    <span className="text-xs font-medium text-[#164e43]">Plan Premium</span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Centraliza llaves públicas <code className="font-mono text-slate-700">pk_live_</code> (Storefront Headless y CORS) y llaves secretas <code className="font-mono text-slate-700">sk_live_</code> (Backend, ERP y MCP CLI).
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    onClick={() => notifyAction('Lista de claves actualizada', 'info')}
-                    className="h-10 w-10 md:h-8 md:w-8 rounded-lg"
-                    aria-label="Actualizar"
-                  >
-                    <IoRefreshOutline className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      setNewKeyType('publishable');
-                      setNewKeyName('');
-                      setCreateKeyModalOpen(true);
-                    }}
-                    className="h-10 md:h-8 rounded-lg px-3.5 bg-[#164e43] hover:bg-[#123e35] text-white whitespace-nowrap shrink-0 select-none active:scale-[0.98]"
-                  >
-                    <IoAddOutline className="w-4 h-4" />
-                    <span>Crear clave API</span>
-                  </Button>
-                </div>
+            <>
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => notifyAction('Lista de claves actualizada', 'info')}
+                  className="h-9 w-9 md:h-8 md:w-8 rounded-lg bg-white"
+                  aria-label="Actualizar"
+                  title="Actualizar"
+                >
+                  <IoRefreshOutline className="w-4 h-4" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setNewKeyType('publishable');
+                    setNewKeyName('');
+                    setCreateKeyModalOpen(true);
+                  }}
+                  className="h-9 md:h-8 rounded-lg px-3.5 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap shrink-0 select-none active:scale-[0.98]"
+                >
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Crear API Key</span>
+                </Button>
               </div>
 
               {biz.apiKeys.length === 0 ? (
-                <Empty className="py-8 border-0 rounded-none">
+                <Empty className="bg-white rounded-xl border border-slate-200/90 py-8">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <IoKeyOutline className="size-5 text-slate-400" />
                     </EmptyMedia>
                     <EmptyTitle className="text-sm font-semibold text-slate-700">
-                      Sin claves API registradas
+                      Sin claves API
                     </EmptyTitle>
-                    <EmptyDescription className="text-xs text-slate-500">
-                      Crea una llave <code className="font-mono">pk_live_</code> para Storefront Headless o <code className="font-mono">sk_live_</code> para backend y MCP CLI.
-                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : (
-                <div className="divide-y divide-slate-100">
-                  {/* Sección Storefront Headless (pk_live_) */}
-                  {publishableApiKeys.length > 0 && (
-                    <div className="divide-y divide-slate-100">
-                      <div className="px-4 py-2 bg-slate-50/70 flex items-center justify-between gap-2 text-xs text-slate-600">
-                        <span className="font-semibold text-slate-800">
-                          Storefront Headless · Llaves públicas (<code className="font-mono">pk_live_</code>)
-                        </span>
-                        <span className="tabular-nums text-slate-500">
-                          {publishableApiKeys.length} {publishableApiKeys.length === 1 ? 'llave' : 'llaves'}
-                        </span>
-                      </div>
-                      {publishableApiKeys.map((k) => {
-                        const revealed = Boolean(revealedKeyIds[k.id]);
-                        const recoverable = sessionPlaintextKeys[k.id] || k.publicKey || '';
-                        const origins = Array.isArray(k.allowedOrigins) ? k.allowedOrigins : [];
-                        return (
-                          <div key={k.id} className="px-4 py-3.5 space-y-2.5">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <IoGlobeOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                                  <span className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
-                                    {k.name}
-                                  </span>
-                                  <span className="text-xs text-slate-400">·</span>
-                                  <span className="text-xs font-mono text-[#164e43]">pk_live_</span>
-                                </div>
-                                <p className="text-xs font-mono text-slate-600 break-all">
-                                  {revealed
-                                    ? recoverable || k.secretPreview
-                                    : `${k.prefix}••••••••••••••••`}
-                                </p>
-                              </div>
+                <div className="space-y-2.5">
+                  {biz.apiKeys.map((k) => {
+                    const isPub =
+                      k.keyType === 'publishable' || String(k.prefix || '').startsWith('pk_live_');
+                    const revealed = Boolean(revealedKeyIds[k.id]);
+                    const recoverable = sessionPlaintextKeys[k.id] || (isPub ? k.publicKey || '' : '');
+                    const origins = Array.isArray(k.allowedOrigins) ? k.allowedOrigins : [];
+                    const corsOpen = Boolean(expandedCorsIds[k.id]) || originFormKeyId === k.id;
 
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="icon-sm"
-                                  onClick={() =>
-                                    setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
-                                  }
-                                  className="h-9 w-9 md:h-8 md:w-8 rounded-lg"
-                                  title={revealed ? 'Ocultar' : 'Mostrar'}
-                                  aria-label={revealed ? 'Ocultar' : 'Mostrar'}
-                                >
-                                  {revealed ? (
-                                    <IoEyeOffOutline className="w-4 h-4" />
-                                  ) : (
-                                    <IoEyeOutline className="w-4 h-4" />
-                                  )}
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="icon-sm"
-                                  onClick={() => {
-                                    const toCopy = recoverable || k.secretPreview;
-                                    navigator.clipboard?.writeText(toCopy);
-                                    notifyAction(
-                                      recoverable ? 'Llave pk_live_ copiada' : 'Vista previa copiada',
-                                      recoverable ? 'success' : 'info'
-                                    );
-                                  }}
-                                  className="h-9 w-9 md:h-8 md:w-8 rounded-lg"
-                                  title="Copiar"
-                                  aria-label="Copiar"
-                                >
-                                  <IoCopyOutline className="w-4 h-4" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="icon-sm"
-                                  onClick={() => {
-                                    updateBusiness({
-                                      apiKeys: biz.apiKeys.filter((x) => x.id !== k.id),
-                                    });
-                                    notifyAction('Llave pública revocada', 'info');
-                                  }}
-                                  className="h-9 w-9 md:h-8 md:w-8 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
-                                  title="Revocar"
-                                  aria-label="Revocar"
-                                >
-                                  <IoTrashOutline className="w-4 h-4" />
-                                </Button>
-                              </div>
+                    return (
+                      <div
+                        key={k.id}
+                        className="bg-white rounded-xl border border-slate-200/90 overflow-hidden"
+                      >
+                        <div className="px-4 py-3 flex items-start sm:items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isPub ? (
+                                <IoGlobeOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                              ) : (
+                                <IoShieldCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                              )}
+                              <span className="text-sm font-semibold text-slate-900 truncate">
+                                {k.name}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[0.6875rem] font-semibold ${
+                                  isPub
+                                    ? 'bg-emerald-50 text-[#164e43]'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {isPub ? 'Pública (pk_live_)' : 'Secreta (sk_live_)'}
+                              </span>
+                              {!isPub && k.scope && (
+                                <span className="text-[0.6875rem] text-slate-500">
+                                  · {k.scope}
+                                </span>
+                              )}
                             </div>
 
-                            {/* Orígenes CORS permitidos */}
-                            <div className="pt-1 pl-0 sm:pl-6 space-y-1.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-[0.6875rem] font-semibold text-slate-600">
+                            <p className="text-xs font-mono text-slate-600 break-all">
+                              {revealed
+                                ? recoverable || k.secretPreview
+                                : `${k.prefix}••••••••••••••••`}
+                            </p>
+
+                            <p className="text-[0.71875rem] text-slate-400 tabular-nums">
+                              Creada: {k.createdAt || 'Reciente'} · Último uso: {k.lastUsedAt || 'Sin uso aún'}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              onClick={() =>
+                                setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
+                              }
+                              className="h-8 w-8 rounded-lg"
+                              title={revealed ? 'Ocultar' : 'Mostrar'}
+                              aria-label={revealed ? 'Ocultar' : 'Mostrar'}
+                            >
+                              {revealed ? (
+                                <IoEyeOffOutline className="w-4 h-4" />
+                              ) : (
+                                <IoEyeOutline className="w-4 h-4" />
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              onClick={() => {
+                                const toCopy = recoverable || k.secretPreview;
+                                navigator.clipboard?.writeText(toCopy);
+                                notifyAction(
+                                  recoverable ? 'Clave API copiada' : 'Vista previa copiada',
+                                  recoverable ? 'success' : 'info'
+                                );
+                              }}
+                              className="h-8 w-8 rounded-lg"
+                              title="Copiar"
+                              aria-label="Copiar"
+                            >
+                              <IoCopyOutline className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              onClick={() => {
+                                updateBusiness({
+                                  apiKeys: biz.apiKeys.filter((x) => x.id !== k.id),
+                                });
+                                notifyAction('Clave API revocada', 'info');
+                              }}
+                              className="h-8 w-8 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
+                              title="Revocar"
+                              aria-label="Revocar"
+                            >
+                              <IoTrashOutline className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+
+                        {isPub && (
+                          <div className="border-t border-slate-100 bg-slate-50/55">
+                            <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedCorsIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
+                                }
+                                className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                <IoChevronDownOutline
+                                  className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
+                                    corsOpen ? 'rotate-0' : '-rotate-90'
+                                  }`}
+                                />
+                                <span className="font-semibold text-slate-800">
                                   Orígenes permitidos (CORS)
                                 </span>
-                                {originFormKeyId !== k.id && (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="xs"
-                                    onClick={() => setOriginFormKeyId(k.id)}
-                                    className="h-7 rounded-md bg-white text-[0.6875rem] font-semibold"
-                                  >
-                                    <IoAddOutline className="w-3 h-3" />
-                                    <span>Agregar origen</span>
-                                  </Button>
-                                )}
-                              </div>
+                                <span className="text-slate-400">·</span>
+                                <span className="tabular-nums text-slate-500">
+                                  {origins.length} {origins.length === 1 ? 'origen' : 'orígenes'}
+                                </span>
+                              </button>
 
-                              {origins.length > 0 ? (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {origins.map((orig) => (
-                                    <span
-                                      key={orig}
-                                      className="inline-flex items-center gap-1 rounded-md bg-slate-50 border border-slate-200 px-2 py-0.5 text-[0.6875rem] font-mono text-slate-700"
-                                    >
-                                      {orig}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveOriginFromKey(k.id, orig)}
-                                        className="text-slate-400 hover:text-rose-600"
-                                        aria-label={`Quitar ${orig}`}
+                              {originFormKeyId !== k.id && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => {
+                                    setExpandedCorsIds((prev) => ({ ...prev, [k.id]: true }));
+                                    setOriginFormKeyId(k.id);
+                                  }}
+                                  className="h-7 rounded-lg bg-white text-xs font-semibold whitespace-nowrap shrink-0"
+                                >
+                                  <IoAddOutline className="w-3.5 h-3.5" />
+                                  <span>Agregar origen</span>
+                                </Button>
+                              )}
+                            </div>
+
+                            {corsOpen && (
+                              <div className="px-4 pb-3 pt-1 space-y-2">
+                                {origins.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {origins.map((orig) => (
+                                      <span
+                                        key={orig}
+                                        className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[0.6875rem] font-mono text-slate-700"
                                       >
-                                        <IoCloseOutline className="w-3 h-3" />
-                                      </button>
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <p className="text-[0.6875rem] text-amber-700">
-                                  Sin orígenes autorizados aún.
-                                </p>
-                              )}
-
-                              {originFormKeyId === k.id && (
-                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                  <Input
-                                    type="text"
-                                    autoFocus
-                                    value={originDraftByKeyId[k.id] || ''}
-                                    data-dirty-ignore
-                                    onChange={(e) =>
-                                      setOriginDraftByKeyId((prev) => ({
-                                        ...prev,
-                                        [k.id]: e.target.value,
-                                      }))
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
-                                      } else if (e.key === 'Escape') {
-                                        setOriginFormKeyId(null);
-                                      }
-                                    }}
-                                    placeholder="https://mitienda.com o http://localhost:3000"
-                                    className="h-8 flex-1 min-w-[12rem] rounded-md bg-white text-xs font-mono"
-                                  />
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    onClick={() =>
-                                      handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
-                                    }
-                                    className="h-8 rounded-md bg-[#164e43] hover:bg-[#123e35] text-white text-[0.6875rem]"
-                                  >
-                                    Guardar
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="xs"
-                                    onClick={() => setOriginFormKeyId(null)}
-                                    className="h-8 rounded-md text-[0.6875rem] text-slate-500"
-                                  >
-                                    Cancelar
-                                  </Button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Sección Backend y MCP CLI (sk_live_) */}
-                  {backendSecretKeys.length > 0 && (
-                    <div className="divide-y divide-slate-100">
-                      <div className="px-4 py-2 bg-slate-50/70 flex items-center justify-between gap-2 text-xs text-slate-600">
-                        <span className="font-semibold text-slate-800">
-                          Backend de Lidini y MCP CLI · Llaves secretas (<code className="font-mono">sk_live_</code>)
-                        </span>
-                        <span className="tabular-nums text-slate-500">
-                          {backendSecretKeys.length} {backendSecretKeys.length === 1 ? 'clave' : 'claves'}
-                        </span>
-                      </div>
-                      {backendSecretKeys.map((k) => {
-                        const revealed = Boolean(revealedKeyIds[k.id]);
-                        const recoverableValue = sessionPlaintextKeys[k.id] || '';
-                        return (
-                          <div
-                            key={k.id}
-                            className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <IoShieldCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                                <span className="text-sm md:text-[0.84375rem] font-semibold text-slate-900">
-                                  {k.name}
-                                </span>
-                                <span className="text-xs text-slate-400">·</span>
-                                <span className="text-xs text-slate-500">
-                                  {k.scope || 'Lectura y escritura'}
-                                </span>
-                              </div>
-                              <p className="text-xs font-mono text-slate-600 break-all">
-                                {revealed && recoverableValue
-                                  ? recoverableValue
-                                  : revealed
-                                    ? k.secretPreview
-                                    : `${k.prefix}••••••••••••••••`}
-                              </p>
-                              <p className="text-xs text-slate-400 tabular-nums">
-                                Creada: {k.createdAt || 'Reciente'} · Último uso: {k.lastUsedAt || 'Sin uso aún'}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() =>
-                                  setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
-                                }
-                                className="h-9 w-9 md:h-8 md:w-8 rounded-lg"
-                                title={revealed ? 'Ocultar' : 'Mostrar'}
-                                aria-label={revealed ? 'Ocultar' : 'Mostrar'}
-                              >
-                                {revealed ? (
-                                  <IoEyeOffOutline className="w-4 h-4" />
+                                        {orig}
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveOriginFromKey(k.id, orig)}
+                                          className="text-slate-400 hover:text-rose-600"
+                                          aria-label={`Quitar ${orig}`}
+                                        >
+                                          <IoCloseOutline className="w-3 h-3" />
+                                        </button>
+                                      </span>
+                                    ))}
+                                  </div>
                                 ) : (
-                                  <IoEyeOutline className="w-4 h-4" />
+                                  <p className="text-[0.6875rem] text-amber-700">
+                                    Sin orígenes autorizados aún.
+                                  </p>
                                 )}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => {
-                                  const toCopy = recoverableValue || k.secretPreview;
-                                  navigator.clipboard?.writeText(toCopy);
-                                  notifyAction(
-                                    recoverableValue
-                                      ? 'Clave API copiada'
-                                      : 'Vista previa copiada',
-                                    recoverableValue ? 'success' : 'info'
-                                  );
-                                }}
-                                className="h-9 w-9 md:h-8 md:w-8 rounded-lg"
-                                title="Copiar"
-                                aria-label="Copiar"
-                              >
-                                <IoCopyOutline className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => {
-                                  updateBusiness({
-                                    apiKeys: biz.apiKeys.filter((x) => x.id !== k.id),
-                                  });
-                                  notifyAction('Clave API revocada', 'info');
-                                }}
-                                className="h-9 w-9 md:h-8 md:w-8 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
-                                title="Revocar"
-                                aria-label="Revocar"
-                              >
-                                <IoTrashOutline className="w-4 h-4" />
-                              </Button>
-                            </div>
+
+                                {originFormKeyId === k.id && (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Input
+                                      type="text"
+                                      autoFocus
+                                      value={originDraftByKeyId[k.id] || ''}
+                                      data-dirty-ignore
+                                      onChange={(e) =>
+                                        setOriginDraftByKeyId((prev) => ({
+                                          ...prev,
+                                          [k.id]: e.target.value,
+                                        }))
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
+                                        } else if (e.key === 'Escape') {
+                                          setOriginFormKeyId(null);
+                                        }
+                                      }}
+                                      placeholder="https://mitienda.com o http://localhost:3000"
+                                      className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white text-xs font-mono"
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      onClick={() =>
+                                        handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
+                                      }
+                                      className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                                    >
+                                      Guardar
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="xs"
+                                      onClick={() => setOriginFormKeyId(null)}
+                                      className="h-8 rounded-lg text-xs text-slate-500"
+                                    >
+                                      Cancelar
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </div>
+            </>
           )}
         </div>
       )}
@@ -2520,14 +2428,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
       <Dialog open={createKeyModalOpen} onOpenChange={setCreateKeyModalOpen}>
         <DialogContent className="h-dvh w-full max-w-none rounded-none md:h-auto md:max-w-md md:rounded-2xl flex flex-col">
           <DialogHeader>
-            <DialogTitle className="text-base md:text-lg">Crear clave API</DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Disponible en Plan Premium para Storefront Headless y conexiones de servidor o MCP CLI.
-            </DialogDescription>
+            <DialogTitle className="text-base md:text-lg">Crear API Key</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 flex-1">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">Tipo de integración</Label>
+              <Label className="text-xs font-semibold text-slate-700">Tipo</Label>
               <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
                 <button
                   type="button"
@@ -2538,7 +2443,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Storefront (pk_live_)
+                  Pública (pk_live_)
                 </button>
                 <button
                   type="button"
@@ -2549,13 +2454,13 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Backend / CLI (sk_live_)
+                  Secreta (sk_live_)
                 </button>
               </div>
               <p className="text-[0.6875rem] text-slate-500">
                 {newKeyType === 'publishable'
-                  ? 'Llave pública para Next.js, React o Vite con orígenes CORS autorizados.'
-                  : 'Llave secreta para backend, ERP, webhooks, Cursor o Claude Code.'}
+                  ? 'Storefront Headless con CORS'
+                  : 'Backend, ERP, webhooks y CLI'}
               </p>
             </div>
 
