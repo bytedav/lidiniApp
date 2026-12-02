@@ -534,7 +534,10 @@ export function hasBrowserAuthHints(): boolean {
 }
 
 // Cierre de sesión completo y rápido: limpia estado/cookies de inmediato, notifica al servidor y cierra sesión en el IdP
-export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Promise<void> {
+export function clearActiveSession(options?: {
+  skipIdpRedirect?: boolean;
+  group?: 'app' | 'admin';
+}): Promise<void> {
   if (clearingPromise) return clearingPromise;
 
   clearingPromise = (async () => {
@@ -548,12 +551,23 @@ export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Pro
 
     const hostGroup =
       typeof window !== 'undefined' ? parseHostHeader(window.location.host).group : 'preview';
+    const effectiveGroup: 'app' | 'admin' =
+      options?.group ||
+      (hostGroup === 'admin' ||
+      (hostGroup === 'preview' &&
+        typeof window !== 'undefined' &&
+        window.location.pathname.startsWith('/admin'))
+        ? 'admin'
+        : 'app');
 
     let endSessionUrl = '';
     const isOidcSessionHost =
       hostGroup === 'app' || hostGroup === 'admin' || hostGroup === 'preview';
+    const oidcLogoutPath =
+      effectiveGroup === 'admin' ? '/api/admin/oidc/logout' : '/api/auth/oidc/logout';
+
     const oidcLogout = isOidcSessionHost
-      ? fetch('/api/auth/oidc/logout', {
+      ? fetch(oidcLogoutPath, {
           method: 'POST',
           credentials: 'include',
           cache: 'no-store',
@@ -566,7 +580,7 @@ export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Pro
       : Promise.resolve();
 
     const idpSignOut =
-      options?.skipIdpRedirect
+      options?.skipIdpRedirect && (hostGroup === 'accounts' || hostGroup === 'preview')
         ? fetch('/api/idp/signout', {
             method: 'POST',
             credentials: 'include',
@@ -575,23 +589,26 @@ export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Pro
           }).catch(() => {})
         : Promise.resolve();
 
-    const serverLogout = (() => {
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 1500);
-        return fetch('/api/auth/logout', {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          keepalive: true,
-          signal: ctrl.signal,
-        })
-          .catch(() => {})
-          .finally(() => clearTimeout(timer));
-      } catch {
-        return Promise.resolve();
-      }
-    })();
+    const serverLogout =
+      effectiveGroup === 'app'
+        ? (() => {
+            try {
+              const ctrl = new AbortController();
+              const timer = setTimeout(() => ctrl.abort(), 1500);
+              return fetch('/api/auth/logout', {
+                method: 'POST',
+                credentials: 'include',
+                cache: 'no-store',
+                keepalive: true,
+                signal: ctrl.signal,
+              })
+                .catch(() => {})
+                .finally(() => clearTimeout(timer));
+            } catch {
+              return Promise.resolve();
+            }
+          })()
+        : Promise.resolve();
 
     const clientSignOut = withTimeout(supabase.auth.signOut({ scope: 'local' }), 500, null);
 

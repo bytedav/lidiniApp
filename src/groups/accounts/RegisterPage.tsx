@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getClientPlatformUrls } from '../../lib/hostGroup';
+import { buildOidcLoginRedirectHref, getClientPlatformUrls } from '../../lib/hostGroup';
 import { parseHostHeader } from '../../../lib/hostConfig';
 
 interface RegisterPageProps {
@@ -8,7 +8,7 @@ interface RegisterPageProps {
 }
 
 const INPUT_CLASS =
-  'w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
+  'w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
 
 export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavigate }) => {
   const [fullName, setFullName] = useState('');
@@ -78,7 +78,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
       const isPreview =
         typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
       window.location.assign(
-        isPreview ? '/api/auth/oidc/login?next=%2Fdashboard%2Finicio' : urls.appUrl
+        isPreview ? buildOidcLoginRedirectHref('app', '/dashboard/inicio', false) : urls.appUrl
       );
     } catch {
       setError('No se pudo conectar. Inténtalo nuevamente.');
@@ -112,7 +112,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-3.5">
       {error && (
         <div
           role="alert"
@@ -154,7 +154,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label htmlFor="reg-pw" className="block text-[12px] font-medium text-[#444746] mb-1.5">
             Contraseña

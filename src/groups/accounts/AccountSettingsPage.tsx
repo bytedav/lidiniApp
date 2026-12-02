@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { getClientPlatformUrls } from '../../lib/hostGroup';
+import { buildOidcLoginRedirectHref, getClientPlatformUrls } from '../../lib/hostGroup';
 import { parseHostHeader } from '../../../lib/hostConfig';
 import type { AccountsLeftPanelMeta } from './AccountsLayout';
 
@@ -78,10 +78,10 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
   const isPreviewHost =
     typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
   const panelHref = isPreviewHost
-    ? '/api/auth/oidc/login?next=%2Fdashboard%2Finicio'
+    ? buildOidcLoginRedirectHref('app', '/dashboard/inicio', false)
     : urls.appUrl;
   const adminHref = isPreviewHost
-    ? '/api/auth/oidc/login?target=admin&next=%2Fadmin'
+    ? buildOidcLoginRedirectHref('admin', '/admin', false)
     : `${urls.adminUrl.replace(/\/+$/, '')}/admin`;
 
   const loadSettings = useCallback(async () => {
@@ -266,7 +266,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {error && (
         <div
           role="alert"
@@ -282,7 +282,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       )}
 
       {/* Accesos rápidos */}
-      <div className="flex flex-wrap items-center gap-3 pb-5 border-b border-[#dadce0]">
+      <div className="flex flex-wrap items-center gap-3 pb-4 border-b border-[#dadce0]">
         <a
           href={panelHref}
           className="h-10 px-5 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
@@ -308,7 +308,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       </div>
 
       {/* Verificación en dos pasos */}
-      <section className="pb-5 border-b border-[#dadce0] space-y-3">
+      <section className="pb-4 border-b border-[#dadce0] space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-medium text-[#1f1f1f]">
@@ -357,7 +357,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
                 value={mfaVerifyCode}
                 onChange={(e) => setMfaVerifyCode(e.target.value)}
                 placeholder="Código de 6 dígitos"
-                className="flex-1 h-11 rounded-[4px] border border-[#747775] px-3.5 text-center font-mono text-[15px] tracking-[0.25em] focus:border-[#0b57d0] focus:outline-none"
+                className="flex-1 h-11 rounded-[6px] border border-[#747775] px-3.5 text-center font-mono tabular-nums text-[15px] tracking-[0.25em] focus:border-[#0b57d0] focus:outline-none"
               />
               <div className="flex items-center gap-2 justify-end">
                 <button
@@ -391,7 +391,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
               value={mfaDisableCode}
               onChange={(e) => setMfaDisableCode(e.target.value)}
               placeholder="Código de verificación"
-              className="flex-1 h-10 rounded-[4px] border border-[#747775] px-3 text-[13px] font-mono focus:border-[#0b57d0] focus:outline-none"
+              className="flex-1 h-10 rounded-[6px] border border-[#747775] px-3 text-[13px] font-mono tabular-nums focus:border-[#0b57d0] focus:outline-none"
             />
             <button
               type="submit"
@@ -405,7 +405,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       </section>
 
       {/* Aplicaciones conectadas */}
-      <section className="pb-5 border-b border-[#dadce0] space-y-2.5">
+      <section className="pb-4 border-b border-[#dadce0] space-y-2.5">
         <h2 className="text-[15px] font-medium text-[#1f1f1f]">
           Aplicaciones conectadas ({consents.length})
         </h2>

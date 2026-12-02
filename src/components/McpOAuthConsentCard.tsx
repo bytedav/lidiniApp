@@ -183,9 +183,9 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
 
   return (
     <div className="min-h-screen w-full bg-white text-[#111827] flex flex-col items-center justify-center px-4 py-8 font-['Plus_Jakarta_Sans','DM_Sans',system-ui,-apple-system,sans-serif]">
-      <div className="w-full max-w-[420px] bg-white rounded-[12px] border border-[#e5e7eb] shadow-[0_1px_3px_rgba(0,0,0,0.03)] px-7 py-7 sm:px-8 sm:py-8">
+      <div className="w-full max-w-[420px] bg-white rounded-[12px] border border-[#e5e7eb] shadow-[0_1px_3px_rgba(0,0,0,0.03)] px-6 py-6">
         {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-3 text-[#6b7280]">
+          <div className="py-7 flex flex-col items-center justify-center gap-3 text-[#6b7280]">
             <div className="w-6 h-6 rounded-full border-2 border-[#006239] border-t-transparent animate-spin" />
             <p className="text-[13.5px] font-medium">{loadingLabel}</p>
           </div>
@@ -338,8 +338,8 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
                     <span
                       className={
                         group.isWrite
-                          ? 'shrink-0 rounded-full border border-[#f5d08a] bg-[#fffbeb] px-2.5 py-[2px] text-[10.5px] font-semibold text-[#b45309] whitespace-nowrap'
-                          : 'shrink-0 rounded-full border border-[#d1d5db] bg-white px-2.5 py-[2px] text-[10.5px] font-semibold text-[#6b7280] whitespace-nowrap'
+                          ? 'shrink-0 text-[11px] font-semibold text-[#b45309] whitespace-nowrap'
+                          : 'shrink-0 text-[11px] font-medium text-[#6b7280] whitespace-nowrap'
                       }
                     >
                       {group.badge}

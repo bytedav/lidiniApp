@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getClientPlatformUrls } from '../../lib/hostGroup';
+import { buildOidcLoginRedirectHref, getClientPlatformUrls } from '../../lib/hostGroup';
 import { parseHostHeader } from '../../../lib/hostConfig';
 import { supabase } from '../../utils/supabase';
 
@@ -13,7 +13,7 @@ interface SignInPageProps {
 }
 
 const INPUT_CLASS =
-  'w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
+  'w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
 
 export const SignInPage: React.FC<SignInPageProps> = ({
   redirectTo,
@@ -36,7 +36,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
   const isPreviewHost =
     typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
   const workspaceHref = isPreviewHost
-    ? '/api/auth/oidc/login?next=%2Fdashboard%2Finicio'
+    ? buildOidcLoginRedirectHref('app', '/dashboard/inicio', false)
     : urls.appUrl;
 
   const getExplicitRedirect = (): string => {
@@ -239,7 +239,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {error && (
         <div
           role="alert"
@@ -250,7 +250,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       )}
 
       {challengeToken ? (
-        <form onSubmit={handleMfaSubmit} className="space-y-5">
+        <form onSubmit={handleMfaSubmit} className="space-y-4">
           <p className="text-[14px] leading-[1.5] text-[#444746]">
             Ingresa el código de 6 dígitos de tu app autenticadora.
           </p>
@@ -268,10 +268,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({
               value={totpCode}
               onChange={(e) => setTotpCode(e.target.value)}
               placeholder="123456"
-              className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-center text-[18px] tracking-[0.35em] font-mono text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
+              className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-center text-[17px] tracking-[0.35em] font-mono tabular-nums text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
             />
           </div>
-          <div className="flex items-center justify-between gap-3 pt-2">
+          <div className="flex items-center justify-between gap-3 pt-1">
             <button
               type="button"
               onClick={() => {
@@ -294,7 +294,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
         </form>
       ) : (
         <>
-          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+          <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
             <div>
               <label htmlFor="signin-email" className="block text-[12px] font-medium text-[#444746] mb-1.5">
                 Correo electrónico

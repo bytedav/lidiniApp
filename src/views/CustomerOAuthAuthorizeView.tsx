@@ -21,7 +21,7 @@ interface OAuthClientInfo {
 }
 
 const INPUT_CLASS =
-  'w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
+  'w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors';
 
 const GoogleLogoSvg: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
@@ -519,7 +519,7 @@ export const CustomerOAuthAuthorizeView: React.FC<{
   };
 
   const innerContent = loadingClient ? (
-    <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
+    <div className="py-5 flex items-center gap-3 text-[14px] text-[#444746]">
       <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
       <span>Verificando solicitud de la tienda...</span>
     </div>
@@ -587,7 +587,7 @@ export const CustomerOAuthAuthorizeView: React.FC<{
             </span>
           </button>
 
-          <p className="mt-8 text-[12px] leading-[1.6] text-[#444746]">
+          <p className="mt-5 text-[12px] leading-[1.55] text-[#444746]">
             Antes de usar {clientInfo.store.businessName}, revisa su{' '}
             <a
               href={clientInfo.redirectOrigin}
@@ -620,7 +620,7 @@ export const CustomerOAuthAuthorizeView: React.FC<{
           </div>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Pestañas minimalistas Iniciar sesión / Crear cuenta */}
           <div className="flex border-b border-[#dadce0] gap-6">
             <button
@@ -653,7 +653,7 @@ export const CustomerOAuthAuthorizeView: React.FC<{
             </button>
           </div>
 
-          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+          <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
             <div>
               <label htmlFor="oauth-identifier" className="block text-[12px] font-medium text-[#444746] mb-1.5">
                 Correo o número de WhatsApp

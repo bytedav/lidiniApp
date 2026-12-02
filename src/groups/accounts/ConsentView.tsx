@@ -209,6 +209,7 @@ export const ConsentView: React.FC<ConsentViewProps> = ({
 
   const isMcpConsent =
     !selectAccountOnly &&
+    !client.firstParty &&
     (needsStore ||
       requestedScopes.some((scope) => scope.startsWith('mcp:') || scope.startsWith('store:')));
 
@@ -235,7 +236,7 @@ export const ConsentView: React.FC<ConsentViewProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Cuenta seleccionada con opción de cambiar */}
       <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#dadce0]">
         <div className="flex items-center gap-3 min-w-0">
@@ -296,7 +297,7 @@ export const ConsentView: React.FC<ConsentViewProps> = ({
             <select
               value={selectedStoreId}
               onChange={(e) => setSelectedStoreId(e.target.value)}
-              className="w-full h-12 rounded-[4px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
+              className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
             >
               {stores.map((st) => (
                 <option key={st.id} value={st.id}>

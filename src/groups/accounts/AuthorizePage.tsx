@@ -33,6 +33,9 @@ interface AuthorizeContextPayload {
 }
 
 interface AuthorizePageProps {
+  deferLoad?: boolean;
+  sessionSyncVersion?: number;
+  externalError?: string | null;
   onNavigate?: (path: string) => void;
   onSessionChanged?: () => void;
   onLeftMetaChange?: (meta: AccountsLeftPanelMeta | null) => void;
@@ -40,6 +43,9 @@ interface AuthorizePageProps {
 }
 
 export const AuthorizePage: React.FC<AuthorizePageProps> = ({
+  deferLoad = false,
+  sessionSyncVersion = 0,
+  externalError = null,
   onNavigate,
   onSessionChanged,
   onLeftMetaChange,
@@ -47,7 +53,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
 }) => {
   const [ctx, setCtx] = useState<AuthorizeContextPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(externalError);
 
   // Estado para registro rápido de MFA dentro de /authorize (super_admin sin MFA)
   const [mfaSecret, setMfaSecret] = useState<string | null>(null);
@@ -60,14 +66,27 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
   const [reauthTotp, setReauthTotp] = useState('');
   const [reauthBusy, setReauthBusy] = useState(false);
 
+  useEffect(() => {
+    if (externalError) {
+      setError(externalError);
+    }
+  }, [externalError]);
+
   const loadContext = useCallback(async () => {
+    if (deferLoad) {
+      setLoading(true);
+      return;
+    }
     setLoading(true);
-    setError(null);
+    setError(externalError || null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
     try {
       const qs = typeof window !== 'undefined' ? window.location.search : '';
       const res = await fetch(`/api/idp/authorize/context${qs}`, {
         credentials: 'include',
         cache: 'no-store',
+        signal: controller.signal,
       });
       const data = (await res.json().catch(() => null)) as AuthorizeContextPayload | null;
       if (!res.ok || !data?.success) {
@@ -81,28 +100,35 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       }
       setCtx(data);
     } catch {
-      setError('No se pudo continuar con la solicitud.');
+      setError('No se pudo verificar la solicitud de acceso. Intenta nuevamente.');
     } finally {
+      window.clearTimeout(timeoutId);
       setLoading(false);
     }
-  }, []);
+  }, [deferLoad, externalError]);
 
   useEffect(() => {
     void loadContext();
-  }, [loadContext]);
+  }, [loadContext, sessionSyncVersion]);
+
+  const searchParams =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const searchClientId = (searchParams?.get('client_id') || '').trim();
+  const isFirstPartyQueryClient =
+    searchClientId === 'lidini-app' || searchClientId === 'lidini-admin';
 
   const searchHintsMcp =
-    typeof window !== 'undefined' &&
-    (/(?:^|\s)(?:mcp|store):/.test(
-      new URLSearchParams(window.location.search).get('scope') || ''
-    ) ||
-      (new URLSearchParams(window.location.search).get('resource') || '')
-        .toLowerCase()
-        .includes('/mcp'));
+    !isFirstPartyQueryClient &&
+    Boolean(
+      searchParams &&
+        (/(?:^|\s)(?:mcp|store):/.test(searchParams.get('scope') || '') ||
+          (searchParams.get('resource') || '').toLowerCase().includes('/mcp'))
+    );
 
   const isMcpConsentActive = Boolean(
     !loading &&
       ctx?.client &&
+      !ctx.client.firstParty &&
       ctx?.user &&
       ctx.requiresConsent &&
       !ctx.selectAccountOnly &&
@@ -264,7 +290,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       );
     }
     return (
-      <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
+      <div className="py-5 flex items-center gap-3 text-[14px] text-[#444746]">
         <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
         <span>Verificando solicitud...</span>
       </div>
@@ -273,7 +299,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
 
   if (error && !ctx?.requiresLogin && !ctx?.requiresMfaSetup && !ctx?.requiresReauth) {
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div
           role="alert"
           className="rounded-[8px] bg-[#fce8e6] px-4 py-3 text-[13px] leading-[1.5] text-[#b3261e]"
@@ -284,14 +310,21 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
           <button
             type="button"
             onClick={handleSwitchAccount}
-            className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] border-b border-[#dadce0] transition-colors cursor-pointer"
+            className="w-full text-left flex items-center gap-3 py-3 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] border-b border-[#dadce0] transition-colors cursor-pointer"
           >
             <span className="text-[14px] font-medium text-[#1f1f1f]">
               Cerrar sesión ({ctx.user.email}) y usar otra cuenta
             </span>
           </button>
         )}
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => void loadContext()}
+            className="h-10 px-4 rounded-full border border-[#dadce0] text-[#1f1f1f] hover:bg-[#f8f9fa] text-[14px] font-medium transition-colors cursor-pointer"
+          >
+            Reintentar
+          </button>
           <a
             href="/signin"
             onClick={(e) => {
@@ -300,7 +333,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
                 onNavigate('/signin');
               }
             }}
-            className="h-10 px-5 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors"
+            className="h-10 px-5 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium inline-flex items-center transition-colors"
           >
             Volver al inicio
           </a>
@@ -376,7 +409,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 placeholder="123456"
-                className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-center font-mono text-[18px] tracking-[0.3em] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
+                className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-center font-mono tabular-nums text-[18px] tracking-[0.3em] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
               />
             </div>
             <div className="flex justify-end">
@@ -396,7 +429,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
 
   if (ctx?.requiresReauth && ctx.user) {
     return (
-      <form onSubmit={handleReauthSubmit} className="space-y-4">
+      <form onSubmit={handleReauthSubmit} className="space-y-3.5">
         <p className="text-[14px] leading-[1.5] text-[#444746]">
           Confirma tu contraseña y el código de verificación para <strong>{ctx.user.email}</strong>.
         </p>
@@ -419,7 +452,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
             value={reauthPassword}
             onChange={(e) => setReauthPassword(e.target.value)}
             placeholder="••••••••"
-            className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
+            className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
           />
         </div>
 
@@ -435,7 +468,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
             value={reauthTotp}
             onChange={(e) => setReauthTotp(e.target.value)}
             placeholder="123456"
-            className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-center font-mono text-[18px] tracking-[0.3em] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
+            className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-center font-mono tabular-nums text-[18px] tracking-[0.3em] text-[#1f1f1f] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none"
           />
         </div>
 

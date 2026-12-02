@@ -86,13 +86,18 @@ export const AccountsGroupRoot: React.FC = () => {
   const [dynamicLeftMeta, setDynamicLeftMeta] = useState<AccountsLeftPanelMeta | null>(null);
   const [fullScreenMode, setFullScreenMode] = useState(false);
 
+  const initialNormPath =
+    typeof window !== 'undefined' ? normalizeAccPath(window.location.pathname) : '/signin';
   const initialHasAuthRedirect =
     typeof window !== 'undefined' &&
     isAuthRedirect() &&
-    (normalizeAccPath(window.location.pathname).startsWith('/auth/') ||
-      normalizeAccPath(window.location.pathname) === '/');
+    (initialNormPath.startsWith('/auth/') ||
+      initialNormPath === '/' ||
+      initialNormPath === '/authorize' ||
+      initialNormPath === '/consent');
   const [authRedirectBusy, setAuthRedirectBusy] = useState<boolean>(initialHasAuthRedirect);
   const [authRedirectOutcome, setAuthRedirectOutcome] = useState<AuthRedirectOutcome | null>(null);
+  const [sessionSyncVersion, setSessionSyncVersion] = useState(0);
 
   const refreshIdpSession = useCallback(async () => {
     try {
@@ -117,21 +122,36 @@ export const AccountsGroupRoot: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void refreshIdpSession();
-    if (initialHasAuthRedirect) {
-      let active = true;
-      void processAuthRedirect().then((outcome) => {
+    if (!initialHasAuthRedirect) {
+      void refreshIdpSession();
+      return;
+    }
+    let active = true;
+    void processAuthRedirect()
+      .then(async (outcome) => {
+        if (!active) return;
+        if (outcome?.hasSession && outcome.accessToken) {
+          await fetch('/api/idp/session/exchange-supabase', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accessToken: outcome.accessToken }),
+          }).catch(() => {});
+        }
         if (!active) return;
         setAuthRedirectOutcome(outcome);
         setAuthRedirectBusy(false);
-        if (outcome?.hasSession) {
-          void refreshIdpSession();
-        }
+        setSessionSyncVersion((v) => v + 1);
+        await refreshIdpSession();
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthRedirectBusy(false);
+        void refreshIdpSession();
       });
-      return () => {
-        active = false;
-      };
-    }
+    return () => {
+      active = false;
+    };
   }, [initialHasAuthRedirect, refreshIdpSession]);
 
   useEffect(() => {
@@ -318,6 +338,11 @@ export const AccountsGroupRoot: React.FC = () => {
       case '/consent':
         content = (
           <AuthorizePage
+            deferLoad={authRedirectBusy}
+            sessionSyncVersion={sessionSyncVersion}
+            externalError={
+              authRedirectOutcome && !authRedirectOutcome.ok ? authRedirectOutcome.message : null
+            }
             onNavigate={navigate}
             onSessionChanged={() => {
               void refreshIdpSession();

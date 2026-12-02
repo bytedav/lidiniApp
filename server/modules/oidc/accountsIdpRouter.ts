@@ -141,27 +141,32 @@ export function createAccountsIdpRouter(deps: OidcRouterDeps): express.Router {
   // ---------------------------------------------------------------------------
   router.get('/api/idp/session', accountsOnly, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const ctx = await getActiveIdpContext(prisma, req);
-    if (!ctx) {
+    try {
+      const ctx = await getActiveIdpContext(prisma, req);
+      if (!ctx) {
+        return res.json({ authenticated: false, user: null, session: null });
+      }
+      return res.json({
+        authenticated: true,
+        user: {
+          id: ctx.user.id,
+          email: ctx.user.email,
+          fullName: ctx.user.fullName,
+          accountRole: ctx.user.accountRole,
+          mfaEnabled: ctx.user.mfaEnabled,
+          emailVerifiedAt: ctx.user.emailVerifiedAt,
+        },
+        session: {
+          id: ctx.session.id,
+          authTime: ctx.session.authTime.toISOString(),
+          mfaVerified: Boolean(ctx.session.mfaVerifiedAt),
+          amr: ctx.session.amr,
+        },
+      });
+    } catch (err) {
+      console.error('[IdP] Error in GET /api/idp/session:', err);
       return res.json({ authenticated: false, user: null, session: null });
     }
-    return res.json({
-      authenticated: true,
-      user: {
-        id: ctx.user.id,
-        email: ctx.user.email,
-        fullName: ctx.user.fullName,
-        accountRole: ctx.user.accountRole,
-        mfaEnabled: ctx.user.mfaEnabled,
-        emailVerifiedAt: ctx.user.emailVerifiedAt,
-      },
-      session: {
-        id: ctx.session.id,
-        authTime: ctx.session.authTime.toISOString(),
-        mfaVerified: Boolean(ctx.session.mfaVerifiedAt),
-        amr: ctx.session.amr,
-      },
-    });
   });
 
   // Intercambia una sesión Supabase OAuth válida (p.ej. Google fallback) por una sesión IdP en accounts.*
@@ -838,6 +843,7 @@ export function createAccountsIdpRouter(deps: OidcRouterDeps): express.Router {
   // ---------------------------------------------------------------------------
   router.get('/api/idp/authorize/context', accountsOnly, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    try {
     const clientId = String(req.query.client_id || '').trim();
     const redirectUri = String(req.query.redirect_uri || '').trim();
     const responseType = String(req.query.response_type || 'code').trim();
@@ -1041,10 +1047,18 @@ export function createAccountsIdpRouter(deps: OidcRouterDeps): express.Router {
         mfaEnabled: ctx.user.mfaEnabled,
       },
     });
+    } catch (err) {
+      console.error('[IdP] Error in GET /api/idp/authorize/context:', err);
+      return res.status(500).json({
+        success: false,
+        error: 'Ocurrió un error al verificar tu solicitud de acceso. Inténtalo nuevamente.',
+      });
+    }
   });
 
   router.post('/api/idp/authorize/decision', accountsOnly, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    try {
     const ctx = await getActiveIdpContext(prisma, req);
     if (!ctx) {
       return res.status(401).json({ success: false, error: 'Inicia sesión para autorizar.' });
@@ -1139,6 +1153,13 @@ export function createAccountsIdpRouter(deps: OidcRouterDeps): express.Router {
     });
 
     return res.json({ success: true, redirectTo: issued.redirectTo });
+    } catch (err) {
+      console.error('[IdP] Error in POST /api/idp/authorize/decision:', err);
+      return res.status(500).json({
+        success: false,
+        error: 'No se pudo completar la autorización. Inténtalo nuevamente.',
+      });
+    }
   });
 
   // ---------------------------------------------------------------------------

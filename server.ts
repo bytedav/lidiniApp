@@ -85,7 +85,12 @@ import { createStorefrontApiRouter } from './server/modules/storefront_api';
 import { createPublicStorefrontRouter } from './server/modules/public_storefront';
 import { createMcpRouter } from './server/modules/mcp';
 import { createHostRouterMiddleware } from './server/middleware/hostRouter';
-import { createOidcRouter } from './server/modules/oidc';
+import {
+  createAccountsIdpRouter,
+  createAdminOidcClientRouter,
+  createApiOAuthRouter,
+  createAppOidcClientRouter,
+} from './server/modules/oidc';
 
 const runtimeNodeEnv = process.env.NODE_ENV;
 const runtimePort = process.env.PORT;
@@ -595,8 +600,11 @@ app.use(
 );
 
 
-// Módulo OIDC / OAuth 2.1 IdP (accounts.lidini.com + api.lidini.com/oauth/* + RP en app/admin)
-app.use(createOidcRouter({ prisma }));
+// Módulos OIDC / OAuth 2.1 estrictamente separados por subdominio (accounts.* IdP, api.* OAuth, app.* RP, admin.* RP)
+app.use(createAccountsIdpRouter({ prisma }));
+app.use(createApiOAuthRouter({ prisma }));
+app.use(createAppOidcClientRouter({ prisma }));
+app.use(createAdminOidcClientRouter({ prisma }));
 
 // Módulo Autenticación y Sesiones (/api/auth/*)
 app.use(

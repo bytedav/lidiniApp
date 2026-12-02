@@ -59,8 +59,8 @@ export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
     <div
       className={
         isMobile
-          ? 'md:hidden mt-auto px-6 pt-6 pb-7 bg-white flex flex-col gap-4 text-[12px] text-[#444746]'
-          : 'hidden md:flex w-full max-w-[1040px] px-4 pt-4 items-center justify-between gap-4 text-[12px] text-[#444746]'
+          ? 'md:hidden mt-4 px-5 pt-4 pb-5 border-t border-[#eef0f3] bg-white flex flex-col gap-3 text-[12px] text-[#444746]'
+          : 'hidden md:flex w-full max-w-[820px] px-2 pt-3 items-center justify-between gap-4 text-[12px] text-[#444746]'
       }
     >
       <div className="relative inline-flex items-center w-fit">
@@ -114,49 +114,53 @@ export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
   );
 
   return (
-    <div className="min-h-screen w-full bg-white md:bg-[#f0f4f9] text-[#1f1f1f] flex flex-col md:items-center md:justify-center md:px-6 md:py-10 font-['Plus_Jakarta_Sans','DM_Sans',system-ui,-apple-system,sans-serif]">
-      <div className="w-full flex-1 flex flex-col md:flex-none md:max-w-[1040px] bg-white md:rounded-[28px] overflow-hidden">
-        {/* Barra superior minimalista idéntica al layout de referencia */}
-        <header className="h-[52px] px-6 md:px-9 border-b border-[#dadce0] flex items-center justify-between gap-4 shrink-0">
+    <div className="min-h-screen w-full bg-white md:bg-[#f0f4f9] text-[#1f1f1f] flex flex-col md:items-center md:justify-center md:px-6 md:py-6 font-['Plus_Jakarta_Sans','DM_Sans',system-ui,-apple-system,sans-serif]">
+      <div className="w-full flex flex-col md:max-w-[820px] bg-white md:rounded-[24px] overflow-hidden md:border md:border-[#e3e7ed]/80 md:shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        {/* Barra superior minimalista */}
+        <header className="h-12 px-5 md:px-7 border-b border-[#dadce0] flex items-center justify-between gap-4 shrink-0">
           <a
             href="/signin"
             onClick={goHome}
-            className="inline-flex items-center gap-3 text-[14px] font-medium text-[#444746] hover:text-[#1f1f1f] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2.5 text-[14px] font-medium text-[#444746] hover:text-[#1f1f1f] transition-colors whitespace-nowrap"
           >
             <LidiniBrandMark className="w-5 h-5 shrink-0" />
             <span>{headerLabel}</span>
           </a>
         </header>
 
-        {/* Cuerpo principal: 2 columnas en desktop, 1 columna vertical en móvil */}
-        <main className="flex-1 md:flex-none px-6 md:px-9 pt-7 pb-6 md:pt-9 md:pb-11">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-7 md:gap-12 items-start">
-            {/* Columna izquierda: Logo + Título grande + Subtítulo */}
+        {/* Cuerpo principal: 2 columnas compactas en desktop, 1 columna vertical en móvil */}
+        <main className="px-5 md:px-7 pt-5 pb-5 md:py-6">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
+            {/* Columna izquierda: Logo + Título + Subtítulo */}
             <div className="md:col-span-5">
-              <div className="w-12 h-12 flex items-center justify-start">
-                {clientLogoUrl ? (
-                  <img
-                    src={clientLogoUrl}
-                    alt={clientName || 'Aplicación'}
-                    referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-xl object-contain bg-[#f8f9fa]"
-                  />
-                ) : clientName ? (
-                  <div className="w-12 h-12 rounded-xl bg-[#f0f4f9] text-[#1f1f1f] font-semibold text-xl flex items-center justify-center">
-                    {clientName.slice(0, 1).toUpperCase()}
-                  </div>
-                ) : (
-                  <LidiniBrandMark className="w-11 h-11" />
-                )}
-              </div>
+              {(clientLogoUrl || clientName) ? (
+                <div className="w-10 h-10 flex items-center justify-start">
+                  {clientLogoUrl ? (
+                    <img
+                      src={clientLogoUrl}
+                      alt={clientName || 'Aplicación'}
+                      referrerPolicy="no-referrer"
+                      className="w-10 h-10 rounded-xl object-contain bg-[#f8f9fa]"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-xl bg-[#f0f4f9] text-[#1f1f1f] font-semibold text-lg flex items-center justify-center">
+                      {clientName!.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="hidden md:flex w-10 h-10 items-center justify-start">
+                  <LidiniBrandMark className="w-10 h-10" />
+                </div>
+              )}
 
-              <h1 className="mt-5 text-[28px] sm:text-[32px] md:text-[36px] leading-[1.2] font-normal tracking-[-0.015em] text-[#1f1f1f] text-balance">
+              <h1 className="mt-1 md:mt-4 text-[24px] sm:text-[26px] md:text-[30px] leading-[1.2] font-normal tracking-[-0.015em] text-[#1f1f1f] text-balance">
                 {title}
               </h1>
 
               {clientName ? (
-                <div className="mt-3 space-y-0.5">
-                  <p className="text-[15px] md:text-[16px] leading-[1.5] text-[#1f1f1f]">
+                <div className="mt-2 space-y-0.5">
+                  <p className="text-[14px] md:text-[15px] leading-[1.45] text-[#1f1f1f]">
                     Ir a <span className="font-medium text-[#0b57d0]">{clientName}</span>
                   </p>
                   {clientOrigin && (
@@ -165,7 +169,7 @@ export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
                 </div>
               ) : (
                 subtitle && (
-                  <p className="mt-3 text-[15px] md:text-[16px] leading-[1.5] text-[#1f1f1f]">
+                  <p className="mt-1.5 text-[14px] md:text-[15px] leading-[1.45] text-[#444746]">
                     {subtitle}
                   </p>
                 )
@@ -173,7 +177,7 @@ export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
             </div>
 
             {/* Columna derecha: Lista de cuentas / Formulario / Consentimiento */}
-            <div className="md:col-span-7 md:pt-10 min-w-0">{children}</div>
+            <div className="md:col-span-7 md:pt-1 min-w-0">{children}</div>
           </div>
         </main>
 

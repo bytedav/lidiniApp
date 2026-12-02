@@ -257,7 +257,12 @@ const AppOidcGate = React.lazy(() =>
 const StorefrontShellView = React.lazy(() =>
   import('./views/storefront').then((m) => ({ default: m.StorefrontShellView }))
 );
-import { buildOidcLoginRedirectHref, getClientHostGroup } from './lib/hostGroup';
+import {
+  buildOidcLoginRedirectHref,
+  getClientHostGroup,
+  resetAutoOidcRedirectBudget,
+  tryConsumeAutoOidcRedirectBudget,
+} from './lib/hostGroup';
 
 const getRouteScreen = (): AppScreen => {
   if (typeof window === 'undefined') return 'oidc-gate';
@@ -400,6 +405,7 @@ function MainWorkspaceApp() {
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutRedirectPending, setLogoutRedirectPending] = useState(false);
+  const [oidcAutoRedirectPaused, setOidcAutoRedirectPaused] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -1144,6 +1150,10 @@ function MainWorkspaceApp() {
     }
 
     if (verified) {
+      resetAutoOidcRedirectBudget('app');
+      if (verified.isAdmin) {
+        resetAutoOidcRedirectBudget('admin');
+      }
       const safeMcpNext =
         (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
         consumePendingMcpOAuthNext();
@@ -1325,24 +1335,36 @@ function MainWorkspaceApp() {
     const isAdminTarget = isAdminPath(rawPath) || route === 'admin';
     if (isAdminTarget) {
       const targetAdminPath = adminPathFromTab(adminTabFromPath(rawPath).tab);
+      const canRedirect = tryConsumeAutoOidcRedirectBudget('admin');
+      setOidcAutoRedirectPaused(!canRedirect);
       setScreen('oidc-gate');
-      window.location.replace(buildOidcLoginRedirectHref('admin', targetAdminPath));
+      if (canRedirect) {
+        window.location.replace(buildOidcLoginRedirectHref('admin', targetAdminPath));
+      }
       return;
     }
     if (isDashboardPath(rawPath)) {
       const parsedDash = stateFromPath(rawPath);
       const targetDashPath = parsedDash ? pathFromState(parsedDash) : DEFAULT_DASHBOARD_PATH;
       const targetSearch = parsedDash && typeof window !== 'undefined' ? window.location.search : '';
+      const canRedirect = tryConsumeAutoOidcRedirectBudget('app');
+      setOidcAutoRedirectPaused(!canRedirect);
       setScreen('oidc-gate');
-      window.location.replace(buildOidcLoginRedirectHref('app', `${targetDashPath}${targetSearch}`));
+      if (canRedirect) {
+        window.location.replace(buildOidcLoginRedirectHref('app', `${targetDashPath}${targetSearch}`));
+      }
       return;
     }
     const targetNext =
       rawPath === '/' || rawPath === '/login' || rawPath === '/signup'
         ? DEFAULT_DASHBOARD_PATH
         : `${rawPath}${typeof window !== 'undefined' ? window.location.search : ''}`;
+    const canRedirect = tryConsumeAutoOidcRedirectBudget('app');
+    setOidcAutoRedirectPaused(!canRedirect);
     setScreen('oidc-gate');
-    window.location.replace(buildOidcLoginRedirectHref('app', targetNext));
+    if (canRedirect) {
+      window.location.replace(buildOidcLoginRedirectHref('app', targetNext));
+    }
   };
 
   const resolveRouteRef = useRef(resolveRoute);
@@ -2384,7 +2406,9 @@ function MainWorkspaceApp() {
     setIsLoggingOut(true);
     setLogoutRedirectPending(true);
     try {
-      await clearActiveSession();
+      await clearActiveSession({
+        group: screenRef.current === 'admin' ? 'admin' : 'app',
+      });
     } catch (e) {
       console.warn('Error cerrando sesión:', e);
     } finally {
@@ -4236,7 +4260,8 @@ function MainWorkspaceApp() {
 
         {screen === 'oidc-gate' && (
           <AppOidcGate
-            autoRedirect={!logoutRedirectPending}
+            autoRedirect={!logoutRedirectPending && !oidcAutoRedirectPaused}
+            redirectPaused={oidcAutoRedirectPaused}
             nextPath={
               typeof window !== 'undefined' &&
               window.location.pathname !== '/' &&

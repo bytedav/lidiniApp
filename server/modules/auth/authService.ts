@@ -403,10 +403,15 @@ export async function extractVerifiedUser(req: express.Request, res: express.Res
   if (hostCtx.group === 'preview') {
     const previewAdmin = readLocalOidcSessionFromReq(req, 'admin');
     const previewApp = readLocalOidcSessionFromReq(req, 'app');
-    const chosen = req.path.startsWith('/admin') ? previewAdmin : previewApp;
+    const isExplicitAdminPath = req.path.startsWith('/admin') || req.path.startsWith('/api/admin');
+    const isExplicitAppPath = req.path.startsWith('/auth') || req.path.startsWith('/api/auth');
+    const isAdminReferer = String(req.headers.referer || '').includes('/admin');
+    const useAdminSession =
+      isExplicitAdminPath || (!isExplicitAppPath && isAdminReferer && Boolean(previewAdmin));
+    const chosen = useAdminSession ? previewAdmin : previewApp;
     if (chosen) {
       (req as any).oidcSession = chosen;
-      (req as any).oidcGroup = chosen === previewAdmin ? 'admin' : 'app';
+      (req as any).oidcGroup = useAdminSession ? 'admin' : 'app';
       return {
         id: chosen.sub,
         email: chosen.email,
@@ -565,7 +570,7 @@ export async function getVerifiedAdminUser(
   }
 
   const oidcSession = (req as any).oidcSession;
-  if (hostCtx.group === 'admin') {
+  if (hostCtx.group === 'admin' || (req as any).oidcGroup === 'admin') {
     if (!oidcSession || !isAdminSessionReauthFresh(oidcSession)) {
       return {
         authorized: false,

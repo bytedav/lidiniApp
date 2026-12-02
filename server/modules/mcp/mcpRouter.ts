@@ -1,5 +1,6 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { requireHostGroups } from '../../middleware/hostRouter';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import {
   mcpJsonRpcRequestSchema,
@@ -116,6 +117,8 @@ function isSameOriginConsentRequest(req: express.Request): boolean {
 
 export function createMcpRouter(deps: McpRouterDeps): express.Router {
   const router = express.Router();
+  const apiOnly = requireHostGroups(['api', 'preview']);
+  const authorizeUiHosts = requireHostGroups(['api', 'app', 'preview']);
 
   // ---------------------------------------------------------------------------
   // 1. Descubrimiento OAuth 2.1 para MCP (RFC 9728 & RFC 8414)
@@ -127,12 +130,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     '/.well-known/oauth-protected-resource/api/mcp',
   ];
 
-  router.options(protectedResourcePaths, (_req, res) => {
+  router.options(protectedResourcePaths, apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
 
-  router.get(protectedResourcePaths, (req, res) => {
+  router.get(protectedResourcePaths, apiOnly, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
     return res.json(getProtectedResourceMetadata(req));
@@ -143,12 +146,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     '/.well-known/oauth-authorization-server/api/mcp',
   ];
 
-  router.options(authServerMetadataPaths, (_req, res) => {
+  router.options(authServerMetadataPaths, apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
 
-  router.get(authServerMetadataPaths, (req, res) => {
+  router.get(authServerMetadataPaths, apiOnly, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
     return res.json(getDiscoveryMetadata(req));
@@ -157,12 +160,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   // ---------------------------------------------------------------------------
   // 2. Dynamic Client Registration (RFC 7591)
   // ---------------------------------------------------------------------------
-  router.options('/api/mcp/oauth/register', (_req, res) => {
+  router.options('/api/mcp/oauth/register', apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
 
-  router.post('/api/mcp/oauth/register', (req, res) => {
+  router.post('/api/mcp/oauth/register', apiOnly, (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
 
@@ -197,7 +200,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   // ---------------------------------------------------------------------------
   // 3. Flujo de Consentimiento del Comerciante (/mcp/oauth/authorize -> API)
   // ---------------------------------------------------------------------------
-  router.get('/api/mcp/oauth/authorize/context', async (req, res) => {
+  router.get('/api/mcp/oauth/authorize/context', authorizeUiHosts, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const parsed = mcpOAuthAuthorizeQuerySchema.safeParse({
@@ -278,7 +281,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     }
   });
 
-  router.post('/api/mcp/oauth/authorize/decision', async (req, res) => {
+  router.post('/api/mcp/oauth/authorize/decision', authorizeUiHosts, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       if (!isSameOriginConsentRequest(req)) {
@@ -392,12 +395,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   // ---------------------------------------------------------------------------
   // 4. Token & Revocation Endpoints (OAuth 2.1 + PKCE)
   // ---------------------------------------------------------------------------
-  router.options(['/api/mcp/oauth/token', '/api/mcp/oauth/revoke'], (_req, res) => {
+  router.options(['/api/mcp/oauth/token', '/api/mcp/oauth/revoke'], apiOnly, (_req, res) => {
     setDiscoveryCorsHeaders(res);
     return res.status(204).end();
   });
 
-  router.post('/api/mcp/oauth/token', async (req, res) => {
+  router.post('/api/mcp/oauth/token', apiOnly, async (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
@@ -555,7 +558,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     }
   });
 
-  router.post('/api/mcp/oauth/revoke', async (req, res) => {
+  router.post('/api/mcp/oauth/revoke', apiOnly, async (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
     try {
@@ -576,12 +579,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
   // ---------------------------------------------------------------------------
   // 5. Endpoint Principal MCP Streamable HTTP (/api/mcp)
   // ---------------------------------------------------------------------------
-  router.options('/api/mcp', (req, res) => {
+  router.options('/api/mcp', apiOnly, (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     return res.status(204).end();
   });
 
-  router.get('/api/mcp', async (req, res) => {
+  router.get('/api/mcp', apiOnly, async (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     res.setHeader('Cache-Control', 'no-store');
 
@@ -630,12 +633,12 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     });
   });
 
-  router.delete('/api/mcp', (req, res) => {
+  router.delete('/api/mcp', apiOnly, (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     return res.status(204).end();
   });
 
-  router.post('/api/mcp', async (req, res) => {
+  router.post('/api/mcp', apiOnly, async (req, res) => {
     setMcpEndpointCorsHeaders(req, res);
     res.setHeader('Cache-Control', 'no-store');
     try {

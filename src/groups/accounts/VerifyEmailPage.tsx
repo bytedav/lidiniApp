@@ -105,7 +105,7 @@ export const VerifyEmailPage: React.FC<VerifyEmailPageProps> = ({ onNavigate }) 
   }
 
   return (
-    <form onSubmit={handleManualSubmit} className="space-y-5">
+    <form onSubmit={handleManualSubmit} className="space-y-4">
       {error && (
         <div
           role="alert"
@@ -126,7 +126,7 @@ export const VerifyEmailPage: React.FC<VerifyEmailPageProps> = ({ onNavigate }) 
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="tu@negocio.com"
-          className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
+          className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
         />
       </div>
 
@@ -141,11 +141,11 @@ export const VerifyEmailPage: React.FC<VerifyEmailPageProps> = ({ onNavigate }) 
           value={code}
           onChange={(e) => setCode(e.target.value)}
           placeholder="Ingresa el código recibido"
-          className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] font-mono text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
+          className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] font-mono tabular-nums text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 pt-2">
+      <div className="flex items-center justify-between gap-3 pt-1">
         <a
           href="/signin"
           onClick={(e) => {

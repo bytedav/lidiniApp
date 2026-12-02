@@ -32,6 +32,8 @@ export interface AuthRedirectOutcome {
   ok: boolean;
   /** Hay sesión activa tras procesar el enlace. */
   hasSession: boolean;
+  /** Access token de Supabase para intercambiarlo en el IdP cuando aplique. */
+  accessToken?: string;
   /** El usuario debe definir una contraseña (recuperación o invitación). */
   needsPassword: boolean;
   /** Texto para mostrar al usuario. */
@@ -150,9 +152,37 @@ function friendlyError(c: CapturedRedirect, fallback?: string): string {
     : desc;
 }
 
+const TRANSIENT_AUTH_PARAMS = new Set([
+  'code',
+  'token_hash',
+  'type',
+  'error',
+  'error_code',
+  'error_description',
+  'access_token',
+  'refresh_token',
+  'expires_in',
+  'expires_at',
+  'token_type',
+  'provider_token',
+  'provider_refresh_token',
+]);
+
 function cleanUrl(): void {
   try {
     const cleanPath = window.location.pathname || '/signin';
+    const lowerPath = cleanPath.replace(/\/+$/, '').toLowerCase();
+    const keepOtherParams =
+      lowerPath === '/authorize' || lowerPath === '/consent' || lowerPath === '/oauth/authorize';
+    if (keepOtherParams) {
+      const qs = new URLSearchParams(window.location.search);
+      for (const k of TRANSIENT_AUTH_PARAMS) {
+        qs.delete(k);
+      }
+      const remaining = qs.toString();
+      window.history.replaceState(null, '', remaining ? `${cleanPath}?${remaining}` : cleanPath);
+      return;
+    }
     window.history.replaceState(null, '', cleanPath);
   } catch { /* noop */ }
 }
@@ -218,7 +248,13 @@ export function processAuthRedirect(): Promise<AuthRedirectOutcome | null> {
 
     if (session) {
       primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
-      return { flow, ok: true, hasSession: true, needsPassword: needsPasswordFlow };
+      return {
+        flow,
+        ok: true,
+        hasSession: true,
+        accessToken: session.access_token,
+        needsPassword: needsPasswordFlow,
+      };
     }
 
     if (flow === 'oauth') {

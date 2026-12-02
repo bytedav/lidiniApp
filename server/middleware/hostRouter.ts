@@ -77,7 +77,6 @@ function isAccountsPathAllowed(pathname: string): boolean {
 function isAdminPathAllowed(pathname: string): boolean {
   if (pathname === '/' || pathname === '/admin' || pathname.startsWith('/admin/')) return true;
   if (pathname.startsWith('/api/admin/oidc/')) return true;
-  if (pathname.startsWith('/api/auth/oidc/')) return true;
   if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return true;
   if (
     pathname === '/api/app-version' ||
@@ -97,6 +96,7 @@ function isAdminPathAllowed(pathname: string): boolean {
 function isAppBlockedPath(pathname: string): boolean {
   if (pathname === '/admin' || pathname.startsWith('/admin/')) return true;
   if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return true;
+  if (pathname.startsWith('/api/admin/oidc/')) return true;
   if (
     pathname === '/signin' ||
     pathname === '/login' ||

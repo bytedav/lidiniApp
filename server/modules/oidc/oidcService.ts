@@ -287,19 +287,57 @@ export function validateExactClientRedirectUri(
   const clean = String(redirectUri || '').trim();
   if (!clean) return false;
   if (client.redirectUris.includes(clean)) return true;
-  if (req && client.firstParty) {
-    const hostCtx = parseHostGroupFromReq(req);
-    if (hostCtx.isPreview) {
+
+  if (client.firstParty) {
+    const expectedPath =
+      client.clientId === 'lidini-admin'
+        ? '/api/admin/oidc/callback'
+        : '/api/auth/oidc/callback';
+
+    if (req) {
       const origin = getRequestOrigin(req).replace(/\/+$/, '');
-      if (client.clientId === 'lidini-admin') {
-        return (
-          clean === `${origin}/api/admin/oidc/callback` ||
-          clean === `${origin}/api/auth/oidc/callback`
-        );
+      const urls = resolvePlatformUrlsForRequest(req);
+      const expectedOrigin =
+        client.clientId === 'lidini-admin'
+          ? urls.adminUrl.replace(/\/+$/, '')
+          : urls.appUrl.replace(/\/+$/, '');
+      if (clean === `${origin}${expectedPath}` || clean === `${expectedOrigin}${expectedPath}`) {
+        return true;
       }
-      return clean === `${origin}/api/auth/oidc/callback`;
+    }
+
+    try {
+      const parsed = new URL(clean);
+      if (parsed.pathname !== expectedPath || parsed.search || parsed.hash) {
+        return false;
+      }
+      const host = parsed.hostname.toLowerCase();
+      const isLocal =
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === 'app.localhost' ||
+        host === 'admin.localhost';
+      if (parsed.protocol === 'http:' && isLocal) {
+        return true;
+      }
+      if (parsed.protocol === 'https:') {
+        if (
+          isLocal ||
+          host === 'lidini.com' ||
+          host.endsWith('.lidini.com') ||
+          host.endsWith('.run.app') ||
+          host.endsWith('.aistudio.dev') ||
+          host.endsWith('.web.app') ||
+          host.endsWith('.firebaseapp.com')
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      return false;
     }
   }
+
   return false;
 }
 

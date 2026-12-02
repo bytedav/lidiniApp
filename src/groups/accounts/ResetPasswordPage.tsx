@@ -119,7 +119,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {!canReset && (
         <div className="rounded-[8px] bg-[#fef7e0] px-3.5 py-2.5 text-[13px] text-[#8a5300]">
           Abre este enlace directamente desde tu correo para cambiar tu contraseña.
@@ -147,7 +147,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           placeholder="Mínimo 8 caracteres"
-          className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
+          className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
         />
       </div>
 
@@ -164,11 +164,11 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           placeholder="Repite tu nueva contraseña"
-          className="w-full h-[52px] rounded-[4px] border border-[#747775] bg-white px-3.5 text-[15px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
+          className="w-full h-11 rounded-[6px] border border-[#747775] bg-white px-3.5 text-[14px] text-[#1f1f1f] placeholder:text-[#5f6368] focus:border-[#0b57d0] focus:ring-1 focus:ring-[#0b57d0] focus:outline-none transition-colors"
         />
       </div>
 
-      <div className="flex items-center justify-end pt-2">
+      <div className="flex items-center justify-end pt-1">
         <button
           type="submit"
           disabled={loading || !canReset}

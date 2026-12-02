@@ -3,6 +3,8 @@ import { AdminShellSkeleton } from '../../components/Skeleton';
 import {
   buildOidcLoginRedirectHref,
   getClientPlatformUrls,
+  resetAutoOidcRedirectBudget,
+  tryConsumeAutoOidcRedirectBudget,
 } from '../../lib/hostGroup';
 import { parseHostHeader } from '../../../lib/hostConfig';
 import {
@@ -30,8 +32,13 @@ interface OidcSessionCheck {
 }
 
 export const AdminGroupRoot: React.FC = () => {
-  const [status, setStatus] = useState<'checking' | 'redirecting' | 'forbidden' | 'ready'>('checking');
+  const [status, setStatus] = useState<
+    'checking' | 'redirecting' | 'paused' | 'forbidden' | 'ready'
+  >('checking');
   const [deniedEmail, setDeniedEmail] = useState<string | null>(null);
+  const [pausedLoginHref, setPausedLoginHref] = useState<string>(() =>
+    buildOidcLoginRedirectHref('admin', '/admin', true)
+  );
   const [activeTab, setActiveTab] = useState<AdminTabId>(() => {
     if (typeof window === 'undefined') return 'resumen';
     return adminTabFromPath(window.location.pathname).tab;
@@ -44,11 +51,16 @@ export const AdminGroupRoot: React.FC = () => {
     ? buildOidcLoginRedirectHref('app', '/dashboard/inicio', false)
     : urls.appUrl;
 
-  const redirectToAdminOidc = useCallback((reauth = true) => {
+  const redirectToAdminOidc = useCallback((reauth = true, manual = false) => {
     if (typeof window === 'undefined') return;
     const currentPath =
       window.location.pathname === '/' ? '/admin' : `${window.location.pathname}${window.location.search}`;
     const loginHref = buildOidcLoginRedirectHref('admin', currentPath, reauth);
+    setPausedLoginHref(loginHref);
+    if (!manual && !tryConsumeAutoOidcRedirectBudget('admin')) {
+      setStatus('paused');
+      return;
+    }
     setStatus('redirecting');
     window.location.replace(loginHref);
   }, []);
@@ -57,7 +69,7 @@ export const AdminGroupRoot: React.FC = () => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/auth/oidc/session', {
+        const res = await fetch('/api/admin/oidc/session', {
           credentials: 'include',
           cache: 'no-store',
         });
@@ -67,6 +79,7 @@ export const AdminGroupRoot: React.FC = () => {
           redirectToAdminOidc(Boolean(data?.reauthRequired));
           return;
         }
+        resetAutoOidcRedirectBudget('admin');
         if (data.user?.accountRole !== 'super_admin') {
           setDeniedEmail(data.user?.email || null);
           setStatus('forbidden');
@@ -100,10 +113,10 @@ export const AdminGroupRoot: React.FC = () => {
   if (status === 'checking' || status === 'redirecting') {
     return (
       <div className="min-h-screen bg-[#f5f6f3] flex items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 text-center space-y-3 shadow-sm">
-          <div className="mx-auto w-8 h-8 rounded-full border-2 border-[#164e43] border-t-transparent animate-spin" />
-          <div className="text-sm font-bold text-slate-900">Panel de administración</div>
-          <p className="text-xs text-slate-600">
+        <div className="w-full max-w-[360px] rounded-2xl bg-white border border-slate-200 p-5 text-center space-y-3 shadow-sm">
+          <div className="mx-auto w-7 h-7 rounded-full border-2 border-[#164e43] border-t-transparent animate-spin" />
+          <div className="text-sm font-semibold text-slate-900">Panel de administración</div>
+          <p className="text-xs text-slate-600 leading-relaxed">
             {status === 'redirecting'
               ? 'Redirigiendo para verificar tu acceso...'
               : 'Verificando tu sesión...'}
@@ -113,10 +126,43 @@ export const AdminGroupRoot: React.FC = () => {
     );
   }
 
+  if (status === 'paused') {
+    return (
+      <div className="min-h-screen bg-[#f5f6f3] flex items-center justify-center p-4">
+        <div className="w-full max-w-[380px] rounded-2xl bg-white border border-slate-200 p-5 text-center space-y-3.5 shadow-sm">
+          <div className="mx-auto w-9 h-9 rounded-xl bg-[#164e43] text-white text-sm font-bold flex items-center justify-center">
+            L
+          </div>
+          <div className="space-y-1">
+            <div className="text-[15px] font-semibold text-slate-900">Verificación requerida</div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              No se pudo completar la redirección automática. Inicia sesión manualmente para acceder al panel de administración.
+            </p>
+          </div>
+          <div className="space-y-2 pt-0.5">
+            <a
+              href={pausedLoginHref}
+              onClick={() => resetAutoOidcRedirectBudget('admin')}
+              className="block w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold py-2.5 transition"
+            >
+              Iniciar sesión como administrador
+            </a>
+            <a
+              href={appPanelHref}
+              className="block w-full rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium py-2.5 transition"
+            >
+              Ir al panel principal
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (status === 'forbidden') {
     return (
       <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 text-center text-white space-y-4">
+        <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 text-center text-white space-y-3.5">
           <div className="text-xs font-bold uppercase tracking-widest text-rose-400">
             Acceso restringido
           </div>
@@ -125,7 +171,7 @@ export const AdminGroupRoot: React.FC = () => {
             La cuenta {deniedEmail ? <strong>{deniedEmail}</strong> : 'actual'} no tiene permisos
             para ingresar al panel de administración.
           </p>
-          <div className="flex gap-2.5 pt-2">
+          <div className="flex gap-2.5 pt-1">
             <a
               href={appPanelHref}
               className="flex-1 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold py-2.5"
@@ -134,8 +180,8 @@ export const AdminGroupRoot: React.FC = () => {
             </a>
             <button
               type="button"
-              onClick={() => void clearActiveSession()}
-              className="flex-1 rounded-xl border border-slate-600 hover:bg-slate-800 text-xs font-semibold py-2.5"
+              onClick={() => void clearActiveSession({ group: 'admin' })}
+              className="flex-1 rounded-xl border border-slate-600 hover:bg-slate-800 text-xs font-semibold py-2.5 cursor-pointer"
             >
               Cerrar sesión
             </button>
@@ -161,10 +207,10 @@ export const AdminGroupRoot: React.FC = () => {
           window.location.assign(appPanelHref);
         }}
         onNavigateToLogin={() => {
-          redirectToAdminOidc(true);
+          redirectToAdminOidc(true, true);
         }}
         onLogout={() => {
-          void clearActiveSession();
+          void clearActiveSession({ group: 'admin' });
         }}
       />
     </Suspense>

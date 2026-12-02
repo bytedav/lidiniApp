@@ -4,13 +4,23 @@ const EPHEMERAL_OIDC_SECRET = crypto.randomBytes(32).toString('hex');
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export function getOidcSecretMaterial(): string {
-  return (
+  const explicit =
     String(process.env.OIDC_ENCRYPTION_SECRET || '').trim() ||
     String(process.env.PRIVATE_MEDIA_SECRET || '').trim() ||
     String(process.env.MCP_OAUTH_SECRET || '').trim() ||
     String(process.env.MP_TOKEN_ENCRYPTION_SECRET || '').trim() ||
-    EPHEMERAL_OIDC_SECRET
-  );
+    String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (explicit) return explicit;
+
+  const dbUrl = String(process.env.DATABASE_URL || '').trim();
+  if (dbUrl) {
+    return crypto
+      .createHmac('sha256', dbUrl)
+      .update('lidini-oidc-derived-secret-v1')
+      .digest('hex');
+  }
+
+  return EPHEMERAL_OIDC_SECRET;
 }
 
 function deriveAesKey(): Buffer {

@@ -146,8 +146,6 @@ function buildDefaultFirstPartyClients(): OAuthClientRecord[] {
       redirectUris: [
         'https://admin.lidini.com/api/admin/oidc/callback',
         'http://admin.localhost:3000/api/admin/oidc/callback',
-        'https://admin.lidini.com/api/auth/oidc/callback',
-        'http://admin.localhost:3000/api/auth/oidc/callback',
       ],
       postLogoutRedirectUris: [
         'https://admin.lidini.com',
@@ -302,6 +300,7 @@ export async function getOrCreateSigningKeysInRepo(
       });
       if (rows.length > 0) {
         const loaded: SigningKeyMaterial[] = [];
+        const staleIds: string[] = [];
         for (const r of rows) {
           try {
             loaded.push({
@@ -310,7 +309,14 @@ export async function getOrCreateSigningKeysInRepo(
               publicJwk: r.publicJwk as Record<string, unknown>,
               privatePem: decryptOidcSecret(r.privatePemEncrypted),
             });
-          } catch {}
+          } catch {
+            staleIds.push(r.id);
+          }
+        }
+        if (staleIds.length > 0) {
+          await prisma.oidcSigningKey
+            .updateMany({ where: { id: { in: staleIds } }, data: { isActive: false } })
+            .catch(() => {});
         }
         if (loaded.length > 0) {
           memSigningKeys = loaded;
