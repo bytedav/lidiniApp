@@ -1,20 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { buildOidcLoginRedirectHref, getClientPlatformUrls } from '../../lib/hostGroup';
+import { buildOidcLoginRedirectHref } from '../../lib/hostGroup';
 
 interface AppOidcGateProps {
   nextPath?: string;
+  autoRedirect?: boolean;
 }
 
-export const AppOidcGate: React.FC<AppOidcGateProps> = ({ nextPath }) => {
+export const AppOidcGate: React.FC<AppOidcGateProps> = ({ nextPath, autoRedirect = true }) => {
   const [loginHref] = useState<string>(() =>
     buildOidcLoginRedirectHref('app', nextPath || '/dashboard/inicio', false)
   );
-  const urls = getClientPlatformUrls();
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !autoRedirect) return;
     window.location.replace(loginHref);
-  }, [loginHref]);
+  }, [autoRedirect, loginHref]);
 
   return (
     <div className="min-h-screen bg-[#f5f6f3] flex items-center justify-center p-4">
@@ -23,19 +23,9 @@ export const AppOidcGate: React.FC<AppOidcGateProps> = ({ nextPath }) => {
           L
         </div>
         <div className="space-y-1">
-          <h1 className="text-base font-bold text-slate-900">Conectando con Lidini Accounts</h1>
+          <h1 className="text-base font-bold text-slate-900">Iniciando sesión</h1>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Redirigiendo al proveedor de identidad único en{' '}
-            <strong className="font-semibold text-slate-800">
-              {(() => {
-                try {
-                  return new URL(urls.accountsUrl).host;
-                } catch {
-                  return 'accounts.lidini.com';
-                }
-              })()}
-            </strong>
-            .
+            Redirigiendo a tu cuenta...
           </p>
         </div>
         <div className="mx-auto w-6 h-6 rounded-full border-2 border-[#164e43] border-t-transparent animate-spin" />
@@ -43,7 +33,7 @@ export const AppOidcGate: React.FC<AppOidcGateProps> = ({ nextPath }) => {
           href={loginHref}
           className="inline-block w-full rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold py-2.5 transition"
         >
-          Continuar manualmente
+          Continuar
         </a>
       </div>
     </div>

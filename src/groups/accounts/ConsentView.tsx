@@ -32,15 +32,15 @@ interface ConsentViewProps {
 }
 
 const SCOPE_LABELS: Record<string, string> = {
-  openid: 'Identificador único de tu cuenta en Lidini',
-  profile: 'Nombre completo y perfil básico de tu cuenta',
-  email: 'Dirección de correo electrónico verificada',
-  offline_access: 'Mantener la conexión activa en segundo plano',
-  'store:read': 'Leer catálogo, pedidos y configuración de tu tienda',
+  openid: 'Identificador de tu cuenta',
+  profile: 'Nombre y perfil básico',
+  email: 'Correo electrónico verificado',
+  offline_access: 'Mantener la conexión activa',
+  'store:read': 'Consultar catálogo, pedidos y configuración de tu tienda',
   'store:write': 'Crear y actualizar productos, inventario y pedidos',
-  'mcp:read': 'Consultar métricas, pedidos y productos mediante MCP',
-  'mcp:write': 'Ejecutar acciones de gestión en tu negocio vía MCP',
-  'admin:super': 'Acceso de Super Administrador de plataforma',
+  'mcp:read': 'Consultar métricas, pedidos y productos',
+  'mcp:write': 'Ejecutar acciones de gestión en tu negocio',
+  'admin:super': 'Administración de plataforma',
 };
 
 export const ConsentView: React.FC<ConsentViewProps> = ({
@@ -277,7 +277,7 @@ export const ConsentView: React.FC<ConsentViewProps> = ({
                   clipRule="evenodd"
                 />
               </svg>
-              <span>{SCOPE_LABELS[scope] || `Permiso técnico: ${scope}`}</span>
+              <span>{SCOPE_LABELS[scope] || 'Acceso básico a tu cuenta'}</span>
             </li>
           ))}
         </ul>

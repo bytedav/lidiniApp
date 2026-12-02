@@ -42,7 +42,7 @@ export const VerifyEmailPage: React.FC<VerifyEmailPageProps> = ({ onNavigate }) 
         }
       })
       .catch(() => {
-        if (!cancelled) setError('Error de red al verificar el correo.');
+        if (!cancelled) setError('No se pudo conectar. Inténtalo nuevamente.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

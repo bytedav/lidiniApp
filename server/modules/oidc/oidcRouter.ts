@@ -691,7 +691,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
           ip,
           userAgent: req.headers['user-agent'] || null,
         });
-        return res.status(401).json({ success: false, error: 'Código MFA TOTP inválido.' });
+        return res.status(401).json({ success: false, error: 'El código de verificación no es válido.' });
       }
       amr = ['pwd', 'otp'];
       mfaVerifiedAt = new Date();
@@ -745,7 +745,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
       parsed.data.challengeToken
     );
     if (!challenge || challenge.exp <= Math.floor(Date.now() / 1000)) {
-      return res.status(401).json({ success: false, error: 'El desafío MFA expiró. Vuelve a iniciar sesión.' });
+      return res.status(401).json({ success: false, error: 'La verificación expiró. Vuelve a iniciar sesión.' });
     }
     const identity = await findUserIdentityByIdInRepo(prisma, challenge.userId);
     if (!identity || !identity.isActive || !identity.mfaSecretEncrypted) {
@@ -762,7 +762,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
         ip,
         userAgent: req.headers['user-agent'] || null,
       });
-      return res.status(401).json({ success: false, error: 'Código TOTP inválido o expirado.' });
+      return res.status(401).json({ success: false, error: 'El código de verificación no es válido o expiró.' });
     }
 
     const rawSessionToken = generateRandomToken('ldn_idp_', 36);
@@ -1011,7 +1011,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     res.setHeader('Cache-Control', 'no-store');
     const ctx = await getActiveIdpContext(prisma, req);
     if (!ctx) {
-      return res.status(401).json({ success: false, error: 'Inicia sesión en accounts.lidini.com.' });
+      return res.status(401).json({ success: false, error: 'Inicia sesión para continuar.' });
     }
     const [sessions, consents] = await Promise.all([
       listUserIdpSessionsInRepo(prisma, ctx.user.id),
@@ -1063,7 +1063,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     }
     const parsed = mfaCodeSchema.safeParse(req.body || {});
     if (!parsed.success) {
-      return res.status(400).json({ success: false, error: 'Código TOTP de 6 dígitos requerido.' });
+      return res.status(400).json({ success: false, error: 'Ingresa el código de 6 dígitos.' });
     }
     const verified = await verifyAndActivateUserTotp({
       prisma,
@@ -1087,19 +1087,19 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     if (ctx.user.accountRole === 'super_admin') {
       return res.status(403).json({
         success: false,
-        error: 'Las cuentas super_admin requieren MFA activo de forma obligatoria.',
+        error: 'Las cuentas de administración requieren verificación en dos pasos activa.',
       });
     }
     const parsed = mfaCodeSchema.safeParse(req.body || {});
     if (!parsed.success || !ctx.user.mfaSecretEncrypted) {
-      return res.status(400).json({ success: false, error: 'Confirma con tu código TOTP actual.' });
+      return res.status(400).json({ success: false, error: 'Confirma con tu código de verificación actual.' });
     }
     let secret = '';
     try {
       secret = decryptOidcSecret(ctx.user.mfaSecretEncrypted);
     } catch {}
     if (!secret || !verifyTotpCode(secret, parsed.data.code)) {
-      return res.status(401).json({ success: false, error: 'Código TOTP inválido.' });
+      return res.status(401).json({ success: false, error: 'Código de verificación inválido.' });
     }
     await updateUserMfaInRepo(prisma, ctx.user.id, {
       mfaEnabled: false,
@@ -1180,24 +1180,24 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     if (!clientId || !redirectUri || responseType !== 'code') {
       return res.status(400).json({
         success: false,
-        error: 'Se requieren client_id, redirect_uri y response_type=code.',
+        error: 'La solicitud de acceso está incompleta o no es válida.',
       });
     }
     if (!codeChallenge || codeChallengeMethod !== 'S256') {
       return res.status(400).json({
         success: false,
-        error: 'PKCE obligatorio: code_challenge y code_challenge_method=S256 requeridos.',
+        error: 'La solicitud de acceso no es válida.',
       });
     }
 
     const client = await findOAuthClientByIdInRepo(prisma, clientId);
     if (!client || !client.isActive) {
-      return res.status(400).json({ success: false, error: 'client_id desconocido o inactivo.' });
+      return res.status(400).json({ success: false, error: 'La aplicación solicitante no está disponible.' });
     }
-    if (!validateExactClientRedirectUri(client, redirectUri)) {
+    if (!validateExactClientRedirectUri(client, redirectUri, req)) {
       return res.status(400).json({
         success: false,
-        error: 'redirect_uri no coincide exactamente con las URI registradas para este cliente.',
+        error: 'La dirección de retorno no está autorizada para esta aplicación.',
       });
     }
 
@@ -1233,7 +1233,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     ) {
       return res.status(403).json({
         success: false,
-        error: 'Esta aplicación está restringida a cuentas con rol super_admin.',
+        error: 'No tienes permisos de administrador para acceder a esta sección.',
         user: { email: ctx.user.email, accountRole: ctx.user.accountRole },
       });
     }
@@ -1386,10 +1386,10 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
 
     const client = await findOAuthClientByIdInRepo(prisma, parsed.data.client_id);
     if (!client || !client.isActive) {
-      return res.status(400).json({ success: false, error: 'client_id inválido.' });
+      return res.status(400).json({ success: false, error: 'La aplicación solicitante no es válida.' });
     }
-    if (!validateExactClientRedirectUri(client, parsed.data.redirect_uri)) {
-      return res.status(400).json({ success: false, error: 'redirect_uri no autorizada.' });
+    if (!validateExactClientRedirectUri(client, parsed.data.redirect_uri, req)) {
+      return res.status(400).json({ success: false, error: 'La dirección de retorno no está autorizada.' });
     }
 
     if (parsed.data.action === 'deny') {
@@ -1575,21 +1575,21 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     clearHostOnlyCookie(req, res, OIDC_TX_COOKIE);
 
     if (error) {
-      return res.status(403).send(`Error de autenticación OIDC: ${error}`);
+      return res.status(403).send(`No se pudo completar el inicio de sesión (${error}).`);
     }
     if (!tx || !code || !state) {
-      return res.status(400).send('Solicitud OIDC inválida o expirada.');
+      return res.status(400).send('Tu solicitud de inicio de sesión venció. Inténtalo nuevamente.');
     }
 
     const a = Buffer.from(state, 'utf8');
     const b = Buffer.from(tx.state, 'utf8');
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      return res.status(400).send('Parámetro state OIDC no coincide.');
+      return res.status(400).send('La sesión de acceso no coincide. Intenta iniciar sesión otra vez.');
     }
 
     const client = await findOAuthClientByIdInRepo(prisma, tx.clientId);
     if (!client) {
-      return res.status(400).send('Cliente OIDC de primera parte no registrado.');
+      return res.status(400).send('Aplicación no registrada.');
     }
 
     const exchanged = await exchangeCodeGrant({
@@ -1602,7 +1602,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     });
 
     if (!exchanged.ok || !exchanged.tokens.id_token) {
-      return res.status(401).send(exchanged.ok ? 'Falta id_token.' : exchanged.description);
+      return res.status(401).send(exchanged.ok ? 'No se pudo completar la verificación.' : exchanged.description);
     }
 
     const keys = await getOrCreateSigningKeysInRepo(prisma);
@@ -1620,7 +1620,7 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     }>(exchanged.tokens.id_token, byKid);
 
     if (!idClaims || idClaims.iss !== getOidcIssuer() || idClaims.nonce !== tx.nonce) {
-      return res.status(401).send('id_token o nonce inválido.');
+      return res.status(401).send('La verificación de sesión no es válida.');
     }
 
     const group: 'app' | 'admin' = tx.clientId === FIRST_PARTY_CLIENTS.ADMIN ? 'admin' : 'app';
@@ -1644,10 +1644,10 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
 
     if (group === 'admin') {
       if (idClaims.role !== 'super_admin') {
-        return res.status(403).send('Acceso denegado: se requiere rol super_admin.');
+        return res.status(403).send('Acceso denegado: no tienes permisos de administrador.');
       }
       if (!isAdminSessionReauthFresh(sessionPayload)) {
-        return res.status(403).send('Acceso denegado: admin requiere MFA y reautenticación reciente.');
+        return res.status(403).send('Acceso denegado: requiere verificación en dos pasos reciente.');
       }
     }
 
@@ -1699,7 +1699,12 @@ export function createOidcRouter(deps: OidcRouterDeps): express.Router {
     clearHostOnlyCookie(req, res, APP_SESSION_COOKIE);
     clearHostOnlyCookie(req, res, ADMIN_SESSION_COOKIE);
     const urls = resolvePlatformUrlsForRequest(req);
-    const postLogout = hostCtx.group === 'admin' ? urls.adminUrl : urls.appUrl;
+    const postLogout =
+      hostCtx.group === 'admin'
+        ? urls.adminUrl
+        : hostCtx.group === 'preview'
+          ? `${urls.accountsUrl}/signin`
+          : urls.appUrl;
     const endSessionUrl = `${urls.accountsUrl}/oauth/end_session?post_logout_redirect_uri=${encodeURIComponent(postLogout)}`;
     return res.json({ success: true, endSessionUrl });
   });

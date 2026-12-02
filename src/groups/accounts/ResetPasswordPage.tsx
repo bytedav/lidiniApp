@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../../utils/supabase';
 
 interface ResetPasswordPageProps {
+  hasRecoverySession?: boolean;
   onNavigate?: (path: string) => void;
 }
 
@@ -19,19 +21,38 @@ function extractRecoveryAccessToken(): string {
   ).trim();
 }
 
-export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate }) => {
+export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
+  hasRecoverySession = false,
+  onNavigate,
+}) => {
   const accessToken = useMemo(() => extractRecoveryAccessToken(), []);
+  const [hasClientSession, setHasClientSession] = useState(hasRecoverySession);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
+  useEffect(() => {
+    if (accessToken || hasRecoverySession) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active && data?.session) {
+        setHasClientSession(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [accessToken, hasRecoverySession]);
+
+  const canReset = Boolean(accessToken || hasRecoverySession || hasClientSession);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!accessToken) {
-      setError('El enlace de recuperación no contiene un token válido.');
+    if (!canReset) {
+      setError('Este enlace venció o ya no es válido. Solicita uno nuevo.');
       return;
     }
     if (newPassword.length < 8) {
@@ -44,19 +65,30 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
     }
     setLoading(true);
     try {
-      const res = await fetch('/api/idp/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessToken, newPassword }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.success) {
-        setError(data?.error || 'No se pudo actualizar la contraseña.');
-        return;
+      if (accessToken) {
+        const res = await fetch('/api/idp/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken, newPassword }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) {
+          setError(data?.error || 'No se pudo actualizar la contraseña.');
+          return;
+        }
+      } else {
+        const { error: updateErr } = await supabase.auth.updateUser({
+          password: newPassword,
+        });
+        if (updateErr) {
+          setError('Este enlace venció o ya no es válido. Solicita uno nuevo.');
+          return;
+        }
+        await supabase.auth.signOut().catch(() => {});
       }
       setDone(true);
     } catch {
-      setError('No se pudo conectar con Lidini Accounts.');
+      setError('No se pudo conectar. Inténtalo nuevamente.');
     } finally {
       setLoading(false);
     }
@@ -66,7 +98,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
     return (
       <div className="space-y-6">
         <div className="rounded-[8px] bg-[#e6f4ea] px-4 py-3.5 text-[14px] leading-[1.5] text-[#137333]">
-          Contraseña actualizada. Ya puedes iniciar sesión con tu nueva clave en cualquier aplicación de Lidini.
+          Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña.
         </div>
         <div className="flex justify-end">
           <a
@@ -88,9 +120,9 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      {!accessToken && (
+      {!canReset && (
         <div className="rounded-[8px] bg-[#fef7e0] px-3.5 py-2.5 text-[13px] text-[#8a5300]">
-          Abre este enlace directamente desde el correo de recuperación para validar tu identidad.
+          Abre este enlace directamente desde tu correo para cambiar tu contraseña.
         </div>
       )}
       {error && (
@@ -139,7 +171,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onNavigate
       <div className="flex items-center justify-end pt-2">
         <button
           type="submit"
-          disabled={loading || !accessToken}
+          disabled={loading || !canReset}
           className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {loading ? 'Guardando...' : 'Guardar contraseña'}

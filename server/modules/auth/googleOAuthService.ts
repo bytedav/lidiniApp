@@ -543,7 +543,7 @@ export function startCustomerDirectGoogleOAuth(params: {
       ok: false,
       status: 503,
       error:
-        'Google OAuth aún no está configurado en este servidor. Usa tu correo o teléfono con contraseña.',
+        'El acceso con Google no está disponible en este momento. Usa tu correo o teléfono con contraseña.',
     };
   }
 
@@ -806,14 +806,14 @@ export async function handleDirectGoogleOAuthCallback(params: {
       html: buildDirectGoogleCallbackHtml({
         ok: false,
         isPopup: Boolean(stateEntry?.isPopup),
-        title: 'Configuración incompleta',
-        subtitle: 'Faltan las credenciales de Google en el servidor.',
+        title: 'Inicio con Google no disponible',
+        subtitle: 'Intenta iniciar sesión con tu correo y contraseña.',
         returnOrigin,
         payload: {
           type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
           error: 'oauth_not_configured',
           errorCode: 'oauth_not_configured',
-          errorDescription: 'Google OAuth directo no está configurado en el servidor.',
+          errorDescription: 'El inicio de sesión con Google no está disponible en este momento.',
         },
       }),
     };
@@ -886,8 +886,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
             error: 'supabase_id_token_error',
             errorCode: 'supabase_id_token_error',
             errorDescription:
-              authErr?.message ||
-              'No se pudo vincular tu cuenta de Google con Supabase. Inténtalo nuevamente.',
+              'No se pudo vincular tu cuenta de Google. Inténtalo nuevamente.',
           },
         }),
       };

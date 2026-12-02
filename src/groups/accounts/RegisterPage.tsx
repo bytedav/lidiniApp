@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { getClientPlatformUrls } from '../../lib/hostGroup';
+import { parseHostHeader } from '../../../lib/hostConfig';
 
 interface RegisterPageProps {
   onRegistered?: () => void;
@@ -56,17 +58,30 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
         return;
       }
       onRegistered?.();
+      if (redirectTo && redirectTo.startsWith('http')) {
+        window.location.assign(redirectTo);
+        return;
+      }
       if (data.redirectTo && String(data.redirectTo).startsWith('http')) {
         window.location.assign(data.redirectTo);
         return;
       }
-      if (onNavigate) {
-        onNavigate('/settings');
-      } else {
-        window.location.assign('/settings');
+      if (redirectTo && redirectTo.startsWith('/')) {
+        if (onNavigate && !redirectTo.startsWith('/api/')) {
+          onNavigate(redirectTo);
+        } else {
+          window.location.assign(redirectTo);
+        }
+        return;
       }
+      const urls = getClientPlatformUrls();
+      const isPreview =
+        typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
+      window.location.assign(
+        isPreview ? '/api/auth/oidc/login?next=%2Fdashboard%2Finicio' : urls.appUrl
+      );
     } catch {
-      setError('No se pudo conectar con Lidini Accounts.');
+      setError('No se pudo conectar. Inténtalo nuevamente.');
     } finally {
       setLoading(false);
     }
@@ -186,7 +201,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onRegistered, onNavi
           }}
           className="h-10 px-3 -ml-3 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
         >
-          Iniciar sesión en su lugar
+          Ya tengo cuenta
         </a>
         <button
           type="submit"

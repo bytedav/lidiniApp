@@ -70,13 +70,8 @@ export const McpOAuthAuthorizeView: React.FC<{
       setLoading(true);
       setErrorMsg(null);
 
-      if (params.responseType !== 'code') {
-        setErrorMsg('response_type inválido. Solo se admite response_type=code con PKCE (S256).');
-        setLoading(false);
-        return;
-      }
-      if (!params.clientId || !params.redirectUri || !params.codeChallenge) {
-        setErrorMsg('Faltan parámetros obligatorios (client_id, redirect_uri o code_challenge).');
+      if (params.responseType !== 'code' || !params.clientId || !params.redirectUri || !params.codeChallenge) {
+        setErrorMsg('El enlace de conexión no es válido. Vuelve a la aplicación e inténtalo nuevamente.');
         setLoading(false);
         return;
       }
@@ -98,7 +93,7 @@ export const McpOAuthAuthorizeView: React.FC<{
         if (!active) return;
 
         if (!res.ok || !json?.success || !json?.client) {
-          setErrorMsg(json?.error || 'No se pudo validar la solicitud del conector MCP.');
+          setErrorMsg(json?.error || 'No se pudo validar la solicitud de conexión.');
           setLoading(false);
           return;
         }
@@ -115,7 +110,7 @@ export const McpOAuthAuthorizeView: React.FC<{
         }
       } catch {
         if (!active) return;
-        setErrorMsg('Error de conexión validando la solicitud OAuth MCP.');
+        setErrorMsg('No se pudo conectar. Inténtalo nuevamente.');
       } finally {
         if (active) setLoading(false);
       }
@@ -184,7 +179,7 @@ export const McpOAuthAuthorizeView: React.FC<{
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.success || !json?.redirectTo) {
-        setErrorMsg(json?.error || 'No se pudo completar la autorización MCP.');
+        setErrorMsg(json?.error || 'No se pudo completar la autorización.');
         return;
       }
       safeRedirectTo(json.redirectTo);
@@ -214,7 +209,7 @@ export const McpOAuthAuthorizeView: React.FC<{
     return (
       <McpOAuthConsentCard
         loading
-        loadingLabel="Verificando solicitud de conexión MCP..."
+        loadingLabel="Verificando solicitud..."
         clientName=""
         redirectTarget=""
         requestedScopes={[]}
@@ -239,7 +234,7 @@ export const McpOAuthAuthorizeView: React.FC<{
 
   return (
     <McpOAuthConsentCard
-      clientName={clientInfo.clientName || 'Cliente MCP'}
+      clientName={clientInfo.clientName || 'Aplicación'}
       redirectTarget={params.redirectUri || clientInfo.redirectOrigin || ''}
       requestedScopes={requestedScopes}
       authenticated={authenticated}

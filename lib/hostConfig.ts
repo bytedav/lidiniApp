@@ -112,10 +112,10 @@ export function getEnvUrls(rawOrigin?: string): {
       if (parsed.isPreview) {
         return {
           oauthIssuer: pick('OAUTH_ISSUER') || u.origin,
-          accountsUrl: pick('ACCOUNTS_URL') || u.origin,
-          appUrl: pick('NEXT_PUBLIC_APP_URL') || pick('APP_URL') || u.origin,
-          adminUrl: pick('ADMIN_URL') || u.origin,
-          apiUrl: pick('API_URL') || u.origin,
+          accountsUrl: u.origin,
+          appUrl: u.origin,
+          adminUrl: u.origin,
+          apiUrl: u.origin,
         };
       }
     } catch {}

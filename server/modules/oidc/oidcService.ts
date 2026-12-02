@@ -270,11 +270,20 @@ export function validateRedirectToWhitelist(
 
 export function validateExactClientRedirectUri(
   client: OAuthClientRecord,
-  redirectUri: string
+  redirectUri: string,
+  req?: express.Request
 ): boolean {
   const clean = String(redirectUri || '').trim();
   if (!clean) return false;
-  return client.redirectUris.includes(clean);
+  if (client.redirectUris.includes(clean)) return true;
+  if (req && client.firstParty) {
+    const hostCtx = parseHostGroupFromReq(req);
+    if (hostCtx.isPreview) {
+      const previewCallback = `${getRequestOrigin(req).replace(/\/+$/, '')}/api/auth/oidc/callback`;
+      return clean === previewCallback;
+    }
+  }
+  return false;
 }
 
 export function normalizeRequestedScopes(
@@ -636,7 +645,7 @@ export async function generateMfaEnrollmentBundle(
   const otpauthUri = buildTotpOtpAuthUri({
     email: user.email,
     secret,
-    issuerLabel: 'Lidini Accounts',
+    issuerLabel: 'Lidini',
   });
   const qrDataUrl = await QRCode.toDataURL(otpauthUri, { width: 220, margin: 2 });
   await updateUserMfaInRepo(prisma, user.id, {
@@ -654,13 +663,13 @@ export async function verifyAndActivateUserTotp(params: {
   req: express.Request;
 }): Promise<{ ok: boolean; error?: string }> {
   if (!params.user.mfaSecretEncrypted) {
-    return { ok: false, error: 'Primero genera un secreto TOTP en configuración de seguridad.' };
+    return { ok: false, error: 'Primero genera un código QR en configuración de seguridad.' };
   }
   let plainSecret = '';
   try {
     plainSecret = decryptOidcSecret(params.user.mfaSecretEncrypted);
   } catch {
-    return { ok: false, error: 'No se pudo descifrar tu secreto MFA.' };
+    return { ok: false, error: 'No se pudo validar tu configuración de seguridad.' };
   }
 
   if (!verifyTotpCode(plainSecret, params.code)) {
@@ -670,7 +679,7 @@ export async function verifyAndActivateUserTotp(params: {
       ip: getRequestClientIp(params.req),
       userAgent: params.req.headers['user-agent'] || null,
     });
-    return { ok: false, error: 'Código TOTP de 6 dígitos inválido o expirado.' };
+    return { ok: false, error: 'El código de 6 dígitos no es válido o expiró.' };
   }
 
   const now = new Date();

@@ -72,7 +72,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       const data = (await res.json().catch(() => null)) as AuthorizeContextPayload | null;
       if (!res.ok || !data?.success) {
         setCtx(data);
-        setError(data?.error || 'La solicitud de autorización OIDC no es válida.');
+        setError(data?.error || 'La solicitud de acceso no es válida.');
         return;
       }
       if (data.autoApprove && data.redirectTo) {
@@ -81,7 +81,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       }
       setCtx(data);
     } catch {
-      setError('No se pudo cargar el contexto de autorización.');
+      setError('No se pudo continuar con la solicitud.');
     } finally {
       setLoading(false);
     }
@@ -167,13 +167,13 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'No se pudo generar el código QR MFA.');
+        setError(data?.error || 'No se pudo iniciar la configuración.');
         return;
       }
       setMfaSecret(String(data.secret));
       setMfaQr(String(data.qrDataUrl));
     } catch {
-      setError('Error generando el secreto TOTP.');
+      setError('No se pudo iniciar la configuración.');
     } finally {
       setMfaBusy(false);
     }
@@ -192,7 +192,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'Código TOTP inválido.');
+        setError(data?.error || 'El código de verificación no es válido.');
         return;
       }
       setMfaSecret(null);
@@ -201,7 +201,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       onSessionChanged?.();
       await loadContext();
     } catch {
-      setError('No se pudo activar MFA.');
+      setError('No se pudo activar la verificación en dos pasos.');
     } finally {
       setMfaBusy(false);
     }
@@ -235,7 +235,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       onSessionChanged?.();
       await loadContext();
     } catch {
-      setError('No se pudo completar la reautenticación.');
+      setError('No se pudo verificar tu identidad.');
     } finally {
       setReauthBusy(false);
     }
@@ -256,7 +256,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
       return (
         <McpOAuthConsentCard
           loading
-          loadingLabel="Verificando solicitud de conexión MCP..."
+          loadingLabel="Verificando solicitud..."
           clientName=""
           redirectTarget=""
           requestedScopes={[]}
@@ -266,7 +266,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
     return (
       <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
         <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
-        <span>Validando solicitud OAuth 2.1...</span>
+        <span>Verificando solicitud...</span>
       </div>
     );
   }
@@ -302,7 +302,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
             }}
             className="h-10 px-5 rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.06] text-[14px] font-medium inline-flex items-center transition-colors"
           >
-            Ir a Lidini Accounts
+            Volver al inicio
           </a>
         </div>
       </div>
@@ -327,7 +327,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
     return (
       <div className="space-y-5">
         <p className="text-[14px] leading-[1.5] text-[#444746]">
-          <strong>{ctx.client?.name || 'Admin'}</strong> requiere activar la verificación en dos pasos (TOTP) antes de ingresar.
+          <strong>{ctx.client?.name || 'Admin'}</strong> requiere activar la verificación en dos pasos antes de ingresar.
         </p>
 
         {error && (
@@ -344,7 +344,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
               onClick={handleStartInlineMfaEnroll}
               className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] disabled:opacity-50 text-white text-[14px] font-medium transition-colors cursor-pointer"
             >
-              {mfaBusy ? 'Preparando...' : 'Configurar autenticador TOTP'}
+              {mfaBusy ? 'Preparando...' : 'Configurar verificación en dos pasos'}
             </button>
           </div>
         ) : (
@@ -352,7 +352,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
             <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-[#dadce0]">
               <img
                 src={mfaQr}
-                alt="QR TOTP MFA"
+                alt="Código QR"
                 className="w-36 h-36 rounded-lg bg-white p-1 border border-[#dadce0] shrink-0"
               />
               {mfaSecret && (
@@ -398,7 +398,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
     return (
       <form onSubmit={handleReauthSubmit} className="space-y-4">
         <p className="text-[14px] leading-[1.5] text-[#444746]">
-          Confirma la contraseña y código MFA para <strong>{ctx.user.email}</strong>.
+          Confirma tu contraseña y el código de verificación para <strong>{ctx.user.email}</strong>.
         </p>
 
         {error && (
@@ -425,7 +425,7 @@ export const AuthorizePage: React.FC<AuthorizePageProps> = ({
 
         <div>
           <label htmlFor="reauth-totp" className="block text-[12px] font-medium text-[#444746] mb-1.5">
-            Código MFA (6 dígitos)
+            Código de verificación (6 dígitos)
           </label>
           <input
             id="reauth-totp"

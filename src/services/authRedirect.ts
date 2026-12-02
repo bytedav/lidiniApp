@@ -103,8 +103,28 @@ function capture(): CapturedRedirect {
 const captured: CapturedRedirect = capture();
 
 export const isAuthRedirect = (): boolean => captured.isAuthRedirect;
+export const getCapturedAuthFlow = (): AuthFlow => captured.flow;
 
-const EXPIRED_MSG = 'El enlace venció o ya fue usado. Solicita uno nuevo.';
+const EXPIRED_MSG = 'Este enlace venció o ya no es válido. Solicita uno nuevo.';
+
+function isTechnicalOrEnglishError(text: string): boolean {
+  const lower = text.toLowerCase();
+  return (
+    !lower ||
+    lower.includes('pkce') ||
+    lower.includes('code verifier') ||
+    lower.includes('code_verifier') ||
+    lower.includes('@supabase') ||
+    lower.includes('flow state') ||
+    lower.includes('flow_state') ||
+    lower.includes('token_hash') ||
+    lower.includes('expired') ||
+    lower.includes('invalid') ||
+    lower.includes('storage') ||
+    lower.includes('jwt') ||
+    !/[áéíóúñ¿¡]|(correo|enlace|sesión|google|contraseña|cuenta|inténtalo)/i.test(text)
+  );
+}
 
 function friendlyError(c: CapturedRedirect, fallback?: string): string {
   const raw = `${c.errorCode} ${c.errorDescription || fallback || ''}`.toLowerCase();
@@ -115,20 +135,25 @@ function friendlyError(c: CapturedRedirect, fallback?: string): string {
       return 'Se canceló el inicio de sesión con Google.';
     }
     if (raw.includes('expired') || raw.includes('invalid')) {
-      return 'La sesión de Google expiró o no es válida. Inténtalo nuevamente.';
+      return 'La sesión de Google venció o no es válida. Inténtalo nuevamente.';
     }
-    return desc || 'No se pudo iniciar sesión con Google. Inténtalo nuevamente.';
+    return isTechnicalOrEnglishError(desc)
+      ? 'No se pudo iniciar sesión con Google. Inténtalo nuevamente.'
+      : desc;
   }
 
   if (raw.includes('expired') || raw.includes('invalid') || raw.includes('access_denied') || c.error === 'access_denied') {
     return EXPIRED_MSG;
   }
-  return desc || 'No se pudo procesar el enlace del correo. Solicita uno nuevo.';
+  return isTechnicalOrEnglishError(desc)
+    ? EXPIRED_MSG
+    : desc;
 }
 
 function cleanUrl(): void {
   try {
-    window.history.replaceState(null, '', '/');
+    const cleanPath = window.location.pathname || '/signin';
+    window.history.replaceState(null, '', cleanPath);
   } catch { /* noop */ }
 }
 

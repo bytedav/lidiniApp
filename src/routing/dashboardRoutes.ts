@@ -944,7 +944,15 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
 }
 
 export function buildLoginWithNextUrl(targetFullPath: string): string {
-  return `/login?next=${encodeURIComponent(targetFullPath)}`;
+  const safeNext =
+    targetFullPath && targetFullPath.startsWith('/') && !targetFullPath.startsWith('//')
+      ? targetFullPath
+      : DEFAULT_DASHBOARD_PATH;
+  const params = new URLSearchParams({ next: safeNext });
+  if (safeNext === ADMIN_BASE || safeNext.startsWith(`${ADMIN_BASE}/`)) {
+    params.set('target', 'admin');
+  }
+  return `/api/auth/oidc/login?${params.toString()}`;
 }
 
 export function extractSafeDashboardNext(search: string): {

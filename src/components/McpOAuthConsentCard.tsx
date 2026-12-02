@@ -128,7 +128,7 @@ function renderClientLogo(clientName: string, redirectTarget: string, clientLogo
 
 export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
   loading = false,
-  loadingLabel = 'Verificando solicitud MCP...',
+  loadingLabel = 'Verificando solicitud...',
   fatalError = null,
   error = null,
   clientName,
@@ -149,7 +149,7 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
 }) => {
   const [showDetails, setShowDetails] = useState(false);
 
-  const safeClientName = clientName.trim() || 'Cliente MCP';
+  const safeClientName = clientName.trim() || 'Aplicación';
   const normalizedScopes = requestedScopes
     .map((s) => s.trim())
     .filter(Boolean);
@@ -160,25 +160,24 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
   const hasReadScope =
     normalizedScopes.some((s) => s === 'mcp:read' || s === 'store:read') || !hasWriteScope;
 
-  const extraScopes = normalizedScopes.filter(
-    (s) => !['mcp:read', 'mcp:write', 'store:read', 'store:write'].includes(s)
-  );
-
   const permissionGroups: Array<{
     title: string;
-    badge: 'READ + WRITE' | 'READ';
+    badge: 'Lectura y edición' | 'Solo lectura';
+    isWrite: boolean;
   }> = [];
 
   if (hasWriteScope) {
     permissionGroups.push({
-      title: 'Catálogo, Productos, Claves API y Storefront',
-      badge: 'READ + WRITE',
+      title: 'Catálogo, productos y accesos de tienda',
+      badge: 'Lectura y edición',
+      isWrite: true,
     });
   }
   if (hasReadScope) {
     permissionGroups.push({
-      title: 'Tienda, Envíos, Pagos, Precios y Contratos',
-      badge: 'READ',
+      title: 'Información de tienda, envíos, pagos y precios',
+      badge: 'Solo lectura',
+      isWrite: false,
     });
   }
 
@@ -338,9 +337,9 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
                     </span>
                     <span
                       className={
-                        group.badge === 'READ + WRITE'
-                          ? 'shrink-0 rounded-full border border-[#f5d08a] bg-[#fffbeb] px-2.5 py-[2px] text-[10px] font-semibold tracking-[0.04em] uppercase text-[#b45309] whitespace-nowrap'
-                          : 'shrink-0 rounded-full border border-[#d1d5db] bg-white px-2.5 py-[2px] text-[10px] font-semibold tracking-[0.04em] uppercase text-[#6b7280] whitespace-nowrap'
+                        group.isWrite
+                          ? 'shrink-0 rounded-full border border-[#f5d08a] bg-[#fffbeb] px-2.5 py-[2px] text-[10.5px] font-semibold text-[#b45309] whitespace-nowrap'
+                          : 'shrink-0 rounded-full border border-[#d1d5db] bg-white px-2.5 py-[2px] text-[10.5px] font-semibold text-[#6b7280] whitespace-nowrap'
                       }
                     >
                       {group.badge}
@@ -354,7 +353,7 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
                 onClick={() => setShowDetails((prev) => !prev)}
                 className="mt-3 w-full flex items-center justify-center gap-1.5 py-1 text-[12.5px] font-medium text-[#4b5563] hover:text-[#111827] transition-colors cursor-pointer"
               >
-                <span>Ver permisos detallados</span>
+                <span>Ver detalle de permisos</span>
                 <svg
                   viewBox="0 0 20 20"
                   fill="none"
@@ -377,42 +376,24 @@ export const McpOAuthConsentCard: React.FC<McpOAuthConsentCardProps> = ({
                 <div className="mt-2 rounded-[8px] border border-[#e5e7eb] bg-[#f9fafb] p-3 space-y-2.5 text-[12px] leading-[1.45] text-[#4b5563]">
                   {hasReadScope && (
                     <div>
-                      <div className="font-mono text-[11px] font-semibold text-[#111827]">
-                        mcp:read · Lectura de tienda y catálogo
+                      <div className="text-[11.5px] font-semibold text-[#111827]">
+                        Consulta de tienda y catálogo
                       </div>
                       <p className="mt-0.5">
-                        Permite consultar resumen de tienda, métodos de envío y pago, categorías,
-                        productos, variantes, precios mayoristas y contratos API (
-                        <code className="text-[#111827]">lidini_get_store_overview</code>,{' '}
-                        <code className="text-[#111827]">lidini_list_products_and_categories</code>,{' '}
-                        <code className="text-[#111827]">lidini_get_api_contracts</code>).
+                        Permite consultar resumen de tu tienda, métodos de envío y pago, categorías,
+                        productos, variantes y precios.
                       </p>
                     </div>
                   )}
                   {hasWriteScope && (
                     <div>
-                      <div className="font-mono text-[11px] font-semibold text-[#b45309]">
-                        mcp:write · Llaves Storefront y orígenes CORS
+                      <div className="text-[11.5px] font-semibold text-[#b45309]">
+                        Configuración de tienda externa
                       </div>
                       <p className="mt-0.5">
-                        Permite consultar o generar la llave pública{' '}
-                        <code className="text-[#111827]">pk_live_</code> de la tienda y actualizar
-                        orígenes permitidos (
-                        <code className="text-[#111827]">lidini_get_or_create_publishable_key</code>
-                        ).
+                        Permite consultar o generar la llave pública de tu tienda y administrar los
+                        sitios autorizados.
                       </p>
-                    </div>
-                  )}
-                  {extraScopes.length > 0 && (
-                    <div className="pt-1 border-t border-[#e5e7eb] flex flex-wrap gap-1.5">
-                      {extraScopes.map((scope) => (
-                        <span
-                          key={scope}
-                          className="rounded border border-[#d1d5db] bg-white px-2 py-0.5 font-mono text-[11px] text-[#374151]"
-                        >
-                          {scope}
-                        </span>
-                      ))}
                     </div>
                   )}
                 </div>

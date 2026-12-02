@@ -500,7 +500,7 @@ export function clearPrefetchedStoreCache(): void {
 export function hasBrowserAuthHints(): boolean {
   if (typeof window === 'undefined') return false;
   const hostGroup = parseHostHeader(window.location.host).group;
-  if (hostGroup === 'app' || hostGroup === 'admin') {
+  if (hostGroup === 'app' || hostGroup === 'admin' || hostGroup === 'preview') {
     return true;
   }
   if (inMemoryAccessToken?.token) return true;
@@ -550,18 +550,29 @@ export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Pro
       typeof window !== 'undefined' ? parseHostHeader(window.location.host).group : 'preview';
 
     let endSessionUrl = '';
-    const oidcLogout =
-      hostGroup === 'app' || hostGroup === 'admin'
-        ? fetch('/api/auth/oidc/logout', {
+    const isOidcSessionHost =
+      hostGroup === 'app' || hostGroup === 'admin' || hostGroup === 'preview';
+    const oidcLogout = isOidcSessionHost
+      ? fetch('/api/auth/oidc/logout', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j?.endSessionUrl) endSessionUrl = String(j.endSessionUrl);
+          })
+          .catch(() => {})
+      : Promise.resolve();
+
+    const idpSignOut =
+      options?.skipIdpRedirect
+        ? fetch('/api/idp/signout', {
             method: 'POST',
             credentials: 'include',
             cache: 'no-store',
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((j) => {
-              if (j?.endSessionUrl) endSessionUrl = String(j.endSessionUrl);
-            })
-            .catch(() => {})
+            headers: { Accept: 'application/json' },
+          }).catch(() => {})
         : Promise.resolve();
 
     const serverLogout = (() => {
@@ -585,7 +596,7 @@ export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Pro
     const clientSignOut = withTimeout(supabase.auth.signOut({ scope: 'local' }), 500, null);
 
     await Promise.race([
-      Promise.allSettled([oidcLogout, serverLogout, clientSignOut]),
+      Promise.allSettled([oidcLogout, idpSignOut, serverLogout, clientSignOut]),
       new Promise<void>((resolve) => setTimeout(resolve, 1200)),
     ]);
 
@@ -595,7 +606,7 @@ export function clearActiveSession(options?: { skipIdpRedirect?: boolean }): Pro
       !options?.skipIdpRedirect &&
       typeof window !== 'undefined' &&
       endSessionUrl &&
-      (hostGroup === 'app' || hostGroup === 'admin')
+      isOidcSessionHost
     ) {
       window.location.assign(endSessionUrl);
     }
@@ -750,13 +761,24 @@ export function translateAuthError(errMsg: string): string {
     return 'No se pudo enviar el correo de confirmación. Por favor verifica que tu correo sea válido.';
   }
   if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
-    return 'El inicio de sesión con Google aún no está habilitado en la configuración de autenticación.';
+    return 'El inicio de sesión con Google no está disponible en este momento.';
+  }
+  if (
+    lower.includes('pkce') ||
+    lower.includes('code verifier') ||
+    lower.includes('code_verifier') ||
+    lower.includes('@supabase') ||
+    lower.includes('flow state') ||
+    lower.includes('jwt') ||
+    lower.includes('failed to fetch')
+  ) {
+    return 'No se pudo completar la operación. Inténtalo nuevamente.';
   }
   // Si el mensaje ya está redactado en español descriptivo, preservarlo
   if (/[áéíóúñ¿¡]|(correo|tienda|usuario|contraseña|registrado|enlace|comercio|google)/i.test(errMsg)) {
     return errMsg;
   }
-  return errMsg || 'No se pudo completar la operación. Verifica tus datos e intenta nuevamente.';
+  return 'No se pudo completar la operación. Verifica tus datos e intenta nuevamente.';
 }
 
 export async function validateLoginCredentials(
@@ -774,7 +796,7 @@ export async function validateLoginCredentials(
   const cleanPassword = password.trim();
 
   if (!cleanEmail || !cleanPassword) {
-    return { success: false, error: 'Por favor ingresa tu e-mail y contraseña.' };
+    return { success: false, error: 'Por favor ingresa tu correo y contraseña.' };
   }
 
   // 1. Verificación primaria en el servidor (/api/auth/login) con consulta directa a PostgreSQL

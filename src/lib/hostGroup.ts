@@ -2,7 +2,9 @@ import { getEnvUrls, parseHostHeader, type HostGroup } from '../../lib/hostConfi
 
 const ACCOUNTS_ROUTES = new Set([
   '/signin',
+  '/login',
   '/register',
+  '/signup',
   '/forgot-password',
   '/reset-password',
   '/verify-email',
@@ -10,6 +12,11 @@ const ACCOUNTS_ROUTES = new Set([
   '/oauth/authorize',
   '/consent',
   '/settings',
+  '/auth/callback',
+  '/auth/confirm',
+  '/auth/recovery',
+  '/auth/invite',
+  '/auth/email-change',
 ]);
 
 export function getClientHostGroup(): HostGroup {
@@ -26,7 +33,15 @@ export function getClientHostGroup(): HostGroup {
   }
 
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
-  if (ACCOUNTS_ROUTES.has(pathname.toLowerCase())) {
+  if (ACCOUNTS_ROUTES.has(pathname.toLowerCase()) || pathname.toLowerCase().startsWith('/auth/')) {
+    return 'accounts';
+  }
+  if (
+    pathname === '/' &&
+    (params.has('token_hash') ||
+      params.has('error_code') ||
+      window.location.hash.includes('access_token='))
+  ) {
     return 'accounts';
   }
   return 'preview';

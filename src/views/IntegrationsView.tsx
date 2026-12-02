@@ -157,9 +157,9 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     description: 'Conecta tu web externa (Next.js, React, Vite) al catálogo y checkout.',
     actionLabel: 'Configurar',
     details: [
-      'Disponible en Plan Premium con llaves pk_live_ y CORS en Configuración → Claves API.',
-      'OAuth PKCE con Google y contraseña para tus compradores.',
-      'Guía SKILL.md, mini-SDK TypeScript y totales calculados en servidor.',
+      'Disponible en Plan Premium desde Configuración → Claves API.',
+      'Inicio de sesión con Google y correo integrado para tus compradores.',
+      'Guía de integración y totales calculados de forma segura en el servidor.',
     ],
     modalTarget: 'storefront',
     iconBg: 'bg-[#ecfdf5] text-[#164e43]',
@@ -171,11 +171,11 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     category: 'Canal',
     description: 'Consulta pedidos, stock y clientes conversando con Claude.',
     actionLabel: 'Abrir',
-    statusHint: 'MCP · OAuth 2.1',
+    statusHint: 'Disponible',
     details: [
-      'Conector MCP remoto autenticado con OAuth 2.1.',
-      'Consulta catálogo, pedidos y contratos de tu tienda sin copiar llaves.',
-      'Compatible con Cursor y Claude Code vía token CLI en Claves API (Plan Premium).',
+      'Conexión segura autorizada directamente con tu cuenta de Lidini.',
+      'Consulta catálogo, pedidos e inventario sin copiar claves.',
+      'Compatible con Cursor y Claude Code usando tu token en Claves API.',
     ],
     modalTarget: 'claude',
     iconBg: 'bg-orange-50 text-[#d97757]',
@@ -185,13 +185,13 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     id: 'chatgpt',
     name: 'ChatGPT',
     category: 'Canal',
-    description: 'Consulta tu negocio y catálogo desde ChatGPT vía MCP.',
+    description: 'Consulta tu negocio y catálogo desde ChatGPT.',
     actionLabel: 'Abrir',
-    statusHint: 'MCP · OAuth 2.1',
+    statusHint: 'Disponible',
     details: [
-      'Conector MCP remoto con autorización OAuth 2.1 por tienda.',
-      'Acceso controlado de lectura a catálogo, métricas y contratos API.',
-      'Requiere plan ChatGPT con soporte para conectores MCP personalizados.',
+      'Conexión segura autorizada por tienda desde tu cuenta.',
+      'Acceso de lectura a tu catálogo, métricas y pedidos.',
+      'Requiere un plan de ChatGPT con soporte para conectores.',
     ],
     modalTarget: 'chatgpt',
     iconBg: 'bg-slate-100 text-slate-900',
@@ -267,8 +267,8 @@ const HERO_SLIDES: HeroSlide[] = [
     title: 'Storefront Headless',
     bullets: [
       'Catálogo, checkout y promociones en tiempo real',
-      'OAuth PKCE, Google y contraseña integrados',
-      'Claves pk_live_ y CORS en Configuración (Plan Premium)',
+      'Inicio de sesión con Google y correo integrado',
+      'Administra tus claves desde Configuración (Plan Premium)',
     ],
     ctaLabel: 'Configurar storefront',
     integrationId: 'storefront',
@@ -277,12 +277,12 @@ const HERO_SLIDES: HeroSlide[] = [
   },
   {
     id: 'claude',
-    kicker: 'CANAL · MCP',
+    kicker: 'CANAL',
     title: 'Claude y ChatGPT',
     bullets: [
-      'Consulta catálogo, pedidos y contratos API',
-      'Autorización segura vía OAuth 2.1 por tienda',
-      'Conecta en segundos con tu URL MCP remota',
+      'Consulta tu catálogo, stock y pedidos conversando',
+      'Autorización segura por tienda desde tu cuenta',
+      'Conecta en segundos copiando tu enlace de conexión',
     ],
     ctaLabel: 'Conectar Claude',
     integrationId: 'claude',
@@ -1334,12 +1334,12 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         }}
       >
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg rounded-2xl p-5 gap-4 max-h-[90vh] overflow-y-auto">
-          <DialogHeader className="space-y-1.5 text-left">
+            <DialogHeader className="space-y-1.5 text-left">
             <DialogTitle className="text-lg font-bold text-slate-900">
               Conecta Lidini con Claude
             </DialogTitle>
             <DialogDescription className="text-xs sm:text-[0.8125rem] text-slate-600 leading-relaxed">
-              Autoriza tu tienda vía OAuth 2.1 para consultar catálogo, pedidos y contratos API conversando con Claude.
+              Conecta tu tienda para consultar tu catálogo, stock y pedidos conversando con Claude.
             </DialogDescription>
           </DialogHeader>
 
@@ -1357,7 +1357,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 2
               </span>
               <span>
-                En Nombre escribe <strong>Lidini</strong> y pega la URL del servidor MCP remoto.
+                En Nombre escribe <strong>Lidini</strong> y pega el enlace del conector.
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -1372,7 +1372,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
             <span className="block text-[0.6875rem] font-medium text-slate-500">
-              URL del servidor MCP remoto
+              Enlace del conector
             </span>
             <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
               <code className="text-xs font-mono text-slate-900 truncate flex-1 min-w-0">
@@ -1384,9 +1384,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 size="icon-xs"
                 onClick={() => {
                   navigator.clipboard?.writeText(mcpServerUrl);
-                  notifyAction('URL MCP copiada', 'success');
+                  notifyAction('Enlace copiado', 'success');
                 }}
-                title="Copiar URL MCP"
+                title="Copiar enlace"
               >
                 <IoCopyOutline className="w-3.5 h-3.5" />
               </Button>
@@ -1410,8 +1410,8 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <p className="text-[0.75rem] text-slate-600 leading-snug">
                     {isPremiumPlan
-                      ? 'Para clientes CLI locales sin OAuth 2.1, crea y gestiona tokens sk_live_ en Configuración → Claves API.'
-                      : 'Los tokens Bearer sk_live_ para clientes CLI locales están disponibles en el Plan Premium dentro de Configuración → Claves API.'}
+                      ? 'Para herramientas locales, crea y gestiona tus tokens sk_live_ en Configuración → Claves API.'
+                      : 'Los tokens sk_live_ para herramientas locales están disponibles en el Plan Premium dentro de Configuración → Claves API.'}
                   </p>
                   <Button
                     type="button"
@@ -1474,7 +1474,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
               Conecta Lidini con ChatGPT
             </DialogTitle>
             <DialogDescription className="text-xs sm:text-[0.8125rem] text-slate-600 leading-relaxed">
-              Necesitas ChatGPT Plus o superior. Conecta tu tienda vía MCP para consultar catálogo, stock y pedidos conversando.
+              Necesitas ChatGPT Plus o superior para consultar tu catálogo, stock y pedidos conversando.
             </DialogDescription>
           </DialogHeader>
 
@@ -1492,7 +1492,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 2
               </span>
               <span>
-                Elige <strong>Agregar servidor MCP personalizado</strong>, escribe <strong>Lidini</strong> como nombre y pega la URL del servidor MCP.
+                Elige <strong>Agregar conector personalizado</strong>, escribe <strong>Lidini</strong> como nombre y pega este enlace.
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -1500,14 +1500,14 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 3
               </span>
               <span>
-                Inicia sesión con tu cuenta de Lidini y elige tu tienda para autorizar el conector.
+                Inicia sesión con tu cuenta de Lidini y elige tu tienda para autorizar el acceso.
               </span>
             </li>
           </ol>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
             <span className="block text-[0.6875rem] font-medium text-slate-500">
-              URL del servidor MCP remoto
+              Enlace del conector
             </span>
             <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
               <code className="text-xs font-mono text-slate-900 truncate flex-1 min-w-0">
@@ -1519,9 +1519,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 size="icon-xs"
                 onClick={() => {
                   navigator.clipboard?.writeText(mcpServerUrl);
-                  notifyAction('URL MCP copiada', 'success');
+                  notifyAction('Enlace copiado', 'success');
                 }}
-                title="Copiar URL MCP"
+                title="Copiar enlace"
               >
                 <IoCopyOutline className="w-3.5 h-3.5" />
               </Button>

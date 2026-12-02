@@ -4,6 +4,7 @@ import {
   buildOidcLoginRedirectHref,
   getClientPlatformUrls,
 } from '../../lib/hostGroup';
+import { parseHostHeader } from '../../../lib/hostConfig';
 import {
   adminPathFromTab,
   adminTabFromPath,
@@ -37,6 +38,11 @@ export const AdminGroupRoot: React.FC = () => {
   });
 
   const urls = getClientPlatformUrls();
+  const isPreview =
+    typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
+  const appPanelHref = isPreview
+    ? buildOidcLoginRedirectHref('app', '/dashboard/inicio', false)
+    : urls.appUrl;
 
   const redirectToAdminOidc = useCallback((reauth = true) => {
     if (typeof window === 'undefined') return;
@@ -96,11 +102,11 @@ export const AdminGroupRoot: React.FC = () => {
       <div className="min-h-screen bg-[#f5f6f3] flex items-center justify-center p-4">
         <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 text-center space-y-3 shadow-sm">
           <div className="mx-auto w-8 h-8 rounded-full border-2 border-[#164e43] border-t-transparent animate-spin" />
-          <div className="text-sm font-bold text-slate-900">Lidini Super Admin</div>
+          <div className="text-sm font-bold text-slate-900">Panel de administración</div>
           <p className="text-xs text-slate-600">
             {status === 'redirecting'
-              ? 'Verificando identidad super_admin y MFA en Lidini Accounts...'
-              : 'Validando sesión OIDC y autenticación MFA...'}
+              ? 'Redirigiendo para verificar tu acceso...'
+              : 'Verificando tu sesión...'}
           </p>
         </div>
       </div>
@@ -112,19 +118,19 @@ export const AdminGroupRoot: React.FC = () => {
       <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4">
         <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 text-center text-white space-y-4">
           <div className="text-xs font-bold uppercase tracking-widest text-rose-400">
-            HTTP 403 · Acceso denegado
+            Acceso restringido
           </div>
-          <h1 className="text-lg font-bold">Rol super_admin requerido</h1>
+          <h1 className="text-lg font-bold">No tienes permisos de administrador</h1>
           <p className="text-xs text-slate-300 leading-relaxed">
-            La cuenta {deniedEmail ? <strong>{deniedEmail}</strong> : 'actual'} no tiene permisos de
-            Super Administrador para operar en admin.lidini.com.
+            La cuenta {deniedEmail ? <strong>{deniedEmail}</strong> : 'actual'} no tiene permisos
+            para ingresar al panel de administración.
           </p>
           <div className="flex gap-2.5 pt-2">
             <a
-              href={urls.appUrl}
+              href={appPanelHref}
               className="flex-1 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold py-2.5"
             >
-              Ir a app.lidini.com
+              Ir al panel principal
             </a>
             <button
               type="button"
@@ -152,7 +158,7 @@ export const AdminGroupRoot: React.FC = () => {
           document.title = getAdminPageTitle(nextTab);
         }}
         onNavigateToCatalog={() => {
-          window.location.assign(urls.appUrl);
+          window.location.assign(appPanelHref);
         }}
         onNavigateToLogin={() => {
           redirectToAdminOidc(true);

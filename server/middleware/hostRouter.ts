@@ -54,6 +54,10 @@ const ACCOUNTS_ALLOWED_UI_PATHS = new Set([
   '/consent',
   '/settings',
   '/auth/callback',
+  '/auth/confirm',
+  '/auth/recovery',
+  '/auth/invite',
+  '/auth/email-change',
 ]);
 
 function isAccountsPathAllowed(pathname: string): boolean {
@@ -224,7 +228,7 @@ export function createHostRouterMiddleware(): express.RequestHandler {
       if (!allowedApi) {
         return res.status(404).json({
           success: false,
-          error: 'Ruta no disponible en api.lidini.com.',
+          error: 'Ruta no disponible.',
         });
       }
       return next();
@@ -239,10 +243,10 @@ export function createHostRouterMiddleware(): express.RequestHandler {
         if (pathname.startsWith('/api/')) {
           return res.status(404).json({
             success: false,
-            error: 'Endpoint no disponible en accounts.lidini.com.',
+            error: 'Ruta no disponible.',
           });
         }
-        return res.status(404).type('html').send(render404Html('accounts'));
+        return res.status(404).type('html').send(render404Html());
       }
       return next();
     }
@@ -252,10 +256,10 @@ export function createHostRouterMiddleware(): express.RequestHandler {
         if (pathname.startsWith('/api/')) {
           return res.status(404).json({
             success: false,
-            error: 'Endpoint no disponible en admin.lidini.com.',
+            error: 'Ruta no disponible.',
           });
         }
-        return res.status(404).type('html').send(render404Html('admin'));
+        return res.status(404).type('html').send(render404Html());
       }
       return next();
     }
@@ -265,10 +269,10 @@ export function createHostRouterMiddleware(): express.RequestHandler {
         if (pathname.startsWith('/api/') || pathname.startsWith('/.well-known/')) {
           return res.status(404).json({
             success: false,
-            error: 'Endpoint no disponible en app.lidini.com.',
+            error: 'Ruta no disponible.',
           });
         }
-        return res.status(404).type('html').send(render404Html('app'));
+        return res.status(404).type('html').send(render404Html());
       }
 
       return next();
@@ -289,33 +293,33 @@ export function createHostRouterMiddleware(): express.RequestHandler {
       if (pathname.startsWith('/api/')) {
         return res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
       }
-      return res.status(404).type('html').send(render404Html('storefront'));
+      return res.status(404).type('html').send(render404Html());
     }
 
     return next();
   };
 }
 
-function render404Html(group: HostGroup): string {
+function render404Html(): string {
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>404 · Página no encontrada · Lidini</title>
+  <title>Página no encontrada · Lidini</title>
   <style>
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; }
     .box { max-width: 440px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; text-align: center; }
-    .code { font-size: 13px; letter-spacing: 0.12em; color: #34d399; font-weight: 700; margin-bottom: 8px; }
+    .code { font-size: 13px; letter-spacing: 0.08em; color: #34d399; font-weight: 700; margin-bottom: 8px; }
     h1 { font-size: 20px; margin: 0 0 10px; }
     p { font-size: 14px; color: #94a3b8; margin: 0; line-height: 1.5; }
   </style>
 </head>
 <body>
   <div class="box">
-    <div class="code">HTTP 404 · ${group.toUpperCase()}</div>
-    <h1>Ruta no disponible en este subdominio</h1>
-    <p>El recurso solicitado pertenece a otro dominio de la plataforma Lidini y fue bloqueado por aislamiento de origen.</p>
+    <div class="code">404</div>
+    <h1>Página no encontrada</h1>
+    <p>Esta dirección no está disponible aquí.</p>
   </div>
 </body>
 </html>`;

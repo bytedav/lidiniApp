@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { getClientPlatformUrls } from '../../lib/hostGroup';
 
 export interface AccountsLeftPanelMeta {
   headerLabel?: string;
@@ -37,7 +36,7 @@ export const LidiniBrandMark: React.FC<{ className?: string }> = ({ className = 
 );
 
 export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
-  headerLabel = 'Lidini Accounts',
+  headerLabel = 'Lidini',
   title,
   subtitle,
   clientName,
@@ -46,13 +45,6 @@ export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
   onNavigate,
   children,
 }) => {
-  const urls = getClientPlatformUrls();
-  let accountsHostname = 'accounts.lidini.com';
-  try {
-    accountsHostname = new URL(urls.accountsUrl).host;
-  } catch {
-    // fallback default hostname
-  }
 
   const [language, setLanguage] = useState<'es-419' | 'es-ES' | 'en-US'>('es-419');
   const [infoModal, setInfoModal] = useState<'help' | 'privacy' | 'terms' | null>(null);
@@ -206,17 +198,17 @@ export const AccountsLayout: React.FC<AccountsLayoutProps> = ({
           >
             <h2 className="text-[20px] font-normal text-[#1f1f1f]">
               {infoModal === 'help'
-                ? 'Ayuda de Lidini Accounts'
+                ? 'Centro de ayuda'
                 : infoModal === 'privacy'
-                  ? 'Política de Privacidad'
-                  : 'Condiciones del Servicio'}
+                  ? 'Privacidad'
+                  : 'Condiciones'}
             </h2>
             <p className="text-[14px] leading-[1.55] text-[#444746]">
               {infoModal === 'help'
-                ? `Estás usando el proveedor de identidad único de Lidini en ${accountsHostname}. Verifica siempre el dominio antes de ingresar tu contraseña o código de verificación.`
+                ? 'Estás ingresando desde el portal seguro de Lidini. Verifica siempre la dirección antes de escribir tu contraseña o código de verificación.'
                 : infoModal === 'privacy'
-                  ? 'Lidini protege tus credenciales con sesiones aisladas por subdominio, PKCE S256 y verificación en dos pasos opcional. Solo compartimos con cada aplicación o tienda los datos que apruebes explícitamente.'
-                  : 'El acceso mediante Lidini Accounts te permite iniciar sesión de forma segura en paneles de Lidini y aplicaciones autorizadas. Puedes revocar cualquier aplicación conectada en todo momento desde /settings.'}
+                  ? 'Lidini protege tu cuenta con acceso seguro y verificación en dos pasos opcional. Solo compartimos con cada tienda o aplicación los datos que apruebes.'
+                  : 'Desde tu cuenta puedes iniciar sesión en Lidini y administrar o revocar las aplicaciones conectadas en cualquier momento.'}
             </p>
             <div className="flex justify-end pt-1">
               <button

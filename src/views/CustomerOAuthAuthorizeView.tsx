@@ -102,13 +102,8 @@ export const CustomerOAuthAuthorizeView: React.FC<{
     async function loadClient() {
       setLoadingClient(true);
       setClientError(null);
-      if (params.responseType !== 'code') {
-        setClientError('response_type inválido. Solo se admite response_type=code con PKCE (S256).');
-        setLoadingClient(false);
-        return;
-      }
-      if (!params.clientId || !params.redirectUri || !params.codeChallenge) {
-        setClientError('Faltan parámetros obligatorios (client_id, redirect_uri o code_challenge).');
+      if (params.responseType !== 'code' || !params.clientId || !params.redirectUri || !params.codeChallenge) {
+        setClientError('El enlace de acceso no es válido. Vuelve a la tienda e inténtalo nuevamente.');
         setLoadingClient(false);
         return;
       }
@@ -165,7 +160,7 @@ export const CustomerOAuthAuthorizeView: React.FC<{
       return {
         headerLabel: 'Acceder con Lidini',
         title: 'No se pudo continuar',
-        subtitle: 'Revisa los parámetros de autorización.',
+        subtitle: 'Vuelve a la tienda e inténtalo nuevamente.',
       };
     }
     const title =

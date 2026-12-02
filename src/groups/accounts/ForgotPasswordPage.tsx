@@ -30,7 +30,7 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onNaviga
           'Si el correo está registrado, enviaremos instrucciones para restablecer tu contraseña.'
       );
     } catch {
-      setError('Error de conexión al solicitar el restablecimiento.');
+      setError('No se pudo conectar. Inténtalo nuevamente.');
     } finally {
       setLoading(false);
     }

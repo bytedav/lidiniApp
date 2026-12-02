@@ -1,4 +1,9 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import {
+  isAuthRedirect,
+  processAuthRedirect,
+  type AuthRedirectOutcome,
+} from '../../services/authRedirect';
 import { AccountSettingsPage } from './AccountSettingsPage';
 import { AccountsLayout, type AccountsLeftPanelMeta } from './AccountsLayout';
 import { AuthorizePage } from './AuthorizePage';
@@ -15,33 +20,35 @@ const CustomerOAuthAuthorizeView = React.lazy(() =>
 );
 
 function normalizeAccPath(pathname: string): string {
-  const clean = pathname.replace(/\/+$/, '').toLowerCase();
-  return clean || '/';
+  const clean = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (clean === '/login') return '/signin';
+  if (clean === '/signup') return '/register';
+  return clean;
 }
 
 const ROUTE_META: Record<string, AccountsLeftPanelMeta> = {
   '/signin': {
-    headerLabel: 'Lidini Accounts',
+    headerLabel: 'Lidini',
     title: 'Inicia sesión',
-    subtitle: 'Usa tu cuenta de Lidini',
+    subtitle: 'Ingresa a tu cuenta',
   },
   '/register': {
-    headerLabel: 'Lidini Accounts',
-    title: 'Crea tu cuenta de Lidini',
-    subtitle: 'Ingresa tus datos personales para continuar',
+    headerLabel: 'Lidini',
+    title: 'Crea tu cuenta',
+    subtitle: 'Ingresa tus datos para continuar',
   },
   '/forgot-password': {
-    headerLabel: 'Lidini Accounts',
+    headerLabel: 'Lidini',
     title: 'Recupera tu cuenta',
     subtitle: 'Ingresa tu correo para enviarte un enlace seguro',
   },
   '/reset-password': {
-    headerLabel: 'Lidini Accounts',
+    headerLabel: 'Lidini',
     title: 'Cambia tu contraseña',
-    subtitle: 'Elige una clave segura de al menos 8 caracteres',
+    subtitle: 'Elige una contraseña de al menos 8 caracteres',
   },
   '/verify-email': {
-    headerLabel: 'Lidini Accounts',
+    headerLabel: 'Lidini',
     title: 'Verifica tu correo',
     subtitle: 'Confirma tu dirección para proteger tu cuenta',
   },
@@ -61,9 +68,9 @@ const ROUTE_META: Record<string, AccountsLeftPanelMeta> = {
     subtitle: 'Revisa los permisos solicitados antes de continuar',
   },
   '/settings': {
-    headerLabel: 'Lidini Accounts',
-    title: 'Tu cuenta de Lidini',
-    subtitle: 'Seguridad, verificación en dos pasos y aplicaciones conectadas',
+    headerLabel: 'Lidini',
+    title: 'Tu cuenta',
+    subtitle: 'Seguridad y aplicaciones conectadas',
   },
 };
 
@@ -78,6 +85,14 @@ export const AccountsGroupRoot: React.FC = () => {
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [dynamicLeftMeta, setDynamicLeftMeta] = useState<AccountsLeftPanelMeta | null>(null);
   const [fullScreenMode, setFullScreenMode] = useState(false);
+
+  const initialHasAuthRedirect =
+    typeof window !== 'undefined' &&
+    isAuthRedirect() &&
+    (normalizeAccPath(window.location.pathname).startsWith('/auth/') ||
+      normalizeAccPath(window.location.pathname) === '/');
+  const [authRedirectBusy, setAuthRedirectBusy] = useState<boolean>(initialHasAuthRedirect);
+  const [authRedirectOutcome, setAuthRedirectOutcome] = useState<AuthRedirectOutcome | null>(null);
 
   const refreshIdpSession = useCallback(async () => {
     try {
@@ -103,14 +118,33 @@ export const AccountsGroupRoot: React.FC = () => {
 
   useEffect(() => {
     void refreshIdpSession();
+    if (initialHasAuthRedirect) {
+      let active = true;
+      void processAuthRedirect().then((outcome) => {
+        if (!active) return;
+        setAuthRedirectOutcome(outcome);
+        setAuthRedirectBusy(false);
+        if (outcome?.hasSession) {
+          void refreshIdpSession();
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [initialHasAuthRedirect, refreshIdpSession]);
+
+  useEffect(() => {
     const onPopState = () => {
       setPath(normalizeAccPath(window.location.pathname));
       setDynamicLeftMeta(null);
       setFullScreenMode(false);
+      setAuthRedirectOutcome(null);
+      setAuthRedirectBusy(false);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [refreshIdpSession]);
+  }, []);
 
   const navigate = useCallback((targetPath: string) => {
     if (typeof window === 'undefined') return;
@@ -123,8 +157,14 @@ export const AccountsGroupRoot: React.FC = () => {
     window.history.pushState(null, '', `${url.pathname}${url.search}`);
     setDynamicLeftMeta(null);
     setFullScreenMode(false);
+    setAuthRedirectOutcome(null);
+    setAuthRedirectBusy(false);
     setPath(nextNorm);
   }, []);
+
+  const showingAuthRedirect =
+    (authRedirectBusy || authRedirectOutcome !== null) &&
+    (path.startsWith('/auth/') || path === '/');
 
   const effectivePath =
     path === '/' || path === '/auth/callback'
@@ -133,17 +173,37 @@ export const AccountsGroupRoot: React.FC = () => {
         : '/signin'
       : path;
 
-  const baseMeta = ROUTE_META[effectivePath] || {
-    headerLabel: 'Lidini Accounts',
-    title: 'Página no encontrada',
-    subtitle: 'Esta ruta no existe en accounts.lidini.com.',
-  };
+  const baseMeta: AccountsLeftPanelMeta = showingAuthRedirect
+    ? authRedirectBusy
+      ? {
+          headerLabel: 'Lidini',
+          title: 'Verificando enlace',
+          subtitle: 'Un momento por favor...',
+        }
+      : authRedirectOutcome && !authRedirectOutcome.ok
+        ? {
+            headerLabel: 'Lidini',
+            title: 'Enlace no válido',
+            subtitle: 'Los enlaces vencen rápido y solo se pueden usar una vez.',
+          }
+        : authRedirectOutcome?.needsPassword
+          ? ROUTE_META['/reset-password']
+          : {
+              headerLabel: 'Lidini',
+              title: authRedirectOutcome?.flow === 'email_change' ? 'Correo actualizado' : '¡Correo confirmado!',
+              subtitle: 'Tu cuenta está lista para continuar.',
+            }
+    : ROUTE_META[effectivePath] || {
+        headerLabel: 'Lidini',
+        title: 'Página no encontrada',
+        subtitle: 'La página que buscas no existe o fue movida.',
+      };
 
   const activeMeta = dynamicLeftMeta || baseMeta;
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.title = `${activeMeta.title} · Lidini Accounts`;
+      document.title = `${activeMeta.title} · Lidini`;
     }
   }, [activeMeta.title]);
 
@@ -156,7 +216,60 @@ export const AccountsGroupRoot: React.FC = () => {
     (effectivePath === '/authorize' && searchClientId.startsWith('pk_live_'));
 
   let content: React.ReactNode;
-  if (isStorefrontCustomerOAuth) {
+  if (showingAuthRedirect) {
+    if (authRedirectBusy) {
+      content = (
+        <div className="py-8 flex items-center gap-3 text-[14px] text-[#444746]">
+          <div className="w-5 h-5 rounded-full border-2 border-[#0b57d0] border-t-transparent animate-spin shrink-0" />
+          <span>Verificando tu enlace...</span>
+        </div>
+      );
+    } else if (authRedirectOutcome && !authRedirectOutcome.ok) {
+      content = (
+        <div className="space-y-5">
+          <div
+            role="alert"
+            className="rounded-[8px] bg-[#fce8e6] px-4 py-3 text-[14px] leading-[1.5] text-[#b3261e]"
+          >
+            {authRedirectOutcome.message || 'Este enlace venció o ya no es válido. Solicita uno nuevo.'}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => navigate('/signin')}
+              className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium transition-colors cursor-pointer"
+            >
+              Volver a iniciar sesión
+            </button>
+          </div>
+        </div>
+      );
+    } else if (authRedirectOutcome?.needsPassword) {
+      content = (
+        <ResetPasswordPage
+          hasRecoverySession={authRedirectOutcome.hasSession}
+          onNavigate={navigate}
+        />
+      );
+    } else {
+      content = (
+        <div className="space-y-6">
+          <div className="rounded-[8px] bg-[#e6f4ea] px-4 py-3.5 text-[14px] leading-[1.5] text-[#137333]">
+            {authRedirectOutcome?.message || 'Tu correo quedó confirmado correctamente.'}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => navigate('/signin')}
+              className="h-10 px-6 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium transition-colors cursor-pointer"
+            >
+              Continuar
+            </button>
+          </div>
+        </div>
+      );
+    }
+  } else if (isStorefrontCustomerOAuth) {
     content = (
       <Suspense
         fallback={
@@ -229,7 +342,7 @@ export const AccountsGroupRoot: React.FC = () => {
         content = (
           <div className="space-y-5">
             <p className="text-[14px] text-[#444746]">
-              Verifica la dirección o vuelve al inicio de sesión de Lidini Accounts.
+              Verifica la dirección o vuelve al inicio de sesión.
             </p>
             <div className="flex justify-end">
               <button
@@ -245,7 +358,7 @@ export const AccountsGroupRoot: React.FC = () => {
     }
   }
 
-  if (fullScreenMode && (effectivePath === '/authorize' || effectivePath === '/consent')) {
+  if (!showingAuthRedirect && fullScreenMode && (effectivePath === '/authorize' || effectivePath === '/consent')) {
     return <>{content}</>;
   }
 
@@ -264,3 +377,4 @@ export const AccountsGroupRoot: React.FC = () => {
     </AccountsLayout>
   );
 };
+

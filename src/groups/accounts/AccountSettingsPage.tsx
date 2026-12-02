@@ -1,6 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { getClientPlatformUrls } from '../../lib/hostGroup';
+import { parseHostHeader } from '../../../lib/hostConfig';
 import type { AccountsLeftPanelMeta } from './AccountsLayout';
+
+const SETTINGS_SCOPE_LABELS: Record<string, string> = {
+  openid: 'Inicio de sesión',
+  profile: 'Perfil básico',
+  email: 'Correo electrónico',
+  offline_access: 'Sesión continua',
+  'store:read': 'Lectura de tienda',
+  'store:write': 'Edición de tienda',
+  'mcp:read': 'Lectura de tienda',
+  'mcp:write': 'Gestión de tienda',
+  'admin:super': 'Administración',
+};
+
+function formatFriendlyScopes(scopes: string[]): string {
+  const labels = Array.from(
+    new Set(scopes.map((s) => SETTINGS_SCOPE_LABELS[s]).filter(Boolean))
+  );
+  return labels.length > 0 ? labels.join(' · ') : 'Acceso autorizado';
+}
 
 interface SettingsUser {
   id: string;
@@ -55,6 +75,14 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const urls = getClientPlatformUrls();
+  const isPreviewHost =
+    typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
+  const panelHref = isPreviewHost
+    ? '/api/auth/oidc/login?next=%2Fdashboard%2Finicio'
+    : urls.appUrl;
+  const adminHref = isPreviewHost
+    ? '/api/auth/oidc/login?target=admin&next=%2Fadmin'
+    : `${urls.adminUrl.replace(/\/+$/, '')}/admin`;
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -81,7 +109,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       setSessions(Array.isArray(data.sessions) ? data.sessions : []);
       setConsents(Array.isArray(data.consents) ? data.consents : []);
     } catch {
-      setError('Error de conexión con accounts.lidini.com.');
+      setError('No se pudo conectar. Inténtalo nuevamente.');
     } finally {
       setLoading(false);
     }
@@ -94,9 +122,9 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
   useEffect(() => {
     if (!onLeftMetaChange || !user) return;
     onLeftMetaChange({
-      headerLabel: 'Lidini Accounts',
-      title: user.fullName || 'Tu cuenta de Lidini',
-      subtitle: `${user.email} · ${user.accountRole}`,
+      headerLabel: 'Lidini',
+      title: user.fullName || 'Tu cuenta',
+      subtitle: user.email,
     });
   }, [onLeftMetaChange, user]);
 
@@ -111,7 +139,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'No se pudo iniciar la configuración TOTP.');
+        setError(data?.error || 'No se pudo iniciar la configuración.');
         return;
       }
       setMfaQr(String(data.qrDataUrl));
@@ -134,13 +162,13 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'Código TOTP inválido.');
+        setError(data?.error || 'El código de verificación no es válido.');
         return;
       }
       setMfaQr(null);
       setMfaSecret(null);
       setMfaVerifyCode('');
-      setNotice('Autenticación en dos pasos (TOTP) activada.');
+      setNotice('Verificación en dos pasos activada.');
       onSessionChanged?.();
       await loadSettings();
     } finally {
@@ -161,11 +189,11 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'No se pudo desactivar MFA.');
+        setError(data?.error || 'No se pudo desactivar la verificación en dos pasos.');
         return;
       }
       setMfaDisableCode('');
-      setNotice('Autenticación en dos pasos desactivada.');
+      setNotice('Verificación en dos pasos desactivada.');
       onSessionChanged?.();
       await loadSettings();
     } finally {
@@ -256,17 +284,17 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
       {/* Accesos rápidos */}
       <div className="flex flex-wrap items-center gap-3 pb-5 border-b border-[#dadce0]">
         <a
-          href={urls.appUrl}
+          href={panelHref}
           className="h-10 px-5 rounded-full bg-[#0b57d0] hover:bg-[#0842a0] text-white text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
         >
-          Ir al Panel Lidini
+          Ir a mi panel
         </a>
         {user.accountRole === 'super_admin' && (
           <a
-            href={`${urls.adminUrl.replace(/\/+$/, '')}/admin`}
+            href={adminHref}
             className="h-10 px-5 rounded-full border border-[#747775] bg-white hover:bg-[#f8f9fa] text-[#1f1f1f] text-[14px] font-medium inline-flex items-center transition-colors whitespace-nowrap"
           >
-            Panel Admin SaaS
+            Panel de administración
           </a>
         )}
         <button
@@ -279,17 +307,17 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         </button>
       </div>
 
-      {/* Verificación en dos pasos (TOTP) */}
+      {/* Verificación en dos pasos */}
       <section className="pb-5 border-b border-[#dadce0] space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-medium text-[#1f1f1f]">
-              Verificación en dos pasos (TOTP)
+              Verificación en dos pasos
             </h2>
             <p className="text-[13px] text-[#444746] mt-0.5">
               {user.mfaEnabled
-                ? 'Activa · Tu cuenta solicita código de un solo uso.'
-                : 'Inactiva · Protege tu identidad con Google Authenticator o 1Password.'}
+                ? 'Activa · Protege tu cuenta con un código temporal.'
+                : 'Inactiva · Agrega una capa extra de seguridad con tu app autenticadora.'}
             </p>
           </div>
           {!user.mfaEnabled && !mfaQr && (
@@ -309,7 +337,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
             <div className="flex flex-col sm:flex-row items-center gap-4">
               <img
                 src={mfaQr}
-                alt="QR MFA Lidini"
+                alt="Código QR"
                 className="w-32 h-32 rounded-lg bg-white p-1 border border-[#dadce0] shrink-0"
               />
               {mfaSecret && (
@@ -362,7 +390,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
               required
               value={mfaDisableCode}
               onChange={(e) => setMfaDisableCode(e.target.value)}
-              placeholder="Código TOTP para desactivar"
+              placeholder="Código de verificación"
               className="flex-1 h-10 rounded-[4px] border border-[#747775] px-3 text-[13px] font-mono focus:border-[#0b57d0] focus:outline-none"
             />
             <button
@@ -383,7 +411,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
         </h2>
         {consents.length === 0 ? (
           <p className="text-[13px] text-[#444746]">
-            No hay aplicaciones de terceros autorizadas actualmente.
+            No hay aplicaciones autorizadas actualmente.
           </p>
         ) : (
           <ul className="divide-y divide-[#dadce0]">
@@ -394,7 +422,7 @@ export const AccountSettingsPage: React.FC<AccountSettingsPageProps> = ({
                     {c.clientName || c.clientId}
                   </div>
                   <div className="text-[12px] text-[#444746] truncate">
-                    Permisos: {c.scopes.join(', ')}
+                    {formatFriendlyScopes(c.scopes)}
                   </div>
                 </div>
                 <button

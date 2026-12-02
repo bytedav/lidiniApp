@@ -1,7 +1,7 @@
 import { useUnsavedChanges } from './hooks/useUnsavedChanges';
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
-import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
+import { isAuthRedirect } from './services/authRedirect';
 import { clearBootSnapshot, readBootSnapshot, scheduleBootSnapshotSave } from './lib/bootSnapshot';
 import { createSessionSwrStore, hasPersistedSwrEntry } from './lib/swrStorage';
 import { 
@@ -54,7 +54,6 @@ import {
   purgeLegacyLocalStorageCache,
   getVerifiedSession,
   hasBrowserAuthHints,
-  completePendingStoreRegistration,
   primeStoreDataCache,
   primeClientAccessToken,
   clearClientAccessToken,
@@ -124,12 +123,10 @@ import {
   AdminTabId,
   adminPathFromTab,
   adminTabFromPath,
-  buildLoginWithNextUrl,
   ChatbotInboxFilter,
   consumePendingMcpOAuthNext,
   DashboardRouteState,
   DEFAULT_DASHBOARD_PATH,
-  extractSafeAdminNext,
   extractSafeDashboardNext,
   extractSafeMcpOAuthNext,
   getAdminPageTitle,
@@ -150,7 +147,6 @@ import {
   savePendingMcpOAuthNext,
   stateFromPath,
 } from './routing/dashboardRoutes';
-import type { AuthResultKind } from './views/AuthResultView';
 import { fetchSaasConfig } from './services/saasPublicService';
 import { fetchTeamModulesApi, updateTeamModulesApi } from './services/storeService';
 import { fetchAgentConfigApi } from './services/chatbotService';
@@ -160,12 +156,6 @@ import {
 import { syncExistingPushSubscription } from './services/pushNotificationService';
 import { preloadDashboardViews } from './utils/preloadDashboard';
 
-const LoginView = React.lazy(() =>
-  import('./views/LoginView').then((m) => ({ default: m.LoginView }))
-);
-const SignupView = React.lazy(() =>
-  import('./views/SignupView').then((m) => ({ default: m.SignupView }))
-);
 const BusinessesView = React.lazy(() =>
   import('./views/BusinessesView').then((m) => ({ default: m.BusinessesView }))
 );
@@ -180,9 +170,6 @@ const CreateOrganizationView = React.lazy(() =>
 );
 const WelcomeView = React.lazy(() =>
   import('./views/WelcomeView').then((m) => ({ default: m.WelcomeView }))
-);
-const AuthResultView = React.lazy(() =>
-  import('./views/AuthResultView').then((m) => ({ default: m.AuthResultView }))
 );
 const OrderTrackingView = React.lazy(() =>
   import('./views/OrderTrackingView').then((m) => ({ default: m.OrderTrackingView }))
@@ -270,9 +257,8 @@ const AppOidcGate = React.lazy(() =>
 import { buildOidcLoginRedirectHref, getClientHostGroup } from './lib/hostGroup';
 
 const getRouteScreen = (): AppScreen => {
-  if (typeof window === 'undefined') return 'login';
+  if (typeof window === 'undefined') return 'oidc-gate';
   const norm = normalizePathname(window.location.pathname).toLowerCase();
-  if (norm === '/signup' || norm.startsWith('/signup/')) return 'signup';
   if (norm === '/capture-phone' || norm.startsWith('/capture-phone/')) return 'capture-phone';
   if (norm === '/welcome-form' || norm.startsWith('/welcome-form/')) return 'welcome-form';
   if (
@@ -307,8 +293,9 @@ const getRouteScreen = (): AppScreen => {
     return 'mcp-oauth-authorize';
   }
   if (norm === '/welcome' || norm.startsWith('/welcome/')) return 'welcome';
-  if (norm === '/auth' || norm.startsWith('/auth/')) return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
-  if (norm === '/' || norm === '/login' || norm.startsWith('/login/')) return 'login';
+  if (norm === '/' || norm === '/login' || norm.startsWith('/login/') || norm === '/signup' || norm.startsWith('/signup/') || norm === '/auth' || norm.startsWith('/auth/')) {
+    return 'oidc-gate';
+  }
   return 'dashboard';
 };
 
@@ -374,9 +361,7 @@ function MainWorkspaceApp() {
 
   const canRenderPublicImmediately =
     !isStrictAppHost &&
-    (initialScreen === 'signup' ||
-      initialScreen === 'oauth-authorize' ||
-      ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect()));
+    (initialScreen === 'oauth-authorize' || initialScreen === 'mcp-oauth-authorize');
 
   const [initialDash] = useState<DashboardRouteState | null>(() =>
     canHydrateDashboard ? stateFromPath(window.location.pathname) ?? getFallbackDashboardState() : null
@@ -404,13 +389,14 @@ function MainWorkspaceApp() {
             ? 'welcome'
             : initialScreen === 'oauth-authorize'
               ? 'oauth-authorize'
-              : initialScreen === 'signup'
-                ? 'signup'
+              : initialScreen === 'mcp-oauth-authorize'
+                ? 'mcp-oauth-authorize'
                 : initialScreen === 'invite'
                   ? 'invite'
-                  : 'login'
+                  : 'oidc-gate'
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutRedirectPending, setLogoutRedirectPending] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -716,10 +702,6 @@ function MainWorkspaceApp() {
   );
   const [supportWhatsapp, setSupportWhatsapp] = useState<string>('');
   const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
-  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
-  // Aviso global (resultado de enlaces de correo: confirmado, vencido, contraseña actualizada...)
-  // Pantalla de resultado de enlaces de correo (confirmado, correo actualizado, enlace no válido)
-  const [authResult, setAuthResult] = useState<{ kind: AuthResultKind; message?: string } | null>(null);
   const [authNotice, setAuthNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [oauthPendingEmail, setOauthPendingEmail] = useState<string | null>(null);
   const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>(
@@ -757,7 +739,6 @@ function MainWorkspaceApp() {
     return () => window.removeEventListener('lidini:open-feedback-modal', onOpenFeedback);
   }, []);
 
-  const recoveryRef = useRef(false);
   const welcomeStoreRef = useRef<StoreSettings | null>(null);
   const settingsRef = useRef<StoreSettings>(settings);
   settingsRef.current = settings;
@@ -1014,7 +995,7 @@ function MainWorkspaceApp() {
   };
 
   useEffect(() => {
-    if (screen !== 'login' && screen !== 'signup') return;
+    if (screen !== 'oidc-gate') return;
     const pending = getPendingInviteToken();
     if (!pending || invitePreview || inviteLoading || inviteError) return;
     setInviteToken(pending);
@@ -1106,23 +1087,15 @@ function MainWorkspaceApp() {
       const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
       setScreen('mcp-oauth-authorize');
       setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, preservedSearch);
-      document.title = 'Conectar con Lidini · MCP';
+      document.title = 'Conectar con Lidini';
       return;
     }
     const verified = await getVerifiedSession({ includeStore: true });
-    if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
     const liveRoute = getRouteScreen();
-    // Si durante la verificación el usuario navegó a /signup o completó el registro y pasó a /welcome, no pisar su estado
     if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
       setScreen('welcome');
       setCanonicalUrl('/welcome');
       document.title = 'Bienvenido · Lidini';
-      return;
-    }
-    if (route !== 'signup' && liveRoute === 'signup' && !verified) {
-      setScreen('signup');
-      setCanonicalUrl('/signup');
-      document.title = 'Crear cuenta · Lidini';
       return;
     }
 
@@ -1174,7 +1147,7 @@ function MainWorkspaceApp() {
       if (safeMcpNext) {
         setScreen('mcp-oauth-authorize');
         setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, safeMcpNext.search);
-        document.title = 'Conectar con Lidini · MCP';
+        document.title = 'Conectar con Lidini';
         return;
       }
       const pendingInvite = getPendingInviteToken();
@@ -1217,9 +1190,7 @@ function MainWorkspaceApp() {
       );
       const wantsCreateOrg =
         route === 'create-organization' ||
-        liveRoute === 'create-organization' ||
-        route === 'create-store' ||
-        liveRoute === 'create-store';
+        liveRoute === 'create-organization';
 
       if (!hasBusinesses && !verified.isAdmin) {
         pendingBusinessSelectorRef.current = false;
@@ -1270,8 +1241,6 @@ function MainWorkspaceApp() {
 
       if (
         route === 'businesses' ||
-        route === 'signup' ||
-        liveRoute === 'signup' ||
         pendingBusinessSelectorRef.current
       ) {
         pendingBusinessSelectorRef.current = false;
@@ -1350,143 +1319,27 @@ function MainWorkspaceApp() {
       return;
     }
     resetStoreState();
-    if (getClientHostGroup() === 'app') {
-      const targetFull = `${rawPath || '/'}${typeof window !== 'undefined' ? window.location.search : ''}`;
-      window.location.replace(buildOidcLoginRedirectHref('app', targetFull));
+    const isAdminTarget = isAdminPath(rawPath) || route === 'admin';
+    if (isAdminTarget) {
+      const targetAdminPath = adminPathFromTab(adminTabFromPath(rawPath).tab);
+      setScreen('oidc-gate');
+      window.location.replace(buildOidcLoginRedirectHref('admin', targetAdminPath));
       return;
     }
-    if (liveRoute === 'signup') {
-      setScreen('signup');
-      setCanonicalUrl('/signup');
-      document.title = 'Crear cuenta · Lidini';
-    } else if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
-      setScreen('welcome');
-      setCanonicalUrl('/welcome');
-      document.title = 'Bienvenido · Lidini';
-    } else if (isAdminPath(rawPath) || route === 'admin') {
-      const parsedAdmin = adminTabFromPath(rawPath);
-      const targetAdminPath = adminPathFromTab(parsedAdmin.tab);
-      setScreen('login');
-      const nextSearch = `?next=${encodeURIComponent(targetAdminPath)}`;
-      setCanonicalUrl('/login', nextSearch);
-      document.title = 'Iniciar sesión · Lidini';
-    } else if (isDashboardPath(rawPath)) {
+    if (isDashboardPath(rawPath)) {
       const parsedDash = stateFromPath(rawPath);
       const targetDashPath = parsedDash ? pathFromState(parsedDash) : DEFAULT_DASHBOARD_PATH;
       const targetSearch = parsedDash && typeof window !== 'undefined' ? window.location.search : '';
-      const fullTarget = `${targetDashPath}${targetSearch}`;
-      setScreen('login');
-      if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', buildLoginWithNextUrl(fullTarget));
-        document.title = 'Iniciar sesión · Lidini';
-      }
-    } else {
-      setScreen('login');
-      document.title = 'Iniciar sesión · Lidini';
-      if (route === 'login' && rawPath.toLowerCase().startsWith('/login')) {
-        const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
-        setCanonicalUrl('/login', preservedSearch);
-      } else {
-        setCanonicalUrl('/');
-      }
+      setScreen('oidc-gate');
+      window.location.replace(buildOidcLoginRedirectHref('app', `${targetDashPath}${targetSearch}`));
+      return;
     }
-  };
-
-  // Procesa los enlaces de los correos de Supabase (confirmar registro, recuperar contraseña,
-  // invitación, cambio de correo). Devuelve true si ya decidió la pantalla a mostrar.
-  const handleAuthRedirect = async (): Promise<boolean> => {
-    const outcome = await processAuthRedirect();
-    if (!outcome) return false;
-
-    // Enlace vencido / usado / abierto en otro navegador
-    if (!outcome.ok) {
-      resetStoreState();
-      setAuthResult({ kind: 'link_error', message: outcome.message });
-      setScreen('auth-result');
-      setCanonicalUrl('/login');
-      return true;
-    }
-
-    // Recuperación de contraseña o invitación: el usuario debe elegir una contraseña
-    if (outcome.needsPassword) {
-      recoveryRef.current = true;
-      setIsPasswordRecoveryMode(true);
-      setAuthNotice({
-        type: 'info',
-        text: outcome.flow === 'invite'
-          ? 'Invitación aceptada. Crea una contraseña para activar tu cuenta.'
-          : 'Elige tu nueva contraseña.',
-      });
-      setScreen('login');
-      setCanonicalUrl('/login');
-      return true;
-    }
-
-    // Registro confirmado en este mismo navegador: si hay invitación pendiente se une directo; si no, crea la tienda pendiente
-    if (outcome.flow === 'signup' && outcome.hasSession) {
-      const pendingInvite = getPendingInviteToken();
-      if (pendingInvite) {
-        const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite, { isNewAccount: true });
-        if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
-          return true;
-        }
-      }
-      const pending = await completePendingStoreRegistration();
-      if (pending.success && pending.slug) {
-        const ok = await loadDataForSlug(pending.slug);
-        if (ok) {
-          setIsUserAdmin(false);
-          if (pending.created) {
-            setAuthNotice({ type: 'success', text: '¡Correo confirmado! Tu tienda está lista.' });
-            setScreen('welcome');
-            setCanonicalUrl('/welcome');
-            document.title = 'Bienvenido · Lidini';
-          } else {
-            const fallbackState = getFallbackDashboardState();
-            setAuthNotice({ type: 'success', text: '¡Correo confirmado! Bienvenido de nuevo.' });
-            applyDashboardState(fallbackState);
-            setScreen('dashboard');
-            currentCanonicalUrlRef.current = DEFAULT_DASHBOARD_PATH;
-            setCanonicalUrl(DEFAULT_DASHBOARD_PATH);
-            document.title = getDashboardPageTitle(fallbackState);
-          }
-          return true;
-        }
-      }
-      resetStoreState();
-      setAuthNotice({
-        type: 'error',
-        text: pending.error
-          ? `Tu correo quedó confirmado, pero no pudimos crear la tienda: ${pending.error}`
-          : 'Tu correo quedó confirmado, pero no pudimos cargar tu tienda. Inicia sesión para continuar.',
-      });
-      setScreen('login');
-      setCanonicalUrl('/login');
-      return true;
-    }
-
-    // Confirmación o cambio de correo abiertos sin sesión (otro navegador): pantalla de resultado
-    if (!outcome.hasSession && (outcome.flow === 'signup' || outcome.flow === 'email_change')) {
-      resetStoreState();
-      setAuthResult({ kind: outcome.flow === 'signup' ? 'confirmed' : 'email_changed' });
-      setScreen('auth-result');
-      setCanonicalUrl('/login');
-      return true;
-    }
-
-    // Callback OAuth (Google): continúa hacia resolveRoute para mostrar el selector de negocios o completar alta
-    if (outcome.flow === 'oauth' && outcome.hasSession) {
-      pendingBusinessSelectorRef.current = true;
-      return false;
-    }
-
-    // Cambio de correo con sesión o magic link: se continúa con la ruta normal
-    setAuthNotice({
-      type: 'success',
-      text: outcome.message
-        || (outcome.flow === 'email_change' ? 'Tu correo fue actualizado.' : 'Sesión iniciada correctamente.'),
-    });
-    return false;
+    const targetNext =
+      rawPath === '/' || rawPath === '/login' || rawPath === '/signup'
+        ? DEFAULT_DASHBOARD_PATH
+        : `${rawPath}${typeof window !== 'undefined' ? window.location.search : ''}`;
+    setScreen('oidc-gate');
+    window.location.replace(buildOidcLoginRedirectHref('app', targetNext));
   };
 
   const resolveRouteRef = useRef(resolveRoute);
@@ -1496,42 +1349,29 @@ function MainWorkspaceApp() {
     purgeLegacyLocalStorageCache();
 
     let cancelled = false;
-    handleAuthRedirect()
-      .then((handled) => (handled ? undefined : resolveRouteRef.current()))
+    resolveRouteRef
+      .current()
       .catch((e) => {
         console.warn('Error resolviendo la ruta inicial:', e);
-        setScreen('login');
+        setScreen('oidc-gate');
       })
       .finally(() => {
         if (!cancelled) setBooting(false);
       });
 
     // IMPORTANTE: este callback debe ser síncrono y NO llamar a supabase.* ni a fetch con await.
-    // Hacerlo dentro de onAuthStateChange provoca un deadlock con el lock interno de auth
-    // (signInWithPassword/setSession quedaban esperando y el login se quedaba en "Iniciando sesión...").
     const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.access_token) {
         primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
       }
 
-      if (event === 'PASSWORD_RECOVERY') {
-        recoveryRef.current = true;
-        setIsPasswordRecoveryMode(true);
-        setScreen('login');
-        setBooting(false);
-        return;
-      }
-
       if (event === 'SIGNED_OUT') {
         clearClientAccessToken();
         setIsUserAdmin(false);
-        setIsPasswordRecoveryMode(false);
-        recoveryRef.current = false;
         resetStoreState();
         const current = getRouteScreen();
         if (current === 'dashboard' || current === 'admin') {
-          setScreen('login');
-          setCanonicalUrl('/login');
+          setScreen('oidc-gate');
         }
       }
     });
@@ -2457,131 +2297,6 @@ function MainWorkspaceApp() {
     return true;
   };
 
-  const handleLoginSuccess = async (
-    slug: string,
-    isAdmin: boolean = false,
-    stores?: AccessibleBusinessSummary[]
-  ): Promise<boolean> => {
-    setIsUserAdmin(isAdmin);
-    const sess = getActiveSession();
-    if (sess?.email) setUserAccountEmail(sess.email);
-    const resolvedStores =
-      stores && stores.length > 0 ? stores : sess?.stores || [];
-    setUserBusinesses(resolvedStores);
-    setStoreCreationQuota(sess?.storeCreationQuota || null);
-
-    const pendingInvite = getPendingInviteToken();
-    if (pendingInvite) {
-      const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite);
-      if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
-        return true;
-      }
-    }
-
-    const safeMcpNext =
-      (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
-      consumePendingMcpOAuthNext();
-    if (safeMcpNext) {
-      setScreen('mcp-oauth-authorize');
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', safeMcpNext.fullUrl);
-        document.title = 'Conectar con Lidini · MCP';
-      }
-      return true;
-    }
-
-    const safeDashNext =
-      typeof window !== 'undefined' ? extractSafeDashboardNext(window.location.search) : null;
-    if (safeDashNext && slug) {
-      setPreferredStoreSlug(slug);
-      const ok = await loadDataForSlug(slug);
-      if (!ok) return false;
-      if (safeDashNext.search) {
-        const params = new URLSearchParams(safeDashNext.search);
-        const oId = params.get('orderId');
-        if (oId) setFocusOrderId(oId);
-        const chatP = params.get('chat');
-        if (chatP) setTargetChatPhone(chatP);
-      }
-      navigateDashboardRoute(safeDashNext.state, 'push', { force: true });
-      return true;
-    }
-
-    if (!slug && !isAdmin && resolvedStores.length === 0) {
-      setOauthPendingEmail(sess?.email || userAccountEmail || null);
-      setIsCreatingAdditionalBusiness(false);
-      if (!sess?.hasPhone) {
-        setScreen('capture-phone');
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/capture-phone');
-          document.title = 'Tu teléfono · Lidini';
-        }
-      } else if (!sess?.hasCompletedOnboarding) {
-        setScreen('welcome-form');
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/welcome-form?step=1');
-          document.title = 'Configuración (1/6) · Lidini';
-        }
-      } else {
-        setScreen('create-organization');
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/crear-negocio');
-          document.title = 'Sobre tu negocio · Lidini';
-        }
-      }
-      return true;
-    }
-
-    if (resolvedStores.length > 0 || isAdmin || !slug) {
-      setOauthPendingEmail(null);
-      setIsCreatingAdditionalBusiness(false);
-      setScreen('businesses');
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', '/negocios');
-        document.title = 'Selecciona una cuenta · Lidini';
-      }
-      return true;
-    }
-
-    setPreferredStoreSlug(slug);
-    const ok = await loadDataForSlug(slug);
-    if (!ok) return false;
-    navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
-    return true;
-  };
-
-  const handleAdminLoginSuccess = () => {
-    setIsUserAdmin(true);
-    const safeMcpNext =
-      (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
-      consumePendingMcpOAuthNext();
-    if (safeMcpNext) {
-      setScreen('mcp-oauth-authorize');
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', safeMcpNext.fullUrl);
-        document.title = 'Conectar con Lidini · MCP';
-      }
-      return;
-    }
-    const safeAdminNext =
-      typeof window !== 'undefined' ? extractSafeAdminNext(window.location.search) : null;
-    const targetAdminTab = safeAdminNext?.tab || 'resumen';
-    const canonicalAdmin = adminPathFromTab(targetAdminTab);
-    setAdminActiveTab(targetAdminTab);
-    setScreen('admin');
-    currentCanonicalUrlRef.current = canonicalAdmin;
-    window.history.pushState(null, '', canonicalAdmin);
-    document.title = getAdminPageTitle(targetAdminTab);
-  };
-
-  const handleNavigateToSignup = () => {
-    setIsCreatingAdditionalBusiness(false);
-    window.history.pushState(null, '', '/signup');
-    setScreen('signup');
-    document.title = 'Crear cuenta · Lidini';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleNavigateToLogin = async () => {
     if (isCreatingAdditionalBusiness) {
       setIsCreatingAdditionalBusiness(false);
@@ -2594,52 +2309,11 @@ function MainWorkspaceApp() {
     }
     if (oauthPendingEmail) {
       try {
-        await clearActiveSession();
+        await clearActiveSession({ skipIdpRedirect: true });
       } catch {}
       setOauthPendingEmail(null);
     }
-    if (getClientHostGroup() === 'app') {
-      window.location.assign(buildOidcLoginRedirectHref('app'));
-      return;
-    }
-    window.history.pushState(null, '', '/login');
-    setScreen('login');
-    document.title = 'Iniciar sesión · Lidini';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleUserSignupSuccess = async (account: { email: string; fullName: string; hasPhone?: boolean }) => {
-    setOauthPendingEmail(account.email);
-    setIsCreatingAdditionalBusiness(false);
-    setIsUserAdmin(false);
-    setUserAccountEmail(account.email);
-    setUserBusinesses([]);
-    setStoreCreationQuota(null);
-    setPreferredStoreSlug(null);
-
-    const pendingInvite = getPendingInviteToken();
-    if (pendingInvite) {
-      const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite, { isNewAccount: true });
-      if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-    }
-
-    const hasPhone =
-      typeof account.hasPhone === 'boolean'
-        ? account.hasPhone
-        : Boolean(getActiveSession()?.hasPhone);
-    if (!hasPhone) {
-      window.history.pushState(null, '', '/capture-phone');
-      setScreen('capture-phone');
-      document.title = 'Tu teléfono · Lidini';
-    } else {
-      window.history.pushState(null, '', '/welcome-form?step=1');
-      setScreen('welcome-form');
-      document.title = 'Configuración (1/6) · Lidini';
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.location.assign(buildOidcLoginRedirectHref('app'));
   };
 
   const handleCreateStoreSuccess = (newStore: StoreSettings) => {
@@ -2695,24 +2369,23 @@ function MainWorkspaceApp() {
     if (ok) {
       navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
     } else {
-      setScreen('login');
-      window.history.pushState(null, '', '/');
-      document.title = 'Iniciar sesión · Lidini';
+      setScreen('oidc-gate');
+      window.location.replace(buildOidcLoginRedirectHref('app'));
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Cierre de sesión REAL: limpia cookies/tokens/estado al instante y vuelve al login sin recargar la página
+  // Cierre de sesión REAL: limpia cookies/tokens/estado al instante y redirige al cierre de sesión único
   const handleLogout = async () => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
+    setLogoutRedirectPending(true);
     try {
       await clearActiveSession();
     } catch (e) {
       console.warn('Error cerrando sesión:', e);
     } finally {
       try {
-        // Limpiar la caché persistente de conversaciones (datos personales de clientes).
         Object.keys(window.sessionStorage)
           .filter((k) => k.startsWith('lidini:chatbot-inbox:'))
           .forEach((k) => window.sessionStorage.removeItem(k));
@@ -2727,8 +2400,6 @@ function MainWorkspaceApp() {
       setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       setIsUserAdmin(false);
-      setIsPasswordRecoveryMode(false);
-      recoveryRef.current = false;
       businessesSwrCache.clear();
       resetStoreState();
       clearPendingInviteToken();
@@ -2738,10 +2409,13 @@ function MainWorkspaceApp() {
       setInviteAlreadyAccepted(false);
       setActiveTab('inicio');
       setAuthNotice(null);
-      setScreen('login');
-      setCanonicalUrl('/login');
-      document.title = 'Iniciar sesión · Lidini';
+      setScreen('oidc-gate');
       setIsLoggingOut(false);
+      window.setTimeout(() => {
+        if (window.location.pathname !== '/signin') {
+          window.location.replace('/signin');
+        }
+      }, 1500);
     }
   };
 
@@ -2750,7 +2424,7 @@ function MainWorkspaceApp() {
     setIsLoggingOut(true);
     const preservedToken = inviteToken || getPendingInviteToken();
     try {
-      await clearActiveSession();
+      await clearActiveSession({ skipIdpRedirect: true });
     } catch (e) {
       console.warn('Error cerrando sesión en invitación:', e);
     } finally {
@@ -2762,8 +2436,6 @@ function MainWorkspaceApp() {
       setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       setIsUserAdmin(false);
-      setIsPasswordRecoveryMode(false);
-      recoveryRef.current = false;
       resetStoreState();
       if (preservedToken) {
         setPendingInviteToken(preservedToken);
@@ -4432,12 +4104,19 @@ function MainWorkspaceApp() {
             onCreateAccount={() => {
               const activeToken = inviteToken || getPendingInviteToken();
               if (activeToken) setPendingInviteToken(activeToken);
-              handleNavigateToSignup();
+              const targetNext = activeToken
+                ? `/invitacion?token=${encodeURIComponent(activeToken)}`
+                : '/invitacion';
+              const regUrl = `/register?redirect_to=${encodeURIComponent(buildOidcLoginRedirectHref('app', targetNext))}`;
+              window.location.assign(regUrl);
             }}
             onSignIn={() => {
               const activeToken = inviteToken || getPendingInviteToken();
               if (activeToken) setPendingInviteToken(activeToken);
-              void handleNavigateToLogin();
+              const targetNext = activeToken
+                ? `/invitacion?token=${encodeURIComponent(activeToken)}`
+                : '/invitacion';
+              window.location.assign(buildOidcLoginRedirectHref('app', targetNext));
             }}
             onSwitchAccount={() => {
               void handleInviteSwitchAccount();
@@ -4454,19 +4133,6 @@ function MainWorkspaceApp() {
             }}
           />
         )}
-
-        {screen === 'signup' &&
-          (isStrictAppHost ? (
-            <AppOidcGate />
-          ) : (
-            <SignupView
-              onSuccess={handleUserSignupSuccess}
-              onGoogleSuccess={handleLoginSuccess}
-              onNavigateToLogin={handleNavigateToLogin}
-              initialEmail={invitePreview?.invitedEmail || ''}
-              invitePreview={invitePreview}
-            />
-          ))}
 
         {screen === 'capture-phone' && (
           <CapturePhoneView
@@ -4502,7 +4168,7 @@ function MainWorkspaceApp() {
           />
         )}
 
-        {(screen === 'create-organization' || screen === 'create-store') && (
+        {screen === 'create-organization' && (
           <CreateOrganizationView
             accountEmail={oauthPendingEmail || userAccountEmail || getActiveSession()?.email || settings.email}
             isCreatingAdditionalBusiness={isCreatingAdditionalBusiness}
@@ -4554,56 +4220,30 @@ function MainWorkspaceApp() {
           />
         )}
 
-        {screen === 'auth-result' && authResult && (
-          <AuthResultView
-            kind={authResult.kind}
-            message={authResult.message}
-            onContinue={() => {
-              setAuthResult(null);
-              handleNavigateToLogin();
-            }}
-          />
-        )}
-
         {screen === 'oauth-authorize' && <CustomerOAuthAuthorizeView />}
 
         {screen === 'mcp-oauth-authorize' && (
           <McpOAuthAuthorizeView
             onNavigateToLogin={(nextFullUrl) => {
               savePendingMcpOAuthNext(nextFullUrl);
-              window.history.pushState(null, '', buildLoginWithNextUrl(nextFullUrl));
-              setScreen('login');
-              document.title = 'Iniciar sesión · Lidini';
+              window.location.assign(buildOidcLoginRedirectHref('app', nextFullUrl));
             }}
           />
         )}
 
-        {screen === 'login' &&
-          (isStrictAppHost ? (
-            <AppOidcGate
-              nextPath={
-                typeof window !== 'undefined'
-                  ? `${window.location.pathname}${window.location.search}`
-                  : '/dashboard/inicio'
-              }
-            />
-          ) : (
-            <LoginView
-              onSuccess={handleLoginSuccess}
-              onAdminSuccess={handleAdminLoginSuccess}
-              onNavigateToSignup={handleNavigateToSignup}
-              initialEmail={invitePreview?.invitedEmail || ''}
-              invitePreview={invitePreview}
-              isPasswordRecoveryMode={isPasswordRecoveryMode}
-              onPasswordRecoveryFinished={() => {
-                // La sesión de recuperación/invitación ya está activa: se entra directo al panel
-                recoveryRef.current = false;
-                setIsPasswordRecoveryMode(false);
-                setAuthNotice({ type: 'success', text: 'Contraseña guardada. ¡Listo!' });
-                resolveRoute().catch(() => setScreen('login'));
-              }}
-            />
-          ))}
+        {screen === 'oidc-gate' && (
+          <AppOidcGate
+            autoRedirect={!logoutRedirectPending}
+            nextPath={
+              typeof window !== 'undefined' &&
+              window.location.pathname !== '/' &&
+              window.location.pathname !== '/login' &&
+              window.location.pathname !== '/signup'
+                ? `${window.location.pathname}${window.location.search}`
+                : DEFAULT_DASHBOARD_PATH
+            }
+          />
+        )}
       </Suspense>
 
       {authNotice && (
@@ -4655,10 +4295,10 @@ function MainWorkspaceApp() {
             }}
             onNavigateToCatalog={handleNavigateToCatalog}
             onNavigateToLogin={() => {
-              const loginUrl = buildLoginWithNextUrl(adminPathFromTab(adminActiveTab));
-              window.history.pushState(null, '', loginUrl);
-              setScreen('login');
-              document.title = 'Iniciar sesión · Lidini';
+              setScreen('oidc-gate');
+              window.location.replace(
+                buildOidcLoginRedirectHref('admin', adminPathFromTab(adminActiveTab))
+              );
             }}
             onLogout={handleLogout}
           />

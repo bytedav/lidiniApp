@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getClientPlatformUrls } from '../../lib/hostGroup';
+import { parseHostHeader } from '../../../lib/hostConfig';
 import { supabase } from '../../utils/supabase';
 
 interface SignInPageProps {
@@ -31,13 +32,42 @@ export const SignInPage: React.FC<SignInPageProps> = ({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const resolveDefaultRedirect = (): string => {
+  const urls = getClientPlatformUrls();
+  const isPreviewHost =
+    typeof window !== 'undefined' && parseHostHeader(window.location.host).isPreview;
+  const workspaceHref = isPreviewHost
+    ? '/api/auth/oidc/login?next=%2Fdashboard%2Finicio'
+    : urls.appUrl;
+
+  const getExplicitRedirect = (): string => {
     if (redirectTo) return redirectTo;
     if (typeof window !== 'undefined') {
       const q = new URLSearchParams(window.location.search).get('redirect_to');
       if (q) return q;
     }
-    return '/settings';
+    return '';
+  };
+
+  const navigateAfterAuth = (serverRedirectTo?: string | null) => {
+    const explicit = getExplicitRedirect();
+    const candidate =
+      explicit ||
+      (serverRedirectTo && serverRedirectTo !== '/' && serverRedirectTo !== '/settings'
+        ? serverRedirectTo
+        : '');
+    if (candidate) {
+      if (candidate.startsWith('http')) {
+        window.location.assign(candidate);
+        return;
+      }
+      if (onNavigate && !candidate.startsWith('/api/')) {
+        onNavigate(candidate);
+        return;
+      }
+      window.location.assign(candidate);
+      return;
+    }
+    window.location.assign(workspaceHref);
   };
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
@@ -45,7 +75,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
     setError(null);
     setLoading(true);
     try {
-      const targetRedirect = resolveDefaultRedirect();
+      const targetRedirect = getExplicitRedirect();
       const res = await fetch('/api/idp/signin', {
         method: 'POST',
         credentials: 'include',
@@ -70,18 +100,9 @@ export const SignInPage: React.FC<SignInPageProps> = ({
         onSignedIn(data.user);
         if (embeddedInAuthorize) return;
       }
-      if (targetRedirect.startsWith('http')) {
-        window.location.assign(data.redirectTo || targetRedirect);
-        return;
-      }
-      const nextLocal = data.redirectTo && data.redirectTo !== '/' ? data.redirectTo : '/settings';
-      if (onNavigate && !nextLocal.startsWith('http')) {
-        onNavigate(nextLocal);
-      } else {
-        window.location.assign(nextLocal);
-      }
+      navigateAfterAuth(data.redirectTo);
     } catch {
-      setError('No se pudo conectar con el servidor de identidad.');
+      setError('No se pudo conectar. Inténtalo nuevamente.');
     } finally {
       setLoading(false);
     }
@@ -104,23 +125,16 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setError(data?.error || 'Código de autenticación inválido.');
+        setError(data?.error || 'El código de verificación no es válido.');
         return;
       }
       if (onSignedIn) {
         onSignedIn(data.user);
         if (embeddedInAuthorize) return;
       }
-      const targetRedirect = resolveDefaultRedirect();
-      if (targetRedirect.startsWith('http')) {
-        window.location.assign(targetRedirect);
-      } else if (onNavigate) {
-        onNavigate(targetRedirect === '/' ? '/settings' : targetRedirect);
-      } else {
-        window.location.assign('/settings');
-      }
+      navigateAfterAuth(data.redirectTo);
     } catch {
-      setError('Error validando el código MFA.');
+      setError('No se pudo validar el código de verificación.');
     } finally {
       setLoading(false);
     }
@@ -130,11 +144,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({
     setError(null);
     setGoogleLoading(true);
     try {
-      const urls = getClientPlatformUrls();
       const currentReturnPath =
         embeddedInAuthorize && typeof window !== 'undefined'
           ? `${window.location.pathname}${window.location.search}`
-          : resolveDefaultRedirect();
+          : getExplicitRedirect() || '/settings';
 
       const res = await fetch('/api/auth/google/start', {
         method: 'POST',
@@ -166,14 +179,13 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       if (oauthErr || !oauthData?.url) {
         setError(
           data?.error ||
-            oauthErr?.message ||
-            'Google Sign-In requiere configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET.'
+            'El inicio de sesión con Google no está disponible en este momento.'
         );
         return;
       }
       window.location.assign(oauthData.url);
     } catch {
-      setError('No se pudo iniciar la autenticación con Google.');
+      setError('No se pudo iniciar sesión con Google.');
     } finally {
       setGoogleLoading(false);
     }
@@ -191,16 +203,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       <div>
         <button
           type="button"
-          onClick={() => {
-            const target = resolveDefaultRedirect();
-            if (target.startsWith('http')) {
-              window.location.assign(target);
-            } else if (onNavigate) {
-              onNavigate(target === '/' ? '/settings' : target);
-            } else {
-              window.location.assign('/settings');
-            }
-          }}
+          onClick={() => navigateAfterAuth(null)}
           className="w-full text-left flex items-center gap-3.5 py-3.5 px-2 -mx-2 rounded-lg hover:bg-[#f8f9fa] border-b border-[#dadce0] transition-colors cursor-pointer"
         >
           <div className="w-7 h-7 rounded-full bg-[#164e43] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
@@ -249,7 +252,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
       {challengeToken ? (
         <form onSubmit={handleMfaSubmit} className="space-y-5">
           <p className="text-[14px] leading-[1.5] text-[#444746]">
-            Ingresa el código de 6 dígitos generado por tu aplicación autenticadora.
+            Ingresa el código de 6 dígitos de tu app autenticadora.
           </p>
           <div>
             <label htmlFor="signin-totp" className="block text-[12px] font-medium text-[#444746] mb-1.5">

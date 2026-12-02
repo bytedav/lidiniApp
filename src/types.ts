@@ -14,15 +14,12 @@ export type MainTab =
 
 export type AppScreen = 
   | 'dashboard' 
-  | 'login'
-  | 'signup'
+  | 'oidc-gate'
   | 'capture-phone'
   | 'welcome-form'
   | 'create-organization'
   | 'businesses'
-  | 'create-store'
   | 'welcome'
-  | 'auth-result'
   | 'invite'
   | 'oauth-authorize'
   | 'mcp-oauth-authorize'
