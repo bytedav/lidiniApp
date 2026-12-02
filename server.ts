@@ -194,7 +194,13 @@ const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process
 // CORS middleware para soporte completo en iframe y orígenes externos
 app.use((req, res, next) => {
   // Storefront API v1 maneja su propia política CORS dinámica estricta por llave pública pk_live_
-  if (req.path.startsWith('/api/storefront/v1')) {
+  if (
+    req.path.startsWith('/api/storefront/v1') ||
+    req.path === '/api/mcp' ||
+    req.path.startsWith('/api/mcp/') ||
+    req.path.startsWith('/.well-known/oauth-') ||
+    req.path === '/.well-known/openid-configuration'
+  ) {
     return next();
   }
   const origin = req.headers.origin;

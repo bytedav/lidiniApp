@@ -1027,6 +1027,42 @@ export function extractSafeAdminNext(search: string): {
   }
 }
 
+export const MCP_OAUTH_AUTHORIZE_PATH = '/mcp/oauth/authorize';
+
+export function extractSafeMcpOAuthNext(search: string): {
+  path: string;
+  search: string;
+  fullUrl: string;
+} | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  const rawNext = params.get('next');
+  if (!rawNext) return null;
+  const trimmed = rawNext.trim();
+  if (!trimmed.startsWith(MCP_OAUTH_AUTHORIZE_PATH) || trimmed.startsWith('//')) {
+    return null;
+  }
+  if (
+    trimmed.length > MCP_OAUTH_AUTHORIZE_PATH.length &&
+    trimmed[MCP_OAUTH_AUTHORIZE_PATH.length] !== '/' &&
+    trimmed[MCP_OAUTH_AUTHORIZE_PATH.length] !== '?'
+  ) {
+    return null;
+  }
+  try {
+    const parsedUrl = new URL(trimmed, 'https://lidini.local');
+    if (parsedUrl.origin !== 'https://lidini.local') return null;
+    const nextSearch = parsedUrl.search || '';
+    return {
+      path: MCP_OAUTH_AUTHORIZE_PATH,
+      search: nextSearch,
+      fullUrl: `${MCP_OAUTH_AUTHORIZE_PATH}${nextSearch}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function isPlainLeftClick(e: React.MouseEvent): boolean {
   return (
     e.button === 0 &&

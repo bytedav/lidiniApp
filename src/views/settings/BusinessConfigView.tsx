@@ -203,7 +203,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     setWsBundle(reloadBiz());
     const onWsChanged = (e: Event) => {
       const section = (e as CustomEvent)?.detail?.section;
-      if (section === 'workspaceHydration' || section === 'serverHydration') {
+      if (
+        section === 'business' ||
+        section === 'workspaceHydration' ||
+        section === 'serverHydration'
+      ) {
         setWsBundle(reloadBiz());
       }
     };
@@ -288,7 +292,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     'http://localhost:5173',
   ]);
   const [newKeyOriginInput, setNewKeyOriginInput] = useState('');
+  const [newKeyShowOriginForm, setNewKeyShowOriginForm] = useState(false);
   const [originDraftByKeyId, setOriginDraftByKeyId] = useState<Record<string, string>>({});
+  const [originFormKeyId, setOriginFormKeyId] = useState<string | null>(null);
   const [revealedKeyIds, setRevealedKeyIds] = useState<Record<string, boolean>>({});
   const [sessionPlaintextKeys, setSessionPlaintextKeys] = useState<Record<string, string>>({});
   const [skillDownloading, setSkillDownloading] = useState(false);
@@ -595,6 +601,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     setRevealedKeyIds((prev) => ({ ...prev, [newId]: true }));
     setNewKeyName('');
     setNewKeyOriginInput('');
+    setNewKeyShowOriginForm(false);
     setCreateKeyModalOpen(false);
     notifyAction(
       isPublishable
@@ -622,6 +629,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
       }),
     });
     setOriginDraftByKeyId((prev) => ({ ...prev, [keyId]: '' }));
+    setOriginFormKeyId(null);
     notifyAction(`Origen ${normalized} autorizado`, 'success');
   };
 
@@ -1932,13 +1940,27 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         {isPub && (
                           <div className="rounded-xl bg-slate-50 border border-slate-200/75 p-2.5 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[0.71875rem] font-semibold text-slate-700">
-                                Orígenes permitidos (CORS)
-                              </span>
-                              {origins.length === 0 && (
-                                <span className="text-[0.6875rem] font-medium text-amber-700">
-                                  Sin orígenes autorizados
+                              <div className="flex items-center gap-2">
+                                <span className="text-[0.71875rem] font-semibold text-slate-700">
+                                  Orígenes permitidos (CORS)
                                 </span>
+                                {origins.length === 0 && (
+                                  <span className="text-[0.6875rem] font-medium text-amber-700">
+                                    Sin orígenes autorizados
+                                  </span>
+                                )}
+                              </div>
+                              {originFormKeyId !== k.id && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => setOriginFormKeyId(k.id)}
+                                  className="h-7 rounded-lg bg-white text-[0.6875rem] font-semibold"
+                                >
+                                  <IoAddOutline className="w-3.5 h-3.5" />
+                                  <span>Agregar origen</span>
+                                </Button>
                               )}
                             </div>
 
@@ -1963,38 +1985,51 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                               </div>
                             )}
 
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Input
-                                type="text"
-                                data-dirty-ignore
-                                value={originDraftByKeyId[k.id] || ''}
-                                onChange={(e) =>
-                                  setOriginDraftByKeyId((prev) => ({
-                                    ...prev,
-                                    [k.id]: e.target.value,
-                                  }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
+                            {originFormKeyId === k.id && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <Input
+                                  type="text"
+                                  data-dirty-ignore
+                                  autoFocus
+                                  value={originDraftByKeyId[k.id] || ''}
+                                  onChange={(e) =>
+                                    setOriginDraftByKeyId((prev) => ({
+                                      ...prev,
+                                      [k.id]: e.target.value,
+                                    }))
                                   }
-                                }}
-                                placeholder="https://mitienda.com o http://localhost:3000"
-                                className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white border-slate-200 text-xs font-mono"
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                  handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
-                                }
-                                className="h-8 rounded-lg text-xs"
-                              >
-                                Agregar origen
-                              </Button>
-                            </div>
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
+                                    } else if (e.key === 'Escape') {
+                                      setOriginFormKeyId(null);
+                                    }
+                                  }}
+                                  placeholder="https://mitienda.com o http://localhost:3000"
+                                  className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white border-slate-200 text-xs font-mono"
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
+                                  }
+                                  className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                                >
+                                  Guardar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setOriginFormKeyId(null)}
+                                  className="h-8 rounded-lg text-xs text-slate-500"
+                                >
+                                  Cancelar
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2064,7 +2099,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       <div className="rounded-xl bg-white/90 border border-[#bbf7d0] p-2.5 space-y-1 min-w-0">
                         <div className="text-[0.71875rem] font-bold text-[#164e43]">
-                          Endpoint MCP (JSON-RPC)
+                          Endpoint MCP (OAuth 2.1 / JSON-RPC)
                         </div>
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <code
@@ -2088,7 +2123,8 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                           </Button>
                         </div>
                         <p className="text-[0.6875rem] text-slate-500">
-                          <code>Authorization: Bearer sk_live_...</code>
+                          Compatible con <strong>OAuth 2.1 (Claude.ai)</strong> o{' '}
+                          <code>Bearer sk_live_...</code>
                         </p>
                       </div>
 
@@ -2504,9 +2540,23 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
             {newKeyType === 'publishable' ? (
               <div className="space-y-2 rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
-                <Label className="text-xs font-semibold text-slate-700">
-                  Orígenes permitidos (CORS)
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold text-slate-700">
+                    Orígenes permitidos (CORS)
+                  </Label>
+                  {!newKeyShowOriginForm && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => setNewKeyShowOriginForm(true)}
+                      className="h-7 rounded-lg bg-white text-[0.6875rem] font-semibold"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                      <span>Agregar origen</span>
+                    </Button>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {newKeyOrigins.map((orig) => (
                     <span
@@ -2526,15 +2576,36 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     </span>
                   ))}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    type="text"
-                    value={newKeyOriginInput}
-                    data-dirty-ignore
-                    onChange={(e) => setNewKeyOriginInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
+                {newKeyShowOriginForm && (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="text"
+                      autoFocus
+                      value={newKeyOriginInput}
+                      data-dirty-ignore
+                      onChange={(e) => setNewKeyOriginInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const norm = normalizeClientOrigin(newKeyOriginInput);
+                          if (!norm) {
+                            notifyAction('Origen inválido (usa https://... o http://localhost:...)', 'error');
+                            return;
+                          }
+                          setNewKeyOrigins((prev) => (prev.includes(norm) ? prev : [...prev, norm]));
+                          setNewKeyOriginInput('');
+                          setNewKeyShowOriginForm(false);
+                        } else if (e.key === 'Escape') {
+                          setNewKeyShowOriginForm(false);
+                        }
+                      }}
+                      placeholder="https://mitienda.com"
+                      className="h-8 rounded-lg bg-white border-slate-200 text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
                         const norm = normalizeClientOrigin(newKeyOriginInput);
                         if (!norm) {
                           notifyAction('Origen inválido (usa https://... o http://localhost:...)', 'error');
@@ -2542,29 +2613,23 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         }
                         setNewKeyOrigins((prev) => (prev.includes(norm) ? prev : [...prev, norm]));
                         setNewKeyOriginInput('');
-                      }
-                    }}
-                    placeholder="https://mitienda.com"
-                    className="h-8 rounded-lg bg-white border-slate-200 text-xs font-mono"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const norm = normalizeClientOrigin(newKeyOriginInput);
-                      if (!norm) {
-                        notifyAction('Origen inválido (usa https://... o http://localhost:...)', 'error');
-                        return;
-                      }
-                      setNewKeyOrigins((prev) => (prev.includes(norm) ? prev : [...prev, norm]));
-                      setNewKeyOriginInput('');
-                    }}
-                    className="h-8 rounded-lg text-xs"
-                  >
-                    Agregar
-                  </Button>
-                </div>
+                        setNewKeyShowOriginForm(false);
+                      }}
+                      className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                    >
+                      Guardar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setNewKeyShowOriginForm(false)}
+                      className="h-8 rounded-lg text-xs text-slate-500"
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <Select
@@ -2628,7 +2693,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <div>CRUD /api/storefront/v1/me/addresses</div>
             <div>GET /api/storefront/v1/my-orders</div>
             <div>POST /api/storefront/v1/orders</div>
-            <div className="text-slate-400 pt-1"># MCP Server (Authorization: Bearer sk_live_...)</div>
+            <div className="text-slate-400 pt-1"># MCP Server (OAuth 2.1 o Bearer sk_live_...)</div>
             <div>POST /api/mcp</div>
           </div>
           <DialogFooter className="gap-2">

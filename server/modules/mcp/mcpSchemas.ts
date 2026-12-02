@@ -23,6 +23,57 @@ export const mcpGetOrCreatePublishableKeyInputSchema = z.object({
 
 export const mcpGetApiContractsInputSchema = z.object({});
 
+export const mcpOAuthRegisterSchema = z.object({
+  client_name: z.string().trim().min(1).max(120).optional(),
+  client_uri: z.string().trim().max(500).optional(),
+  redirect_uris: z.array(z.string().trim().min(1).max(1000)).min(1).max(10),
+  grant_types: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
+  response_types: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  token_endpoint_auth_method: z
+    .enum(['none', 'client_secret_post', 'client_secret_basic'])
+    .optional()
+    .default('none'),
+  scope: z.string().trim().max(240).optional(),
+});
+
+export const mcpOAuthAuthorizeQuerySchema = z.object({
+  client_id: z.string().trim().min(10).max(4000),
+  redirect_uri: z.string().trim().min(8).max(1000),
+  response_type: z.literal('code'),
+  code_challenge: z
+    .string()
+    .trim()
+    .min(43)
+    .max(128)
+    .regex(/^[A-Za-z0-9_-]+$/, 'code_challenge debe usar codificación base64url válida.'),
+  code_challenge_method: z.literal('S256'),
+  state: z.string().trim().max(512).optional(),
+  scope: z.string().trim().max(240).optional(),
+  resource: z.string().trim().max(1000).optional(),
+});
+
+export const mcpOAuthDecisionSchema = mcpOAuthAuthorizeQuerySchema.extend({
+  action: z.enum(['approve', 'deny']),
+  storeId: z.string().trim().min(1).max(120).optional(),
+});
+
+export const mcpOAuthTokenSchema = z.object({
+  grant_type: z.enum(['authorization_code', 'refresh_token']),
+  code: z.string().trim().max(4000).optional(),
+  code_verifier: z.string().trim().max(256).optional(),
+  redirect_uri: z.string().trim().max(1000).optional(),
+  client_id: z.string().trim().max(4000).optional(),
+  client_secret: z.string().trim().max(512).optional(),
+  refresh_token: z.string().trim().max(4000).optional(),
+  resource: z.string().trim().max(1000).optional(),
+});
+
+export const mcpOAuthRevokeSchema = z.object({
+  token: z.string().trim().min(1).max(4000),
+  token_type_hint: z.enum(['access_token', 'refresh_token']).optional(),
+  client_id: z.string().trim().max(4000).optional(),
+});
+
 export type McpListProductsInput = z.infer<typeof mcpListProductsInputSchema>;
 export type McpGetOrCreatePublishableKeyInput = z.infer<
   typeof mcpGetOrCreatePublishableKeyInputSchema

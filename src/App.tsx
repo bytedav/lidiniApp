@@ -130,6 +130,7 @@ import {
   DEFAULT_DASHBOARD_PATH,
   extractSafeAdminNext,
   extractSafeDashboardNext,
+  extractSafeMcpOAuthNext,
   getAdminPageTitle,
   getDashboardPageTitle,
   getFallbackDashboardState,
@@ -138,6 +139,7 @@ import {
   isDashboardPath,
   isDashboardStateAllowed,
   isTabAllowedByTeamModules,
+  MCP_OAUTH_AUTHORIZE_PATH,
   MiWebDrill,
   MiWebRail,
   normalizePathname,
@@ -189,6 +191,11 @@ const InviteView = React.lazy(() =>
 const CustomerOAuthAuthorizeView = React.lazy(() =>
   import('./views/CustomerOAuthAuthorizeView').then((m) => ({
     default: m.CustomerOAuthAuthorizeView,
+  }))
+);
+const McpOAuthAuthorizeView = React.lazy(() =>
+  import('./views/McpOAuthAuthorizeView').then((m) => ({
+    default: m.McpOAuthAuthorizeView,
   }))
 );
 const TestSellerMayaWidget = React.lazy(() =>
@@ -283,6 +290,9 @@ const getRouteScreen = (): AppScreen => {
   }
   if (norm === '/oauth/authorize' || norm.startsWith('/oauth/authorize/')) {
     return 'oauth-authorize';
+  }
+  if (norm === '/mcp/oauth/authorize' || norm.startsWith('/mcp/oauth/authorize/')) {
+    return 'mcp-oauth-authorize';
   }
   if (norm === '/welcome' || norm.startsWith('/welcome/')) return 'welcome';
   if (norm === '/auth' || norm.startsWith('/auth/')) return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
@@ -1078,6 +1088,13 @@ export default function App() {
       document.title = 'Continuar con Lidini';
       return;
     }
+    if (route === 'mcp-oauth-authorize') {
+      const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
+      setScreen('mcp-oauth-authorize');
+      setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, preservedSearch);
+      document.title = 'Conectar con Lidini · MCP';
+      return;
+    }
     const verified = await getVerifiedSession({ includeStore: true });
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
     const liveRoute = getRouteScreen();
@@ -1137,6 +1154,14 @@ export default function App() {
     }
 
     if (verified) {
+      const safeMcpNext =
+        typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null;
+      if (safeMcpNext && (route === 'login' || rawPath.toLowerCase().startsWith('/login'))) {
+        setScreen('mcp-oauth-authorize');
+        setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, safeMcpNext.search);
+        document.title = 'Conectar con Lidini · MCP';
+        return;
+      }
       const pendingInvite = getPendingInviteToken();
       if (pendingInvite) {
         const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite);
@@ -2433,6 +2458,17 @@ export default function App() {
       }
     }
 
+    const safeMcpNext =
+      typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null;
+    if (safeMcpNext) {
+      setScreen('mcp-oauth-authorize');
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', safeMcpNext.fullUrl);
+        document.title = 'Conectar con Lidini · MCP';
+      }
+      return true;
+    }
+
     const safeDashNext =
       typeof window !== 'undefined' ? extractSafeDashboardNext(window.location.search) : null;
     if (safeDashNext && slug) {
@@ -2495,6 +2531,16 @@ export default function App() {
 
   const handleAdminLoginSuccess = () => {
     setIsUserAdmin(true);
+    const safeMcpNext =
+      typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null;
+    if (safeMcpNext) {
+      setScreen('mcp-oauth-authorize');
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', safeMcpNext.fullUrl);
+        document.title = 'Conectar con Lidini · MCP';
+      }
+      return;
+    }
     const safeAdminNext =
       typeof window !== 'undefined' ? extractSafeAdminNext(window.location.search) : null;
     const targetAdminTab = safeAdminNext?.tab || 'resumen';
@@ -4475,6 +4521,16 @@ export default function App() {
         )}
 
         {screen === 'oauth-authorize' && <CustomerOAuthAuthorizeView />}
+
+        {screen === 'mcp-oauth-authorize' && (
+          <McpOAuthAuthorizeView
+            onNavigateToLogin={(nextFullUrl) => {
+              window.history.pushState(null, '', buildLoginWithNextUrl(nextFullUrl));
+              setScreen('login');
+              document.title = 'Iniciar sesión · Lidini';
+            }}
+          />
+        )}
 
         {screen === 'login' && (
           <LoginView

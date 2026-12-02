@@ -456,8 +456,7 @@ async function sendOtpViaEmail(
     return {
       ok: false,
       status: 501,
-      error:
-        'El envío de OTP por correo electrónico no está habilitado en este servidor (RESEND_API_KEY). Usa WhatsApp o Google Sign-In.',
+      error: 'El acceso por correo electrónico no está habilitado en este servidor.',
     };
   }
   const fromEmail =

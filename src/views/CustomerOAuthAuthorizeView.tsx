@@ -229,21 +229,11 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
     <div className="min-h-screen bg-[#f5f6f3] flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-[0_18px_45px_rgba(15,23,42,0.08)] overflow-hidden">
         {/* Cabecera Lidini */}
-        <div className="bg-[#164e43] px-6 py-4 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
-              <IoLockClosedOutline className="w-4 h-4 text-emerald-200" />
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-emerald-200/90 font-semibold">
-                Acceso seguro de comprador
-              </p>
-              <p className="text-sm font-bold leading-tight">Continuar con Lidini</p>
-            </div>
+        <div className="bg-[#164e43] px-6 py-4 text-white flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
+            <IoLockClosedOutline className="w-4 h-4 text-emerald-200" />
           </div>
-          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white/10 text-emerald-100">
-            OAuth PKCE
-          </span>
+          <p className="text-sm font-bold leading-tight">Continuar con Lidini</p>
         </div>
 
         <div className="p-6">
@@ -291,20 +281,20 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
               <div className="rounded-xl border border-slate-200/80 p-3.5 bg-white space-y-2">
                 <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                   <IoShieldCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
-                  Esta tienda podrá acceder únicamente a:
+                  Acceso autorizado para {clientInfo.store.businessName}:
                 </p>
                 <ul className="text-xs text-slate-600 space-y-1.5 pl-1">
                   <li className="flex items-center gap-2">
                     <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Tu nombre, teléfono o correo verificado
+                    Perfil y contacto verificado
                   </li>
                   <li className="flex items-center gap-2">
                     <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Tus direcciones de envío guardadas en Lidini
+                    Direcciones de envío guardadas
                   </li>
                   <li className="flex items-center gap-2">
                     <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    Tus pedidos realizados en {clientInfo.store.businessName}
+                    Historial de pedidos en esta tienda
                   </li>
                 </ul>
               </div>
@@ -444,7 +434,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                 </form>
               )}
 
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-start">
                 <button
                   type="button"
                   onClick={handleCancelAndReturn}
@@ -452,7 +442,6 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                 >
                   Cancelar y volver a la tienda
                 </button>
-                <span className="text-[11px] text-slate-400">Protegido por Lidini</span>
               </div>
             </div>
           )}

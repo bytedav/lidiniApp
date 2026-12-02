@@ -26,7 +26,7 @@ export const mcpModule: PlatformModule = {
   key: 'mcp',
   name: 'Servidor MCP Remoto para IA Builders',
   description:
-    'Expone /api/mcp (JSON-RPC 2.0) autenticado con sk_live_ para inspeccionar catálogo, tienda, contratos API y gestionar llaves pk_live_ desde agentes de desarrollo.',
+    'Expone /api/mcp (JSON-RPC 2.0) autenticado con OAuth 2.1 (PKCE + DCR para Claude.ai) o sk_live_ para inspeccionar catálogo, tienda, contratos API y gestionar llaves pk_live_.',
   version: '1.0.0',
   requiresPlan: null,
   defaultEnabled: true,

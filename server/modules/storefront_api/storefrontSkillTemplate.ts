@@ -4,6 +4,7 @@ export interface StorefrontSkillContext {
   storeName?: string | null;
   currency?: string | null;
   publishableKey?: string | null;
+  includeSdk?: boolean;
 }
 
 export function buildStorefrontSdkSource(defaultBaseUrl = 'https://app.lidini.com'): string {
@@ -277,91 +278,58 @@ export function buildStorefrontSkillMarkdown(ctx: StorefrontSkillContext): strin
   const storeName = ctx.storeName || storeSlug;
   const currency = ctx.currency || 'PEN';
   const pk = ctx.publishableKey || 'pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA';
-  const sdkCode = buildStorefrontSdkSource(baseUrl);
+  const includeSdk = ctx.includeSdk !== false;
+  const sdkSection = includeSdk
+    ? `\n## 4. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl)}\`\`\`\n`
+    : '';
 
   return `---
 name: lidini-headless-storefront
-description: Guía oficial para construir un storefront headless (React, Next.js, Vite, Astro) conectado al backend multi-tenant de Lidini (${storeName}).
+description: Contrato oficial para conectar un storefront headless a Lidini (${storeName}).
 ---
 
-# Skill Oficial — Storefront Headless de Lidini (${storeName})
+# Storefront Headless de Lidini — ${storeName}
 
-Esta guía define el contrato exacto para conectar una vitrina web externa a la tienda **${storeName}** (\`${storeSlug}\`, moneda \`${currency}\`) usando **Storefront API v1** y autenticación de compradores.
+Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL: \`${baseUrl}\`
 
-## 1. Reglas de Seguridad Obligatorias
+## 1. Reglas de Seguridad
 
-1. **NUNCA uses \`sk_live_...\` ni credenciales de administrador en código frontend o navegador.**
-   - En navegador (\`Vite\`, \`Next.js Client Components\`, \`React\`) usa **únicamente** la llave pública \`pk_live_...\` en el header \`x-lidini-key\`.
-2. **Orígenes permitidos (CORS):**
-   - Cada \`pk_live_...\` solo acepta peticiones desde los orígenes configurados en **Configuración → Claves API** (ej. \`http://localhost:3000\`, \`https://mitienda.com\`).
-3. **Checkout 100% Server-Authoritative:**
-   - **NUNCA** envíes ni confíes en totales o precios calculados en el cliente.
-   - Al llamar a \`POST /api/storefront/v1/orders\`, envía únicamente \`items: [{ productId, quantity, variantOptionIds }]\` y \`couponCode\` opcional. Lidini calcula precios, variantes, mayoristas, promociones, envío e importe final directamente desde PostgreSQL.
-4. **Aislamiento de sesión de comprador:**
-   - El token \`accessToken\` devuelto por \`/auth/otp/verify\`, \`/auth/google\` o \`/oauth/token\` es un **Customer JWT** scoped exclusivamente al comprador dentro de esta tienda.
-   - Usa \`POST /api/storefront/v1/auth/refresh\` automáticamente cuando recibas \`401\`.
-5. **Privacidad de pedidos:**
-   - Para mostrar historial en "Mis pedidos", llama siempre a \`GET /api/storefront/v1/my-orders\` con el \`Authorization: Bearer <accessToken>\` del comprador.
+1. Usa únicamente la llave pública \`pk_live_...\` en el header \`x-lidini-key\` desde el frontend (nunca \`sk_live_...\`).
+2. Configura los orígenes CORS permitidos en **Configuración → Claves API**.
+3. En \`POST /api/storefront/v1/orders\`, envía solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, descuentos, envío y totales.
+4. Usa \`POST /api/storefront/v1/auth/refresh\` al recibir \`401\` y consulta pedidos del comprador vía \`GET /api/storefront/v1/my-orders\`.
 
-## 2. Variables de Entorno del Proyecto Web
+## 2. Variables de Entorno
 
 \`\`\`env
-# Vite / React
 VITE_LIDINI_API_URL=${baseUrl}
 VITE_LIDINI_PUBLISHABLE_KEY=${pk}
 
-# Next.js
 NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
 NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 \`\`\`
 
-## 3. Contratos de Endpoints (\`${baseUrl}/api/storefront/v1/*\`)
+## 3. Endpoints (\`${baseUrl}/api/storefront/v1/*\`)
 
-Todas las peticiones requieren header:
-\`x-lidini-key: ${pk}\`
+Header obligatorio: \`x-lidini-key: ${pk}\`
 
-### Catálogo y Configuración Pública
-- \`GET /api/storefront/v1/store\` → Datos públicos de tienda, moneda, horarios, zonas/métodos de envío y métodos de pago públicos.
-- \`GET /api/storefront/v1/products?category=&search=&featured=\` → Lista productos disponibles, categorías, variantes, tramos mayoristas y promociones activas.
-- \`GET /api/storefront/v1/products/:id\` → Detalle completo de un producto.
+### Catálogo y Tienda
+- \`GET /api/storefront/v1/store\`
+- \`GET /api/storefront/v1/products?category=&search=&featured=\`
+- \`GET /api/storefront/v1/products/:id\`
 
-### Autenticación Headless del Comprador (Marca Blanca)
-- \`POST /api/storefront/v1/auth/otp/send\`
-  - Body: \`{ "channel": "whatsapp" | "email", "destination": "+51999888777" }\`
-- \`POST /api/storefront/v1/auth/otp/verify\`
-  - Body: \`{ "channel": "whatsapp" | "email", "destination": "+51999888777", "code": "123456", "fullName"?: "Nombre" }\`
-  - Respuesta: \`{ "accessToken", "refreshToken", "expiresIn", "customer": { ... } }\`
-- \`POST /api/storefront/v1/auth/google\`
-  - Body: \`{ "idToken": "<Google Identity Services ID token>" }\`
-- \`POST /api/storefront/v1/auth/refresh\`
-  - Body: \`{ "refreshToken": "..." }\` (rotación segura de un solo uso)
-- \`POST /api/storefront/v1/auth/logout\`
-  - Body: \`{ "refreshToken": "..." }\`
+### Autenticación del Comprador
+- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: "whatsapp" | "email", destination }\`
+- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\`
+- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\`
+- \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\`
+- \`POST /api/storefront/v1/auth/logout\` → \`{ refreshToken? }\`
+- OAuth PKCE: redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
 
-### Botón Opcional "Continuar con Lidini" (OAuth 2.0 + PKCE)
-1. Genera \`code_verifier\` y \`code_challenge = base64url(sha256(code_verifier))\` (\`S256\`).
-2. Redirige al comprador a:
-   \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<TU_CALLBACK_HTTPS>&response_type=code&code_challenge=<CHALLENGE>&code_challenge_method=S256&state=<RANDOM>\`
-3. En tu callback, intercambia el \`code\`:
-   \`POST /api/storefront/v1/oauth/token\` con \`{ "grant_type": "authorization_code", "code", "code_verifier", "client_id": "${pk}", "redirect_uri" }\`.
-
-### Perfil, Direcciones y Pedidos (\`Authorization: Bearer <accessToken>\`)
-- \`GET /api/storefront/v1/me\`
-- \`PATCH /api/storefront/v1/me\`
-- \`GET /api/storefront/v1/me/addresses\`
-- \`POST /api/storefront/v1/me/addresses\`
-- \`PATCH /api/storefront/v1/me/addresses/:id\`
-- \`DELETE /api/storefront/v1/me/addresses/:id\`
-- \`GET /api/storefront/v1/my-orders\`
-- \`GET /api/storefront/v1/my-orders/:orderId\`
-- \`POST /api/storefront/v1/orders\` *(funciona tanto autenticado con Bearer como en modo invitado)*
-
-## 4. Mini-SDK Oficial (\`lib/lidiniClient.ts\`)
-
-Copia este cliente tipado en tu proyecto para evitar errores con headers o rotación de tokens:
-
-\`\`\`ts
-${sdkCode}
-\`\`\`
-`;
+### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
+- \`GET | PATCH /api/storefront/v1/me\`
+- \`GET | POST /api/storefront/v1/me/addresses\` · \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
+- \`GET /api/storefront/v1/my-orders\` · \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/orders\` *(opcionalmente sin Bearer en modo invitado)*
+${sdkSection}`;
 }

@@ -329,3 +329,228 @@ export async function getOrCreatePublishableKeyInRepo(
     })
   );
 }
+
+export interface McpManageableStoreSummary {
+  id: string;
+  username: string;
+  businessName: string;
+  category: string;
+  logoUrl: string | null;
+  currency: string;
+  accessRole: 'Propietario' | 'Admin' | 'Superadmin';
+}
+
+export async function listManageableStoresForUserInRepo(
+  prisma: PrismaClient,
+  params: {
+    userId: string;
+    dbUserId?: string | null;
+    cleanEmail: string;
+    isAdmin: boolean;
+  }
+): Promise<McpManageableStoreSummary[]> {
+  return measureDb('mcpRepo.listManageableStoresForUser', async () => {
+    const userIds = Array.from(
+      new Set([params.userId, params.dbUserId || ''].map((v) => v.trim()).filter(Boolean))
+    );
+    const cleanEmail = params.cleanEmail.trim().toLowerCase();
+
+    const ownerOr: any[] = userIds.map((id) => ({ userId: id }));
+    if (cleanEmail) {
+      ownerOr.push({ emailNormalized: cleanEmail });
+      ownerOr.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+    }
+
+    const memberOr: any[] = userIds.map((id) => ({ userId: id }));
+    if (cleanEmail) {
+      memberOr.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+    }
+
+    const [ownedStores, memberRows] = await Promise.all([
+      ownerOr.length > 0
+        ? prisma.store.findMany({
+            where: {
+              deletedAt: null,
+              isDisabled: false,
+              OR: ownerOr,
+            },
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              username: true,
+              businessName: true,
+              category: true,
+              logoUrl: true,
+              currency: true,
+            },
+          })
+        : Promise.resolve([]),
+      memberOr.length > 0
+        ? prisma.storeMember.findMany({
+            where: {
+              status: { equals: 'active', mode: 'insensitive' },
+              role: { equals: 'Admin', mode: 'insensitive' },
+              store: { deletedAt: null, isDisabled: false },
+              OR: memberOr,
+            },
+            orderBy: { createdAt: 'asc' },
+            select: {
+              store: {
+                select: {
+                  id: true,
+                  username: true,
+                  businessName: true,
+                  category: true,
+                  logoUrl: true,
+                  currency: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const byId = new Map<string, McpManageableStoreSummary>();
+    for (const s of ownedStores) {
+      byId.set(s.id, {
+        id: s.id,
+        username: s.username,
+        businessName: s.businessName,
+        category: s.category,
+        logoUrl: s.logoUrl,
+        currency: s.currency,
+        accessRole: 'Propietario',
+      });
+    }
+    for (const row of memberRows) {
+      const s = row.store;
+      if (s && !byId.has(s.id)) {
+        byId.set(s.id, {
+          id: s.id,
+          username: s.username,
+          businessName: s.businessName,
+          category: s.category,
+          logoUrl: s.logoUrl,
+          currency: s.currency,
+          accessRole: 'Admin',
+        });
+      }
+    }
+
+    if (byId.size === 0 && params.isAdmin) {
+      const adminFallback = await prisma.store.findMany({
+        where: { deletedAt: null, isDisabled: false },
+        orderBy: { createdAt: 'asc' },
+        take: 25,
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          category: true,
+          logoUrl: true,
+          currency: true,
+        },
+      });
+      for (const s of adminFallback) {
+        byId.set(s.id, {
+          id: s.id,
+          username: s.username,
+          businessName: s.businessName,
+          category: s.category,
+          logoUrl: s.logoUrl,
+          currency: s.currency,
+          accessRole: 'Superadmin',
+        });
+      }
+    }
+
+    return Array.from(byId.values());
+  });
+}
+
+export async function verifyUserStoreAccessForMcpTokenInRepo(
+  prisma: PrismaClient,
+  params: { userId: string; storeId: string }
+) {
+  return measureDb('mcpRepo.verifyUserStoreAccessForMcpToken', async () => {
+    const [user, store] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: params.userId },
+        select: { id: true, email: true, role: true, isActive: true },
+      }),
+      prisma.store.findUnique({
+        where: { id: params.storeId },
+        select: {
+          id: true,
+          username: true,
+          userId: true,
+          email: true,
+          emailNormalized: true,
+          businessName: true,
+          currency: true,
+          country: true,
+          isDisabled: true,
+          deletedAt: true,
+          moduleMayoristas: true,
+        },
+      }),
+    ]);
+
+    if (!user || !user.isActive) {
+      return { ok: false as const, status: 401, error: 'La cuenta de usuario ya no está activa.' };
+    }
+    if (!store || store.deletedAt) {
+      return { ok: false as const, status: 404, error: 'Tienda no encontrada o eliminada.' };
+    }
+    if (store.isDisabled) {
+      return { ok: false as const, status: 403, error: 'La tienda se encuentra suspendida.' };
+    }
+
+    const isPlatformAdmin = user.role === 'admin' || user.role === 'superadmin';
+    const cleanEmail = String(user.email || '').trim().toLowerCase();
+    const isOwner =
+      store.userId === user.id ||
+      (cleanEmail &&
+        (String(store.emailNormalized || '').toLowerCase() === cleanEmail ||
+          String(store.email || '').toLowerCase() === cleanEmail));
+
+    let isAdminMember = false;
+    if (!isPlatformAdmin && !isOwner) {
+      const memberOr: any[] = [{ userId: user.id }];
+      if (cleanEmail) {
+        memberOr.push({ email: { equals: cleanEmail, mode: 'insensitive' } });
+      }
+      const member = await prisma.storeMember.findFirst({
+        where: {
+          storeId: store.id,
+          status: { equals: 'active', mode: 'insensitive' },
+          role: { equals: 'Admin', mode: 'insensitive' },
+          OR: memberOr,
+        },
+        select: { id: true },
+      });
+      isAdminMember = Boolean(member);
+    }
+
+    if (!isPlatformAdmin && !isOwner && !isAdminMember) {
+      return {
+        ok: false as const,
+        status: 403,
+        error: 'El usuario ya no tiene permisos de administración sobre esta tienda.',
+      };
+    }
+
+    return {
+      ok: true as const,
+      store: {
+        id: store.id,
+        username: store.username,
+        businessName: store.businessName,
+        currency: store.currency,
+        country: store.country,
+        moduleMayoristas: Boolean(store.moduleMayoristas),
+      },
+    };
+  });
+}
+

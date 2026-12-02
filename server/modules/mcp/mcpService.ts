@@ -18,7 +18,12 @@ import {
   getStoreOverviewForMcpInRepo,
   listProductsAndCategoriesForMcpInRepo,
   touchSecretApiKeyLastUsedInRepo,
+  verifyUserStoreAccessForMcpTokenInRepo,
 } from './mcpRepo';
+import {
+  MCP_ACCESS_TOKEN_PREFIX,
+  verifyMcpAccessToken,
+} from './mcpOAuthService';
 import {
   mcpGetApiContractsInputSchema,
   mcpGetOrCreatePublishableKeyInputSchema,
@@ -26,7 +31,8 @@ import {
   mcpListProductsInputSchema,
 } from './mcpSchemas';
 
-export const MCP_PROTOCOL_VERSION = '2024-11-05';
+export const MCP_PROTOCOL_VERSION = '2025-03-26';
+const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 export interface McpStoreContext {
   id: string;
@@ -123,7 +129,12 @@ export async function authenticateMcpRequest(
   req: Request,
   res: Response
 ): Promise<
-  | { ok: true; store: McpStoreContext; authMode: 'secret_key' | 'merchant_session' }
+  | {
+      ok: true;
+      store: McpStoreContext;
+      authMode: 'oauth_token' | 'secret_key' | 'merchant_session';
+      scope?: string;
+    }
   | { ok: false; status: number; error: string }
 > {
   const { prisma } = deps;
@@ -134,7 +145,7 @@ export async function authenticateMcpRequest(
       ok: false,
       status: 403,
       error:
-        'Las llaves públicas (pk_live_) no pueden usarse para conectar al servidor MCP. Usa una llave secreta (sk_live_) o sesión de administrador.',
+        'Las llaves públicas (pk_live_) no pueden usarse para conectar al servidor MCP. Usa OAuth 2.1 o una llave secreta (sk_live_).',
     };
   }
 
@@ -144,6 +155,26 @@ export async function authenticateMcpRequest(
       ok: false,
       status: 403,
       error: 'Los tokens de comprador no tienen acceso al servidor MCP.',
+    };
+  }
+
+  if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
+    const tokenCheck = await verifyMcpAccessToken(candidate);
+    if (!tokenCheck.ok) {
+      return { ok: false, status: 401, error: tokenCheck.error };
+    }
+    const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma, {
+      userId: tokenCheck.payload.uid,
+      storeId: tokenCheck.payload.sid,
+    });
+    if (!accessCheck.ok) {
+      return { ok: false, status: accessCheck.status, error: accessCheck.error };
+    }
+    return {
+      ok: true,
+      authMode: 'oauth_token',
+      scope: tokenCheck.payload.sc,
+      store: accessCheck.store,
     };
   }
 
@@ -167,6 +198,7 @@ export async function authenticateMcpRequest(
     return {
       ok: true,
       authMode: 'secret_key',
+      scope: 'mcp:read mcp:write',
       store: {
         id: keyRecord.store.id,
         username: keyRecord.store.username,
@@ -226,7 +258,8 @@ export async function authenticateMcpRequest(
   return {
     ok: false,
     status: 401,
-    error: 'Autenticación requerida. Envía Authorization: Bearer sk_live_... (o header x-lidini-secret-key).',
+    error:
+      'Autenticación requerida. Usa OAuth 2.1 o envía Authorization: Bearer sk_live_... (o header x-lidini-secret-key).',
   };
 }
 
@@ -405,6 +438,7 @@ export async function executeMcpTool(
         storeName: store.businessName,
         currency: store.currency,
         publishableKey: pk,
+        includeSdk: false,
       }),
     };
     return {
@@ -421,7 +455,8 @@ export async function handleMcpJsonRpc(
   prisma: PrismaClient,
   store: McpStoreContext,
   rpc: { id?: string | number | null; method: string; params?: Record<string, any> },
-  req: Request
+  req: Request,
+  authScope?: string
 ): Promise<{ status: number; body?: Record<string, any> }> {
   const id = rpc.id ?? null;
   const method = rpc.method;
@@ -431,13 +466,17 @@ export async function handleMcpJsonRpc(
   }
 
   if (method === 'initialize') {
+    const requestedVersion = String(rpc.params?.protocolVersion || '').trim();
+    const protocolVersion = SUPPORTED_MCP_PROTOCOL_VERSIONS.includes(requestedVersion)
+      ? requestedVersion
+      : MCP_PROTOCOL_VERSION;
     return {
       status: 200,
       body: {
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: MCP_PROTOCOL_VERSION,
+          protocolVersion,
           capabilities: {
             tools: { listChanged: false },
           },
@@ -487,6 +526,23 @@ export async function handleMcpJsonRpc(
           error: { code: -32602, message: 'Falta params.name en tools/call.' },
         },
       };
+    }
+
+    if (toolName === 'lidini_get_or_create_publishable_key' && authScope) {
+      const scopes = authScope.split(/\s+/).filter(Boolean);
+      if (!scopes.includes('mcp:write')) {
+        return {
+          status: 200,
+          body: {
+            jsonrpc: '2.0',
+            id,
+            error: {
+              code: -32003,
+              message: 'Esta herramienta requiere el permiso mcp:write.',
+            },
+          },
+        };
+      }
     }
 
     const baseUrl = resolveBaseUrlForMcp(req);
