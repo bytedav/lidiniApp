@@ -807,6 +807,9 @@ export async function hardDeleteStoreGraphInTransaction(
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
       await tx.pushSubscription.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerOAuthCode.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerSession.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerOtpChallenge.deleteMany({ where: { storeId: params.storeId } });
 
       await tx.store.delete({ where: { id: params.storeId } });
 

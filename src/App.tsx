@@ -186,6 +186,11 @@ const OrderTrackingView = React.lazy(() =>
 const InviteView = React.lazy(() =>
   import('./views/InviteView').then((m) => ({ default: m.InviteView }))
 );
+const CustomerOAuthAuthorizeView = React.lazy(() =>
+  import('./views/CustomerOAuthAuthorizeView').then((m) => ({
+    default: m.CustomerOAuthAuthorizeView,
+  }))
+);
 const TestSellerMayaWidget = React.lazy(() =>
   import('./components/TestSellerMayaWidget').then((m) => ({ default: m.TestSellerMayaWidget }))
 );
@@ -276,6 +281,9 @@ const getRouteScreen = (): AppScreen => {
   ) {
     return 'invite';
   }
+  if (norm === '/oauth/authorize' || norm.startsWith('/oauth/authorize/')) {
+    return 'oauth-authorize';
+  }
   if (norm === '/welcome' || norm.startsWith('/welcome/')) return 'welcome';
   if (norm === '/auth' || norm.startsWith('/auth/')) return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
   if (norm === '/' || norm === '/login' || norm.startsWith('/login/')) return 'login';
@@ -343,6 +351,7 @@ export default function App() {
 
   const canRenderPublicImmediately =
     initialScreen === 'signup' ||
+    initialScreen === 'oauth-authorize' ||
     ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect());
 
   const [initialDash] = useState<DashboardRouteState | null>(() =>
@@ -369,11 +378,13 @@ export default function App() {
           ? 'admin'
           : canHydrateWelcome
             ? 'welcome'
-            : initialScreen === 'signup'
-              ? 'signup'
-              : initialScreen === 'invite'
-                ? 'invite'
-                : 'login'
+            : initialScreen === 'oauth-authorize'
+              ? 'oauth-authorize'
+              : initialScreen === 'signup'
+                ? 'signup'
+                : initialScreen === 'invite'
+                  ? 'invite'
+                  : 'login'
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
@@ -1060,6 +1071,13 @@ export default function App() {
         ? (new URLSearchParams(window.location.search).get('token') || '').trim()
         : '';
     const route = getRouteScreen();
+    if (route === 'oauth-authorize') {
+      const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
+      setScreen('oauth-authorize');
+      setCanonicalUrl('/oauth/authorize', preservedSearch);
+      document.title = 'Continuar con Lidini';
+      return;
+    }
     const verified = await getVerifiedSession({ includeStore: true });
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
     const liveRoute = getRouteScreen();
@@ -4455,6 +4473,8 @@ export default function App() {
             }}
           />
         )}
+
+        {screen === 'oauth-authorize' && <CustomerOAuthAuthorizeView />}
 
         {screen === 'login' && (
           <LoginView

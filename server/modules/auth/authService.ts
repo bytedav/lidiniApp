@@ -363,7 +363,29 @@ export async function extractVerifiedUser(req: express.Request, res: express.Res
     (k) => k.startsWith('sb-') || k.includes('auth-token') || k.includes('supabase')
   );
   const authHeader = req.headers.authorization;
-  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+  const rawBearer = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+
+  // Rechaza explícitamente llaves públicas (pk_live_), secretas MCP (sk_live_) y Customer JWTs en auth de dashboard
+  let bearerToken = rawBearer;
+  if (
+    bearerToken &&
+    (bearerToken.startsWith('pk_live_') ||
+      bearerToken.startsWith('sk_live_') ||
+      bearerToken.startsWith('ldn_live_'))
+  ) {
+    bearerToken = '';
+  } else if (bearerToken && bearerToken.split('.').length === 3) {
+    try {
+      const payloadJson = Buffer.from(
+        bearerToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'),
+        'base64'
+      ).toString('utf8');
+      const parsedPayload = JSON.parse(payloadJson);
+      if (parsedPayload?.aud === 'lidini-storefront-customer') {
+        bearerToken = '';
+      }
+    } catch {}
+  }
 
   if (!hasAuthCookie && !bearerToken) {
     return null;
@@ -451,7 +473,10 @@ export function createApiAuthContextMiddleware(): express.RequestHandler {
       p.startsWith('/chatbot/webhook') ||
       p === '/webhooks/mercadopago' ||
       p === '/payments/mercadopago/oauth/callback' ||
-      p === '/payments/mercadopago/oauth/callback/'
+      p === '/payments/mercadopago/oauth/callback/' ||
+      p.startsWith('/storefront/') ||
+      p === '/mcp' ||
+      p.startsWith('/mcp/')
     ) {
       return next();
     }

@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   IoCheckmarkCircleOutline,
+  IoCodeWorkingOutline,
+  IoCopyOutline,
+  IoDownloadOutline,
   IoFlashOutline,
   IoLinkOutline,
   IoLogoInstagram,
   IoLogoWhatsapp,
   IoMegaphoneOutline,
   IoSearchOutline,
+  IoSparklesOutline,
   IoStorefrontOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
@@ -86,6 +90,22 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     routeTarget: { tab: 'configuracion', subTab: 'metodos-pago' },
     iconBg: 'bg-sky-50 text-sky-600',
     icon: <IoLinkOutline className="w-6 h-6" />,
+  },
+  {
+    id: 'headless_mcp',
+    name: 'Storefront Headless & MCP (IA)',
+    category: 'Canal',
+    description:
+      'Conecta tu tienda web externa generada con IA (Claude Code, Cursor, Lovable, v0) usando pk_live_, MCP y SKILL.md.',
+    actionLabel: 'Configurar',
+    details: [
+      'Llaves públicas pk_live_ con orígenes CORS autorizados y checkout calculado en servidor.',
+      'Login único para tus compradores con OTP WhatsApp/Email, Google y OAuth PKCE ("Continuar con Lidini").',
+      'Servidor MCP remoto (/api/mcp) y guía oficial SKILL.md descargable para asistentes IA.',
+    ],
+    routeTarget: { tab: 'configuracion', subTab: 'cuenta-api-keys' },
+    iconBg: 'bg-[#ecfdf5] text-[#164e43]',
+    icon: <IoSparklesOutline className="w-6 h-6" />,
   },
 ];
 
@@ -176,6 +196,11 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
   const isConnected = (id: string) => {
     if (id === 'mercadopago') return Boolean(settings.paymentConfig?.mercadoPagoConnected);
+    if (id === 'headless_mcp') {
+      return (wsBundle.business.apiKeys || []).some(
+        (ak) => (ak.keyType === 'publishable' || ak.prefix?.startsWith('pk_live_')) && ak.active
+      );
+    }
     return wsBundle.integrations.connectedIds.includes(id);
   };
 
@@ -462,7 +487,63 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 ))}
               </ul>
 
-              <DialogFooter className="gap-2 pt-1">
+              <DialogFooter className="gap-2 pt-1 flex-wrap">
+                {detailItem.id === 'headless_mcp' && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          const r = await fetch(
+                            `/api/storefront/skill.md?store=${encodeURIComponent(settings.username || '')}`
+                          );
+                          if (!r.ok) throw new Error();
+                          const md = await r.text();
+                          await navigator.clipboard?.writeText(md);
+                          notifyAction('SKILL.md copiada al portapapeles', 'success');
+                        } catch {
+                          notifyAction('No se pudo copiar SKILL.md', 'error');
+                        }
+                      }}
+                      className="rounded-xl text-sm md:text-[0.78125rem]"
+                    >
+                      <IoCopyOutline className="w-3.5 h-3.5" />
+                      <span>Copiar SKILL.md</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          const r = await fetch(
+                            `/api/storefront/skill.md?store=${encodeURIComponent(settings.username || '')}`
+                          );
+                          if (!r.ok) throw new Error();
+                          const md = await r.text();
+                          const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `LIDINI_STOREFRONT_SKILL_${settings.username || 'tienda'}.md`;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          URL.revokeObjectURL(url);
+                          notifyAction('SKILL.md descargada', 'success');
+                        } catch {
+                          notifyAction('No se pudo descargar SKILL.md', 'error');
+                        }
+                      }}
+                      className="rounded-xl text-sm md:text-[0.78125rem]"
+                    >
+                      <IoDownloadOutline className="w-3.5 h-3.5" />
+                      <span>Descargar SKILL.md</span>
+                    </Button>
+                  </>
+                )}
                 <Button
                   type="button"
                   variant="secondary"

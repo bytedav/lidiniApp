@@ -140,6 +140,9 @@ model Store {
   agentCopilotSessions       AgentCopilotSession[]
   onboardingProfiles         UserOnboardingProfile[]
   domains                    StoreDomain[]
+  customerOtpChallenges      CustomerOtpChallenge[]
+  customerSessions           CustomerSession[]
+  customerOAuthCodes         CustomerOAuthCode[]
 
   @@index([userId])
   @@index([emailNormalized])
@@ -420,6 +423,7 @@ model Order {
 model StoreCustomer {
   id                  String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId             String
+  customerAccountId   String?
   name                String                    @default("")
   phone               String?
   countryCode         String                    @default("+51")
@@ -444,12 +448,15 @@ model StoreCustomer {
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @default(now()) @updatedAt
   store               Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerAccount     CustomerAccount?          @relation(fields: [customerAccountId], references: [id], onDelete: SetNull)
   orders              Order[]
   conversations       ChatbotConversation[]
   tags                StoreCustomerTag[]
   events              StoreCustomerEvent[]
   fieldValues         StoreCustomerFieldValue[]
 
+  @@unique([storeId, customerAccountId])
+  @@index([customerAccountId])
   @@index([storeId, name])
   @@index([storeId, phone])
   @@index([storeId, optInStatus])
@@ -1627,21 +1634,31 @@ model StoreBillingCard {
   @@map("store_billing_cards")
 }
 
-/// TENANT: Llaves API configuradas por la tienda (secreto almacenado solo como keyHash SHA-256).
+enum StoreApiKeyType {
+  secret
+  publishable
+}
+
+/// TENANT: Llaves API configuradas por la tienda (sk_live_ solo keyHash SHA-256; pk_live_ recuperable con allowedOrigins).
 model StoreApiKey {
-  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId       String
-  name          String
-  prefix        String    @default("sk_live_")
-  secretPreview String
-  keyHash       String    @default("")
-  scope         String    @default("Lectura y escritura")
-  lastUsedAt    DateTime? @db.Timestamptz(6)
-  active        Boolean   @default(true)
-  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
-  store         Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  id             String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId        String
+  keyType        StoreApiKeyType @default(secret)
+  name           String
+  prefix         String          @default("sk_live_")
+  secretPreview  String
+  publicKey      String?
+  keyHash        String          @default("")
+  allowedOrigins String[]        @default([])
+  scope          String          @default("Lectura y escritura")
+  lastUsedAt     DateTime?       @db.Timestamptz(6)
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  store          Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
+  @@index([keyType, active])
+  @@index([keyHash])
   @@map("store_api_keys")
 }
 
@@ -1935,4 +1952,114 @@ model StoreDomain {
   @@index([storeId, tipo])
   @@map("store_domains")
 }
+
+enum CustomerOtpChannel {
+  whatsapp
+  email
+}
+
+/// GLOBAL (identidad única de comprador final; acceso exclusivo backend).
+model CustomerAccount {
+  id              String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  phone           String?             @unique
+  phoneVerifiedAt DateTime?           @db.Timestamptz(6)
+  emailNormalized String?             @unique
+  emailVerifiedAt DateTime?           @db.Timestamptz(6)
+  googleSub       String?             @unique
+  fullName        String              @default("")
+  avatarUrl       String?
+  createdAt       DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  addresses       CustomerAddress[]
+  sessions        CustomerSession[]
+  storeCustomers  StoreCustomer[]
+  oauthCodes      CustomerOAuthCode[]
+
+  @@map("customer_accounts")
+}
+
+/// GLOBAL (vía CustomerAccount; acceso exclusivo backend).
+model CustomerAddress {
+  id                String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  customerAccountId String
+  label             String          @default("Casa")
+  recipientName     String          @default("")
+  phone             String          @default("")
+  country           String          @default("Perú")
+  department        String          @default("")
+  province          String          @default("")
+  district          String          @default("")
+  addressLine       String
+  reference         String          @default("")
+  postalCode        String          @default("")
+  isDefault         Boolean         @default(false)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([customerAccountId, isDefault])
+  @@map("customer_addresses")
+}
+
+/// TENANT (contexto de solicitud OTP para comprador; acceso exclusivo backend).
+model CustomerOtpChallenge {
+  id          String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId     String
+  channel     CustomerOtpChannel
+  destination String
+  codeHash    String
+  attempts    Int                @default(0)
+  maxAttempts Int                @default(5)
+  expiresAt   DateTime           @db.Timestamptz(6)
+  consumedAt  DateTime?          @db.Timestamptz(6)
+  ipHash      String?
+  createdAt   DateTime           @default(now()) @db.Timestamptz(6)
+  store       Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, destination, createdAt])
+  @@index([expiresAt])
+  @@map("customer_otp_challenges")
+}
+
+/// TENANT + COMPRADOR (refresh tokens rotables para storefront headless; acceso exclusivo backend).
+model CustomerSession {
+  id                String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  tokenHash         String          @unique
+  customerAccountId String
+  storeId           String
+  expiresAt         DateTime        @db.Timestamptz(6)
+  revokedAt         DateTime?       @db.Timestamptz(6)
+  userAgent         String?
+  ipHash            String?
+  createdAt         DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  customerAccount   CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+  store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([customerAccountId, storeId])
+  @@index([storeId, expiresAt])
+  @@map("customer_sessions")
+}
+
+/// TENANT + COMPRADOR (Authorization Code + PKCE de un solo uso para "Continuar con Lidini"; acceso exclusivo backend).
+model CustomerOAuthCode {
+  id                  String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  codeHash            String          @unique
+  storeId             String
+  customerAccountId   String
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String          @default("S256")
+  scope               String          @default("profile addresses orders")
+  expiresAt           DateTime        @db.Timestamptz(6)
+  usedAt              DateTime?       @db.Timestamptz(6)
+  createdAt           DateTime        @default(now()) @db.Timestamptz(6)
+  store               Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customerAccount     CustomerAccount @relation(fields: [customerAccountId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@index([expiresAt])
+  @@map("customer_oauth_codes")
+}
+
 

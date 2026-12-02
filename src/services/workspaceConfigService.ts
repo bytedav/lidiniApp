@@ -340,7 +340,10 @@ export interface BusinessApiKeyItem {
   prefix: string;
   secretPreview: string;
   rawKey?: string;
-  scope: 'Lectura y escritura' | 'Solo lectura' | 'Webhooks y pedidos';
+  keyType: 'secret' | 'publishable';
+  publicKey?: string | null;
+  allowedOrigins?: string[];
+  scope: 'Lectura y escritura' | 'Solo lectura' | 'Webhooks y pedidos' | 'Storefront público';
   createdAt: string;
   lastUsedAt: string;
   active: boolean;
@@ -1550,11 +1553,16 @@ function executeWorkspaceBackendSync(cleanSlug: string): void {
     const apiKeysPayload = (latest.business.apiKeys || []).map((ak) => {
       const rawKey = transientRawApiKeysById.get(ak.id);
       if (rawKey) rawKeyIdsUsed.push(ak.id);
+      const isPub =
+        ak.keyType === 'publishable' || String(ak.prefix || '').startsWith('pk_live_');
       return {
         id: ak.id,
         name: ak.name,
         prefix: ak.prefix,
         secretPreview: ak.secretPreview,
+        keyType: isPub ? 'publishable' : 'secret',
+        ...(isPub && ak.publicKey ? { publicKey: ak.publicKey } : {}),
+        ...(isPub ? { allowedOrigins: Array.isArray(ak.allowedOrigins) ? ak.allowedOrigins : [] } : {}),
         ...(rawKey ? { rawKey } : {}),
         scope: ak.scope,
         active: ak.active,
@@ -2587,20 +2595,38 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     : current.business.billingCards;
 
   const apiKeys: BusinessApiKeyItem[] = Array.isArray(settings.apiKeys)
-    ? settings.apiKeys.map((ak) => ({
-        id: ak.id,
-        name: ak.name,
-        prefix: ak.prefix,
-        secretPreview: ak.secretPreview,
-        scope:
-          ak.scope === 'Solo lectura' || ak.scope === 'Webhooks y pedidos'
-            ? ak.scope
-            : 'Lectura y escritura',
-        createdAt: ak.createdAt ? new Date(ak.createdAt).toLocaleDateString('es-PE') : '',
-        lastUsedAt: ak.lastUsedAt ? new Date(ak.lastUsedAt).toLocaleDateString('es-PE') : 'Sin uso aún',
-        active: Boolean(ak.active),
-      }))
-    : current.business.apiKeys;
+    ? settings.apiKeys.map((ak) => {
+        const isPub =
+          ak.keyType === 'publishable' || String(ak.prefix || '').startsWith('pk_live_');
+        return {
+          id: ak.id,
+          name: ak.name,
+          prefix: ak.prefix,
+          secretPreview: ak.secretPreview,
+          keyType: isPub ? 'publishable' : 'secret',
+          publicKey: isPub ? (ak.publicKey ?? null) : null,
+          allowedOrigins: isPub && Array.isArray(ak.allowedOrigins) ? ak.allowedOrigins : [],
+          scope:
+            ak.scope === 'Solo lectura' ||
+            ak.scope === 'Webhooks y pedidos' ||
+            ak.scope === 'Storefront público'
+              ? ak.scope
+              : isPub
+                ? 'Storefront público'
+                : 'Lectura y escritura',
+          createdAt: ak.createdAt ? new Date(ak.createdAt).toLocaleDateString('es-PE') : '',
+          lastUsedAt: ak.lastUsedAt ? new Date(ak.lastUsedAt).toLocaleDateString('es-PE') : 'Sin uso aún',
+          active: Boolean(ak.active),
+        };
+      })
+    : current.business.apiKeys.map((ak) => ({
+        ...ak,
+        keyType:
+          ak.keyType === 'publishable' || String(ak.prefix || '').startsWith('pk_live_')
+            ? 'publishable'
+            : 'secret',
+        allowedOrigins: Array.isArray(ak.allowedOrigins) ? ak.allowedOrigins : [],
+      }));
 
   const hydratedDomains = resolveDomainsFromSettings(
     slug,

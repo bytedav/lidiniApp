@@ -81,6 +81,8 @@ import {
   createHostResolutionMiddleware,
   startCustomDomainVerificationMonitor,
 } from './server/modules/domains';
+import { createStorefrontApiRouter } from './server/modules/storefront_api';
+import { createMcpRouter } from './server/modules/mcp';
 
 const runtimeNodeEnv = process.env.NODE_ENV;
 const runtimePort = process.env.PORT;
@@ -191,6 +193,10 @@ const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process
 
 // CORS middleware para soporte completo en iframe y orígenes externos
 app.use((req, res, next) => {
+  // Storefront API v1 maneja su propia política CORS dinámica estricta por llave pública pk_live_
+  if (req.path.startsWith('/api/storefront/v1')) {
+    return next();
+  }
   const origin = req.headers.origin;
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -660,6 +666,15 @@ app.use(
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchPublicStorefrontBySlug,
+  })
+);
+app.use(createStorefrontApiRouter({ prisma }));
+app.use(
+  createMcpRouter({
+    prisma,
+    getVerifiedAuth,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended,
   })
 );
 

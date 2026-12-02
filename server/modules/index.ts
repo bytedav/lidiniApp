@@ -14,6 +14,8 @@ import { adminSaasModule } from './admin_saas';
 import { authModule } from './auth';
 import { mediaR2Module } from './media_r2';
 import { storeSettingsModule } from './store_settings';
+import { storefrontApiModule } from './storefront_api';
+import { mcpModule } from './mcp';
 
 let initialized = false;
 
@@ -37,6 +39,8 @@ export function registerAllPlatformModules() {
     moduleRegistry.register(adminSaasModule);
     moduleRegistry.register(mediaR2Module);
     moduleRegistry.register(storeSettingsModule);
+    moduleRegistry.register(storefrontApiModule);
+    moduleRegistry.register(mcpModule);
 
     domainEventBus.subscribe('order.created', (p) => {
       publishStoreInvalidate(p.storeId, ['orders', 'contacts'], p.orderId);
@@ -72,6 +76,7 @@ export {
   catalogModule,
   chatbotModule,
   crmModule,
+  mcpModule,
   mediaR2Module,
   miWebModule,
   ordersModule,
@@ -80,4 +85,5 @@ export {
   reportsModule,
   shippingPaymentsModule,
   storeSettingsModule,
+  storefrontApiModule,
 };

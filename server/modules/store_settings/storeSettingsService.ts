@@ -447,6 +447,48 @@ function filterActiveStoreIntegrations(integrations: any): any[] {
   });
 }
 
+export function normalizeAllowedOriginUrl(raw: unknown): string | null {
+  const s = String(raw || '').trim();
+  if (!s || s === '*' || s.includes('*')) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (u.protocol === 'http:') {
+      const host = u.hostname.toLowerCase();
+      const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      if (!isLocal) return null;
+    }
+    return u.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAllowedOriginsList(rawList: unknown): string[] {
+  if (!Array.isArray(rawList)) return [];
+  return Array.from(
+    new Set(
+      rawList
+        .map((item) => normalizeAllowedOriginUrl(item))
+        .filter((v): v is string => Boolean(v))
+    )
+  ).slice(0, 30);
+}
+
+function sanitizeApiKeysForRead(rawKeys: any): any[] {
+  if (!Array.isArray(rawKeys)) return [];
+  return rawKeys.map((ak: any) => {
+    const isPublishable =
+      ak?.keyType === 'publishable' || String(ak?.prefix || '').startsWith('pk_live_');
+    return {
+      ...ak,
+      keyType: isPublishable ? 'publishable' : 'secret',
+      publicKey: isPublishable ? (ak?.publicKey || null) : null,
+      allowedOrigins: isPublishable ? normalizeAllowedOriginsList(ak?.allowedOrigins) : [],
+    };
+  });
+}
+
 const PLACEHOLDER_OWNER_EMAIL = 'contacto@lidini.com';
 const GENERIC_OWNER_NAMES = new Set(['mi tienda', 'administrador', 'propietario', '']);
 
@@ -698,7 +740,7 @@ export function mapSqlRowToFullStore(r: any) {
     members: normalizeWorkspaceMembersForRead(r.members, r.store, r.ownerUser),
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
-    apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
+    apiKeys: sanitizeApiKeysForRead(r.apiKeys),
     integrations: filterActiveStoreIntegrations(r.integrations),
     domains: Array.isArray(r.domains) ? r.domains : [],
   };
@@ -780,6 +822,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
           }
         : null,
       members: normalizeWorkspaceMembersForRead((fallbackStore as any).members, fallbackStore, ownerUser),
+      apiKeys: sanitizeApiKeysForRead((fallbackStore as any).apiKeys),
       integrations: filterActiveStoreIntegrations((fallbackStore as any).integrations),
     };
     primeFullStoreCache(result, key);
@@ -897,7 +940,7 @@ export async function fetchStoreSectionsBySlug(
         );
         partial.mayaNumbers = Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [];
         partial.billingCards = Array.isArray(r.billingCards) ? r.billingCards : [];
-        partial.apiKeys = Array.isArray(r.apiKeys) ? r.apiKeys : [];
+        partial.apiKeys = sanitizeApiKeysForRead(r.apiKeys);
         partial.integrations = filterActiveStoreIntegrations(r.integrations);
       }
 
@@ -1000,7 +1043,7 @@ export async function fetchStoreSectionsBySlug(
         partial.members = normalizeWorkspaceMembersForRead(safeFb.members, safeFb, ownerUser);
         partial.mayaNumbers = Array.isArray(safeFb.mayaNumbers) ? safeFb.mayaNumbers : [];
         partial.billingCards = Array.isArray(safeFb.billingCards) ? safeFb.billingCards : [];
-        partial.apiKeys = Array.isArray(safeFb.apiKeys) ? safeFb.apiKeys : [];
+        partial.apiKeys = sanitizeApiKeysForRead(safeFb.apiKeys);
         partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
       }
 
@@ -1795,25 +1838,58 @@ export async function saveStoreWorkspaceSettings(params: {
     ? payload.apiKeys
         .map((ak: any) => {
           const rawSecret = String(ak?.rawKey || ak?.secret || ak?.key || '').trim();
-          const keyHash = rawSecret
-            ? createHash('sha256').update(rawSecret).digest('hex')
+          const candidatePub =
+            typeof ak?.publicKey === 'string' && ak.publicKey.trim().startsWith('pk_live_')
+              ? ak.publicKey.trim()
+              : '';
+          const isPublishable =
+            ak?.keyType === 'publishable' ||
+            rawSecret.startsWith('pk_live_') ||
+            String(ak?.prefix || ak?.keyPrefix || '').startsWith('pk_live_') ||
+            Boolean(candidatePub);
+          const keyType: 'secret' | 'publishable' = isPublishable ? 'publishable' : 'secret';
+          const effectiveRawForHash =
+            rawSecret || (isPublishable && candidatePub ? candidatePub : '');
+          const keyHash = effectiveRawForHash
+            ? createHash('sha256').update(effectiveRawForHash).digest('hex')
             : '';
-          const derivedPrefix = rawSecret
-            ? rawSecret.slice(0, 12)
-            : String(ak?.prefix || ak?.keyPrefix || 'sk_live_').trim().slice(0, 20);
-          const derivedPreview = rawSecret
-            ? `${rawSecret.slice(0, 10)}...${rawSecret.slice(-4)}`
+          const derivedPrefix = effectiveRawForHash
+            ? effectiveRawForHash.slice(0, 12)
+            : String(ak?.prefix || ak?.keyPrefix || (isPublishable ? 'pk_live_' : 'sk_live_'))
+                .trim()
+                .slice(0, 20);
+          const derivedPreview = effectiveRawForHash
+            ? `${effectiveRawForHash.slice(0, 10)}...${effectiveRawForHash.slice(-4)}`
             : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
+          const publicKey =
+            keyType === 'publishable'
+              ? rawSecret.startsWith('pk_live_')
+                ? rawSecret
+                : candidatePub || undefined
+              : null;
+          const allowedOrigins =
+            keyType === 'publishable'
+              ? ak?.allowedOrigins !== undefined
+                ? normalizeAllowedOriginsList(ak.allowedOrigins)
+                : undefined
+              : [];
           const parsedLastUsed = ak?.lastUsedAt ? new Date(ak.lastUsedAt) : null;
           const validLastUsed =
             parsedLastUsed && !Number.isNaN(parsedLastUsed.getTime()) ? parsedLastUsed : null;
           return {
             id: typeof ak?.id === 'string' && ak.id.trim() ? ak.id.trim() : undefined,
-            name: String(ak?.name || 'API Key').trim().slice(0, 80),
-            prefix: derivedPrefix || 'sk_live_',
+            name: String(ak?.name || (isPublishable ? 'Storefront Headless' : 'API Key')).trim().slice(0, 80),
+            prefix: derivedPrefix || (isPublishable ? 'pk_live_' : 'sk_live_'),
             secretPreview: derivedPreview,
             keyHash,
-            scope: String(ak?.scope || 'Lectura y escritura').trim().slice(0, 60),
+            keyType,
+            ...(publicKey !== undefined ? { publicKey } : {}),
+            ...(allowedOrigins !== undefined ? { allowedOrigins } : {}),
+            scope: String(
+              ak?.scope || (isPublishable ? 'Storefront público' : 'Lectura y escritura')
+            )
+              .trim()
+              .slice(0, 60),
             active: ak?.active !== undefined ? Boolean(ak.active) : ak?.isActive !== false,
             lastUsedAt: validLastUsed,
           };

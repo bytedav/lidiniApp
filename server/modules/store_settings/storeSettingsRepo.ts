@@ -541,6 +541,9 @@ const STORE_WORKSPACE_SQL = `
         'name', ak.name,
         'prefix', ak.prefix,
         'secretPreview', ak."secretPreview",
+        'keyType', ak."keyType"::text,
+        'publicKey', CASE WHEN ak."keyType" = 'publishable' THEN ak."publicKey" ELSE NULL END,
+        'allowedOrigins', CASE WHEN ak."keyType" = 'publishable' THEN COALESCE(ak."allowedOrigins", ARRAY[]::TEXT[]) ELSE ARRAY[]::TEXT[] END,
         'scope', ak.scope,
         'active', ak.active,
         'lastUsedAt', CASE WHEN ak."lastUsedAt" IS NOT NULL THEN to_char(ak."lastUsedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
@@ -1223,6 +1226,9 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           name: true,
           prefix: true,
           secretPreview: true,
+          keyType: true,
+          publicKey: true,
+          allowedOrigins: true,
           scope: true,
           active: true,
           lastUsedAt: true,
@@ -1372,6 +1378,9 @@ export async function findStoreSectionsBySlugPrismaFallback(
         name: true,
         prefix: true,
         secretPreview: true,
+        keyType: true,
+        publicKey: true,
+        allowedOrigins: true,
         scope: true,
         active: true,
         lastUsedAt: true,
@@ -1567,6 +1576,9 @@ export async function saveWorkspaceSettingsInRepo(
       prefix: string;
       secretPreview: string;
       keyHash: string;
+      keyType?: 'secret' | 'publishable';
+      publicKey?: string | null;
+      allowedOrigins?: string[];
       scope: string;
       active: boolean;
       lastUsedAt?: Date | null;
@@ -1664,7 +1676,13 @@ export async function saveWorkspaceSettingsInRepo(
             params.apiKeys !== undefined
               ? tx.storeApiKey.findMany({
                   where: { storeId: params.storeId },
-                  select: { id: true, keyHash: true },
+                  select: {
+                    id: true,
+                    keyHash: true,
+                    keyType: true,
+                    publicKey: true,
+                    allowedOrigins: true,
+                  },
                 })
               : Promise.resolve([]),
             hasStorePatch
@@ -1861,13 +1879,30 @@ export async function saveWorkspaceSettingsInRepo(
     }
 
     if (params.apiKeys !== undefined) {
-      const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
+      const existingById = new Map(existingKeys.map((k) => [k.id, k]));
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       if (params.apiKeys.length > 0) {
         const toInsert = params.apiKeys
           .map((ak) => {
-            const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || '' : '');
+            const prev = ak.id ? existingById.get(ak.id) : undefined;
+            const resolvedHash = ak.keyHash || prev?.keyHash || '';
             if (!resolvedHash && !ak.secretPreview) return null;
+            const resolvedKeyType: 'secret' | 'publishable' =
+              ak.keyType === 'publishable' ||
+              prev?.keyType === 'publishable' ||
+              String(ak.prefix || '').startsWith('pk_live_')
+                ? 'publishable'
+                : 'secret';
+            const resolvedPublicKey =
+              resolvedKeyType === 'publishable'
+                ? ak.publicKey ?? prev?.publicKey ?? null
+                : null;
+            const resolvedAllowedOrigins =
+              resolvedKeyType === 'publishable'
+                ? ak.allowedOrigins !== undefined
+                  ? ak.allowedOrigins
+                  : prev?.allowedOrigins || []
+                : [];
             return {
               ...(ak.id ? { id: ak.id } : {}),
               storeId: params.storeId,
@@ -1875,6 +1910,9 @@ export async function saveWorkspaceSettingsInRepo(
               prefix: ak.prefix,
               secretPreview: ak.secretPreview,
               keyHash: resolvedHash,
+              keyType: resolvedKeyType,
+              publicKey: resolvedPublicKey,
+              allowedOrigins: resolvedAllowedOrigins,
               scope: ak.scope,
               active: ak.active,
               lastUsedAt: ak.lastUsedAt ?? null,

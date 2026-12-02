@@ -1295,6 +1295,29 @@ function disconnectStoreSubscribers(storeId) {
 function hasDatabaseUrl() {
   return Boolean(process.env.DATABASE_URL);
 }
+var REMOVED_PRODUCT_BADGES = /* @__PURE__ */ new Set([
+  "combo",
+  "vegano",
+  "vegana",
+  "vegetariano",
+  "vegetariana",
+  "sin gluten",
+  "sin lactosa",
+  "sin azucar",
+  "picante",
+  "organico",
+  "organica",
+  "artesanal",
+  "congelado",
+  "congelada"
+]);
+function normalizeBadgeKey(raw) {
+  return raw.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function sanitizeProductBadges(badges) {
+  if (!Array.isArray(badges)) return [];
+  return badges.map((b) => String(b || "").trim()).filter((b) => b.length > 0 && !REMOVED_PRODUCT_BADGES.has(normalizeBadgeKey(b)));
+}
 async function findProductForDeleteInRepo(prisma2, productId) {
   return prisma2.product.findUnique({
     where: { id: productId },
@@ -2097,7 +2120,7 @@ async function findPaginatedCatalogProductsInRepo(prisma2, storeId, opts) {
         manageStock: pr.manageStock ?? false,
         previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
         isFeatured: Boolean(pr.isFeatured),
-        badges: Array.isArray(pr.badges) ? pr.badges : [],
+        badges: sanitizeProductBadges(pr.badges),
         isArchived: Boolean(pr.isArchived),
         weight: pr.weight || null,
         depth: pr.depth || null,
@@ -2213,7 +2236,7 @@ async function syncCatalogProduct(deps, params) {
       manageStock: tracksStock ? product.manageStock ?? false : false,
       previousPrice: isPromo && product.previousPrice !== void 0 && product.previousPrice !== null && Number.isFinite(Number(product.previousPrice)) ? Number(product.previousPrice) : null,
       isFeatured: Boolean(product.isFeatured),
-      badges: product.badges || [],
+      badges: sanitizeProductBadges(product.badges),
       isArchived: product.isArchived ?? false,
       weight: product.weight || null,
       depth: product.depth || null,
@@ -2514,7 +2537,7 @@ function buildBulkProductArrays(list, catIdByName) {
       isPromo && p.previousPrice !== void 0 && p.previousPrice !== null && Number.isFinite(Number(p.previousPrice)) ? Number(p.previousPrice) : null
     );
     featFlags.push(Boolean(p.isFeatured));
-    badgesJson.push(JSON.stringify(Array.isArray(p.badges) ? p.badges : []));
+    badgesJson.push(JSON.stringify(sanitizeProductBadges(p.badges)));
     archFlags.push(p.isArchived ?? false);
     weights.push(p.weight || null);
     depths.push(p.depth || null);
@@ -3519,6 +3542,13 @@ var catalogModule = {
   subscribesTo: {}
 };
 
+// server/modules/domains/domainsRouter.ts
+import express2 from "express";
+import { z as z2 } from "zod";
+
+// server/modules/domains/domainsService.ts
+import { LRUCache as LRUCache2 } from "lru-cache";
+
 // lib/reserved.ts
 var LIDINI_ROOT_DOMAIN = "lidini.com";
 var RESERVED = /* @__PURE__ */ new Set([
@@ -3825,243 +3855,263 @@ function resolvePrimaryStoreLinkFromDomainRows(slug, rows, rootDomain = LIDINI_R
 }
 
 // server/modules/shipping_payments/shippingPaymentsRepo.ts
+var shippingPaymentWriteQueueByStoreId = /* @__PURE__ */ new Map();
+function enqueueShippingPaymentWrite(storeId, task) {
+  const previous = shippingPaymentWriteQueueByStoreId.get(storeId) || Promise.resolve();
+  const next = previous.catch(() => void 0).then(task);
+  const cleanup = next.finally(() => {
+    if (shippingPaymentWriteQueueByStoreId.get(storeId) === cleanup) {
+      shippingPaymentWriteQueueByStoreId.delete(storeId);
+    }
+  });
+  shippingPaymentWriteQueueByStoreId.set(storeId, cleanup);
+  return next;
+}
 async function upsertBusinessHoursBatch(prisma2, batch) {
-  await prisma2.$executeRawUnsafe(
-    `WITH ds AS (
-       INSERT INTO "day_schedules" ("id", "storeId", "day", "mode")
-       SELECT v.id, $1, v.day::"DayOfWeek", v.mode::"DayScheduleMode"
-       FROM unnest($2::text[], $3::text[], $4::text[]) AS v(id, day, mode)
-       ON CONFLICT ("storeId", "day") DO UPDATE SET "mode" = EXCLUDED."mode"
-       RETURNING "id", "day"::text AS "day", "mode"::text AS "mode"
-     ),
-     del_tr AS (
-       DELETE FROM "time_ranges" tr
-       USING ds
-       WHERE tr."scheduleId" = ds."id"
-     )
-     INSERT INTO "time_ranges" ("id", "scheduleId", "open", "close")
-     SELECT r.id, ds."id", r.open, r.close
-     FROM unnest($5::text[], $6::text[], $7::text[], $8::text[]) AS r(id, day, open, close)
-     JOIN ds ON ds."day" = r.day AND ds."mode" = 'con_horarios'`,
-    batch.storeId,
-    batch.schedIds,
-    batch.schedDays,
-    batch.schedModes,
-    batch.trIds,
-    batch.trDays,
-    batch.trOpens,
-    batch.trCloses
-  );
+  return enqueueShippingPaymentWrite(batch.storeId, async () => {
+    await prisma2.$executeRawUnsafe(
+      `WITH ds AS (
+         INSERT INTO "day_schedules" ("id", "storeId", "day", "mode")
+         SELECT v.id, $1, v.day::"DayOfWeek", v.mode::"DayScheduleMode"
+         FROM unnest($2::text[], $3::text[], $4::text[]) AS v(id, day, mode)
+         ON CONFLICT ("storeId", "day") DO UPDATE SET "mode" = EXCLUDED."mode"
+         RETURNING "id", "day"::text AS "day", "mode"::text AS "mode"
+       ),
+       del_tr AS (
+         DELETE FROM "time_ranges" tr
+         USING ds
+         WHERE tr."scheduleId" = ds."id"
+       )
+       INSERT INTO "time_ranges" ("id", "scheduleId", "open", "close")
+       SELECT r.id, ds."id", r.open, r.close
+       FROM unnest($5::text[], $6::text[], $7::text[], $8::text[]) AS r(id, day, open, close)
+       JOIN ds ON ds."day" = r.day AND ds."mode" = 'con_horarios'`,
+      batch.storeId,
+      batch.schedIds,
+      batch.schedDays,
+      batch.schedModes,
+      batch.trIds,
+      batch.trDays,
+      batch.trOpens,
+      batch.trCloses
+    );
+  });
 }
 async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds, candidateDtIds, buildZones) {
-  return prisma2.$transaction(async (tx) => {
-    const collidingZones = candidateZoneIds.length ? await tx.shippingZone.findMany({
-      where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
-      select: { id: true }
-    }) : [];
-    const badZoneIds = new Set(collidingZones.map((z19) => z19.id));
-    const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
-      where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
-      select: { id: true }
-    }) : [];
-    const badDtIds = new Set(collidingDts.map((dt) => dt.id));
-    await tx.shippingZone.deleteMany({ where: { storeId } });
-    const zones = buildZones(badZoneIds, badDtIds);
-    if (zones.length === 0) return zones;
-    const zoneRows = zones.map((z19) => ({
-      id: z19.id,
-      storeId,
-      name: z19.name,
-      isActive: z19.isActive,
-      regions: z19.regions,
-      sortOrder: z19.sortOrder
-    }));
-    const dtRows = [];
-    const spRows = [];
-    const phRows = [];
-    const slotRows = [];
-    for (const z19 of zones) {
-      for (const dt of z19.deliveryTypes) {
-        dtRows.push({
-          id: dt.id,
-          zoneId: z19.id,
-          template: dt.template,
-          customName: dt.customName,
-          isReady: dt.isReady,
-          costMode: dt.costMode,
-          fixedCost: dt.fixedCost,
-          minCost: dt.minCost,
-          maxCost: dt.maxCost,
-          freeShippingFrom: dt.freeShippingFrom,
-          carrierReference: dt.carrierReference,
-          deliveryDaysMode: dt.deliveryDaysMode,
-          otherSchedulesNote: dt.otherSchedulesNote,
-          pickupPointName: dt.pickupPointName,
-          pickupAddress: dt.pickupAddress,
-          pickupMapsUrl: dt.pickupMapsUrl,
-          pickupReadyValue: dt.pickupReadyValue,
-          pickupReadyUnit: dt.pickupReadyUnit,
-          pickupCutoffTime: dt.pickupCutoffTime,
-          pickupPromiseText: dt.pickupPromiseText,
-          pickupPromiseAuto: dt.pickupPromiseAuto,
-          paymentAhead: dt.paymentAhead,
-          paymentOnDelivery: dt.paymentOnDelivery,
-          allowPartialPayments: dt.allowPartialPayments,
-          partialPaymentUnit: dt.partialPaymentUnit,
-          partialPaymentMin: dt.partialPaymentMin,
-          requiredFields: dt.requiredFields,
-          customGuideField: dt.customGuideField,
-          additionalRules: dt.additionalRules,
-          sortOrder: dt.sortOrder
-        });
-        for (const sp of dt.schedules) {
-          spRows.push({
-            id: sp.id,
-            deliveryTypeId: dt.id,
-            from: sp.from,
-            to: sp.to,
-            promise: sp.promise,
-            sortOrder: sp.sortOrder
+  return enqueueShippingPaymentWrite(
+    storeId,
+    () => prisma2.$transaction(async (tx) => {
+      const collidingZones = candidateZoneIds.length ? await tx.shippingZone.findMany({
+        where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
+        select: { id: true }
+      }) : [];
+      const badZoneIds = new Set(collidingZones.map((z19) => z19.id));
+      const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
+        where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
+        select: { id: true }
+      }) : [];
+      const badDtIds = new Set(collidingDts.map((dt) => dt.id));
+      await tx.shippingZone.deleteMany({ where: { storeId } });
+      const zones = buildZones(badZoneIds, badDtIds);
+      if (zones.length === 0) return zones;
+      const zoneRows = zones.map((z19) => ({
+        id: z19.id,
+        storeId,
+        name: z19.name,
+        isActive: z19.isActive,
+        regions: z19.regions,
+        sortOrder: z19.sortOrder
+      }));
+      const dtRows = [];
+      const spRows = [];
+      const phRows = [];
+      const slotRows = [];
+      for (const z19 of zones) {
+        for (const dt of z19.deliveryTypes) {
+          dtRows.push({
+            id: dt.id,
+            zoneId: z19.id,
+            template: dt.template,
+            customName: dt.customName,
+            isReady: dt.isReady,
+            costMode: dt.costMode,
+            fixedCost: dt.fixedCost,
+            minCost: dt.minCost,
+            maxCost: dt.maxCost,
+            freeShippingFrom: dt.freeShippingFrom,
+            carrierReference: dt.carrierReference,
+            deliveryDaysMode: dt.deliveryDaysMode,
+            otherSchedulesNote: dt.otherSchedulesNote,
+            pickupPointName: dt.pickupPointName,
+            pickupAddress: dt.pickupAddress,
+            pickupMapsUrl: dt.pickupMapsUrl,
+            pickupReadyValue: dt.pickupReadyValue,
+            pickupReadyUnit: dt.pickupReadyUnit,
+            pickupCutoffTime: dt.pickupCutoffTime,
+            pickupPromiseText: dt.pickupPromiseText,
+            pickupPromiseAuto: dt.pickupPromiseAuto,
+            paymentAhead: dt.paymentAhead,
+            paymentOnDelivery: dt.paymentOnDelivery,
+            allowPartialPayments: dt.allowPartialPayments,
+            partialPaymentUnit: dt.partialPaymentUnit,
+            partialPaymentMin: dt.partialPaymentMin,
+            requiredFields: dt.requiredFields,
+            customGuideField: dt.customGuideField,
+            additionalRules: dt.additionalRules,
+            sortOrder: dt.sortOrder
           });
-        }
-        for (const ph of dt.pickupHours) {
-          const phId = globalThis.crypto.randomUUID();
-          phRows.push({
-            id: phId,
-            deliveryTypeId: dt.id,
-            day: ph.day,
-            isOpen: ph.isOpen,
-            sortOrder: ph.sortOrder
-          });
-          for (const sl of ph.slots) {
-            slotRows.push({
-              pickupDayId: phId,
-              open: sl.open,
-              close: sl.close,
-              sortOrder: sl.sortOrder
+          for (const sp of dt.schedules) {
+            spRows.push({
+              id: sp.id,
+              deliveryTypeId: dt.id,
+              from: sp.from,
+              to: sp.to,
+              promise: sp.promise,
+              sortOrder: sp.sortOrder
             });
+          }
+          for (const ph of dt.pickupHours) {
+            const phId = globalThis.crypto.randomUUID();
+            phRows.push({
+              id: phId,
+              deliveryTypeId: dt.id,
+              day: ph.day,
+              isOpen: ph.isOpen,
+              sortOrder: ph.sortOrder
+            });
+            for (const sl of ph.slots) {
+              slotRows.push({
+                pickupDayId: phId,
+                open: sl.open,
+                close: sl.close,
+                sortOrder: sl.sortOrder
+              });
+            }
           }
         }
       }
-    }
-    await tx.shippingZone.createMany({ data: zoneRows });
-    if (dtRows.length > 0) {
-      await tx.shippingDeliveryType.createMany({ data: dtRows });
-    }
-    if (spRows.length > 0) {
-      await tx.shippingSchedulePromise.createMany({ data: spRows });
-    }
-    if (phRows.length > 0) {
-      await tx.shippingPickupDaySchedule.createMany({ data: phRows });
-    }
-    if (slotRows.length > 0) {
-      await tx.shippingPickupTimeSlot.createMany({ data: slotRows });
-    }
-    return zones;
-  });
+      await tx.shippingZone.createMany({ data: zoneRows });
+      if (dtRows.length > 0) {
+        await tx.shippingDeliveryType.createMany({ data: dtRows });
+      }
+      if (spRows.length > 0) {
+        await tx.shippingSchedulePromise.createMany({ data: spRows });
+      }
+      if (phRows.length > 0) {
+        await tx.shippingPickupDaySchedule.createMany({ data: phRows });
+      }
+      if (slotRows.length > 0) {
+        await tx.shippingPickupTimeSlot.createMany({ data: slotRows });
+      }
+      return zones;
+    })
+  );
 }
 async function upsertStorePaymentConfigInTx(prisma2, params) {
   const { storeId, configData, rawManualMethods, buildMethods } = params;
-  return prisma2.$transaction(async (tx) => {
-    const [cred, prevCfg, relatedMethods] = await Promise.all([
-      tx.storeMercadoPagoCredential.findUnique({
-        where: { storeId },
-        select: {
-          status: true,
-          accountLabel: true,
-          connectedAt: true,
-          accessTokenEnc: true
-        }
-      }),
-      tx.storePaymentConfig.findUnique({
-        where: { storeId },
-        select: { qrImages: true }
-      }),
-      tx.storeManualPaymentMethod.findMany({
-        where: Array.isArray(rawManualMethods) && rawManualMethods.length > 0 ? {
-          OR: [
-            { storeId },
-            {
-              id: {
-                in: rawManualMethods.map((m) => String(m?.id || "").trim()).filter(Boolean)
+  return enqueueShippingPaymentWrite(
+    storeId,
+    () => prisma2.$transaction(async (tx) => {
+      const [cred, prevCfg, relatedMethods] = await Promise.all([
+        tx.storeMercadoPagoCredential.findUnique({
+          where: { storeId },
+          select: {
+            status: true,
+            accountLabel: true,
+            connectedAt: true,
+            accessTokenEnc: true
+          }
+        }),
+        tx.storePaymentConfig.findUnique({
+          where: { storeId },
+          select: { qrImages: true }
+        }),
+        tx.storeManualPaymentMethod.findMany({
+          where: Array.isArray(rawManualMethods) && rawManualMethods.length > 0 ? {
+            OR: [
+              { storeId },
+              {
+                id: {
+                  in: rawManualMethods.map((m) => String(m?.id || "").trim()).filter(Boolean)
+                }
               }
-            }
-          ]
-        } : { storeId },
-        select: { id: true, storeId: true, qrImages: true }
-      })
-    ]);
-    const hasActiveCred = Boolean(cred && cred.status === "active" && cred.accessTokenEnc);
-    const mercadoPagoConnected = hasActiveCred;
-    const mercadoPagoAccountLabel = hasActiveCred ? cred.accountLabel : "";
-    const mercadoPagoConnectedAt = hasActiveCred ? cred.connectedAt : null;
-    const onlinePaymentEnabled = hasActiveCred ? configData.requestedOnlinePaymentEnabled : false;
-    await tx.$executeRawUnsafe(`SELECT set_config('app.allow_mp_payment_sync', 'true', true)`);
-    const upsertedCfg = await tx.storePaymentConfig.upsert({
-      where: { storeId },
-      update: {
-        onlinePaymentEnabled,
-        mercadoPagoConnected,
-        mercadoPagoAccountLabel,
-        mercadoPagoConnectedAt,
-        qrAttachmentEnabled: configData.qrAttachmentEnabled,
-        qrImages: configData.qrImages,
-        notifyNewReceipts: configData.notifyNewReceipts,
-        notifyBuyerRejection: configData.notifyBuyerRejection
-      },
-      create: {
-        id: `paycfg_${storeId}`,
-        storeId,
-        onlinePaymentEnabled,
-        mercadoPagoConnected,
-        mercadoPagoAccountLabel,
-        mercadoPagoConnectedAt,
-        qrAttachmentEnabled: configData.qrAttachmentEnabled,
-        qrImages: configData.qrImages,
-        notifyNewReceipts: configData.notifyNewReceipts,
-        notifyBuyerRejection: configData.notifyBuyerRejection
+            ]
+          } : { storeId },
+          select: { id: true, storeId: true, qrImages: true }
+        })
+      ]);
+      const hasActiveCred = Boolean(cred && cred.status === "active" && cred.accessTokenEnc);
+      const mercadoPagoConnected = hasActiveCred;
+      const mercadoPagoAccountLabel = hasActiveCred ? cred.accountLabel : "";
+      const mercadoPagoConnectedAt = hasActiveCred ? cred.connectedAt : null;
+      const onlinePaymentEnabled = hasActiveCred ? configData.requestedOnlinePaymentEnabled : false;
+      await tx.$executeRawUnsafe(`SELECT set_config('app.allow_mp_payment_sync', 'true', true)`);
+      const upsertedCfg = await tx.storePaymentConfig.upsert({
+        where: { storeId },
+        update: {
+          onlinePaymentEnabled,
+          mercadoPagoConnected,
+          mercadoPagoAccountLabel,
+          mercadoPagoConnectedAt,
+          qrAttachmentEnabled: configData.qrAttachmentEnabled,
+          qrImages: configData.qrImages,
+          notifyNewReceipts: configData.notifyNewReceipts,
+          notifyBuyerRejection: configData.notifyBuyerRejection
+        },
+        create: {
+          id: `paycfg_${storeId}`,
+          storeId,
+          onlinePaymentEnabled,
+          mercadoPagoConnected,
+          mercadoPagoAccountLabel,
+          mercadoPagoConnectedAt,
+          qrAttachmentEnabled: configData.qrAttachmentEnabled,
+          qrImages: configData.qrImages,
+          notifyNewReceipts: configData.notifyNewReceipts,
+          notifyBuyerRejection: configData.notifyBuyerRejection
+        }
+      });
+      const badMethodIds = new Set(
+        relatedMethods.filter((m) => m.storeId !== storeId).map((m) => m.id)
+      );
+      const prevQrImages = [
+        ...prevCfg?.qrImages || [],
+        ...relatedMethods.filter((m) => m.storeId === storeId).flatMap((m) => m.qrImages || [])
+      ];
+      let savedMethods = [];
+      if (Array.isArray(rawManualMethods) && buildMethods) {
+        await tx.storeManualPaymentMethod.deleteMany({ where: { storeId } });
+        const rows = buildMethods(upsertedCfg.id, badMethodIds);
+        if (rows.length > 0) {
+          await tx.storeManualPaymentMethod.createMany({ data: rows });
+        }
+        savedMethods = rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          instructions: r.instructions,
+          category: r.category,
+          isActive: r.isActive,
+          qrAttachmentEnabled: r.qrAttachmentEnabled,
+          qrImages: r.qrImages
+        }));
       }
-    });
-    const badMethodIds = new Set(
-      relatedMethods.filter((m) => m.storeId !== storeId).map((m) => m.id)
-    );
-    const prevQrImages = [
-      ...prevCfg?.qrImages || [],
-      ...relatedMethods.filter((m) => m.storeId === storeId).flatMap((m) => m.qrImages || [])
-    ];
-    let savedMethods = [];
-    if (Array.isArray(rawManualMethods) && buildMethods) {
-      await tx.storeManualPaymentMethod.deleteMany({ where: { storeId } });
-      const rows = buildMethods(upsertedCfg.id, badMethodIds);
-      if (rows.length > 0) {
-        await tx.storeManualPaymentMethod.createMany({ data: rows });
-      }
-      savedMethods = rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        instructions: r.instructions,
-        category: r.category,
-        isActive: r.isActive,
-        qrAttachmentEnabled: r.qrAttachmentEnabled,
-        qrImages: r.qrImages
-      }));
-    }
-    return {
-      prevQrImages,
-      paymentConfig: {
-        id: upsertedCfg.id,
-        onlinePaymentEnabled,
-        mercadoPagoConnected,
-        mercadoPagoAccountLabel,
-        mercadoPagoConnectedAt: mercadoPagoConnectedAt ? mercadoPagoConnectedAt.toISOString() : null,
-        qrAttachmentEnabled: configData.qrAttachmentEnabled,
-        qrImages: configData.qrImages,
-        notifyNewReceipts: configData.notifyNewReceipts,
-        notifyBuyerRejection: configData.notifyBuyerRejection,
-        ...Array.isArray(rawManualMethods) ? { manualMethods: savedMethods } : {}
-      }
-    };
-  });
+      return {
+        prevQrImages,
+        paymentConfig: {
+          id: upsertedCfg.id,
+          onlinePaymentEnabled,
+          mercadoPagoConnected,
+          mercadoPagoAccountLabel,
+          mercadoPagoConnectedAt: mercadoPagoConnectedAt ? mercadoPagoConnectedAt.toISOString() : null,
+          qrAttachmentEnabled: configData.qrAttachmentEnabled,
+          qrImages: configData.qrImages,
+          notifyNewReceipts: configData.notifyNewReceipts,
+          notifyBuyerRejection: configData.notifyBuyerRejection,
+          ...Array.isArray(rawManualMethods) ? { manualMethods: savedMethods } : {}
+        }
+      };
+    })
+  );
 }
 async function fetchShippingAndPaymentsSummaryRecords(prisma2, storeId) {
   return Promise.all([
@@ -4352,7 +4402,6 @@ async function saveStoreBusinessHoursSchedule(prisma2, storeId, businessHoursSch
   const trDays = [];
   const trOpens = [];
   const trCloses = [];
-  const nowStamp = Date.now();
   for (const dayKey of ALL_DB_DAYS) {
     const s = incomingByDay.get(dayKey);
     const modeDb = !s ? "abierto_24h" : s.mode === "cerrado" ? "cerrado" : s.mode === "con-horarios" || s.mode === "con_horarios" ? "con_horarios" : "abierto_24h";
@@ -4360,10 +4409,8 @@ async function saveStoreBusinessHoursSchedule(prisma2, storeId, businessHoursSch
     schedDays.push(dayKey);
     schedModes.push(modeDb);
     if (modeDb === "con_horarios" && Array.isArray(s?.ranges)) {
-      s.ranges.forEach((r, idx) => {
-        trIds.push(
-          r.id || `tr_${nowStamp}_${dayKey}_${idx}_${Math.random().toString(36).slice(2, 6)}`
-        );
+      s.ranges.forEach((r) => {
+        trIds.push(globalThis.crypto.randomUUID());
         trDays.push(dayKey);
         trOpens.push(String(r.open || "09:00"));
         trCloses.push(String(r.close || "18:00"));
@@ -4399,18 +4446,28 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     candidateDtIds,
     (badZoneIds, badDtIds) => {
       const normalizedZones = [];
+      const usedZoneIds = /* @__PURE__ */ new Set();
+      const usedDtIds = /* @__PURE__ */ new Set();
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
         const z19 = rawZones[zIdx];
         if (!z19) continue;
         const rawZoneId = String(z19.id || "").trim();
-        const zoneId = rawZoneId && !badZoneIds.has(rawZoneId) ? rawZoneId : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
+        let zoneId = rawZoneId && !badZoneIds.has(rawZoneId) && !usedZoneIds.has(rawZoneId) ? rawZoneId : globalThis.crypto.randomUUID();
+        while (badZoneIds.has(zoneId) || usedZoneIds.has(zoneId)) {
+          zoneId = globalThis.crypto.randomUUID();
+        }
+        usedZoneIds.add(zoneId);
         const dts = Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
           if (!dt) continue;
           const rawDtId = String(dt.id || "").trim();
-          const dtId = rawDtId && !badDtIds.has(rawDtId) ? rawDtId : `${zoneId}_${rawDtId || globalThis.crypto.randomUUID()}`;
+          let dtId = rawDtId && !badDtIds.has(rawDtId) && !usedDtIds.has(rawDtId) ? rawDtId : globalThis.crypto.randomUUID();
+          while (badDtIds.has(dtId) || usedDtIds.has(dtId)) {
+            dtId = globalThis.crypto.randomUUID();
+          }
+          usedDtIds.add(dtId);
           const template = validTemplates.has(String(dt.template || "")) ? String(dt.template) : "personalizado";
           const isPickup = template === "recojo_tienda";
           const costMode = validCostModes.has(String(dt.costMode || "")) ? String(dt.costMode) : "fijo";
@@ -4525,22 +4582,29 @@ async function saveStorePaymentConfig(prisma2, storeId, paymentConfig) {
       notifyBuyerRejection: pc.notifyBuyerRejection !== void 0 ? Boolean(pc.notifyBuyerRejection) : true
     },
     rawManualMethods: rawMethods,
-    buildMethods: rawMethods ? (paymentConfigId, badMethodIds) => rawMethods.map((m, mIdx) => {
-      const rawId = String(m?.id || "").trim();
-      const methodId = rawId && !badMethodIds.has(rawId) ? rawId : `${storeId}_${rawId || globalThis.crypto.randomUUID()}`;
-      return {
-        id: methodId,
-        storeId,
-        paymentConfigId,
-        name: String(m?.name || "M\xE9todo de pago").trim() || "M\xE9todo de pago",
-        instructions: String(m?.instructions || ""),
-        category: String(m?.category || "Otro").trim() || "Otro",
-        isActive: m?.isActive !== false,
-        qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
-        qrImages: sanitizeQrList(m?.qrImages),
-        sortOrder: mIdx
-      };
-    }) : void 0
+    buildMethods: rawMethods ? (paymentConfigId, badMethodIds) => {
+      const usedMethodIds = /* @__PURE__ */ new Set();
+      return rawMethods.map((m, mIdx) => {
+        const rawId = String(m?.id || "").trim();
+        let methodId = rawId && !badMethodIds.has(rawId) && !usedMethodIds.has(rawId) ? rawId : globalThis.crypto.randomUUID();
+        while (badMethodIds.has(methodId) || usedMethodIds.has(methodId)) {
+          methodId = globalThis.crypto.randomUUID();
+        }
+        usedMethodIds.add(methodId);
+        return {
+          id: methodId,
+          storeId,
+          paymentConfigId,
+          name: String(m?.name || "M\xE9todo de pago").trim() || "M\xE9todo de pago",
+          instructions: String(m?.instructions || ""),
+          category: String(m?.category || "Otro").trim() || "Otro",
+          isActive: m?.isActive !== false,
+          qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
+          qrImages: sanitizeQrList(m?.qrImages),
+          sortOrder: mIdx
+        };
+      });
+    } : void 0
   });
   let removedPaymentQrUrls = [];
   if (txRes.prevQrImages.length > 0) {
@@ -4968,7 +5032,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     productType: String(p.productType || "Disponible:"),
     isAvailable: p.isAvailable !== false,
     isFeatured: Boolean(p.isFeatured),
-    badges: Array.isArray(p.badges) ? p.badges.map(String) : [],
+    badges: sanitizeProductBadges(p.badges),
     sku: p.sku ? String(p.sku) : null,
     barcode: p.barcode ? String(p.barcode) : null,
     weight: p.weight !== null && p.weight !== void 0 ? Number(p.weight) : null,
@@ -5282,63 +5346,6 @@ function generateOrderCode(businessName) {
   return `${letters}-${suffix}`;
 }
 
-// server/modules/store_settings/storeSettingsSchemas.ts
-import { z as z2 } from "zod";
-var updateStoreSettingsRequestSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  settings: z2.record(z2.string(), z2.any()),
-  originClientId: z2.string().max(120).optional()
-});
-var updateWorkspaceSettingsRequestSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  moduleMayoristas: z2.boolean().optional(),
-  moduleAsesores: z2.boolean().optional(),
-  currency: z2.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
-  country: z2.string().trim().min(1).max(80).optional(),
-  notifySoundEnabled: z2.boolean().optional(),
-  notifyEmailNewOrder: z2.boolean().optional(),
-  notifyEmailLowStock: z2.boolean().optional(),
-  notifyEmailDailySummary: z2.boolean().optional(),
-  notifyRecipientEmails: z2.array(z2.string()).optional(),
-  metricsConfigJson: z2.any().optional(),
-  members: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  mayaNumbers: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  billingCards: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  apiKeys: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  integrations: z2.array(z2.record(z2.string(), z2.any())).optional()
-});
-var markStoreNewsSeenRequestSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  seenAt: z2.string().optional().nullable()
-});
-var teamModulesPatchSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  sellerActive: z2.boolean().optional(),
-  showMiWebModule: z2.boolean().optional()
-});
-var createStoreInvitationSchema = z2.object({
-  email: z2.string().trim().email("Ingresa un correo electr\xF3nico v\xE1lido.").max(180),
-  role: z2.enum(["Admin", "Usuario"]).default("Admin")
-});
-var storeSettingsGetSummaryToolArgsSchema = z2.object({});
-var storeSettingsUpdateProfileToolArgsSchema = z2.object({
-  businessName: z2.string().trim().min(1).max(120).optional(),
-  description: z2.string().max(1e3).optional(),
-  category: z2.string().trim().min(1).max(80).optional(),
-  whatsappNumber: z2.string().trim().max(40).optional(),
-  address: z2.string().max(300).optional(),
-  highlightMessage: z2.string().max(300).optional(),
-  primaryColor: z2.string().trim().max(30).optional(),
-  isDarkMode: z2.boolean().optional(),
-  hideDecimals: z2.boolean().optional()
-});
-
-// server/modules/store_settings/storeSettingsService.ts
-import { createHash } from "node:crypto";
-
-// server/modules/domains/domainsService.ts
-import { LRUCache as LRUCache2 } from "lru-cache";
-
 // server/modules/domains/cloudflareClient.ts
 function getCloudflareConfig() {
   const apiToken = String(process.env.CLOUDFLARE_API_TOKEN || "").trim();
@@ -5584,6 +5591,7 @@ async function getStoreWithPlanForDomains(prisma2, storeId) {
         select: {
           planConfigId: true,
           planIsActive: true,
+          isCancelled: true,
           planExpiryDate: true,
           planConfig: {
             select: {
@@ -5713,6 +5721,14 @@ async function listPendingCustomDomainsInRepo(prisma2, limit = 15) {
     take: limit
   });
 }
+async function listStoreIdsWithCustomDomainsInRepo(prisma2) {
+  const rows = await prisma2.storeDomain.findMany({
+    where: { tipo: "personalizado" },
+    select: { storeId: true },
+    distinct: ["storeId"]
+  });
+  return rows.map((r) => r.storeId);
+}
 async function findActiveStoreByHostInRepo(prisma2, normalizedHost) {
   const domainRow = await prisma2.storeDomain.findFirst({
     where: {
@@ -5802,12 +5818,14 @@ function formatDomainDto(row) {
 function resolveStoreEntitlements(storeWithPlan) {
   const sub = storeWithPlan?.subscription;
   const isExpired = sub?.planExpiryDate != null && new Date(sub.planExpiryDate).getTime() < Date.now();
-  const isActive = Boolean(sub && sub.planIsActive !== false && !isExpired);
+  const isCancelled = Boolean(sub?.isCancelled);
+  const isActive = Boolean(sub && sub.planIsActive !== false && !isCancelled && !isExpired);
   const rawPlanKey = isActive ? String(sub?.planConfig?.planKey || sub?.planConfigId || "gratuito").trim().toLowerCase() : "gratuito";
-  const dbCustomLimit = Number(sub?.planConfig?.customDomainLimit ?? 0);
+  const dbCustomLimit = sub?.planConfig?.customDomainLimit;
+  const hasDbCustomLimit = dbCustomLimit !== void 0 && dbCustomLimit !== null;
   const isPremium = rawPlanKey.includes("premium") || rawPlanKey.includes("empresarial") || rawPlanKey.includes("enterprise");
-  const isComercial = rawPlanKey.includes("comercial") || rawPlanKey.includes("crecimiento") || rawPlanKey.includes("pro");
-  const customDomainLimit = isActive && (dbCustomLimit > 0 || isPremium) ? 1 : 0;
+  const resolvedLimit = hasDbCustomLimit ? Math.max(0, Number(dbCustomLimit) || 0) : isPremium ? 1 : 0;
+  const customDomainLimit = isActive ? resolvedLimit : 0;
   const subdomainIncluded = true;
   return {
     planKey: rawPlanKey,
@@ -5815,8 +5833,70 @@ function resolveStoreEntitlements(storeWithPlan) {
     customDomainLimit
   };
 }
+async function enforceCustomDomainPlanEntitlementForStore(prisma2, storeId) {
+  const [store, allDomains] = await Promise.all([
+    getStoreWithPlanForDomains(prisma2, storeId),
+    listStoreDomainsInRepo(prisma2, storeId)
+  ]);
+  const customRows = allDomains.filter((r) => r.tipo === "personalizado");
+  if (customRows.length === 0) {
+    return { removedCount: 0, removedHostnames: [] };
+  }
+  const entitlements = resolveStoreEntitlements(store);
+  const allowedLimit = Math.max(0, entitlements.customDomainLimit);
+  if (customRows.length <= allowedLimit) {
+    return { removedCount: 0, removedHostnames: [] };
+  }
+  const rowsToRemove = allowedLimit === 0 ? customRows : customRows.slice(allowedLimit);
+  const removedHostnames = [];
+  for (const row of rowsToRemove) {
+    if (isCloudflareConfigured()) {
+      let cfId = row.cfCustomHostnameId ? String(row.cfCustomHostnameId).trim() : "";
+      if (!cfId && row.hostname) {
+        const found = await findCustomHostnameByName(row.hostname).catch(() => null);
+        if (found?.cfCustomHostnameId) {
+          cfId = found.cfCustomHostnameId;
+        }
+      }
+      if (cfId) {
+        const cfDel = await deleteCustomHostnameFromCloudflare(cfId).catch((err) => ({
+          ok: false,
+          error: err?.message || "Error eliminando hostname en Cloudflare"
+        }));
+        if (!cfDel.ok) {
+          console.warn(
+            `[Domains] No se pudo eliminar ${row.hostname} (${cfId}) de Cloudflare al bajar de plan:`,
+            cfDel.error
+          );
+        }
+      }
+    }
+    await deleteStoreDomainByIdInRepo(prisma2, row.id).catch((err) => {
+      console.warn(`[Domains] Error eliminando dominio ${row.hostname} de BD:`, err?.message || err);
+    });
+    invalidateDomainHostCache(row.hostname);
+    removedHostnames.push(row.hostname);
+  }
+  if (removedHostnames.length > 0) {
+    invalidateStoreContextCache(storeId);
+    publishStoreInvalidate(storeId, ["core", "settings"]);
+  }
+  return {
+    removedCount: removedHostnames.length,
+    removedHostnames
+  };
+}
 async function getStoreDomainsOverview(prisma2, storeId, storeUsername) {
-  const rows = await listStoreDomainsInRepo(prisma2, storeId);
+  let rows = await listStoreDomainsInRepo(prisma2, storeId);
+  if (rows.some((r) => r.tipo === "personalizado")) {
+    const enforced = await enforceCustomDomainPlanEntitlementForStore(prisma2, storeId).catch(() => ({
+      removedCount: 0,
+      removedHostnames: []
+    }));
+    if (enforced.removedCount > 0) {
+      rows = await listStoreDomainsInRepo(prisma2, storeId);
+    }
+  }
   const subRow = rows.find((r) => r.tipo === "subdominio");
   const customRows = rows.filter((r) => r.tipo === "personalizado");
   const cfConfig = getCloudflareConfig();
@@ -6152,16 +6232,23 @@ function startCustomDomainVerificationMonitor(prisma2) {
     console.warn("[Domains] ensureAllStoreSubdomainsActive failed:", err?.message || err);
   });
   const tick = async () => {
-    if (running || !isCloudflareConfigured()) return;
+    if (running) return;
     running = true;
     try {
-      const pending = await listPendingCustomDomainsInRepo(prisma2, 15);
-      for (const dom of pending) {
-        await verifyCustomDomain(prisma2, {
-          storeId: dom.storeId,
-          domainId: dom.id
-        }).catch(() => {
+      const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma2);
+      for (const sid of storeIdsWithCustom) {
+        await enforceCustomDomainPlanEntitlementForStore(prisma2, sid).catch(() => {
         });
+      }
+      if (isCloudflareConfigured()) {
+        const pending = await listPendingCustomDomainsInRepo(prisma2, 15);
+        for (const dom of pending) {
+          await verifyCustomDomain(prisma2, {
+            storeId: dom.storeId,
+            domainId: dom.id
+          }).catch(() => {
+          });
+        }
       }
     } catch {
     } finally {
@@ -6172,6 +6259,439 @@ function startCustomDomainVerificationMonitor(prisma2) {
   if (typeof timer.unref === "function") timer.unref();
   return () => clearInterval(timer);
 }
+
+// server/modules/domains/domainsRouter.ts
+var subdomainBodySchema = z2.object({
+  storeSlug: z2.string().trim().min(1).max(60),
+  enabled: z2.boolean(),
+  subdomain: z2.string().trim().max(40).optional()
+});
+var customDomainBodySchema = z2.object({
+  storeSlug: z2.string().trim().min(1).max(60),
+  hostname: z2.string().trim().min(4).max(253)
+});
+var canonicalBodySchema = z2.object({
+  storeSlug: z2.string().trim().min(1).max(60),
+  canonicalRedirect: z2.boolean()
+});
+var storeSlugQuerySchema = z2.object({
+  storeSlug: z2.string().trim().min(1).max(60)
+});
+function createDomainsRouter(deps) {
+  const {
+    prisma: prisma2,
+    getVerifiedAuth: getVerifiedAuth3,
+    getCachedStoreSummary: getCachedStoreSummary3,
+    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreOwnerOnly: isStoreOwnerOnly2,
+    isStoreAdminSuspended: isStoreAdminSuspended2,
+    invalidateStoreLookupCache: invalidateStoreLookupCache2,
+    fetchPublicStorefrontBySlug: fetchPublicStorefrontBySlug2
+  } = deps;
+  const router = express2.Router();
+  async function resolveAuthorizedStore(req, res, rawSlug) {
+    const cleanSlug = String(rawSlug || "").toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
+    if (!cleanSlug) {
+      res.status(400).json({ success: false, error: "Falta storeSlug" });
+      return null;
+    }
+    const [store, auth] = await Promise.all([
+      getCachedStoreSummary3(cleanSlug),
+      getVerifiedAuth3(req, res)
+    ]);
+    if (!store) {
+      res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      return null;
+    }
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
+      return null;
+    }
+    if (!(isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2)(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: "Acceso denegado: Solo propietarios o administradores pueden configurar dominios."
+      });
+      return null;
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+      res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      return null;
+    }
+    return { store, auth, cleanSlug };
+  }
+  router.get("/api/domains", async (req, res) => {
+    try {
+      const parsed = storeSlugQuerySchema.safeParse(req.query || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Falta storeSlug" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const overview = await getStoreDomainsOverview(prisma2, ctx.store.id, ctx.store.username);
+      return res.json({ success: true, ...overview });
+    } catch (err) {
+      console.error("Error in GET /api/domains:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al cargar dominios"
+      });
+    }
+  });
+  router.post("/api/domains/subdomain", async (req, res) => {
+    try {
+      const parsed = subdomainBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Par\xE1metros inv\xE1lidos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const isOwnerOrPlatformAdmin = isStoreOwnerOnly2 ? isStoreOwnerOnly2(ctx.auth, ctx.store.userId) : Boolean(
+        ctx.auth.isAdmin || ctx.store.userId === ctx.auth.user?.id || ctx.store.userId === ctx.auth.dbUser?.id
+      );
+      const originClientId = String(req.headers["x-lidini-client-id"] || "").trim() || null;
+      const result = await setStoreSubdomain(prisma2, {
+        storeId: ctx.store.id,
+        enabled: parsed.data.enabled,
+        requestedName: parsed.data.subdomain,
+        isOwnerOrPlatformAdmin,
+        originClientId,
+        invalidateStoreLookupCache: invalidateStoreLookupCache2
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({
+        success: true,
+        subdomainEnabled: result.subdomainEnabled,
+        subdomain: result.subdomain,
+        newUsername: result.newUsername
+      });
+    } catch (err) {
+      console.error("Error in POST /api/domains/subdomain:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al configurar subdominio"
+      });
+    }
+  });
+  router.post("/api/domains/custom", async (req, res) => {
+    try {
+      const parsed = customDomainBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: "Ingresa un dominio v\xE1lido (ej. pedidos.mirestaurante.com)."
+        });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const result = await connectCustomDomain(prisma2, {
+        storeId: ctx.store.id,
+        rawHostname: parsed.data.hostname
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.status(201).json({ success: true, domain: result.domain });
+    } catch (err) {
+      console.error("Error in POST /api/domains/custom:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al conectar dominio propio"
+      });
+    }
+  });
+  router.post("/api/domains/custom/:domainId/verify", async (req, res) => {
+    try {
+      const domainId = String(req.params.domainId || "").trim();
+      const rawSlug = String(req.body?.storeSlug || req.query?.storeSlug || "").trim();
+      if (!domainId || !rawSlug) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, rawSlug);
+      if (!ctx) return;
+      const result = await verifyCustomDomain(prisma2, {
+        storeId: ctx.store.id,
+        domainId
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, domain: result.domain });
+    } catch (err) {
+      console.error("Error in POST /api/domains/custom/:domainId/verify:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al verificar dominio"
+      });
+    }
+  });
+  router.delete("/api/domains/custom/:domainId", async (req, res) => {
+    try {
+      const domainId = String(req.params.domainId || "").trim();
+      const rawSlug = String(req.query?.storeSlug || req.body?.storeSlug || "").trim();
+      if (!domainId || !rawSlug) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, rawSlug);
+      if (!ctx) return;
+      const result = await removeCustomDomain(prisma2, {
+        storeId: ctx.store.id,
+        domainId
+      });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("Error in DELETE /api/domains/custom/:domainId:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al eliminar dominio"
+      });
+    }
+  });
+  router.patch("/api/domains/canonical", async (req, res) => {
+    try {
+      const parsed = canonicalBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Par\xE1metros inv\xE1lidos" });
+      }
+      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
+      if (!ctx) return;
+      const result = await setCanonicalRedirectForStore(prisma2, {
+        storeId: ctx.store.id,
+        canonicalRedirect: parsed.data.canonicalRedirect
+      });
+      return res.json({ success: true, canonicalRedirect: result.canonicalRedirect });
+    } catch (err) {
+      console.error("Error in PATCH /api/domains/canonical:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al actualizar redirecci\xF3n"
+      });
+    }
+  });
+  router.get("/api/domains/cloudflare-status", async (req, res) => {
+    const auth = await getVerifiedAuth3(req, res);
+    if (!auth.authenticated || !auth.user) {
+      return res.status(401).json({ success: false, error: "No autenticado" });
+    }
+    const status = await verifyCloudflareToken();
+    return res.status(status.ok ? 200 : status.status).json({
+      success: status.ok,
+      tokenStatus: status.tokenStatus || null,
+      error: status.error || null
+    });
+  });
+  router.get("/api/domains/resolve", async (req, res) => {
+    try {
+      const rawHost = String(
+        req.query.host || req.headers["x-forwarded-host"] || req.headers.host || ""
+      );
+      const resolved = await resolveHostToStore(prisma2, rawHost);
+      if (resolved.kind === "invalid_subdomain") {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          error: "Subdominio inv\xE1lido"
+        });
+      }
+      if (resolved.kind === "root") {
+        return res.json({
+          success: true,
+          kind: "root",
+          host: resolved.host,
+          redirectUrl: "https://web.lidini.com"
+        });
+      }
+      if (resolved.kind === "reserved_subdomain") {
+        return res.json({
+          success: true,
+          kind: "reserved_subdomain",
+          host: resolved.host,
+          subdomain: resolved.subdomain
+        });
+      }
+      if (resolved.kind !== "store_subdomain" && resolved.kind !== "custom_domain") {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          host: resolved.host,
+          error: "Tienda no encontrada para este dominio."
+        });
+      }
+      if (!resolved.found || !resolved.storeSlug) {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          host: resolved.host,
+          error: "Tienda no encontrada para este dominio."
+        });
+      }
+      const includeStore = String(req.query.includeStore || "") === "1";
+      const [store, primary] = await Promise.all([
+        includeStore ? fetchPublicStorefrontBySlug2(prisma2, resolved.storeSlug) : Promise.resolve(void 0),
+        resolved.storeId ? getPrimaryStoreUrlForStore(prisma2, resolved.storeId, resolved.storeSlug) : Promise.resolve(null)
+      ]);
+      return res.json({
+        success: true,
+        kind: resolved.kind,
+        host: resolved.host,
+        storeId: resolved.storeId,
+        storeSlug: resolved.storeSlug,
+        canonicalRedirect: Boolean(resolved.canonicalRedirect),
+        ...primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {},
+        ...includeStore ? { store } : {}
+      });
+    } catch (err) {
+      console.error("Error in GET /api/domains/resolve:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al resolver dominio"
+      });
+    }
+  });
+  router.get("/api/public/store-by-host", async (req, res) => {
+    try {
+      const rawHost = String(
+        req.query.host || req.headers["x-forwarded-host"] || req.headers.host || ""
+      );
+      const resolved = await resolveHostToStore(prisma2, rawHost);
+      if (resolved.kind !== "store_subdomain" && resolved.kind !== "custom_domain" || !resolved.found || !resolved.storeSlug) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      }
+      const [publicStore, primary] = await Promise.all([
+        fetchPublicStorefrontBySlug2(prisma2, resolved.storeSlug),
+        resolved.storeId ? getPrimaryStoreUrlForStore(prisma2, resolved.storeId, resolved.storeSlug) : Promise.resolve(null)
+      ]);
+      if (!publicStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      }
+      res.setHeader("Cache-Control", "public, max-age=5, stale-while-revalidate=20");
+      return res.json({
+        success: true,
+        kind: resolved.kind,
+        storeSlug: resolved.storeSlug,
+        ...primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {},
+        store: publicStore
+      });
+    } catch (err) {
+      console.error("Error in GET /api/public/store-by-host:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error cargando tienda" });
+    }
+  });
+  return router;
+}
+
+// server/modules/domains/hostResolution.ts
+var PREVIEW_HOST_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
+function isPreviewOrLocalHost(normalizedHost) {
+  if (!normalizedHost) return true;
+  if (normalizedHost === "localhost" || normalizedHost === "127.0.0.1" || normalizedHost === "0.0.0.0") {
+    return true;
+  }
+  return PREVIEW_HOST_SUFFIXES.some((suffix) => normalizedHost.endsWith(suffix));
+}
+function resolveRequestHost(rawHostHeader, rootDomain = LIDINI_ROOT_DOMAIN) {
+  const normalizedHost = normalizeHost(rawHostHeader || "");
+  const isPlatformPreviewHost = isPreviewOrLocalHost(normalizedHost);
+  const classification = isPlatformPreviewHost ? { kind: "root", host: normalizedHost } : classifyHost(normalizedHost, rootDomain);
+  return {
+    normalizedHost,
+    classification,
+    isPlatformPreviewHost
+  };
+}
+function createHostResolutionMiddleware(options) {
+  const rootDomain = options?.rootDomain || LIDINI_ROOT_DOMAIN;
+  const prisma2 = options?.prisma;
+  return async (req, res, next) => {
+    try {
+      const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
+      const context = resolveRequestHost(rawHost, rootDomain);
+      res.locals.resolvedHost = context;
+      if (context.classification.kind === "invalid_subdomain") {
+        return res.status(404).send("Subdominio no encontrado");
+      }
+      if (context.isPlatformPreviewHost) {
+        return next();
+      }
+      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
+      if (!isApiOrAsset && req.method === "GET" && req.path === "/" && (context.classification.kind === "root" || context.classification.kind === "reserved_subdomain" && context.classification.subdomain === "www")) {
+        return res.redirect(302, `https://web.${rootDomain}`);
+      }
+      if (prisma2 && !isApiOrAsset && (context.classification.kind === "store_subdomain" || context.classification.kind === "custom_domain")) {
+        const resolved = await resolveHostToStore(prisma2, context.normalizedHost);
+        if ((resolved.kind === "store_subdomain" || resolved.kind === "custom_domain") && resolved.found && resolved.storeSlug) {
+          res.locals.resolvedStore = resolved;
+          res.setHeader("X-Lidini-Store-Slug", resolved.storeSlug);
+          return next();
+        }
+        return res.status(404).send("Tienda no encontrada");
+      }
+      return next();
+    } catch {
+      return next();
+    }
+  };
+}
+
+// server/modules/store_settings/storeSettingsSchemas.ts
+import { z as z3 } from "zod";
+var updateStoreSettingsRequestSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  settings: z3.record(z3.string(), z3.any()),
+  originClientId: z3.string().max(120).optional()
+});
+var updateWorkspaceSettingsRequestSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  moduleMayoristas: z3.boolean().optional(),
+  moduleAsesores: z3.boolean().optional(),
+  currency: z3.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
+  country: z3.string().trim().min(1).max(80).optional(),
+  notifySoundEnabled: z3.boolean().optional(),
+  notifyEmailNewOrder: z3.boolean().optional(),
+  notifyEmailLowStock: z3.boolean().optional(),
+  notifyEmailDailySummary: z3.boolean().optional(),
+  notifyRecipientEmails: z3.array(z3.string()).optional(),
+  metricsConfigJson: z3.any().optional(),
+  members: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  mayaNumbers: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  billingCards: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  apiKeys: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  integrations: z3.array(z3.record(z3.string(), z3.any())).optional()
+});
+var markStoreNewsSeenRequestSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  seenAt: z3.string().optional().nullable()
+});
+var teamModulesPatchSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  sellerActive: z3.boolean().optional(),
+  showMiWebModule: z3.boolean().optional()
+});
+var createStoreInvitationSchema = z3.object({
+  email: z3.string().trim().email("Ingresa un correo electr\xF3nico v\xE1lido.").max(180),
+  role: z3.enum(["Admin", "Usuario"]).default("Admin")
+});
+var storeSettingsGetSummaryToolArgsSchema = z3.object({});
+var storeSettingsUpdateProfileToolArgsSchema = z3.object({
+  businessName: z3.string().trim().min(1).max(120).optional(),
+  description: z3.string().max(1e3).optional(),
+  category: z3.string().trim().min(1).max(80).optional(),
+  whatsappNumber: z3.string().trim().max(40).optional(),
+  address: z3.string().max(300).optional(),
+  highlightMessage: z3.string().max(300).optional(),
+  primaryColor: z3.string().trim().max(30).optional(),
+  isDarkMode: z3.boolean().optional(),
+  hideDecimals: z3.boolean().optional()
+});
+
+// server/modules/store_settings/storeSettingsService.ts
+import { createHash } from "node:crypto";
 
 // server/chatbot/agentConfigTypes.ts
 var DEFAULT_GENERAL_SELLER_INSTRUCTIONS = [
@@ -17322,16 +17842,16 @@ function extractQrFromPayload(data) {
 }
 
 // server/config/env.ts
-import { z as z3 } from "zod";
+import { z as z4 } from "zod";
 var emptyToUndefined = (val) => {
   if (typeof val !== "string") return void 0;
   const trimmed = val.trim();
   return trimmed.length > 0 ? trimmed : void 0;
 };
-var optionalString = () => z3.preprocess(emptyToUndefined, z3.string().optional());
-var optionalHttpUrl = (varName) => z3.preprocess(
+var optionalString = () => z4.preprocess(emptyToUndefined, z4.string().optional());
+var optionalHttpUrl = (varName) => z4.preprocess(
   emptyToUndefined,
-  z3.string().refine(
+  z4.string().refine(
     (val) => {
       try {
         const u = new URL(val);
@@ -17343,9 +17863,9 @@ var optionalHttpUrl = (varName) => z3.preprocess(
     { message: `${varName} debe ser una URL http(s) v\xE1lida.` }
   ).optional()
 );
-var optionalPostgresUrl = (varName) => z3.preprocess(
+var optionalPostgresUrl = (varName) => z4.preprocess(
   emptyToUndefined,
-  z3.string().refine(
+  z4.string().refine(
     (val) => {
       try {
         const u = new URL(val);
@@ -17357,9 +17877,9 @@ var optionalPostgresUrl = (varName) => z3.preprocess(
     { message: `${varName} debe ser una URL PostgreSQL v\xE1lida (postgresql://...).` }
   ).optional()
 );
-var optionalRedisUrl = (varName) => z3.preprocess(
+var optionalRedisUrl = (varName) => z4.preprocess(
   emptyToUndefined,
-  z3.string().refine(
+  z4.string().refine(
     (val) => {
       try {
         const u = new URL(val);
@@ -17371,45 +17891,45 @@ var optionalRedisUrl = (varName) => z3.preprocess(
     { message: `${varName} debe ser una URL Redis v\xE1lida (redis:// o rediss://).` }
   ).optional()
 );
-var optionalInt = (varName, min, max, defaultValue) => z3.preprocess(
+var optionalInt = (varName, min, max, defaultValue) => z4.preprocess(
   emptyToUndefined,
-  z3.string().refine((v) => /^-?\d+$/.test(v), {
+  z4.string().refine((v) => /^-?\d+$/.test(v), {
     message: `${varName} debe ser un n\xFAmero entero.`
   }).transform((v) => Number.parseInt(v, 10)).refine((n) => Number.isSafeInteger(n) && n >= min && n <= max, {
     message: `${varName} debe ser un entero entre ${min} y ${max}.`
   }).optional().transform((v) => v === void 0 ? defaultValue : v)
 );
-var optionalIntNullable = (varName, min, max) => z3.preprocess(
+var optionalIntNullable = (varName, min, max) => z4.preprocess(
   emptyToUndefined,
-  z3.string().refine((v) => /^-?\d+$/.test(v), {
+  z4.string().refine((v) => /^-?\d+$/.test(v), {
     message: `${varName} debe ser un n\xFAmero entero.`
   }).transform((v) => Number.parseInt(v, 10)).refine((n) => Number.isSafeInteger(n) && n >= min && n <= max, {
     message: `${varName} debe ser un entero entre ${min} y ${max}.`
   }).optional()
 );
-var optionalNumber = (varName, min, max, defaultValue) => z3.preprocess(
+var optionalNumber = (varName, min, max, defaultValue) => z4.preprocess(
   emptyToUndefined,
-  z3.string().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n >= min && n <= max, {
+  z4.string().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n >= min && n <= max, {
     message: `${varName} debe ser un n\xFAmero entre ${min} y ${max}.`
   }).optional().transform((v) => v === void 0 ? defaultValue : v)
 );
-var aiProviderEnum = z3.preprocess(
+var aiProviderEnum = z4.preprocess(
   (v) => {
     const clean = emptyToUndefined(v);
     return clean ? clean.toLowerCase() : void 0;
   },
-  z3.enum(["openai-compatible", "openai", "anthropic", "gemini"]).optional()
+  z4.enum(["openai-compatible", "openai", "anthropic", "gemini"]).optional()
 );
 function normalizeWebhookOriginUrl(rawUrl) {
   const clean = String(rawUrl || "").trim().replace(/\/+$/, "");
   if (!clean) return "";
   return clean.replace(/\/api\/chatbot\/webhook(?:\/.*)?$/i, "").replace(/\/+$/, "");
 }
-var envBaseSchema = z3.object({
+var envBaseSchema = z4.object({
   // Runtime
-  NODE_ENV: z3.preprocess(
+  NODE_ENV: z4.preprocess(
     (v) => emptyToUndefined(v) ?? "development",
-    z3.enum(["development", "production", "test"])
+    z4.enum(["development", "production", "test"])
   ),
   PORT: optionalInt("PORT", 1, 65535, 3e3),
   SLOW_TIMING_THRESHOLD_MS: optionalInt("SLOW_TIMING_THRESHOLD_MS", 0, 6e4, 200),
@@ -17481,9 +18001,9 @@ var envBaseSchema = z3.object({
   // Web Push VAPID
   VAPID_PUBLIC_KEY: optionalString(),
   VAPID_PRIVATE_KEY: optionalString(),
-  VAPID_SUBJECT: z3.preprocess(
+  VAPID_SUBJECT: z4.preprocess(
     emptyToUndefined,
-    z3.string().refine(
+    z4.string().refine(
       (v) => v.startsWith("mailto:") || v.startsWith("https://") || v.startsWith("http://") || v.includes("@"),
       { message: "VAPID_SUBJECT debe ser un correo o una URL https:// v\xE1lida." }
     ).optional()
@@ -19787,79 +20307,79 @@ async function listStorePromotionsForAgent(prisma2, storeId, options) {
 }
 
 // server/modules/promotions/promotionsSchemas.ts
-import { z as z4 } from "zod";
-var promotionPayloadSchema = z4.object({
-  id: z4.string().optional().nullable(),
-  name: z4.string().optional().nullable(),
-  type: z4.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]).optional(),
-  discountMode: z4.enum(["porcentaje", "monto_fijo"]).optional().nullable(),
-  discountValue: z4.coerce.number().min(0).optional().nullable(),
-  minPurchase: z4.coerce.number().min(0).optional().nullable(),
-  maxDiscountCap: z4.coerce.number().min(0).optional().nullable(),
-  buyQuantity: z4.coerce.number().int().min(1).optional().nullable(),
-  payQuantity: z4.coerce.number().int().min(1).optional().nullable(),
-  giftDescription: z4.string().optional().nullable(),
-  scope: z4.string().optional(),
-  productIds: z4.array(z4.string()).optional(),
-  tagFilterMode: z4.string().optional(),
-  categoryNames: z4.array(z4.string()).optional(),
-  excludedProductIds: z4.array(z4.string()).optional(),
-  firstPurchaseOnly: z4.boolean().optional(),
-  code: z4.string().optional().nullable(),
-  startDate: z4.string().optional().nullable(),
-  endDate: z4.string().optional().nullable(),
-  maxTotalUses: z4.coerce.number().int().min(1).optional().nullable(),
-  maxUsesPerCustomer: z4.coerce.number().int().min(1).optional().nullable(),
-  isActive: z4.boolean().optional(),
-  createdAt: z4.string().optional()
+import { z as z5 } from "zod";
+var promotionPayloadSchema = z5.object({
+  id: z5.string().optional().nullable(),
+  name: z5.string().optional().nullable(),
+  type: z5.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]).optional(),
+  discountMode: z5.enum(["porcentaje", "monto_fijo"]).optional().nullable(),
+  discountValue: z5.coerce.number().min(0).optional().nullable(),
+  minPurchase: z5.coerce.number().min(0).optional().nullable(),
+  maxDiscountCap: z5.coerce.number().min(0).optional().nullable(),
+  buyQuantity: z5.coerce.number().int().min(1).optional().nullable(),
+  payQuantity: z5.coerce.number().int().min(1).optional().nullable(),
+  giftDescription: z5.string().optional().nullable(),
+  scope: z5.string().optional(),
+  productIds: z5.array(z5.string()).optional(),
+  tagFilterMode: z5.string().optional(),
+  categoryNames: z5.array(z5.string()).optional(),
+  excludedProductIds: z5.array(z5.string()).optional(),
+  firstPurchaseOnly: z5.boolean().optional(),
+  code: z5.string().optional().nullable(),
+  startDate: z5.string().optional().nullable(),
+  endDate: z5.string().optional().nullable(),
+  maxTotalUses: z5.coerce.number().int().min(1).optional().nullable(),
+  maxUsesPerCustomer: z5.coerce.number().int().min(1).optional().nullable(),
+  isActive: z5.boolean().optional(),
+  createdAt: z5.string().optional()
 }).passthrough();
-var savePromotionRequestSchema = z4.object({
-  storeSlug: z4.string().trim().min(1),
+var savePromotionRequestSchema = z5.object({
+  storeSlug: z5.string().trim().min(1),
   promotion: promotionPayloadSchema,
-  historySummary: z4.string().optional(),
-  action: z4.string().optional()
+  historySummary: z5.string().optional(),
+  action: z5.string().optional()
 });
-var undoPromotionRequestSchema = z4.object({
-  storeSlug: z4.string().trim().min(1),
-  historyId: z4.string().trim().min(1)
+var undoPromotionRequestSchema = z5.object({
+  storeSlug: z5.string().trim().min(1),
+  historyId: z5.string().trim().min(1)
 });
-var togglePromotionRequestSchema = z4.object({
-  storeSlug: z4.string().trim().min(1),
-  isActive: z4.boolean(),
-  historySummary: z4.string().optional()
+var togglePromotionRequestSchema = z5.object({
+  storeSlug: z5.string().trim().min(1),
+  isActive: z5.boolean(),
+  historySummary: z5.string().optional()
 });
-var promotionsListToolArgsSchema = z4.object({
-  onlyActive: z4.boolean().optional(),
-  search: z4.string().optional()
+var promotionsListToolArgsSchema = z5.object({
+  onlyActive: z5.boolean().optional(),
+  search: z5.string().optional()
 });
-var promotionsCreateOrUpdateToolArgsSchema = z4.object({
-  id: z4.string().optional(),
-  name: z4.string().trim().min(1),
-  type: z4.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]),
-  discountMode: z4.enum(["porcentaje", "monto_fijo"]).optional(),
-  discountValue: z4.coerce.number().min(0).optional(),
-  buyQuantity: z4.coerce.number().int().min(1).optional(),
-  payQuantity: z4.coerce.number().int().min(1).optional(),
-  scope: z4.enum(["todo_catalogo", "categorias", "productos"]).optional(),
-  categoryNames: z4.array(z4.string()).optional(),
-  productIds: z4.array(z4.string()).optional(),
-  code: z4.string().optional(),
-  minPurchase: z4.coerce.number().min(0).optional(),
-  giftDescription: z4.string().optional(),
-  isActive: z4.boolean().optional()
+var promotionsCreateOrUpdateToolArgsSchema = z5.object({
+  id: z5.string().optional(),
+  name: z5.string().trim().min(1),
+  type: z5.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]),
+  discountMode: z5.enum(["porcentaje", "monto_fijo"]).optional(),
+  discountValue: z5.coerce.number().min(0).optional(),
+  buyQuantity: z5.coerce.number().int().min(1).optional(),
+  payQuantity: z5.coerce.number().int().min(1).optional(),
+  scope: z5.enum(["todo_catalogo", "categorias", "productos"]).optional(),
+  categoryNames: z5.array(z5.string()).optional(),
+  productIds: z5.array(z5.string()).optional(),
+  code: z5.string().optional(),
+  minPurchase: z5.coerce.number().min(0).optional(),
+  giftDescription: z5.string().optional(),
+  isActive: z5.boolean().optional()
 });
-var promotionsToggleToolArgsSchema = z4.object({
-  promoId: z4.string().optional(),
-  promoName: z4.string().optional(),
-  isActive: z4.boolean()
+var promotionsToggleToolArgsSchema = z5.object({
+  promoId: z5.string().optional(),
+  promoName: z5.string().optional(),
+  isActive: z5.boolean()
 }).refine((v) => Boolean(v.promoId || v.promoName), {
   message: "Debes indicar promoId o promoName."
 });
 
 // server/modules/promotions/promotionsRouter.ts
-import express2 from "express";
+import express3 from "express";
 function createPromotionsRouter(deps) {
-  const router = express2.Router();
+  const router = express3.Router();
   const {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
@@ -20282,43 +20802,43 @@ import { createServerClient } from "@supabase/ssr";
 import { LRUCache as LRUCache3 } from "lru-cache";
 
 // server/modules/shipping_payments/shippingPaymentsSchemas.ts
-import { z as z5 } from "zod";
-var shippingPaymentsSummaryToolArgsSchema = z5.object({});
-var shippingToggleZoneToolArgsSchema = z5.object({
-  zoneIdentifier: z5.string().trim().min(1),
-  isActive: z5.boolean()
+import { z as z6 } from "zod";
+var shippingPaymentsSummaryToolArgsSchema = z6.object({});
+var shippingToggleZoneToolArgsSchema = z6.object({
+  zoneIdentifier: z6.string().trim().min(1),
+  isActive: z6.boolean()
 });
-var paymentsToggleManualMethodToolArgsSchema = z5.object({
-  methodIdentifier: z5.string().trim().min(1),
-  isActive: z5.boolean()
+var paymentsToggleManualMethodToolArgsSchema = z6.object({
+  methodIdentifier: z6.string().trim().min(1),
+  isActive: z6.boolean()
 });
-var shippingUpdateMinOrderToolArgsSchema = z5.object({
-  general: z5.coerce.number().min(0).nullable().optional(),
-  pickup: z5.coerce.number().min(0).nullable().optional(),
-  delivery: z5.coerce.number().min(0).nullable().optional()
+var shippingUpdateMinOrderToolArgsSchema = z6.object({
+  general: z6.coerce.number().min(0).nullable().optional(),
+  pickup: z6.coerce.number().min(0).nullable().optional(),
+  delivery: z6.coerce.number().min(0).nullable().optional()
 });
-var paymentsSendOrderPaymentLinkToolArgsSchema = z5.object({
-  orderIdentifier: z5.string().trim().min(1).max(128),
-  customMessage: z5.string().trim().max(800).optional(),
-  sendToChatbot: z5.boolean().optional().default(true)
+var paymentsSendOrderPaymentLinkToolArgsSchema = z6.object({
+  orderIdentifier: z6.string().trim().min(1).max(128),
+  customMessage: z6.string().trim().max(800).optional(),
+  sendToChatbot: z6.boolean().optional().default(true)
 });
-var mercadoPagoStatusQuerySchema = z5.object({
-  storeSlug: z5.string().trim().min(1).max(120)
+var mercadoPagoStatusQuerySchema = z6.object({
+  storeSlug: z6.string().trim().min(1).max(120)
 });
-var mercadoPagoOAuthStartSchema = z5.object({
-  storeSlug: z5.string().trim().min(1).max(120),
-  origin: z5.string().trim().max(300).optional()
+var mercadoPagoOAuthStartSchema = z6.object({
+  storeSlug: z6.string().trim().min(1).max(120),
+  origin: z6.string().trim().max(300).optional()
 });
-var mercadoPagoDisconnectSchema = z5.object({
-  storeSlug: z5.string().trim().min(1).max(120)
+var mercadoPagoDisconnectSchema = z6.object({
+  storeSlug: z6.string().trim().min(1).max(120)
 });
-var mercadoPagoCreatePaymentLinkSchema = z5.object({
-  orderId: z5.string().trim().min(1).max(128),
-  storeSlug: z5.string().trim().min(1).max(120).optional()
+var mercadoPagoCreatePaymentLinkSchema = z6.object({
+  orderId: z6.string().trim().min(1).max(128),
+  storeSlug: z6.string().trim().min(1).max(120).optional()
 });
 
 // server/modules/shipping_payments/shippingPaymentsRouter.ts
-import express3 from "express";
+import express4 from "express";
 
 // server/privateMediaCrypto.ts
 import crypto5 from "node:crypto";
@@ -22721,7 +23241,7 @@ async function authorizeStorePaymentOwner(deps, req, res, rawStoreSlug, options 
   return { auth, store };
 }
 function createShippingPaymentsRouter(deps) {
-  const router = express3.Router();
+  const router = express4.Router();
   router.get("/api/payments/mercadopago/status", async (req, res) => {
     try {
       const parsed = mercadoPagoStatusQuerySchema.safeParse({
@@ -23653,7 +24173,7 @@ function sanitizeCustomPaymentNote(raw) {
 }
 function applyPaymentTemplatePlaceholders(template, params) {
   const firstName = params.customerName ? params.customerName.trim().split(/\s+/)[0] : "";
-  const formattedAmount = `S/ ${params.amount.toFixed(2)}`;
+  const formattedAmount = `S/ ${Number(params.amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   let out = template.replace(/\{\{\s*cliente\s*\}\}/gi, firstName || "cliente").replace(/\{\{\s*(?:tienda|negocio)\s*\}\}/gi, params.businessName || "la tienda").replace(/\{\{\s*(?:pedido|orden)\s*\}\}/gi, params.orderLabel).replace(/\{\{\s*(?:monto|total)\s*\}\}/gi, formattedAmount);
   if (/\{\{\s*link_pago\s*\}\}/i.test(out)) {
     out = out.replace(/\{\{\s*link_pago\s*\}\}/gi, params.checkoutUrl);
@@ -23846,17 +24366,21 @@ async function sendOrderPaymentLinkViaChatbotForAgent(params) {
       }
     }
   }
+  const formattedLinkAmount = Number(linkResult.amount || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
   await prisma2.orderHistory.create({
     data: {
       orderId: order.id,
       action: "payment_updated",
       title: sentToChatbot ? "Link de pago Mercado Pago enviado por WhatsApp" : "Link de pago Mercado Pago generado",
-      details: `Orden MP ${linkResult.mpOrderId} \xB7 S/ ${linkResult.amount.toFixed(2)}${deliveryNote ? ` \xB7 ${deliveryNote}` : ""}`,
+      details: `Orden MP ${linkResult.mpOrderId} \xB7 S/ ${formattedLinkAmount}${deliveryNote ? ` \xB7 ${deliveryNote}` : ""}`,
       actor: actorLabel || "Agente IA"
     }
   }).catch(() => {
   });
-  const summary = sentToChatbot ? `Link de pago generado para pedido ${orderLabel} (S/ ${linkResult.amount.toFixed(2)}) y enviado al cliente por WhatsApp.` : shouldSendToChatbot ? `Link de pago generado para pedido ${orderLabel} (S/ ${linkResult.amount.toFixed(2)}), pero no se envi\xF3 por WhatsApp: ${deliveryNote || "canal no disponible"}.` : `Link de pago generado para pedido ${orderLabel} (S/ ${linkResult.amount.toFixed(2)}).`;
+  const summary = sentToChatbot ? `Link de pago generado para pedido ${orderLabel} (S/ ${formattedLinkAmount}) y enviado al cliente por WhatsApp.` : shouldSendToChatbot ? `Link de pago generado para pedido ${orderLabel} (S/ ${formattedLinkAmount}), pero no se envi\xF3 por WhatsApp: ${deliveryNote || "canal no disponible"}.` : `Link de pago generado para pedido ${orderLabel} (S/ ${formattedLinkAmount}).`;
   return {
     success: true,
     summary,
@@ -27410,7 +27934,9 @@ function stripLegacyMiWebConfig(rawConfig) {
     cloned.display = restDisplay;
   }
   delete cloned.webStatus;
-  delete cloned.marketplaceEnabled;
+  if ("marketplaceEnabled" in cloned) {
+    cloned.marketplaceEnabled = Boolean(cloned.marketplaceEnabled);
+  }
   delete cloned.savedTemplates;
   delete cloned.activeTemplateId;
   return cloned;
@@ -27873,34 +28399,34 @@ async function toggleMiWebCategoryVisibilityForAgent(deps, params) {
 }
 
 // server/modules/mi_web/miWebSchemas.ts
-import { z as z6 } from "zod";
-var publishMiWebRequestSchema = z6.object({
-  storeSlug: z6.any().optional(),
-  originClientId: z6.string().optional(),
-  config: z6.record(z6.string(), z6.any()).optional(),
-  storePatch: z6.record(z6.string(), z6.any()).optional(),
-  categories: z6.array(z6.any()).optional()
+import { z as z7 } from "zod";
+var publishMiWebRequestSchema = z7.object({
+  storeSlug: z7.any().optional(),
+  originClientId: z7.string().optional(),
+  config: z7.record(z7.string(), z7.any()).optional(),
+  storePatch: z7.record(z7.string(), z7.any()).optional(),
+  categories: z7.array(z7.any()).optional()
 }).passthrough();
-var updateMiWebCategoriesRequestSchema = z6.object({
-  storeSlug: z6.any().optional(),
-  categories: z6.array(z6.any()).optional()
+var updateMiWebCategoriesRequestSchema = z7.object({
+  storeSlug: z7.any().optional(),
+  categories: z7.array(z7.any()).optional()
 }).passthrough();
-var miWebGetStatusToolArgsSchema = z6.object({});
-var miWebUpdateSettingsToolArgsSchema = z6.object({
-  primaryColor: z6.string().trim().min(1).optional(),
-  isDarkMode: z6.boolean().optional(),
-  hideDecimals: z6.boolean().optional(),
-  highlightMessage: z6.string().optional(),
-  isDisabled: z6.boolean().optional(),
-  disabledReason: z6.string().optional()
+var miWebGetStatusToolArgsSchema = z7.object({});
+var miWebUpdateSettingsToolArgsSchema = z7.object({
+  primaryColor: z7.string().trim().min(1).optional(),
+  isDarkMode: z7.boolean().optional(),
+  hideDecimals: z7.boolean().optional(),
+  highlightMessage: z7.string().optional(),
+  isDisabled: z7.boolean().optional(),
+  disabledReason: z7.string().optional()
 });
-var miWebToggleCategoryVisibilityToolArgsSchema = z6.object({
-  categoryIdentifier: z6.string().trim().min(1),
-  isVisible: z6.boolean()
+var miWebToggleCategoryVisibilityToolArgsSchema = z7.object({
+  categoryIdentifier: z7.string().trim().min(1),
+  isVisible: z7.boolean()
 });
 
 // server/modules/mi_web/miWebRouter.ts
-import express4 from "express";
+import express5 from "express";
 function createMiWebRouter(deps) {
   const {
     prisma: prisma2,
@@ -27915,7 +28441,7 @@ function createMiWebRouter(deps) {
     selfPauseReason
   } = deps;
   const requireWebManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
-  const router = express4.Router();
+  const router = express5.Router();
   const serviceDeps = {
     prisma: prisma2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
@@ -28212,7 +28738,8 @@ var REMOVED_INTEGRATION_PROVIDER_KEYS = [
   "chatgpt-mcp",
   "chatgpt",
   "shopify",
-  "mercadopago"
+  "mercadopago",
+  "woocommerce"
 ];
 var REMOVED_INTEGRATION_PROVIDER_SET = new Set(REMOVED_INTEGRATION_PROVIDER_KEYS);
 var ALL_STORE_SECTION_KEYS = [
@@ -28740,7 +29267,7 @@ var STORE_WORKSPACE_SQL = `
     )
     FROM store_integrations si
     WHERE si."storeId" = s.id
-      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago')
+      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago', 'woocommerce')
   ), '[]'::json) AS integrations
 `;
 var STORE_DOMAINS_SQL = `
@@ -30775,6 +31302,18 @@ async function fetchFullStoreByOwner(prisma2, userId, cleanEmail, extraUserId) {
     return null;
   }
 }
+var storeSettingsWriteQueueByStoreId = /* @__PURE__ */ new Map();
+function enqueueStoreSettingsWrite(storeId, task) {
+  const previous = storeSettingsWriteQueueByStoreId.get(storeId) || Promise.resolve();
+  const next = previous.catch(() => void 0).then(task);
+  const cleanup = next.finally(() => {
+    if (storeSettingsWriteQueueByStoreId.get(storeId) === cleanup) {
+      storeSettingsWriteQueueByStoreId.delete(storeId);
+    }
+  });
+  storeSettingsWriteQueueByStoreId.set(storeId, cleanup);
+  return next;
+}
 async function updateStoreSettings(params) {
   const {
     prisma: prisma2,
@@ -31034,69 +31573,71 @@ async function updateStoreSettings(params) {
         storeUpdateData.minOrderDelivery = updatedSettings.minOrder.delivery !== void 0 && updatedSettings.minOrder.delivery !== null ? Number(updatedSettings.minOrder.delivery) : null;
       }
     }
-    const tasks = [];
     let savedSchedules;
     let savedShippingZones;
     let savedPaymentConfig;
     let removedPaymentQrUrls = [];
     const isRenamingUsername = storeUpdateData.username !== void 0 && hasDatabase;
     const prevSubHosts = isRenamingUsername ? (await listStoreDomainsInRepo(prisma2, store.id).catch(() => [])).filter((r) => r.tipo === "subdominio").map((r) => r.hostname) : [];
-    if (Object.keys(storeUpdateData).length > 0) {
-      tasks.push(
-        timer.measure("db_store_update", async () => {
-          if (isRenamingUsername) {
-            return prisma2.$transaction(async (tx) => {
-              const updated = await updateStoreSettingsRecord(
-                tx,
-                store.id,
-                storeUpdateData,
-                targetUsername
-              );
-              await upsertStoreSubdomainInRepo(tx, {
-                storeId: store.id,
-                hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
-                enabled: true
+    await enqueueStoreSettingsWrite(store.id, async () => {
+      const tasks = [];
+      if (Object.keys(storeUpdateData).length > 0) {
+        tasks.push(
+          timer.measure("db_store_update", async () => {
+            if (isRenamingUsername) {
+              return prisma2.$transaction(async (tx) => {
+                const updated = await updateStoreSettingsRecord(
+                  tx,
+                  store.id,
+                  storeUpdateData,
+                  targetUsername
+                );
+                await upsertStoreSubdomainInRepo(tx, {
+                  storeId: store.id,
+                  hostname: `${targetUsername}.${LIDINI_ROOT_DOMAIN}`,
+                  enabled: true
+                });
+                return updated;
               });
-              return updated;
-            });
-          }
-          return updateStoreSettingsRecord(prisma2, store.id, storeUpdateData, targetUsername);
-        })
-      );
-    }
-    if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule) && hasDatabase) {
-      savedSchedules = normalizeServerSchedules(updatedSettings.businessHoursSchedule);
-      tasks.push(
-        timer.measure(
-          "db_business_hours",
-          () => saveStoreBusinessHoursSchedule(prisma2, store.id, updatedSettings.businessHoursSchedule)
-        )
-      );
-    }
-    if (updatedSettings.shippingZones !== void 0 && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
-      tasks.push(
-        timer.measure(
-          "db_shipping_zones",
-          () => saveStoreShippingZones(prisma2, store.id, updatedSettings.shippingZones).then((zones) => {
-            savedShippingZones = zones;
+            }
+            return updateStoreSettingsRecord(prisma2, store.id, storeUpdateData, targetUsername);
           })
-        )
-      );
-    }
-    if (updatedSettings.paymentConfig !== void 0 && updatedSettings.paymentConfig && typeof updatedSettings.paymentConfig === "object" && hasDatabase) {
-      tasks.push(
-        timer.measure(
-          "db_payment_config",
-          () => saveStorePaymentConfig(prisma2, store.id, updatedSettings.paymentConfig).then((res) => {
-            removedPaymentQrUrls = res.removedPaymentQrUrls;
-            savedPaymentConfig = res.paymentConfig;
-          })
-        )
-      );
-    }
-    if (tasks.length > 0) {
-      await Promise.all(tasks);
-    }
+        );
+      }
+      if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule) && hasDatabase) {
+        savedSchedules = normalizeServerSchedules(updatedSettings.businessHoursSchedule);
+        tasks.push(
+          timer.measure(
+            "db_business_hours",
+            () => saveStoreBusinessHoursSchedule(prisma2, store.id, updatedSettings.businessHoursSchedule)
+          )
+        );
+      }
+      if (updatedSettings.shippingZones !== void 0 && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
+        tasks.push(
+          timer.measure(
+            "db_shipping_zones",
+            () => saveStoreShippingZones(prisma2, store.id, updatedSettings.shippingZones).then((zones) => {
+              savedShippingZones = zones;
+            })
+          )
+        );
+      }
+      if (updatedSettings.paymentConfig !== void 0 && updatedSettings.paymentConfig && typeof updatedSettings.paymentConfig === "object" && hasDatabase) {
+        tasks.push(
+          timer.measure(
+            "db_payment_config",
+            () => saveStorePaymentConfig(prisma2, store.id, updatedSettings.paymentConfig).then((res) => {
+              removedPaymentQrUrls = res.removedPaymentQrUrls;
+              savedPaymentConfig = res.paymentConfig;
+            })
+          )
+        );
+      }
+      if (tasks.length > 0) {
+        await Promise.all(tasks);
+      }
+    });
     if (removedPaymentQrUrls.length > 0) {
       setImmediate(() => {
         void deleteUnreferencedMediaUrls2(removedPaymentQrUrls).catch(() => {
@@ -31584,62 +32125,62 @@ async function updateTeamModulesState(prisma2, storeId, patch, actor = "owner") 
 import { Router as Router2 } from "express";
 
 // server/modules/auth/authSchemas.ts
-import { z as z7 } from "zod";
-var registerAuthRequestSchema = z7.object({
-  businessName: z7.string().trim().min(1),
-  username: z7.string().trim().min(1),
-  category: z7.string().trim().min(1),
-  whatsappNumber: z7.string().trim().min(1),
-  personalPhone: z7.string().optional().nullable(),
-  country: z7.string().optional().nullable(),
-  email: z7.string().trim().min(1),
-  password: z7.string().trim().min(1)
+import { z as z8 } from "zod";
+var registerAuthRequestSchema = z8.object({
+  businessName: z8.string().trim().min(1),
+  username: z8.string().trim().min(1),
+  category: z8.string().trim().min(1),
+  whatsappNumber: z8.string().trim().min(1),
+  personalPhone: z8.string().optional().nullable(),
+  country: z8.string().optional().nullable(),
+  email: z8.string().trim().min(1),
+  password: z8.string().trim().min(1)
 });
-var registerUserOnlySchema = z7.object({
-  fullName: z7.string().trim().min(2).max(120),
-  email: z7.string().trim().email().max(180),
-  phone: z7.string().trim().max(32).optional().nullable(),
-  countryCode: z7.string().trim().max(12).optional().nullable(),
-  password: z7.string().trim().min(8).max(128)
+var registerUserOnlySchema = z8.object({
+  fullName: z8.string().trim().min(2).max(120),
+  email: z8.string().trim().email().max(180),
+  phone: z8.string().trim().max(32).optional().nullable(),
+  countryCode: z8.string().trim().max(12).optional().nullable(),
+  password: z8.string().trim().min(8).max(128)
 });
-var loginAuthRequestSchema = z7.object({
-  email: z7.string().trim().min(1),
-  password: z7.string().trim().min(1)
+var loginAuthRequestSchema = z8.object({
+  email: z8.string().trim().min(1),
+  password: z8.string().trim().min(1)
 });
-var capturePhoneSchema = z7.object({
-  phone: z7.string().trim().min(6).max(32),
-  countryCode: z7.string().trim().min(2).max(12).default("+51")
+var capturePhoneSchema = z8.object({
+  phone: z8.string().trim().min(6).max(32),
+  countryCode: z8.string().trim().min(2).max(12).default("+51")
 });
-var saveOnboardingProfileSchema = z7.object({
-  salesChannels: z7.array(z7.string().trim().min(1).max(80)).max(12).optional(),
-  dailyOrdersRange: z7.string().trim().max(80).optional(),
-  businessModel: z7.string().trim().max(80).optional(),
-  catalogSizeRange: z7.string().trim().max(80).optional(),
-  monthlyAdSpendRange: z7.string().trim().max(80).optional(),
-  acquisitionSource: z7.string().trim().max(120).optional(),
-  acquisitionOtherDetail: z7.string().trim().max(240).optional().nullable(),
-  whatsappOnboardingOptIn: z7.boolean().optional(),
-  completedSteps: z7.number().int().min(0).max(6).optional(),
-  markCompleted: z7.boolean().optional()
+var saveOnboardingProfileSchema = z8.object({
+  salesChannels: z8.array(z8.string().trim().min(1).max(80)).max(12).optional(),
+  dailyOrdersRange: z8.string().trim().max(80).optional(),
+  businessModel: z8.string().trim().max(80).optional(),
+  catalogSizeRange: z8.string().trim().max(80).optional(),
+  monthlyAdSpendRange: z8.string().trim().max(80).optional(),
+  acquisitionSource: z8.string().trim().max(120).optional(),
+  acquisitionOtherDetail: z8.string().trim().max(240).optional().nullable(),
+  whatsappOnboardingOptIn: z8.boolean().optional(),
+  completedSteps: z8.number().int().min(0).max(6).optional(),
+  markCompleted: z8.boolean().optional()
 });
-var completeStoreRequestSchema = z7.object({
-  businessName: z7.string().trim().min(1).max(120),
-  username: z7.string().trim().min(3).max(60).optional().nullable(),
-  category: z7.string().trim().min(1).max(120),
-  whatsappNumber: z7.string().trim().max(32).optional().nullable(),
-  personalPhone: z7.string().trim().max(32).optional().nullable(),
-  country: z7.string().trim().max(60).optional().nullable(),
-  currency: z7.string().trim().min(2).max(12).optional().nullable(),
-  whatsappOnboardingOptIn: z7.boolean().optional(),
-  createAdditional: z7.boolean().optional()
+var completeStoreRequestSchema = z8.object({
+  businessName: z8.string().trim().min(1).max(120),
+  username: z8.string().trim().min(3).max(60).optional().nullable(),
+  category: z8.string().trim().min(1).max(120),
+  whatsappNumber: z8.string().trim().max(32).optional().nullable(),
+  personalPhone: z8.string().trim().max(32).optional().nullable(),
+  country: z8.string().trim().max(60).optional().nullable(),
+  currency: z8.string().trim().min(2).max(12).optional().nullable(),
+  whatsappOnboardingOptIn: z8.boolean().optional(),
+  createAdditional: z8.boolean().optional()
 });
-var respondStoreInvitationSchema = z7.object({
-  action: z7.enum(["accept", "reject"])
+var respondStoreInvitationSchema = z8.object({
+  action: z8.enum(["accept", "reject"])
 });
-var acceptStoreInvitationTokenSchema = z7.object({
-  token: z7.string().trim().min(10).max(2048)
+var acceptStoreInvitationTokenSchema = z8.object({
+  token: z8.string().trim().min(10).max(2048)
 });
-var authStoreAccessSummaryToolArgsSchema = z7.object({});
+var authStoreAccessSummaryToolArgsSchema = z8.object({});
 
 // server/modules/auth/authRouter.ts
 import { Router } from "express";
@@ -33224,9 +33765,12 @@ async function payPlanWithBalance(prisma2, params) {
       error: rpcRes?.error || "Saldo insuficiente o error al procesar pago."
     };
   }
+  await enforceCustomDomainPlanEntitlementForStore(prisma2, storeId).catch((err) => {
+    console.warn("[PlansBilling] Error enforcing custom domain entitlement after payment:", err?.message || err);
+  });
   invalidateStoreFeatureFlagsCache(storeId);
   invalidateStoreLookupCache(storeId);
-  publishStoreInvalidate(storeId, ["balance", "core"]);
+  publishStoreInvalidate(storeId, ["balance", "core", "settings"]);
   return {
     ok: true,
     newBalance: Number(rpcRes.newBalance),
@@ -33236,9 +33780,12 @@ async function payPlanWithBalance(prisma2, params) {
 }
 async function cancelSubscriptionToFreePlan(prisma2, storeId, verifiedCallerId) {
   const result = await executeCancelAndDowngradeRpc(prisma2, storeId, verifiedCallerId);
+  await enforceCustomDomainPlanEntitlementForStore(prisma2, storeId).catch((err) => {
+    console.warn("[PlansBilling] Error enforcing custom domain entitlement after cancel:", err?.message || err);
+  });
   invalidateStoreFeatureFlagsCache(storeId);
   invalidateStoreLookupCache(storeId);
-  publishStoreInvalidate(storeId, ["balance", "core"]);
+  publishStoreInvalidate(storeId, ["balance", "core", "settings"]);
   return result;
 }
 async function syncStoreProductLimits(prisma2, storeId) {
@@ -33303,26 +33850,26 @@ async function getStorePlanAndBalanceForAgent(prisma2, storeId) {
 }
 
 // server/modules/plans_billing/plansBillingSchemas.ts
-import { z as z8 } from "zod";
-var createBalanceTransactionRequestSchema = z8.object({
-  storeSlug: z8.any().optional(),
-  transaction: z8.record(z8.string(), z8.any()).optional()
+import { z as z9 } from "zod";
+var createBalanceTransactionRequestSchema = z9.object({
+  storeSlug: z9.any().optional(),
+  transaction: z9.record(z9.string(), z9.any()).optional()
 }).passthrough();
-var payPlanWithBalanceRequestSchema = z8.object({
-  storeSlug: z8.any().optional(),
-  amountPEN: z8.any().optional(),
-  planName: z8.any().optional(),
-  billingCycle: z8.any().optional(),
-  txId: z8.any().optional()
+var payPlanWithBalanceRequestSchema = z9.object({
+  storeSlug: z9.any().optional(),
+  amountPEN: z9.any().optional(),
+  planName: z9.any().optional(),
+  billingCycle: z9.any().optional(),
+  txId: z9.any().optional()
 }).passthrough();
-var storeSlugActionRequestSchema = z8.object({
-  storeSlug: z8.any().optional()
+var storeSlugActionRequestSchema = z9.object({
+  storeSlug: z9.any().optional()
 }).passthrough();
-var billingGetPlanAndBalanceToolArgsSchema = z8.object({});
-var billingSyncProductLimitsToolArgsSchema = z8.object({});
+var billingGetPlanAndBalanceToolArgsSchema = z9.object({});
+var billingSyncProductLimitsToolArgsSchema = z9.object({});
 
 // server/modules/plans_billing/plansBillingRouter.ts
-import express5 from "express";
+import express6 from "express";
 function createPlansBillingRouter(deps) {
   const {
     prisma: prisma2,
@@ -33333,7 +33880,7 @@ function createPlansBillingRouter(deps) {
     isStoreAdminSuspended: isStoreAdminSuspended2,
     isValidPrivateMediaUrl: isValidPrivateMediaUrl2
   } = deps;
-  const router = express5.Router();
+  const router = express6.Router();
   async function resolveStoreAndAuth(req, res, rawSlug, options = {}) {
     const cleanSlug = String(rawSlug || "").toLowerCase().trim();
     const [auth, store] = await Promise.all([
@@ -33609,7 +34156,7 @@ var plansBillingModule = {
         return {
           success: true,
           data,
-          summary: `Plan "${data.subscription.planName}" (${data.subscription.planIsActive ? "activo" : "inactivo"}), productos ${limitTxt}, saldo S/ ${data.balancePEN.toFixed(2)}.`
+          summary: `Plan "${data.subscription.planName}" (${data.subscription.planIsActive ? "activo" : "inactivo"}), productos ${limitTxt}, saldo S/ ${Number(data.balancePEN || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`
         };
       }
     },
@@ -35871,7 +36418,9 @@ async function adjustStoreBalanceInTransaction(prisma2, params) {
     const currentBalance = Number(store.balance) || 0;
     const nextBalance = Number((currentBalance + safeDelta).toFixed(2));
     if (nextBalance < 0) {
-      throw new Error(`El descuento excede el saldo actual (S/ ${currentBalance.toFixed(2)})`);
+      throw new Error(
+        `El descuento excede el saldo actual (S/ ${currentBalance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+      );
     }
     if (!Number.isFinite(nextBalance) || Math.abs(nextBalance) > 9999999999e-2) {
       throw new Error("El saldo resultante supera el l\xEDmite m\xE1ximo permitido (S/ 99,999,999.99)");
@@ -36248,7 +36797,7 @@ async function rejectRechargeTransaction(prisma2, params) {
     prisma2.newsItem.create({
       data: {
         badge: params.effectiveBadge,
-        title: `Recarga Rechazada (S/ ${params.amount.toFixed(2)})`,
+        title: `Recarga Rechazada (S/ ${params.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
         description: params.newsDesc,
         targetAudience: "todos",
         isPublished: true,
@@ -37314,10 +37863,13 @@ async function updateAdminStoreSubscription(prisma2, params) {
     planConfigId: planCfg?.id,
     planKey
   });
+  await enforceCustomDomainPlanEntitlementForStore(prisma2, params.storeId).catch((err) => {
+    console.warn("[AdminSaas] Error enforcing custom domain entitlement after plan update:", err?.message || err);
+  });
   invalidateStoreFeatureFlagsCache(params.storeId);
   invalidateStoreLookupCache(params.storeId);
   invalidateAdminMetricsCache();
-  publishStoreInvalidate(params.storeId, ["core"]);
+  publishStoreInvalidate(params.storeId, ["core", "settings"]);
   recordAdminAuditLog(prisma2, {
     audit: params.audit,
     action: "MODIFICAR_SUSCRIPCION",
@@ -37568,11 +38120,15 @@ async function reviewAdminRecharge(prisma2, params) {
       }
     });
   } else {
-    const newsDesc = cleanNotes ? `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operaci\xF3n: ${tx.operationCode})` : ""} fue rechazado.
+    const formattedAmount = Number(tx.amount).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    const newsDesc = cleanNotes ? `Tu comprobante de recarga por S/ ${formattedAmount}${tx.operationCode ? ` (Operaci\xF3n: ${tx.operationCode})` : ""} fue rechazado.
 
 Motivo / Observaci\xF3n: ${cleanNotes}
 
-Por favor verifica los datos o sube un nuevo comprobante legible desde la secci\xF3n de Saldo.` : `Tu comprobante de recarga por S/ ${Number(tx.amount).toFixed(2)}${tx.operationCode ? ` (Operaci\xF3n: ${tx.operationCode})` : ""} fue rechazado por el administrador.
+Por favor verifica los datos o sube un nuevo comprobante legible desde la secci\xF3n de Saldo.` : `Tu comprobante de recarga por S/ ${formattedAmount}${tx.operationCode ? ` (Operaci\xF3n: ${tx.operationCode})` : ""} fue rechazado por el administrador.
 
 Por favor verifica tus datos o env\xEDa un nuevo comprobante legible desde la secci\xF3n de Saldo.`;
     createdNewsId = await rejectRechargeTransaction(prisma2, {
@@ -39021,7 +39577,7 @@ async function patchFullOrder(prisma2, params) {
     historyEvents.push({
       action: "payment_updated",
       title: `Condici\xF3n de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
-      details: body.paymentCondition === "parcial" && body.pendingPaymentAmount != null ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toFixed(2)}` : null
+      details: body.paymentCondition === "parcial" && body.pendingPaymentAmount != null ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
     });
   }
   if (body.pendingPaymentAmount !== void 0) {
@@ -39125,7 +39681,7 @@ async function patchFullOrder(prisma2, params) {
     historyEvents.push({
       action: "promotion_applied",
       title: `Promoci\xF3n aplicada: ${String(body.promotionName)}`,
-      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toFixed(2)}` : null
+      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
     });
   }
   let replacementItems = null;
@@ -39166,7 +39722,7 @@ async function patchFullOrder(prisma2, params) {
     historyEvents.push({
       action: "items_updated",
       title: "Productos y env\xEDo editados",
-      details: `${builtItems.reduce((s, i) => s + i.quantity, 0)} unidad(es) \xB7 Total S/ ${updateData.amount.toFixed(2)}`
+      details: `${builtItems.reduce((s, i) => s + i.quantity, 0)} unidad(es) \xB7 Total S/ ${Number(updateData.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     });
   } else if (body.shippingCost !== void 0 || body.discountAmount !== void 0) {
     const currentItemsSubtotal = existing.items.reduce(
@@ -39756,7 +40312,7 @@ async function createFullOrder(prisma2, params) {
         return {
           ok: false,
           httpStatus: 400,
-          error: `El monto total del pedido (${parsedAmount.toFixed(2)}) no coincide con el c\xE1lculo esperado (${expectedAmount.toFixed(2)}).`
+          error: `El monto total del pedido (${parsedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) no coincide con el c\xE1lculo esperado (${expectedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
         };
       }
       calculatedAmount = parsedAmount;
@@ -40365,7 +40921,7 @@ async function trackOrderPublic(prisma2, orderId, maskers) {
 }
 
 // server/modules/orders/ordersSchemas.ts
-import { z as z9 } from "zod";
+import { z as z10 } from "zod";
 var orderStatusValues = [
   "Pendiente",
   "Confirmado",
@@ -40385,54 +40941,54 @@ var workflowStageValues = [
   "rechazado",
   "cancelado"
 ];
-var updateOrderStatusRequestSchema = z9.object({
-  orderId: z9.string().trim().min(1),
-  status: z9.string().optional(),
-  workflowStage: z9.string().optional(),
-  rejectionReason: z9.unknown().optional(),
-  rejectionComment: z9.unknown().optional(),
-  actor: z9.unknown().optional()
+var updateOrderStatusRequestSchema = z10.object({
+  orderId: z10.string().trim().min(1),
+  status: z10.string().optional(),
+  workflowStage: z10.string().optional(),
+  rejectionReason: z10.unknown().optional(),
+  rejectionComment: z10.unknown().optional(),
+  actor: z10.unknown().optional()
 }).refine((v) => Boolean(v.status || v.workflowStage), {
   message: "Falta orderId o status/workflowStage"
 });
-var bulkOrderStatusRequestSchema = z9.object({
-  orderIds: z9.array(z9.any()).min(1),
-  status: z9.unknown().optional(),
-  workflowStage: z9.unknown().optional(),
-  rejectionReason: z9.unknown().optional(),
-  rejectionComment: z9.unknown().optional()
+var bulkOrderStatusRequestSchema = z10.object({
+  orderIds: z10.array(z10.any()).min(1),
+  status: z10.unknown().optional(),
+  workflowStage: z10.unknown().optional(),
+  rejectionReason: z10.unknown().optional(),
+  rejectionComment: z10.unknown().optional()
 });
-var deleteOrderRequestSchema = z9.object({
-  orderId: z9.string().trim().min(1)
+var deleteOrderRequestSchema = z10.object({
+  orderId: z10.string().trim().min(1)
 });
-var patchOrderRequestSchema = z9.object({}).passthrough();
-var createOrderRequestSchema = z9.object({
-  storeSlug: z9.string().optional().nullable(),
-  storeId: z9.string().optional().nullable(),
-  items: z9.array(z9.any()).optional()
+var patchOrderRequestSchema = z10.object({}).passthrough();
+var createOrderRequestSchema = z10.object({
+  storeSlug: z10.string().optional().nullable(),
+  storeId: z10.string().optional().nullable(),
+  items: z10.array(z10.any()).optional()
 }).passthrough();
-var ordersListToolArgsSchema = z9.object({
-  search: z9.string().optional(),
-  status: z9.enum(orderStatusValues).optional(),
-  workflowStage: z9.enum(workflowStageValues).optional(),
-  onlyToday: z9.boolean().optional(),
-  limit: z9.coerce.number().int().min(1).max(100).optional()
+var ordersListToolArgsSchema = z10.object({
+  search: z10.string().optional(),
+  status: z10.enum(orderStatusValues).optional(),
+  workflowStage: z10.enum(workflowStageValues).optional(),
+  onlyToday: z10.boolean().optional(),
+  limit: z10.coerce.number().int().min(1).max(100).optional()
 });
-var ordersGetDetailToolArgsSchema = z9.object({
-  orderIdentifier: z9.string().trim().min(1)
+var ordersGetDetailToolArgsSchema = z10.object({
+  orderIdentifier: z10.string().trim().min(1)
 });
-var ordersUpdateStatusToolArgsSchema = z9.object({
-  orderIdentifier: z9.string().trim().min(1),
-  status: z9.enum(orderStatusValues).optional(),
-  workflowStage: z9.enum(workflowStageValues).optional(),
-  rejectionReason: z9.string().optional(),
-  rejectionComment: z9.string().optional()
+var ordersUpdateStatusToolArgsSchema = z10.object({
+  orderIdentifier: z10.string().trim().min(1),
+  status: z10.enum(orderStatusValues).optional(),
+  workflowStage: z10.enum(workflowStageValues).optional(),
+  rejectionReason: z10.string().optional(),
+  rejectionComment: z10.string().optional()
 }).refine((v) => Boolean(v.status || v.workflowStage), {
   message: "Debes indicar status o workflowStage."
 });
 
 // server/modules/orders/ordersRouter.ts
-import express6 from "express";
+import express7 from "express";
 var ordersFirstPageCache = createDistributedCache({
   namespace: "orders_first_page",
   max: 300,
@@ -40466,7 +41022,7 @@ async function getCachedPublicOrderTrack(prisma2, orderId, deps) {
   return cached?.order ?? null;
 }
 function createOrdersRouter(deps) {
-  const router = express6.Router();
+  const router = express7.Router();
   const {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
@@ -40994,7 +41550,7 @@ var ordersModule = {
         return {
           success: true,
           data: order,
-          summary: `Pedido #${order.orderNumber} (${order.status}) \u2014 Total ${order.currency} ${order.amount.toFixed(2)}.`,
+          summary: `Pedido #${order.orderNumber} (${order.status}) \u2014 Total ${order.currency} ${Number(order.amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`,
           affectedIds: [order.id]
         };
       }
@@ -41403,7 +41959,7 @@ async function createHotPublicFastifyRouter(deps) {
 }
 
 // server/chatbot/chatbotRouter.ts
-import express7 from "express";
+import express8 from "express";
 
 // server/push/pushService.ts
 import * as webpushModule from "web-push";
@@ -41507,7 +42063,7 @@ function formatOrderAmountForPush(amount, currency = "PEN") {
     ARS: "ARS "
   };
   const prefix = symbols[code] ?? `${code} `;
-  return `${prefix} ${safeAmount.toFixed(2)}`.replace(/\s+/g, " ").trim();
+  return `${prefix} ${safeAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.replace(/\s+/g, " ").trim();
 }
 function buildOrderPushPayload(storeName, eventPayload) {
   const orderRef = eventPayload.orderNumber ? `#${String(eventPayload.orderNumber).replace(/^#/, "")}` : `#${eventPayload.orderId.slice(0, 6)}`;
@@ -43257,83 +43813,83 @@ Texto del cliente: ${aiInputText}` : `[Documento enviado por el cliente: ${docLa
 }
 
 // server/modules/chatbot/chatbotSchemas.ts
-import { z as z10 } from "zod";
-var chatbotGetStatusToolArgsSchema = z10.object({});
-var chatbotToggleSellerOrBotToolArgsSchema = z10.object({
-  isEnabled: z10.boolean().optional(),
-  sellerActive: z10.boolean().optional(),
-  whatsapp: z10.boolean().optional()
+import { z as z11 } from "zod";
+var chatbotGetStatusToolArgsSchema = z11.object({});
+var chatbotToggleSellerOrBotToolArgsSchema = z11.object({
+  isEnabled: z11.boolean().optional(),
+  sellerActive: z11.boolean().optional(),
+  whatsapp: z11.boolean().optional()
 });
-var chatbotSetConversationModeToolArgsSchema = z10.object({
-  conversationIdentifier: z10.string().trim().min(1, "Debes indicar el ID o tel\xE9fono de la conversaci\xF3n."),
-  mode: z10.enum(["IA", "PERSONAL"])
+var chatbotSetConversationModeToolArgsSchema = z11.object({
+  conversationIdentifier: z11.string().trim().min(1, "Debes indicar el ID o tel\xE9fono de la conversaci\xF3n."),
+  mode: z11.enum(["IA", "PERSONAL"])
 });
-var chatbotListTagsToolArgsSchema = z10.object({});
-var updateExcludedPhonesRequestSchema = z10.object({
-  excludedPhones: z10.array(z10.string())
+var chatbotListTagsToolArgsSchema = z11.object({});
+var updateExcludedPhonesRequestSchema = z11.object({
+  excludedPhones: z11.array(z11.string())
 });
-var updateSellerConfigRequestSchema = z10.object({
-  sellerActive: z10.boolean().optional(),
-  channels: z10.record(z10.string(), z10.unknown()).optional(),
-  rules: z10.record(z10.string(), z10.unknown()).optional()
+var updateSellerConfigRequestSchema = z11.object({
+  sellerActive: z11.boolean().optional(),
+  channels: z11.record(z11.string(), z11.unknown()).optional(),
+  rules: z11.record(z11.string(), z11.unknown()).optional()
 });
-var createTagRequestSchema = z10.object({
-  name: z10.string().trim().min(1, "El nombre de la etiqueta es requerido"),
-  color: z10.string().optional()
+var createTagRequestSchema = z11.object({
+  name: z11.string().trim().min(1, "El nombre de la etiqueta es requerido"),
+  color: z11.string().optional()
 });
-var updateTagRequestSchema = z10.object({
-  name: z10.string().optional(),
-  color: z10.string().optional()
+var updateTagRequestSchema = z11.object({
+  name: z11.string().optional(),
+  color: z11.string().optional()
 });
-var updateConversationTagsRequestSchema = z10.object({
-  tagIds: z10.array(z10.string())
+var updateConversationTagsRequestSchema = z11.object({
+  tagIds: z11.array(z11.string())
 });
-var updateConversationMetadataRequestSchema = z10.record(z10.string(), z10.unknown());
-var updateConversationModeRequestSchema = z10.object({
-  mode: z10.enum(["IA", "PERSONAL"]).optional()
+var updateConversationMetadataRequestSchema = z11.record(z11.string(), z11.unknown());
+var updateConversationModeRequestSchema = z11.object({
+  mode: z11.enum(["IA", "PERSONAL"]).optional()
 });
-var replyTextRequestSchema = z10.object({
-  text: z10.string().trim().min(1, "El mensaje no puede estar vac\xEDo")
+var replyTextRequestSchema = z11.object({
+  text: z11.string().trim().min(1, "El mensaje no puede estar vac\xEDo")
 });
-var simulateTurnRequestSchema = z10.object({
-  message: z10.string().trim().min(1, "Ingresa un mensaje para simular"),
-  mode: z10.enum(["publicado", "borrador"]).optional(),
-  draftOverride: z10.record(z10.string(), z10.unknown()).optional(),
-  customerName: z10.string().optional(),
-  conversationState: z10.any().optional(),
-  recentHistory: z10.array(z10.any()).optional()
+var simulateTurnRequestSchema = z11.object({
+  message: z11.string().trim().min(1, "Ingresa un mensaje para simular"),
+  mode: z11.enum(["publicado", "borrador"]).optional(),
+  draftOverride: z11.record(z11.string(), z11.unknown()).optional(),
+  customerName: z11.string().optional(),
+  conversationState: z11.any().optional(),
+  recentHistory: z11.array(z11.any()).optional()
 });
-var generateReminderRequestSchema = z10.object({
-  temperature: z10.enum(["frio", "tibio", "caliente"]).default("caliente"),
-  stepKey: z10.enum(["first", "second"]).default("first"),
-  sellerWrites: z10.boolean().default(true),
-  writingStyle: z10.string().optional(),
-  fixedMessage: z10.string().optional(),
-  sendCases: z10.object({
-    noPago: z10.boolean().optional(),
-    hizoPregunta: z10.boolean().optional(),
-    mostroInteres: z10.boolean().optional(),
-    loVaAPensar: z10.boolean().optional()
+var generateReminderRequestSchema = z11.object({
+  temperature: z11.enum(["frio", "tibio", "caliente"]).default("caliente"),
+  stepKey: z11.enum(["first", "second"]).default("first"),
+  sellerWrites: z11.boolean().default(true),
+  writingStyle: z11.string().optional(),
+  fixedMessage: z11.string().optional(),
+  sendCases: z11.object({
+    noPago: z11.boolean().optional(),
+    hizoPregunta: z11.boolean().optional(),
+    mostroInteres: z11.boolean().optional(),
+    loVaAPensar: z11.boolean().optional()
   }).optional(),
-  customRules: z10.array(
-    z10.object({
-      id: z10.string().optional(),
-      when: z10.string(),
-      whatToDo: z10.string()
+  customRules: z11.array(
+    z11.object({
+      id: z11.string().optional(),
+      when: z11.string(),
+      whatToDo: z11.string()
     })
   ).optional(),
-  attachmentName: z10.string().optional(),
-  scenarioKey: z10.string().optional(),
-  conversationId: z10.string().optional(),
-  customerName: z10.string().optional(),
-  recentHistory: z10.array(
-    z10.object({
-      sender: z10.string(),
-      text: z10.string()
+  attachmentName: z11.string().optional(),
+  scenarioKey: z11.string().optional(),
+  conversationId: z11.string().optional(),
+  customerName: z11.string().optional(),
+  recentHistory: z11.array(
+    z11.object({
+      sender: z11.string(),
+      text: z11.string()
     })
   ).optional(),
-  mode: z10.enum(["generate", "suggest_template"]).default("generate"),
-  draftOverride: z10.record(z10.string(), z10.unknown()).optional()
+  mode: z11.enum(["generate", "suggest_template"]).default("generate"),
+  draftOverride: z11.record(z11.string(), z11.unknown()).optional()
 });
 
 // server/modules/chatbot/channelRoutes.ts
@@ -46925,8 +47481,8 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
 // server/chatbot/chatbotRouter.ts
 function createChatbotModule(deps) {
   getAiProvider();
-  const router = express7.Router();
-  const adminRouter = express7.Router();
+  const router = express8.Router();
+  const adminRouter = express8.Router();
   const runtime = createChatbotRuntime(deps);
   const { processIncomingCustomerMessage } = createChatbotAiOrchestrator(runtime);
   registerChatbotChannelRoutes(router, runtime);
@@ -49073,87 +49629,87 @@ async function listCrmSegmentsAndTags(prisma2, storeId) {
 }
 
 // server/modules/crm/crmSchemas.ts
-import { z as z11 } from "zod";
+import { z as z12 } from "zod";
 var contactOptInStatusValues = ["confirmado", "sin_confirmar", "de_baja"];
-var createContactRequestSchema = z11.object({
-  phone: z11.any().optional(),
-  countryCode: z11.any().optional(),
-  name: z11.any().optional(),
-  email: z11.any().optional(),
-  notes: z11.any().optional(),
-  docType: z11.any().optional(),
-  docNumber: z11.any().optional(),
-  tags: z11.any().optional(),
-  country: z11.any().optional(),
-  language: z11.any().optional(),
-  optInStatus: z11.any().optional(),
-  optInSource: z11.any().optional(),
-  upsertIfExists: z11.boolean().optional(),
-  allowWithoutPhone: z11.boolean().optional(),
-  source: z11.any().optional()
+var createContactRequestSchema = z12.object({
+  phone: z12.any().optional(),
+  countryCode: z12.any().optional(),
+  name: z12.any().optional(),
+  email: z12.any().optional(),
+  notes: z12.any().optional(),
+  docType: z12.any().optional(),
+  docNumber: z12.any().optional(),
+  tags: z12.any().optional(),
+  country: z12.any().optional(),
+  language: z12.any().optional(),
+  optInStatus: z12.any().optional(),
+  optInSource: z12.any().optional(),
+  upsertIfExists: z12.boolean().optional(),
+  allowWithoutPhone: z12.boolean().optional(),
+  source: z12.any().optional()
 }).passthrough();
-var importContactsRequestSchema = z11.object({
-  rows: z11.array(z11.any()).optional()
+var importContactsRequestSchema = z12.object({
+  rows: z12.array(z12.any()).optional()
 }).passthrough();
-var patchContactRequestSchema = z11.object({
-  name: z11.any().optional(),
-  email: z11.any().optional(),
-  country: z11.any().optional(),
-  language: z11.any().optional(),
-  notes: z11.any().optional(),
-  repurchaseCycleDays: z11.any().optional(),
-  optInStatus: z11.any().optional(),
-  optInSource: z11.any().optional(),
-  fieldValues: z11.record(z11.string(), z11.any()).optional()
+var patchContactRequestSchema = z12.object({
+  name: z12.any().optional(),
+  email: z12.any().optional(),
+  country: z12.any().optional(),
+  language: z12.any().optional(),
+  notes: z12.any().optional(),
+  repurchaseCycleDays: z12.any().optional(),
+  optInStatus: z12.any().optional(),
+  optInSource: z12.any().optional(),
+  fieldValues: z12.record(z12.string(), z12.any()).optional()
 }).passthrough();
-var bulkContactsRequestSchema = z11.object({
-  customerIds: z11.array(z11.any()).optional(),
-  action: z11.string().optional(),
-  tagName: z11.any().optional(),
-  tagId: z11.any().optional()
+var bulkContactsRequestSchema = z12.object({
+  customerIds: z12.array(z12.any()).optional(),
+  action: z12.string().optional(),
+  tagName: z12.any().optional(),
+  tagId: z12.any().optional()
 }).passthrough();
-var addContactTagRequestSchema = z11.object({
-  tagId: z11.any().optional(),
-  label: z11.any().optional()
+var addContactTagRequestSchema = z12.object({
+  tagId: z12.any().optional(),
+  label: z12.any().optional()
 }).passthrough();
-var createCustomFieldRequestSchema = z11.object({
-  label: z11.any().optional(),
-  fieldType: z11.any().optional()
+var createCustomFieldRequestSchema = z12.object({
+  label: z12.any().optional(),
+  fieldType: z12.any().optional()
 }).passthrough();
-var patchCustomFieldRequestSchema = z11.object({
-  label: z11.any().optional(),
-  isVisible: z11.any().optional(),
-  sortOrder: z11.any().optional()
+var patchCustomFieldRequestSchema = z12.object({
+  label: z12.any().optional(),
+  isVisible: z12.any().optional(),
+  sortOrder: z12.any().optional()
 }).passthrough();
-var createSegmentRequestSchema = z11.object({
-  name: z11.any().optional(),
-  groupOperator: z11.any().optional(),
-  groups: z11.array(z11.any()).optional()
+var createSegmentRequestSchema = z12.object({
+  name: z12.any().optional(),
+  groupOperator: z12.any().optional(),
+  groups: z12.array(z12.any()).optional()
 }).passthrough();
-var crmSearchContactsToolArgsSchema = z11.object({
-  search: z11.string().optional(),
-  tagName: z11.string().optional(),
-  optInStatus: z11.enum(contactOptInStatusValues).optional(),
-  limit: z11.coerce.number().int().min(1).max(100).optional()
+var crmSearchContactsToolArgsSchema = z12.object({
+  search: z12.string().optional(),
+  tagName: z12.string().optional(),
+  optInStatus: z12.enum(contactOptInStatusValues).optional(),
+  limit: z12.coerce.number().int().min(1).max(100).optional()
 });
-var crmUpdateContactToolArgsSchema = z11.object({
-  contactIdentifier: z11.string().trim().min(1),
-  name: z11.string().optional(),
-  email: z11.string().optional(),
-  notes: z11.string().optional(),
-  optInStatus: z11.enum(contactOptInStatusValues).optional(),
-  addTagName: z11.string().optional()
+var crmUpdateContactToolArgsSchema = z12.object({
+  contactIdentifier: z12.string().trim().min(1),
+  name: z12.string().optional(),
+  email: z12.string().optional(),
+  notes: z12.string().optional(),
+  optInStatus: z12.enum(contactOptInStatusValues).optional(),
+  addTagName: z12.string().optional()
 });
-var crmListSegmentsAndTagsToolArgsSchema = z11.object({});
+var crmListSegmentsAndTagsToolArgsSchema = z12.object({});
 
 // server/modules/crm/crmRouter.ts
-import express11 from "express";
+import express12 from "express";
 
 // server/modules/crm/contactsRoutes.ts
-import express8 from "express";
+import express9 from "express";
 function createCrmContactsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth, publishStoreEvent: publishStoreEvent2 } = shared;
-  const router = express8.Router();
+  const router = express9.Router();
   router.get("/", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res);
@@ -49320,10 +49876,10 @@ function createCrmContactsRoutes(shared) {
 }
 
 // server/modules/crm/customFieldsRoutes.ts
-import express9 from "express";
+import express10 from "express";
 function createCrmCustomFieldsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth } = shared;
-  const router = express9.Router();
+  const router = express10.Router();
   router.post("/columns", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
@@ -49374,10 +49930,10 @@ function createCrmCustomFieldsRoutes(shared) {
 }
 
 // server/modules/crm/segmentsRoutes.ts
-import express10 from "express";
+import express11 from "express";
 function createCrmSegmentsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth } = shared;
-  const router = express10.Router();
+  const router = express11.Router();
   router.post("/segments", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
@@ -49423,7 +49979,7 @@ function createCrmRouter(deps) {
     publishStoreEvent: publishStoreEvent2
   } = deps;
   const requireCrmManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
-  const router = express11.Router();
+  const router = express12.Router();
   async function resolveStoreAndAuth(req, res, options = {}) {
     const rawSlug = String(req.query.storeSlug || req.body?.storeSlug || "").trim();
     if (!rawSlug) {
@@ -49704,30 +50260,30 @@ async function getCajaSalesSummaryForAgent(prisma2, storeId, days = 1) {
 }
 
 // server/modules/caja/cajaSchemas.ts
-import { z as z12 } from "zod";
-var updateCajaSettingsRequestSchema = z12.object({
-  storeSlug: z12.any().optional(),
-  nombre: z12.any().optional(),
-  correo: z12.any().optional(),
-  observacion: z12.any().optional(),
-  cajaAskName: z12.any().optional(),
-  cajaAskEmail: z12.any().optional(),
-  cajaAskNote: z12.any().optional()
+import { z as z13 } from "zod";
+var updateCajaSettingsRequestSchema = z13.object({
+  storeSlug: z13.any().optional(),
+  nombre: z13.any().optional(),
+  correo: z13.any().optional(),
+  observacion: z13.any().optional(),
+  cajaAskName: z13.any().optional(),
+  cajaAskEmail: z13.any().optional(),
+  cajaAskNote: z13.any().optional()
 }).passthrough();
-var cajaGetSettingsToolArgsSchema = z12.object({});
-var cajaUpdateSettingsToolArgsSchema = z12.object({
-  nombre: z12.boolean().optional(),
-  correo: z12.boolean().optional(),
-  observacion: z12.boolean().optional()
+var cajaGetSettingsToolArgsSchema = z13.object({});
+var cajaUpdateSettingsToolArgsSchema = z13.object({
+  nombre: z13.boolean().optional(),
+  correo: z13.boolean().optional(),
+  observacion: z13.boolean().optional()
 });
-var cajaSalesSummaryToolArgsSchema = z12.object({
-  days: z12.coerce.number().int().min(1).max(90).optional()
+var cajaSalesSummaryToolArgsSchema = z13.object({
+  days: z13.coerce.number().int().min(1).max(90).optional()
 });
 
 // server/modules/caja/cajaRouter.ts
-import express12 from "express";
+import express13 from "express";
 function createCajaRouter(deps) {
-  const router = express12.Router();
+  const router = express13.Router();
   const {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
@@ -49885,7 +50441,7 @@ var cajaModule = {
         return {
           success: true,
           data: summary,
-          summary: `En Caja POS (${summary.periodDays === 1 ? "hoy" : `\xFAltimos ${summary.periodDays} d\xEDas`}): ${summary.ordersCount} venta(s) por ${summary.currency} ${summary.totalAmount.toFixed(2)}.`
+          summary: `En Caja POS (${summary.periodDays === 1 ? "hoy" : `\xFAltimos ${summary.periodDays} d\xEDas`}): ${summary.ordersCount} venta(s) por ${summary.currency} ${Number(summary.totalAmount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`
         };
       }
     }
@@ -50004,6 +50560,52 @@ async function fetchOrderItemsForTopProducts(prisma2, storeId, since) {
     }
   });
 }
+async function fetchStoreConversationMetricsSnapshot(prisma2, storeId) {
+  return Promise.all([
+    prisma2.chatbotConversation.findMany({
+      where: { storeId },
+      orderBy: { createdAt: "desc" },
+      take: 5e3,
+      select: {
+        id: true,
+        channel: true,
+        isSale: true,
+        createdAt: true,
+        lastMessageAt: true,
+        _count: {
+          select: {
+            orders: {
+              where: {
+                isTestOrder: false,
+                status: { notIn: ["Cancelado", "Rechazado"] },
+                workflowStage: { notIn: ["cancelado", "rechazado"] }
+              }
+            }
+          }
+        },
+        messages: {
+          where: { sender: { in: ["bot", "store"] } },
+          take: 1,
+          select: { id: true }
+        }
+      }
+    }),
+    prisma2.chatbotMessage.findMany({
+      where: {
+        sender: "client",
+        conversation: { storeId }
+      },
+      orderBy: { createdAt: "desc" },
+      take: 5e3,
+      select: {
+        createdAt: true,
+        conversation: {
+          select: { channel: true }
+        }
+      }
+    })
+  ]);
+}
 
 // server/modules/reports/reportsService.ts
 async function resolvePublicVisitStore(prisma2, params) {
@@ -50040,6 +50642,34 @@ async function listStoreVisits(prisma2, storeId) {
     id: v.id,
     visitedAt: v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt)
   }));
+}
+function mapConversationChannelLabel(channel) {
+  const clean = String(channel || "").toLowerCase();
+  if (clean.includes("insta")) return "Instagram";
+  return "WhatsApp";
+}
+async function listStoreConversationMetrics(prisma2, storeId) {
+  if (!process.env.DATABASE_URL) {
+    return { conversations: [], clientMessages: [] };
+  }
+  const [rawConversations, rawClientMessages] = await fetchStoreConversationMetricsSnapshot(
+    prisma2,
+    storeId
+  );
+  return {
+    conversations: rawConversations.map((c) => ({
+      id: c.id,
+      channel: mapConversationChannelLabel(c.channel),
+      createdAt: c.createdAt instanceof Date ? c.createdAt.toISOString() : String(c.createdAt),
+      lastMessageAt: c.lastMessageAt instanceof Date ? c.lastMessageAt.toISOString() : String(c.lastMessageAt),
+      hasReply: c.messages.length > 0,
+      isSale: Boolean(c.isSale || c._count.orders > 0)
+    })),
+    clientMessages: rawClientMessages.map((m) => ({
+      createdAt: m.createdAt instanceof Date ? m.createdAt.toISOString() : String(m.createdAt),
+      channel: mapConversationChannelLabel(m.conversation?.channel)
+    }))
+  };
 }
 function resolvePeriodStart(period, days) {
   if (typeof days === "number" && Number.isFinite(days) && days > 0) {
@@ -50171,24 +50801,24 @@ async function getTopSellingProductsReport(prisma2, storeId, opts = {}) {
 }
 
 // server/modules/reports/reportsSchemas.ts
-import { z as z13 } from "zod";
+import { z as z14 } from "zod";
 var reportPeriodValues = ["today", "7d", "30d", "month", "all"];
-var recordPublicVisitRequestSchema = z13.object({
-  storeSlug: z13.any().optional(),
-  storeId: z13.any().optional(),
-  sessionKey: z13.any().optional()
+var recordPublicVisitRequestSchema = z14.object({
+  storeSlug: z14.any().optional(),
+  storeId: z14.any().optional(),
+  sessionKey: z14.any().optional()
 }).passthrough();
-var reportsSalesAndVisitsToolArgsSchema = z13.object({
-  period: z13.enum(reportPeriodValues).optional(),
-  days: z13.coerce.number().int().min(1).max(365).optional()
+var reportsSalesAndVisitsToolArgsSchema = z14.object({
+  period: z14.enum(reportPeriodValues).optional(),
+  days: z14.coerce.number().int().min(1).max(365).optional()
 });
-var reportsTopSellingToolArgsSchema = z13.object({
-  days: z13.coerce.number().int().min(1).max(365).optional(),
-  limit: z13.coerce.number().int().min(1).max(50).optional()
+var reportsTopSellingToolArgsSchema = z14.object({
+  days: z14.coerce.number().int().min(1).max(365).optional(),
+  limit: z14.coerce.number().int().min(1).max(50).optional()
 });
 
 // server/modules/reports/reportsRouter.ts
-import express13 from "express";
+import express14 from "express";
 function createReportsRouter(deps) {
   const {
     prisma: prisma2,
@@ -50198,7 +50828,7 @@ function createReportsRouter(deps) {
     enforceIpRateLimit: enforceIpRateLimit2,
     publicVisitRateLimiter: publicVisitRateLimiter2
   } = deps;
-  const router = express13.Router();
+  const router = express14.Router();
   router.post("/api/visits", async (req, res) => {
     if (!enforceIpRateLimit2(
       publicVisitRateLimiter2,
@@ -50288,45 +50918,64 @@ function createReportsRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al registrar visita" });
     }
   });
+  const resolveAuthorizedReportsStore = async (req, res) => {
+    const storeSlug = String(req.query.storeSlug || "").toLowerCase().trim();
+    const providedStoreId = String(req.query.storeId || "").trim();
+    const explicitKey = providedStoreId || storeSlug;
+    const [auth, prefetchedStore] = await Promise.all([
+      getVerifiedAuth3(req, res),
+      explicitKey ? getCachedStoreSummary3 ? getCachedStoreSummary3(explicitKey) : resolveProtectedVisitsStore(prisma2, {
+        storeId: providedStoreId || void 0,
+        storeSlug: storeSlug || void 0,
+        ownerId: ""
+      }) : Promise.resolve(null)
+    ]);
+    if (!auth.authenticated || !auth.user) {
+      res.status(401).json({ success: false, error: "No autenticado" });
+      return null;
+    }
+    let targetStore = explicitKey ? prefetchedStore : await resolveProtectedVisitsStore(prisma2, {
+      ownerId: auth.dbUser?.id || auth.user.id
+    });
+    if (!targetStore && !explicitKey) {
+      const firstMemberStoreId = Object.keys(auth.memberStoreRoles || {}).find(Boolean);
+      if (firstMemberStoreId) {
+        targetStore = await resolveProtectedVisitsStore(prisma2, {
+          storeId: firstMemberStoreId,
+          ownerId: ""
+        });
+      }
+    }
+    if (!targetStore) {
+      res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      return null;
+    }
+    if (!isStoreOwnerOrAdmin2(auth, targetStore.userId, targetStore.id)) {
+      res.status(403).json({ success: false, error: "Acceso denegado" });
+      return null;
+    }
+    return targetStore;
+  };
   router.get("/api/visits", async (req, res) => {
     try {
-      const storeSlug = String(req.query.storeSlug || "").toLowerCase().trim();
-      const providedStoreId = String(req.query.storeId || "").trim();
-      const explicitKey = providedStoreId || storeSlug;
-      const [auth, prefetchedStore] = await Promise.all([
-        getVerifiedAuth3(req, res),
-        explicitKey ? getCachedStoreSummary3 ? getCachedStoreSummary3(explicitKey) : resolveProtectedVisitsStore(prisma2, {
-          storeId: providedStoreId || void 0,
-          storeSlug: storeSlug || void 0,
-          ownerId: ""
-        }) : Promise.resolve(null)
-      ]);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: "No autenticado" });
-      }
-      let targetStore = explicitKey ? prefetchedStore : await resolveProtectedVisitsStore(prisma2, {
-        ownerId: auth.dbUser?.id || auth.user.id
-      });
-      if (!targetStore && !explicitKey) {
-        const firstMemberStoreId = Object.keys(auth.memberStoreRoles || {}).find(Boolean);
-        if (firstMemberStoreId) {
-          targetStore = await resolveProtectedVisitsStore(prisma2, {
-            storeId: firstMemberStoreId,
-            ownerId: ""
-          });
-        }
-      }
-      if (!targetStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      }
-      if (!isStoreOwnerOrAdmin2(auth, targetStore.userId, targetStore.id)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
-      }
+      const targetStore = await resolveAuthorizedReportsStore(req, res);
+      if (!targetStore) return;
       const visits = await listStoreVisits(prisma2, targetStore.id);
       return sendWithConditionalEtag(req, res, { success: true, visits });
     } catch (err) {
       console.error("Error fetching visits:", err);
       return res.status(500).json({ success: false, error: err?.message || "Error al obtener visitas" });
+    }
+  });
+  router.get("/api/reports/conversations", async (req, res) => {
+    try {
+      const targetStore = await resolveAuthorizedReportsStore(req, res);
+      if (!targetStore) return;
+      const metrics = await listStoreConversationMetrics(prisma2, targetStore.id);
+      return sendWithConditionalEtag(req, res, { success: true, ...metrics });
+    } catch (err) {
+      console.error("Error fetching conversation metrics:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al obtener m\xE9tricas de conversaciones" });
     }
   });
   return router;
@@ -50385,7 +51034,7 @@ var reportsModule = {
         return {
           success: true,
           data,
-          summary: `Reporte (${data.period}): ${data.ordersCount} pedido(s) v\xE1lidos por ${data.currency} ${data.totalSales.toFixed(2)}, ticket promedio ${data.currency} ${data.averageTicket.toFixed(2)} y ${data.visitsCount} visita(s).`
+          summary: `Reporte (${data.period}): ${data.ordersCount} pedido(s) v\xE1lidos por ${data.currency} ${Number(data.totalSales || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ticket promedio ${data.currency} ${Number(data.averageTicket || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} y ${data.visitsCount} visita(s).`
         };
       }
     },
@@ -50426,117 +51075,117 @@ var reportsModule = {
 };
 
 // server/modules/admin_saas/adminSaasSchemas.ts
-import { z as z14 } from "zod";
-var createFeedbackRequestSchema = z14.object({
-  storeSlug: z14.string().optional().nullable(),
-  message: z14.string().trim().min(1, "Falta el mensaje")
+import { z as z15 } from "zod";
+var createFeedbackRequestSchema = z15.object({
+  storeSlug: z15.string().optional().nullable(),
+  message: z15.string().trim().min(1, "Falta el mensaje")
 });
-var deleteAdminNewsRequestSchema = z14.object({
-  newsId: z14.string().trim().min(1, "Falta newsId")
+var deleteAdminNewsRequestSchema = z15.object({
+  newsId: z15.string().trim().min(1, "Falta newsId")
 });
-var deleteAdminStoreRequestSchema = z14.object({
-  storeId: z14.string().trim().min(1, "Falta storeId"),
-  hardDelete: z14.boolean().optional()
+var deleteAdminStoreRequestSchema = z15.object({
+  storeId: z15.string().trim().min(1, "Falta storeId"),
+  hardDelete: z15.boolean().optional()
 });
-var reviewAdminRechargeRequestSchema = z14.object({
-  txId: z14.string().trim().min(1, "Faltan par\xE1metros requeridos (txId, newStatus)"),
-  newStatus: z14.enum(["completado", "rechazado"]),
-  adminNotes: z14.string().optional().nullable(),
-  badge: z14.string().optional().nullable()
+var reviewAdminRechargeRequestSchema = z15.object({
+  txId: z15.string().trim().min(1, "Faltan par\xE1metros requeridos (txId, newStatus)"),
+  newStatus: z15.enum(["completado", "rechazado"]),
+  adminNotes: z15.string().optional().nullable(),
+  badge: z15.string().optional().nullable()
 });
-var updateAdminSaasConfigRequestSchema = z14.object({}).passthrough();
-var updateAdminStoreNotesRequestSchema = z14.object({
-  storeId: z14.string().trim().min(1, "Falta storeId"),
-  adminNotes: z14.string().optional().nullable()
+var updateAdminSaasConfigRequestSchema = z15.object({}).passthrough();
+var updateAdminStoreNotesRequestSchema = z15.object({
+  storeId: z15.string().trim().min(1, "Falta storeId"),
+  adminNotes: z15.string().optional().nullable()
 });
-var adjustAdminStoreBalanceRequestSchema = z14.object({
-  storeId: z14.string().trim().min(1, "Falta storeId"),
-  mode: z14.enum(["credit", "debit"]).optional().default("credit"),
-  amount: z14.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }).refine((n) => n <= 9999999999e-2, {
+var adjustAdminStoreBalanceRequestSchema = z15.object({
+  storeId: z15.string().trim().min(1, "Falta storeId"),
+  mode: z15.enum(["credit", "debit"]).optional().default("credit"),
+  amount: z15.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }).refine((n) => n <= 9999999999e-2, {
     message: "El monto m\xE1ximo permitido es S/ 99,999,999.99"
   }).transform((n) => Number(n.toFixed(2))),
-  bonusAmount: z14.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n) && n >= 0 && n <= 9999999999e-2, {
+  bonusAmount: z15.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n) && n >= 0 && n <= 9999999999e-2, {
     message: "Bono inv\xE1lido (m\xE1ximo S/ 99,999,999.99)"
   }).transform((n) => Number(n.toFixed(2))),
-  reason: z14.string().trim().min(1, "Debes indicar el motivo del movimiento")
+  reason: z15.string().trim().min(1, "Debes indicar el motivo del movimiento")
 });
-var updateAdminStoreSubscriptionRequestSchema = z14.object({
-  storeId: z14.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
-  planName: z14.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
-  billingCycle: z14.string().optional().nullable(),
-  planExpiryDate: z14.string().optional().nullable(),
-  planIsActive: z14.boolean().optional().default(true),
-  reason: z14.string().optional().nullable()
+var updateAdminStoreSubscriptionRequestSchema = z15.object({
+  storeId: z15.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
+  planName: z15.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
+  billingCycle: z15.string().optional().nullable(),
+  planExpiryDate: z15.string().optional().nullable(),
+  planIsActive: z15.boolean().optional().default(true),
+  reason: z15.string().optional().nullable()
 });
-var upsertAdminRubroRequestSchema = z14.object({
-  id: z14.string().optional().nullable(),
-  name: z14.string().trim().min(1, "El nombre del rubro es obligatorio"),
-  sortOrder: z14.coerce.number().optional(),
-  isActive: z14.boolean().optional()
+var upsertAdminRubroRequestSchema = z15.object({
+  id: z15.string().optional().nullable(),
+  name: z15.string().trim().min(1, "El nombre del rubro es obligatorio"),
+  sortOrder: z15.coerce.number().optional(),
+  isActive: z15.boolean().optional()
 });
-var toggleAdminStoreStatusRequestSchema = z14.object({
-  storeId: z14.string().trim().min(1, "Falta storeId"),
-  isDisabled: z14.unknown().optional(),
-  reason: z14.string().optional().nullable()
+var toggleAdminStoreStatusRequestSchema = z15.object({
+  storeId: z15.string().trim().min(1, "Falta storeId"),
+  isDisabled: z15.unknown().optional(),
+  reason: z15.string().optional().nullable()
 });
-var updateAdminPlanRequestSchema = z14.object({
-  planId: z14.string().trim().min(1, "Falta planId o planData"),
-  planData: z14.record(z14.string(), z14.any())
+var updateAdminPlanRequestSchema = z15.object({
+  planId: z15.string().trim().min(1, "Falta planId o planData"),
+  planData: z15.record(z15.string(), z15.any())
 });
-var upsertAdminNewsRequestSchema = z14.object({
-  id: z14.string().optional().nullable(),
-  badge: z14.string().optional().nullable(),
-  title: z14.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
-  description: z14.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
-  targetAudience: z14.string().optional().nullable(),
-  isPublished: z14.boolean().optional(),
-  storeId: z14.string().optional().nullable()
+var upsertAdminNewsRequestSchema = z15.object({
+  id: z15.string().optional().nullable(),
+  badge: z15.string().optional().nullable(),
+  title: z15.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
+  description: z15.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
+  targetAudience: z15.string().optional().nullable(),
+  isPublished: z15.boolean().optional(),
+  storeId: z15.string().optional().nullable()
 });
-var updateAdminUserRoleRequestSchema = z14.object({
-  userId: z14.string().trim().min(1, "Falta userId"),
-  role: z14.string().optional(),
-  isActive: z14.boolean().optional()
+var updateAdminUserRoleRequestSchema = z15.object({
+  userId: z15.string().trim().min(1, "Falta userId"),
+  role: z15.string().optional(),
+  isActive: z15.boolean().optional()
 });
-var runR2AuditRequestSchema = z14.object({
-  dryRun: z14.boolean().optional(),
-  graceMinutes: z14.number().finite().optional(),
-  checkExternalUrls: z14.boolean().optional()
+var runR2AuditRequestSchema = z15.object({
+  dryRun: z15.boolean().optional(),
+  graceMinutes: z15.number().finite().optional(),
+  checkExternalUrls: z15.boolean().optional()
 });
-var runDbOrphansAuditRequestSchema = z14.object({
-  dryRun: z14.boolean().optional(),
-  cleanSoftDeletedStores: z14.boolean().optional(),
-  cleanOrphanUsers: z14.boolean().optional(),
-  cleanAuthOrphanUsers: z14.boolean().optional()
+var runDbOrphansAuditRequestSchema = z15.object({
+  dryRun: z15.boolean().optional(),
+  cleanSoftDeletedStores: z15.boolean().optional(),
+  cleanOrphanUsers: z15.boolean().optional(),
+  cleanAuthOrphanUsers: z15.boolean().optional()
 });
-var adminSaasGetMetricsToolArgsSchema = z14.object({});
-var adminSaasListPendingRechargesToolArgsSchema = z14.object({});
-var upsertAdminStoreMemberRequestSchema = z14.object({
-  email: z14.string().trim().email("Ingresa un correo electr\xF3nico v\xE1lido"),
-  name: z14.string().trim().max(120).optional().nullable(),
-  phone: z14.string().trim().max(40).optional().nullable(),
-  role: z14.enum(["Admin", "Usuario"]).optional().default("Admin"),
-  status: z14.enum(["active", "pending"]).optional().default("active")
+var adminSaasGetMetricsToolArgsSchema = z15.object({});
+var adminSaasListPendingRechargesToolArgsSchema = z15.object({});
+var upsertAdminStoreMemberRequestSchema = z15.object({
+  email: z15.string().trim().email("Ingresa un correo electr\xF3nico v\xE1lido"),
+  name: z15.string().trim().max(120).optional().nullable(),
+  phone: z15.string().trim().max(40).optional().nullable(),
+  role: z15.enum(["Admin", "Usuario"]).optional().default("Admin"),
+  status: z15.enum(["active", "pending"]).optional().default("active")
 });
-var bulkToggleStoresRequestSchema = z14.object({
-  storeIds: z14.array(z14.string().trim().min(1)).min(1, "Selecciona al menos una empresa").max(100),
-  isDisabled: z14.boolean(),
-  reason: z14.string().trim().max(300).optional().nullable()
+var bulkToggleStoresRequestSchema = z15.object({
+  storeIds: z15.array(z15.string().trim().min(1)).min(1, "Selecciona al menos una empresa").max(100),
+  isDisabled: z15.boolean(),
+  reason: z15.string().trim().max(300).optional().nullable()
 });
-var bulkNotifyStoresRequestSchema = z14.object({
-  storeIds: z14.array(z14.string().trim().min(1)).min(1, "Selecciona al menos una empresa").max(100),
-  badge: z14.enum(["NUEVO", "MEJORA", "ACTUALIZACION", "AVISO", "IMPORTANTE", "MANTENIMIENTO", "PROMO"]).optional().default("AVISO"),
-  title: z14.string().trim().min(1, "El t\xEDtulo es obligatorio").max(160),
-  description: z14.string().trim().min(1, "El mensaje es obligatorio").max(2e3)
+var bulkNotifyStoresRequestSchema = z15.object({
+  storeIds: z15.array(z15.string().trim().min(1)).min(1, "Selecciona al menos una empresa").max(100),
+  badge: z15.enum(["NUEVO", "MEJORA", "ACTUALIZACION", "AVISO", "IMPORTANTE", "MANTENIMIENTO", "PROMO"]).optional().default("AVISO"),
+  title: z15.string().trim().min(1, "El t\xEDtulo es obligatorio").max(160),
+  description: z15.string().trim().min(1, "El mensaje es obligatorio").max(2e3)
 });
-var updateAdminStoreModulesRequestSchema = z14.object({
-  storeId: z14.string().trim().min(1, "Falta storeId"),
-  showMiWebModule: z14.boolean().optional(),
-  moduleMayoristas: z14.boolean().optional(),
-  moduleAsesores: z14.boolean().optional()
+var updateAdminStoreModulesRequestSchema = z15.object({
+  storeId: z15.string().trim().min(1, "Falta storeId"),
+  showMiWebModule: z15.boolean().optional(),
+  moduleMayoristas: z15.boolean().optional(),
+  moduleAsesores: z15.boolean().optional()
 });
 
 // server/modules/admin_saas/adminSaasRouter.ts
-import express14 from "express";
+import express15 from "express";
 
 // server/modules/admin_saas/storesRoutes.ts
 function registerAdminStoresRoutes(router, ctx) {
@@ -51575,7 +52224,7 @@ function buildAuditContext(req, adminUser) {
   };
 }
 function createAdminSaasRouter(deps) {
-  const router = express14.Router();
+  const router = express15.Router();
   const ctx = {
     ...deps,
     buildAuditContext
@@ -52659,25 +53308,25 @@ async function canUserAccessPrivateMedia(prisma2, auth, key, meta) {
 }
 
 // server/modules/media_r2/mediaR2Schemas.ts
-import { z as z15 } from "zod";
-var r2UploadRequestSchema = z15.object({
-  folder: z15.string().optional(),
-  oldUrl: z15.string().optional(),
-  previousUrl: z15.string().optional(),
-  base64: z15.string().optional(),
-  name: z15.string().optional()
+import { z as z16 } from "zod";
+var r2UploadRequestSchema = z16.object({
+  folder: z16.string().optional(),
+  oldUrl: z16.string().optional(),
+  previousUrl: z16.string().optional(),
+  base64: z16.string().optional(),
+  name: z16.string().optional()
 });
-var r2DeleteRequestSchema = z15.object({
-  url: z15.string().optional().nullable(),
-  key: z15.string().optional().nullable()
+var r2DeleteRequestSchema = z16.object({
+  url: z16.string().optional().nullable(),
+  key: z16.string().optional().nullable()
 });
-var privateMediaQuerySchema = z15.object({
-  key: z15.string().min(1)
+var privateMediaQuerySchema = z16.object({
+  key: z16.string().min(1)
 });
-var mediaR2StatusToolArgsSchema = z15.object({});
+var mediaR2StatusToolArgsSchema = z16.object({});
 
 // server/modules/media_r2/mediaR2Router.ts
-import express15 from "express";
+import express16 from "express";
 import multer2 from "multer";
 var upload = multer2({
   storage: multer2.memoryStorage(),
@@ -52709,12 +53358,12 @@ var privateMediaUserRateLimiter = new SlidingWindowRateLimiter({
   maxHits: 120
 });
 function createMediaR2Router(deps) {
-  const router = express15.Router();
+  const router = express16.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3 } = deps;
-  router.use("/uploads/products", express15.static(localPublicProductsDir));
-  router.use("/uploads/design", express15.static(localPublicDesignDir));
-  router.use("/uploads/catalog", express15.static(localPublicCatalogDir));
-  router.use("/uploads/faq-media", express15.static(localPublicFaqMediaDir));
+  router.use("/uploads/products", express16.static(localPublicProductsDir));
+  router.use("/uploads/design", express16.static(localPublicDesignDir));
+  router.use("/uploads/catalog", express16.static(localPublicCatalogDir));
+  router.use("/uploads/faq-media", express16.static(localPublicFaqMediaDir));
   router.use("/uploads", (_req, res) => {
     return res.status(403).json({ success: false, error: "Acceso denegado" });
   });
@@ -53513,7 +54162,7 @@ async function buildToolImpactPreview(params) {
         warnings.push("ATENCI\xD3N: Mercado Pago no est\xE1 conectado en la tienda");
       }
       return {
-        previewSummary: `Se generar\xE1 el link de pago de Mercado Pago para el pedido ${orderNumLabel} (${customerLabel}) por S/ ${targetAmount.toFixed(2)}${sendToChatbot ? " y se enviar\xE1 al cliente por el chatbot de WhatsApp" : ""}.` + (warnings.length > 0 ? ` [${warnings.join("; ")}]` : ""),
+        previewSummary: `Se generar\xE1 el link de pago de Mercado Pago para el pedido ${orderNumLabel} (${customerLabel}) por S/ ${targetAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${sendToChatbot ? " y se enviar\xE1 al cliente por el chatbot de WhatsApp" : ""}.` + (warnings.length > 0 ? ` [${warnings.join("; ")}]` : ""),
         previewData: {
           orderId: ord.id,
           orderNumber: ord.orderNumber,
@@ -54651,23 +55300,23 @@ ${sanitized.cleanText}` : sanitized.cleanText;
 }
 
 // server/agent/agentRouter.ts
-import express16 from "express";
-import { z as z16 } from "zod";
-var agentChatBodySchema = z16.object({
-  mode: z16.enum(["ventas", "administracion"]).default("administracion"),
-  message: z16.string().trim().min(1).max(4e3),
-  storeId: z16.string().trim().optional(),
-  history: z16.array(
-    z16.object({
-      role: z16.enum(["user", "assistant"]),
-      text: z16.string()
+import express17 from "express";
+import { z as z17 } from "zod";
+var agentChatBodySchema = z17.object({
+  mode: z17.enum(["ventas", "administracion"]).default("administracion"),
+  message: z17.string().trim().min(1).max(4e3),
+  storeId: z17.string().trim().optional(),
+  history: z17.array(
+    z17.object({
+      role: z17.enum(["user", "assistant"]),
+      text: z17.string()
     })
   ).max(20).optional()
 });
-var agentConfirmBodySchema = z16.object({
-  confirmationId: z16.string().trim().min(1),
-  approve: z16.boolean().default(true),
-  storeId: z16.string().trim().optional()
+var agentConfirmBodySchema = z17.object({
+  confirmationId: z17.string().trim().min(1),
+  approve: z17.boolean().default(true),
+  storeId: z17.string().trim().optional()
 });
 var OWNER_PERMISSIONS = [
   "store:read",
@@ -54709,7 +55358,7 @@ var STAFF_READONLY_PERMISSIONS = [
   "auth:read"
 ];
 function createAgentRouter(deps) {
-  const router = express16.Router();
+  const router = express17.Router();
   const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
   async function resolveOwnerStore(req, res, requestedStoreId, options = {}) {
     const cleanRequestedId = String(
@@ -54936,30 +55585,30 @@ function createAgentRouter(deps) {
 }
 
 // server/push/pushRouter.ts
-import express17 from "express";
-import { z as z17 } from "zod";
-var subscribeBodySchema = z17.object({
-  storeId: z17.string().trim().min(1).optional(),
-  storeSlug: z17.string().trim().min(1).optional(),
-  deviceLabel: z17.string().trim().max(120).optional(),
-  subscription: z17.object({
-    endpoint: z17.string().trim().url().max(2e3),
-    expirationTime: z17.number().nullable().optional(),
-    keys: z17.object({
-      p256dh: z17.string().trim().min(8).max(512),
-      auth: z17.string().trim().min(4).max(256)
+import express18 from "express";
+import { z as z18 } from "zod";
+var subscribeBodySchema = z18.object({
+  storeId: z18.string().trim().min(1).optional(),
+  storeSlug: z18.string().trim().min(1).optional(),
+  deviceLabel: z18.string().trim().max(120).optional(),
+  subscription: z18.object({
+    endpoint: z18.string().trim().url().max(2e3),
+    expirationTime: z18.number().nullable().optional(),
+    keys: z18.object({
+      p256dh: z18.string().trim().min(8).max(512),
+      auth: z18.string().trim().min(4).max(256)
     })
   })
 });
-var unsubscribeBodySchema = z17.object({
-  storeId: z17.string().trim().min(1).optional(),
-  storeSlug: z17.string().trim().min(1).optional(),
-  endpoint: z17.string().trim().url().max(2e3).optional()
+var unsubscribeBodySchema = z18.object({
+  storeId: z18.string().trim().min(1).optional(),
+  storeSlug: z18.string().trim().min(1).optional(),
+  endpoint: z18.string().trim().url().max(2e3).optional()
 });
-var testPushBodySchema = z17.object({
-  storeId: z17.string().trim().min(1).optional(),
-  storeSlug: z17.string().trim().min(1).optional(),
-  endpoint: z17.string().trim().url().max(2e3).optional()
+var testPushBodySchema = z18.object({
+  storeId: z18.string().trim().min(1).optional(),
+  storeSlug: z18.string().trim().min(1).optional(),
+  endpoint: z18.string().trim().url().max(2e3).optional()
 });
 async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   const cleanTarget = String(storeIdOrSlug || "").trim();
@@ -55008,7 +55657,7 @@ async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   });
 }
 function createPushRouter(deps) {
-  const router = express17.Router();
+  const router = express18.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3, getCachedStoreSummary: getCachedStoreSummary3, isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2 } = deps;
   router.get("/api/push/vapid-public-key", async (req, res) => {
     try {
@@ -55214,387 +55863,6 @@ function createPushRouter(deps) {
   return router;
 }
 
-// server/modules/domains/domainsRouter.ts
-import express18 from "express";
-import { z as z18 } from "zod";
-var subdomainBodySchema = z18.object({
-  storeSlug: z18.string().trim().min(1).max(60),
-  enabled: z18.boolean(),
-  subdomain: z18.string().trim().max(40).optional()
-});
-var customDomainBodySchema = z18.object({
-  storeSlug: z18.string().trim().min(1).max(60),
-  hostname: z18.string().trim().min(4).max(253)
-});
-var canonicalBodySchema = z18.object({
-  storeSlug: z18.string().trim().min(1).max(60),
-  canonicalRedirect: z18.boolean()
-});
-var storeSlugQuerySchema = z18.object({
-  storeSlug: z18.string().trim().min(1).max(60)
-});
-function createDomainsRouter(deps) {
-  const {
-    prisma: prisma2,
-    getVerifiedAuth: getVerifiedAuth3,
-    getCachedStoreSummary: getCachedStoreSummary3,
-    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
-    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
-    isStoreOwnerOnly: isStoreOwnerOnly2,
-    isStoreAdminSuspended: isStoreAdminSuspended2,
-    invalidateStoreLookupCache: invalidateStoreLookupCache2,
-    fetchPublicStorefrontBySlug: fetchPublicStorefrontBySlug2
-  } = deps;
-  const router = express18.Router();
-  async function resolveAuthorizedStore(req, res, rawSlug) {
-    const cleanSlug = String(rawSlug || "").toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
-    if (!cleanSlug) {
-      res.status(400).json({ success: false, error: "Falta storeSlug" });
-      return null;
-    }
-    const [store, auth] = await Promise.all([
-      getCachedStoreSummary3(cleanSlug),
-      getVerifiedAuth3(req, res)
-    ]);
-    if (!store) {
-      res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      return null;
-    }
-    if (!auth.authenticated || !auth.user) {
-      res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
-      return null;
-    }
-    if (!(isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2)(auth, store.userId, store.id)) {
-      res.status(403).json({
-        success: false,
-        error: "Acceso denegado: Solo propietarios o administradores pueden configurar dominios."
-      });
-      return null;
-    }
-    if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
-      res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
-      return null;
-    }
-    return { store, auth, cleanSlug };
-  }
-  router.get("/api/domains", async (req, res) => {
-    try {
-      const parsed = storeSlugQuerySchema.safeParse(req.query || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Falta storeSlug" });
-      }
-      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
-      if (!ctx) return;
-      const overview = await getStoreDomainsOverview(prisma2, ctx.store.id, ctx.store.username);
-      return res.json({ success: true, ...overview });
-    } catch (err) {
-      console.error("Error in GET /api/domains:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al cargar dominios"
-      });
-    }
-  });
-  router.post("/api/domains/subdomain", async (req, res) => {
-    try {
-      const parsed = subdomainBodySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Par\xE1metros inv\xE1lidos" });
-      }
-      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
-      if (!ctx) return;
-      const isOwnerOrPlatformAdmin = isStoreOwnerOnly2 ? isStoreOwnerOnly2(ctx.auth, ctx.store.userId) : Boolean(
-        ctx.auth.isAdmin || ctx.store.userId === ctx.auth.user?.id || ctx.store.userId === ctx.auth.dbUser?.id
-      );
-      const originClientId = String(req.headers["x-lidini-client-id"] || "").trim() || null;
-      const result = await setStoreSubdomain(prisma2, {
-        storeId: ctx.store.id,
-        enabled: parsed.data.enabled,
-        requestedName: parsed.data.subdomain,
-        isOwnerOrPlatformAdmin,
-        originClientId,
-        invalidateStoreLookupCache: invalidateStoreLookupCache2
-      });
-      if (!result.ok) {
-        return res.status(result.status).json({ success: false, error: result.error });
-      }
-      return res.json({
-        success: true,
-        subdomainEnabled: result.subdomainEnabled,
-        subdomain: result.subdomain,
-        newUsername: result.newUsername
-      });
-    } catch (err) {
-      console.error("Error in POST /api/domains/subdomain:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al configurar subdominio"
-      });
-    }
-  });
-  router.post("/api/domains/custom", async (req, res) => {
-    try {
-      const parsed = customDomainBodySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: "Ingresa un dominio v\xE1lido (ej. pedidos.mirestaurante.com)."
-        });
-      }
-      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
-      if (!ctx) return;
-      const result = await connectCustomDomain(prisma2, {
-        storeId: ctx.store.id,
-        rawHostname: parsed.data.hostname
-      });
-      if (!result.ok) {
-        return res.status(result.status).json({ success: false, error: result.error });
-      }
-      return res.status(201).json({ success: true, domain: result.domain });
-    } catch (err) {
-      console.error("Error in POST /api/domains/custom:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al conectar dominio propio"
-      });
-    }
-  });
-  router.post("/api/domains/custom/:domainId/verify", async (req, res) => {
-    try {
-      const domainId = String(req.params.domainId || "").trim();
-      const rawSlug = String(req.body?.storeSlug || req.query?.storeSlug || "").trim();
-      if (!domainId || !rawSlug) {
-        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
-      }
-      const ctx = await resolveAuthorizedStore(req, res, rawSlug);
-      if (!ctx) return;
-      const result = await verifyCustomDomain(prisma2, {
-        storeId: ctx.store.id,
-        domainId
-      });
-      if (!result.ok) {
-        return res.status(result.status).json({ success: false, error: result.error });
-      }
-      return res.json({ success: true, domain: result.domain });
-    } catch (err) {
-      console.error("Error in POST /api/domains/custom/:domainId/verify:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al verificar dominio"
-      });
-    }
-  });
-  router.delete("/api/domains/custom/:domainId", async (req, res) => {
-    try {
-      const domainId = String(req.params.domainId || "").trim();
-      const rawSlug = String(req.query?.storeSlug || req.body?.storeSlug || "").trim();
-      if (!domainId || !rawSlug) {
-        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
-      }
-      const ctx = await resolveAuthorizedStore(req, res, rawSlug);
-      if (!ctx) return;
-      const result = await removeCustomDomain(prisma2, {
-        storeId: ctx.store.id,
-        domainId
-      });
-      if (!result.ok) {
-        return res.status(result.status).json({ success: false, error: result.error });
-      }
-      return res.json({ success: true });
-    } catch (err) {
-      console.error("Error in DELETE /api/domains/custom/:domainId:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al eliminar dominio"
-      });
-    }
-  });
-  router.patch("/api/domains/canonical", async (req, res) => {
-    try {
-      const parsed = canonicalBodySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Par\xE1metros inv\xE1lidos" });
-      }
-      const ctx = await resolveAuthorizedStore(req, res, parsed.data.storeSlug);
-      if (!ctx) return;
-      const result = await setCanonicalRedirectForStore(prisma2, {
-        storeId: ctx.store.id,
-        canonicalRedirect: parsed.data.canonicalRedirect
-      });
-      return res.json({ success: true, canonicalRedirect: result.canonicalRedirect });
-    } catch (err) {
-      console.error("Error in PATCH /api/domains/canonical:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al actualizar redirecci\xF3n"
-      });
-    }
-  });
-  router.get("/api/domains/cloudflare-status", async (req, res) => {
-    const auth = await getVerifiedAuth3(req, res);
-    if (!auth.authenticated || !auth.user) {
-      return res.status(401).json({ success: false, error: "No autenticado" });
-    }
-    const status = await verifyCloudflareToken();
-    return res.status(status.ok ? 200 : status.status).json({
-      success: status.ok,
-      tokenStatus: status.tokenStatus || null,
-      error: status.error || null
-    });
-  });
-  router.get("/api/domains/resolve", async (req, res) => {
-    try {
-      const rawHost = String(
-        req.query.host || req.headers["x-forwarded-host"] || req.headers.host || ""
-      );
-      const resolved = await resolveHostToStore(prisma2, rawHost);
-      if (resolved.kind === "invalid_subdomain") {
-        return res.status(404).json({
-          success: false,
-          kind: resolved.kind,
-          error: "Subdominio inv\xE1lido"
-        });
-      }
-      if (resolved.kind === "root") {
-        return res.json({
-          success: true,
-          kind: "root",
-          host: resolved.host,
-          redirectUrl: "https://web.lidini.com"
-        });
-      }
-      if (resolved.kind === "reserved_subdomain") {
-        return res.json({
-          success: true,
-          kind: "reserved_subdomain",
-          host: resolved.host,
-          subdomain: resolved.subdomain
-        });
-      }
-      if (resolved.kind !== "store_subdomain" && resolved.kind !== "custom_domain") {
-        return res.status(404).json({
-          success: false,
-          kind: resolved.kind,
-          host: resolved.host,
-          error: "Tienda no encontrada para este dominio."
-        });
-      }
-      if (!resolved.found || !resolved.storeSlug) {
-        return res.status(404).json({
-          success: false,
-          kind: resolved.kind,
-          host: resolved.host,
-          error: "Tienda no encontrada para este dominio."
-        });
-      }
-      const includeStore = String(req.query.includeStore || "") === "1";
-      const [store, primary] = await Promise.all([
-        includeStore ? fetchPublicStorefrontBySlug2(prisma2, resolved.storeSlug) : Promise.resolve(void 0),
-        resolved.storeId ? getPrimaryStoreUrlForStore(prisma2, resolved.storeId, resolved.storeSlug) : Promise.resolve(null)
-      ]);
-      return res.json({
-        success: true,
-        kind: resolved.kind,
-        host: resolved.host,
-        storeId: resolved.storeId,
-        storeSlug: resolved.storeSlug,
-        canonicalRedirect: Boolean(resolved.canonicalRedirect),
-        ...primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {},
-        ...includeStore ? { store } : {}
-      });
-    } catch (err) {
-      console.error("Error in GET /api/domains/resolve:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al resolver dominio"
-      });
-    }
-  });
-  router.get("/api/public/store-by-host", async (req, res) => {
-    try {
-      const rawHost = String(
-        req.query.host || req.headers["x-forwarded-host"] || req.headers.host || ""
-      );
-      const resolved = await resolveHostToStore(prisma2, rawHost);
-      if (resolved.kind !== "store_subdomain" && resolved.kind !== "custom_domain" || !resolved.found || !resolved.storeSlug) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      }
-      const [publicStore, primary] = await Promise.all([
-        fetchPublicStorefrontBySlug2(prisma2, resolved.storeSlug),
-        resolved.storeId ? getPrimaryStoreUrlForStore(prisma2, resolved.storeId, resolved.storeSlug) : Promise.resolve(null)
-      ]);
-      if (!publicStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      }
-      res.setHeader("Cache-Control", "public, max-age=5, stale-while-revalidate=20");
-      return res.json({
-        success: true,
-        kind: resolved.kind,
-        storeSlug: resolved.storeSlug,
-        ...primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {},
-        store: publicStore
-      });
-    } catch (err) {
-      console.error("Error in GET /api/public/store-by-host:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error cargando tienda" });
-    }
-  });
-  return router;
-}
-
-// server/modules/domains/hostResolution.ts
-var PREVIEW_HOST_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
-function isPreviewOrLocalHost(normalizedHost) {
-  if (!normalizedHost) return true;
-  if (normalizedHost === "localhost" || normalizedHost === "127.0.0.1" || normalizedHost === "0.0.0.0") {
-    return true;
-  }
-  return PREVIEW_HOST_SUFFIXES.some((suffix) => normalizedHost.endsWith(suffix));
-}
-function resolveRequestHost(rawHostHeader, rootDomain = LIDINI_ROOT_DOMAIN) {
-  const normalizedHost = normalizeHost(rawHostHeader || "");
-  const isPlatformPreviewHost = isPreviewOrLocalHost(normalizedHost);
-  const classification = isPlatformPreviewHost ? { kind: "root", host: normalizedHost } : classifyHost(normalizedHost, rootDomain);
-  return {
-    normalizedHost,
-    classification,
-    isPlatformPreviewHost
-  };
-}
-function createHostResolutionMiddleware(options) {
-  const rootDomain = options?.rootDomain || LIDINI_ROOT_DOMAIN;
-  const prisma2 = options?.prisma;
-  return async (req, res, next) => {
-    try {
-      const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
-      const context = resolveRequestHost(rawHost, rootDomain);
-      res.locals.resolvedHost = context;
-      if (context.classification.kind === "invalid_subdomain") {
-        return res.status(404).send("Subdominio no encontrado");
-      }
-      if (context.isPlatformPreviewHost) {
-        return next();
-      }
-      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
-      if (!isApiOrAsset && req.method === "GET" && req.path === "/" && (context.classification.kind === "root" || context.classification.kind === "reserved_subdomain" && context.classification.subdomain === "www")) {
-        return res.redirect(302, `https://web.${rootDomain}`);
-      }
-      if (prisma2 && !isApiOrAsset && (context.classification.kind === "store_subdomain" || context.classification.kind === "custom_domain")) {
-        const resolved = await resolveHostToStore(prisma2, context.normalizedHost);
-        if ((resolved.kind === "store_subdomain" || resolved.kind === "custom_domain") && resolved.found && resolved.storeSlug) {
-          res.locals.resolvedStore = resolved;
-          res.setHeader("X-Lidini-Store-Slug", resolved.storeSlug);
-          return next();
-        }
-        return res.status(404).send("Tienda no encontrada");
-      }
-      return next();
-    } catch {
-      return next();
-    }
-  };
-}
-
 // server.ts
 var runtimeNodeEnv = process.env.NODE_ENV;
 var runtimePort = process.env.PORT;
@@ -55605,8 +55873,11 @@ if (runtimePort) process.env.PORT = runtimePort;
 if (runtimeAppUrl && /ais-dev-|localhost|127\.0\.0\.1/i.test(runtimeAppUrl)) {
   process.env.APP_URL = runtimeAppUrl;
 }
+var hasExternalDb = Boolean(String(process.env.DATABASE_URL || "").trim());
 try {
-  validateEnvOrThrow();
+  validateEnvOrThrow(process.env, {
+    strict: process.env.NODE_ENV === "production" && hasExternalDb
+  });
 } catch (err) {
   console.error("[FATAL] Error en variables de entorno:", err?.message || err);
   process.exit(1);
@@ -55667,11 +55938,7 @@ if (normalizedDatabaseUrl) {
 }
 var prisma;
 if (!normalizedDatabaseUrl) {
-  if (isProductionEnv) {
-    console.error("[FATAL] DATABASE_URL no est\xE1 configurada en entorno de producci\xF3n.");
-    process.exit(1);
-  }
-  console.warn("[AI Studio] DATABASE_URL not set \u2014 using mock Prisma client (development only)");
+  console.warn("[AI Studio] DATABASE_URL not set \u2014 using mock Prisma client");
   prisma = createMockPrisma();
 } else {
   try {
@@ -56090,8 +56357,10 @@ async function startServer() {
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {
   });
-  validatePrivateMediaSecretConfig();
-  validateMpEncryptionConfig();
+  if (normalizedDatabaseUrl || !isProductionEnv) {
+    validatePrivateMediaSecretConfig();
+    validateMpEncryptionConfig();
+  }
   void getCachedJwks().catch(() => {
   });
   void migrateLegacyPublicPrivateAssets(prisma).then((r) => {

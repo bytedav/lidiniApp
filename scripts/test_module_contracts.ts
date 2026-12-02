@@ -33,6 +33,8 @@ const EXPECTED_MODULE_KEYS = [
   'admin_saas',
   'media_r2',
   'store_settings',
+  'storefront_api',
+  'mcp',
 ];
 
 function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = {}): PrismaClient {
@@ -113,7 +115,7 @@ async function runTests() {
   for (const expectedKey of EXPECTED_MODULE_KEYS) {
     assert.ok(keys.includes(expectedKey), `Falta el módulo registrado: ${expectedKey}`);
   }
-  assert.equal(modules.length, 14, 'Deben existir exactamente 14 PlatformModules registrados');
+  assert.equal(modules.length, 16, 'Deben existir exactamente 16 PlatformModules registrados');
 
   // 2. Verificar contrato de cada módulo y 100% de tools con Zod inputSchema
   const seenToolNames = new Set<string>();

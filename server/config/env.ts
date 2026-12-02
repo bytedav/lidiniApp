@@ -253,6 +253,11 @@ const envBaseSchema = z.object({
   CLOUDFLARE_ZONE_ID: optionalString(),
   CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? 'origin.lidini.com'),
   CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? 'connect.lidini.com'),
+
+  // Storefront Headless & Customer Auth (opcionales)
+  CUSTOMER_JWT_SECRET: optionalString(),
+  RESEND_API_KEY: optionalString(),
+  RESEND_FROM_EMAIL: optionalString(),
 });
 
 export type ValidatedEnv = z.infer<typeof envBaseSchema>;

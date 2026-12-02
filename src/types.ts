@@ -24,6 +24,7 @@ export type AppScreen =
   | 'welcome'
   | 'auth-result'
   | 'invite'
+  | 'oauth-authorize'
   | 'admin';
 
 export interface UserOnboardingProfileDTO {
@@ -303,6 +304,9 @@ export interface StoreSettings {
     name: string;
     prefix: string;
     secretPreview: string;
+    keyType?: 'secret' | 'publishable';
+    publicKey?: string | null;
+    allowedOrigins?: string[];
     scope: string;
     active: boolean;
     lastUsedAt?: string | null;
