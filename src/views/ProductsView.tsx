@@ -111,6 +111,7 @@ import {
   IoTrashOutline, 
   IoCubeOutline, 
   IoCheckmarkOutline,
+  IoCheckboxOutline,
   IoCloseOutline,
   IoDownloadOutline,
   IoCheckmarkCircle,
@@ -395,6 +396,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   useEffect(() => {
     if (!canManageCatalog) {
       setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev));
+      setMobileSelectionMode(false);
+      setShowMobileBulkActionsSheet(false);
     }
   }, [canManageCatalog]);
   const [showFiltersRow, setShowFiltersRow] = useState(false);
@@ -411,6 +414,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [onlyWithCodes, setOnlyWithCodes] = useState(false);
   const [onlyWholesale, setOnlyWholesale] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [mobileSelectionMode, setMobileSelectionMode] = useState(false);
+  const [showMobileBulkActionsSheet, setShowMobileBulkActionsSheet] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [statusPopoverKey, setStatusPopoverKey] = useState<string | null>(null);
@@ -1076,10 +1081,47 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       }
       setSelectedIds(new Set());
       setShowBulkDeleteModal(false);
+      setShowMobileBulkActionsSheet(false);
+      setMobileSelectionMode(false);
       notifyAction(`${ids.length} producto(s) eliminado(s)`, 'success');
     } catch (err) {
       console.error('Error eliminando productos:', err);
       notifyAction('Ocurrió un error al eliminar algunos productos', 'error');
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  };
+
+  const handleBulkUpdateAvailability = async (
+    nextType: 'Disponible:' | 'Sin stock:' | 'Oculto:' | 'A consultar:'
+  ) => {
+    if (!canManageCatalog || selectedIds.size === 0 || isBulkProcessing) return;
+    const targetIds = new Set(
+      products.filter((p) => selectedIds.has(p.id) && !p.isArchived).map((p) => p.id)
+    );
+    if (targetIds.size === 0) return;
+    const nextIsAvailable = nextType !== 'Sin stock:' && nextType !== 'Oculto:';
+    setIsBulkProcessing(true);
+    try {
+      const updated = products.map((p) =>
+        targetIds.has(p.id) ? { ...p, productType: nextType, isAvailable: nextIsAvailable } : p
+      );
+      if (onUpdateProducts) {
+        await Promise.resolve(onUpdateProducts(updated));
+      } else if (onUpdateProduct) {
+        for (const p of updated) {
+          if (targetIds.has(p.id)) {
+            await Promise.resolve(onUpdateProduct(p));
+          }
+        }
+      }
+      setShowMobileBulkActionsSheet(false);
+      setMobileSelectionMode(false);
+      setSelectedIds(new Set());
+      notifyAction(`${targetIds.size} producto(s) actualizados`, 'success', { durationMs: 2000 });
+    } catch (err) {
+      console.error('Error actualizando productos en lote:', err);
+      notifyAction('No se pudieron actualizar algunos productos', 'error');
     } finally {
       setIsBulkProcessing(false);
     }
@@ -2671,47 +2713,85 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
           <div className="sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 pt-1.5 pb-1.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 mb-1.5 md:mb-2 space-y-1.5 md:space-y-2 shrink-0">
             {/* Mobile Header */}
-            <div className="flex md:hidden items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <h1 className="text-lg font-bold tracking-tight text-slate-900">Productos</h1>
-                <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
-                  {products.length}
-                </Badge>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  onClick={() => setShowMobileActionsSheet(true)}
-                  aria-label="Más acciones"
-                  title="Más acciones"
-                  className="bg-white text-slate-700"
-                >
-                  <MoreDotsIcon className="w-4 h-4" />
-                </Button>
-                {canManageCatalog && (
+            {mobileSelectionMode && canManageCatalog ? (
+              <div className="flex md:hidden items-center justify-between gap-2 py-0.5">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <Button
                     type="button"
-                    size="sm"
+                    variant="ghost"
+                    size="icon"
                     onClick={() => {
-                      if (isLimitReached) {
-                        setShowLimitModal(true);
-                      } else {
-                        setEditingProduct(null);
-                        setDuplicatingProduct(null);
-                        setIsDrawerOpen(true);
-                      }
+                      setMobileSelectionMode(false);
+                      setSelectedIds(new Set());
                     }}
-                    className={isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'}
+                    aria-label="Salir de selección"
+                    className="w-11 h-11 rounded-full select-none active:scale-[0.98]"
                   >
-                    <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
-                    <span>Nuevo</span>
+                    <IoCloseOutline className="w-5 h-5 text-slate-700" />
                   </Button>
-                )}
+                  <span className="text-sm font-bold text-slate-900 tabular-nums truncate">
+                    {selectedIds.size} Seleccionados
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    if (selectedIds.size > 0) {
+                      setSelectedIds(new Set());
+                    } else {
+                      toggleSelectAllMobile();
+                    }
+                  }}
+                  className="h-11 px-3.5 rounded-xl text-xs font-semibold select-none active:scale-[0.98] shrink-0"
+                >
+                  {selectedIds.size > 0 ? 'Limpiar selección' : 'Seleccionar todos'}
+                </Button>
               </div>
-            </div>
+            ) : (
+              <div className="flex md:hidden items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1 className="text-lg font-bold tracking-tight text-slate-900">Productos</h1>
+                  <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
+                    {products.length}
+                  </Badge>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={() => setShowMobileActionsSheet(true)}
+                    aria-label="Más acciones"
+                    title="Más acciones"
+                    className="bg-white text-slate-700"
+                  >
+                    <MoreDotsIcon className="w-4 h-4" />
+                  </Button>
+                  {canManageCatalog && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        if (isLimitReached) {
+                          setShowLimitModal(true);
+                        } else {
+                          setEditingProduct(null);
+                          setDuplicatingProduct(null);
+                          setIsDrawerOpen(true);
+                        }
+                      }}
+                      className={isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'}
+                    >
+                      <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
+                      <span>Nuevo</span>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Desktop Header */}
             <div className="hidden md:flex items-start justify-between gap-3 flex-wrap">
@@ -3349,55 +3429,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </div>
             )}
 
-            {/* Mobile Sticky Bulk Selection Bar (remains pinned below search when products are selected) */}
-            {canManageCatalog && selectedIds.size > 0 && filteredAndSortedProducts.length > 0 && (
-              <div className="flex md:hidden items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/85 px-3 py-1.5 text-slate-700 animate-fade-in">
-                <span className="text-xs font-medium text-slate-700 truncate">
-                  <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setSelectedIds(new Set())}
-                    className="text-slate-600 hover:text-slate-900"
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="xs"
-                    disabled={isBulkProcessing}
-                    onClick={() => setShowBulkDeleteModal(true)}
-                  >
-                    <IoTrashOutline className="w-3.5 h-3.5" />
-                    <span>Eliminar</span>
-                  </Button>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Mobile Public Catalog Banner Card (scrolls with list) */}
-          <Card className="flex md:hidden flex-row items-center justify-between gap-2 rounded-2xl bg-white border-slate-200/90 px-3 py-2 mb-2 shrink-0 shadow-none">
-            <div className="flex items-center gap-2 min-w-0">
-              <IoStorefrontOutline className="w-4 h-4 text-[#1b4d3e] shrink-0" />
-              <span className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
-                Catálogo publicado
-              </span>
-            </div>
-            <Button
-              type="button"
-              size="xs"
-              onClick={() => setShowCatalogLinkModal(true)}
-              className="bg-slate-900 hover:bg-slate-800 text-white shrink-0 h-11 md:h-7 px-3.5 md:px-2.5 text-sm md:text-xs"
-            >
-              <IoStorefrontOutline className="w-3.5 h-3.5" />
-              <span>Mi catálogo</span>
-            </Button>
-          </Card>
+          {/* Mobile Public Catalog Banner Card (scrolls with list, hidden during selection mode) */}
+          {!mobileSelectionMode && (
+            <Card className="flex md:hidden flex-row items-center justify-between gap-2 rounded-2xl bg-white border-slate-200/90 px-3 py-2 mb-2 shrink-0 shadow-none">
+              <div className="flex items-center gap-2 min-w-0">
+                <IoStorefrontOutline className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+                <span className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
+                  Catálogo publicado
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                onClick={() => setShowCatalogLinkModal(true)}
+                className="bg-slate-900 hover:bg-slate-800 text-white shrink-0 h-11 md:h-7 px-3.5 md:px-2.5 text-sm md:text-xs"
+              >
+                <IoStorefrontOutline className="w-3.5 h-3.5" />
+                <span>Mi catálogo</span>
+              </Button>
+            </Card>
+          )}
 
           {/* Main Product Listing or Empty State */}
           {products.length === 0 && !catalogReady ? (
@@ -3717,9 +3770,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </div>
 
               {/* MOBILE PRODUCT CARDS (full natural page scroll with top bar) */}
-              <div className="md:hidden flex flex-col gap-2">
+              <div
+                className={`md:hidden flex flex-col gap-2 ${
+                  mobileSelectionMode && selectedIds.size > 0
+                    ? 'pb-[max(5.5rem,calc(5rem+env(safe-area-inset-bottom)))]'
+                    : ''
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-                  {canManageCatalog ? (
+                  {mobileSelectionMode && canManageCatalog ? (
                     <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                       <Checkbox
                         checked={allMobileSelected}
@@ -3727,10 +3786,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       />
                       <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
                     </label>
-                  ) : (
+                  ) : !canManageCatalog ? (
                     <span className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                       Solo lectura
                     </span>
+                  ) : (
+                    <span />
                   )}
                   <span className="text-xs text-slate-500 tabular-nums">
                     Total de <strong className="font-semibold text-slate-800">{filteredAndSortedProducts.length}</strong> productos
@@ -3751,7 +3812,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     ) => {
                       const isArchived = Boolean(prod.isArchived);
                       const statusInfo = getProductStatusInfo(prod);
-                      const isChecked = selectedIds.has(prod.id);
+                      const isChecked = mobileSelectionMode && selectedIds.has(prod.id);
                       const stockText =
                         statusInfo.key === 'Sin stock:'
                           ? 'Sin stock'
@@ -3781,7 +3842,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 }
                               : undefined
                           }
-                          className={`p-2.5 flex items-start justify-between gap-2 ${
+                          onClick={() => {
+                            if (mobileSelectionMode && canManageCatalog) {
+                              toggleSelectProduct(prod);
+                            }
+                          }}
+                          className={`p-2.5 flex items-start justify-between gap-2 transition-colors ${
+                            mobileSelectionMode && canManageCatalog ? 'cursor-pointer select-none ' : ''
+                          }${
                             virtualMeta && virtualMeta.index > 0
                               ? 'border-t border-slate-100 '
                               : ''
@@ -3789,22 +3857,27 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             isArchived
                               ? 'bg-amber-50/35'
                               : isChecked
-                                ? 'bg-[#ecfdf5]/35'
+                                ? 'bg-[#ecfdf5]/75'
                                 : 'bg-white'
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            {canManageCatalog && (
-                              <Checkbox
-                                checked={isChecked}
-                                onCheckedChange={() => toggleSelectProduct(prod)}
-                                aria-label={`Seleccionar ${prod.name}`}
-                                className="mt-3 shrink-0"
-                              />
+                            {canManageCatalog && mobileSelectionMode && (
+                              <span
+                                aria-hidden="true"
+                                className={`mt-3 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                  isChecked
+                                    ? 'bg-[#164e43] border-[#164e43] text-white'
+                                    : 'bg-white border-slate-300'
+                                }`}
+                              >
+                                {isChecked && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
+                              </span>
                             )}
 
                             <div
                               onClick={() => {
+                                if (mobileSelectionMode && canManageCatalog) return;
                                 if (isArchived) {
                                   setLockedArchivedProduct(prod);
                                   return;
@@ -3837,6 +3910,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if (mobileSelectionMode && canManageCatalog) return;
                                   if (isArchived) {
                                     setLockedArchivedProduct(prod);
                                     return;
@@ -3851,7 +3925,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               </button>
 
                               <div className="flex items-center flex-wrap gap-2">
-                                {canManageCatalog ? (
+                                {canManageCatalog && !mobileSelectionMode ? (
                                   <Popover
                                     open={statusPopoverKey === mobilePopoverKey}
                                     onOpenChange={(open) => {
@@ -3940,7 +4014,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                     {summaryParts.length > 0 ? (
                                       <>
                                         <span>Mayorista: </span>
-                                        {canManageCatalog ? (
+                                        {canManageCatalog && !mobileSelectionMode ? (
                                           <button
                                             type="button"
                                             onClick={() => openWholesaleModal(prod)}
@@ -3954,7 +4028,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                           </span>
                                         )}
                                       </>
-                                    ) : (
+                                    ) : mobileSelectionMode ? null : (
                                       <button
                                         type="button"
                                         onClick={() => openWholesaleModal(prod)}
@@ -3969,61 +4043,63 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                           </div>
 
-                          {/* Right Vertical Icon Stack: Edit/View, Duplicate, Delete */}
-                          <div className="flex flex-col items-center gap-1 shrink-0 text-slate-400">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => {
-                                if (isArchived) {
-                                  setLockedArchivedProduct(prod);
-                                  return;
-                                }
-                                setDuplicatingProduct(null);
-                                setEditingProduct(prod);
-                                setIsDrawerOpen(true);
-                              }}
-                              aria-label={canManageCatalog ? 'Editar producto' : 'Ver producto'}
-                              className="hover:text-[#1b4d3e]"
-                            >
-                              {canManageCatalog ? (
-                                <IoPencilOutline className="w-4 h-4" />
-                              ) : (
-                                <IoChevronForwardOutline className="w-4 h-4" />
+                          {/* Right Vertical Icon Stack: Edit/View, Duplicate, Delete (hidden during mobile selection mode) */}
+                          {!mobileSelectionMode && (
+                            <div className="flex flex-col items-center gap-1 shrink-0 text-slate-400">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={() => {
+                                  if (isArchived) {
+                                    setLockedArchivedProduct(prod);
+                                    return;
+                                  }
+                                  setDuplicatingProduct(null);
+                                  setEditingProduct(prod);
+                                  setIsDrawerOpen(true);
+                                }}
+                                aria-label={canManageCatalog ? 'Editar producto' : 'Ver producto'}
+                                className="hover:text-[#1b4d3e]"
+                              >
+                                {canManageCatalog ? (
+                                  <IoPencilOutline className="w-4 h-4" />
+                                ) : (
+                                  <IoChevronForwardOutline className="w-4 h-4" />
+                                )}
+                              </Button>
+                              {canManageCatalog && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => handleDuplicateProduct(prod)}
+                                    aria-label="Duplicar producto"
+                                    className="hover:text-slate-700"
+                                  >
+                                    <IoCopyOutline className="w-4 h-4" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    onClick={() => {
+                                      if (isArchived) {
+                                        setLockedArchivedProduct(prod);
+                                        return;
+                                      }
+                                      setProductToDelete(prod);
+                                    }}
+                                    aria-label="Eliminar producto"
+                                    className="hover:bg-rose-50 hover:text-rose-600"
+                                  >
+                                    <IoTrashOutline className="w-4 h-4" />
+                                  </Button>
+                                </>
                               )}
-                            </Button>
-                            {canManageCatalog && (
-                              <>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  onClick={() => handleDuplicateProduct(prod)}
-                                  aria-label="Duplicar producto"
-                                  className="hover:text-slate-700"
-                                >
-                                  <IoCopyOutline className="w-4 h-4" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  onClick={() => {
-                                    if (isArchived) {
-                                      setLockedArchivedProduct(prod);
-                                      return;
-                                    }
-                                    setProductToDelete(prod);
-                                  }}
-                                  aria-label="Eliminar producto"
-                                  className="hover:bg-rose-50 hover:text-rose-600"
-                                >
-                                  <IoTrashOutline className="w-4 h-4" />
-                                </Button>
-                              </>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       );
                     };
@@ -5467,14 +5543,29 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </DialogContent>
       </Dialog>
 
+      {/* Mobile Floating Selection Action Bar */}
+      {mobileSelectionMode && canManageCatalog && selectedIds.size > 0 && (
+        <div className="md:hidden fixed bottom-[max(4.25rem,calc(4.25rem+env(safe-area-inset-bottom)))] left-3 right-3 z-50">
+          <Button
+            type="button"
+            onClick={() => setShowMobileBulkActionsSheet(true)}
+            className="w-full h-12 px-4 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-bold shadow-xl justify-between select-none active:scale-[0.98]"
+          >
+            <span className="tabular-nums">{selectedIds.size} Seleccionados</span>
+            <span>Acciones</span>
+          </Button>
+        </div>
+      )}
+
       {/* Modal: Mobile Actions Sheet */}
       <Sheet open={showMobileActionsSheet} onOpenChange={setShowMobileActionsSheet}>
         <SheetContent
           side="bottom"
-          className="md:max-w-md md:mx-auto rounded-t-3xl md:rounded-2xl md:mb-6 max-h-[85dvh] overflow-y-auto p-3.5 pb-5 gap-2"
+          className="md:max-w-md md:mx-auto rounded-t-3xl md:rounded-2xl md:mb-6 max-h-[85dvh] overflow-y-auto p-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] gap-2"
         >
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto md:hidden" />
           <SheetHeader className="text-left pb-1.5 border-b border-slate-100 pr-8">
-            <SheetTitle className="text-base font-bold text-slate-900">Acciones</SheetTitle>
+            <SheetTitle className="text-base font-bold text-slate-900">Opciones</SheetTitle>
             <SheetDescription className="sr-only">
               Acciones rápidas del catálogo de productos
             </SheetDescription>
@@ -5483,6 +5574,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           <div className="divide-y divide-slate-100">
             {canManageCatalog && (
               <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setMobileSelectionMode(true);
+                    setSelectedIds(new Set());
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-semibold text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <IoCheckboxOutline className="w-4 h-4 text-[#164e43]" />
+                    <span>Seleccionar productos</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -5631,6 +5738,64 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <span>Ver guía rápida</span>
               </span>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Mobile Bulk Actions Sheet (for selected products) */}
+      <Sheet open={showMobileBulkActionsSheet} onOpenChange={setShowMobileBulkActionsSheet}>
+        <SheetContent
+          side="bottom"
+          className="max-h-[88dvh] overflow-y-auto p-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] gap-3 md:hidden"
+        >
+          <SheetHeader className="p-0 border-0">
+            <SheetTitle className="tabular-nums">{selectedIds.size} Seleccionados</SheetTitle>
+            <SheetDescription className="sr-only">
+              Acciones en lote para los productos seleccionados.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-bold uppercase text-slate-400">CAMBIAR ESTADO</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { key: 'Disponible:', label: 'Disponible', dotClass: 'bg-emerald-500' },
+                  { key: 'Sin stock:', label: 'Sin stock', dotClass: 'bg-rose-500' },
+                  { key: 'Oculto:', label: 'Oculto', dotClass: 'bg-slate-400' },
+                  { key: 'A consultar:', label: 'A consultar', dotClass: 'bg-sky-500' },
+                ] as const
+              ).map((opt) => (
+                <Button
+                  key={opt.key}
+                  type="button"
+                  variant="outline"
+                  disabled={isBulkProcessing}
+                  onClick={() => void handleBulkUpdateAvailability(opt.key)}
+                  className="min-h-11 h-auto px-2.5 py-2 rounded-xl border-slate-200 justify-start text-xs font-semibold text-slate-800 select-none active:scale-[0.98]"
+                >
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dotClass}`} />
+                  <span className="truncate">{opt.label}</span>
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-bold uppercase text-slate-400">ELIMINAR</div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBulkProcessing}
+              onClick={() => {
+                setShowMobileBulkActionsSheet(false);
+                setShowBulkDeleteModal(true);
+              }}
+              className="w-full min-h-11 h-auto px-3 py-2.5 rounded-xl border-rose-200 bg-rose-50/50 hover:bg-rose-50 text-rose-700 justify-start gap-2.5 text-sm font-semibold select-none active:scale-[0.98]"
+            >
+              <IoTrashOutline className="w-4 h-4 shrink-0" />
+              <span>Eliminar {selectedIds.size} producto(s)</span>
             </Button>
           </div>
         </SheetContent>
