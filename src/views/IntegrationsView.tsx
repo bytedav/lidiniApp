@@ -168,7 +168,7 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     actionLabel: 'Configurar',
     details: [
       'Llave pública pk_live_ con orígenes CORS autorizados.',
-      'OAuth PKCE, OTP y Google listos para tus compradores.',
+      'OAuth PKCE con Google y contraseña para tus compradores.',
       'Guía SKILL.md, mini-SDK TypeScript y totales calculados en servidor.',
     ],
     modalTarget: 'storefront',
@@ -277,7 +277,7 @@ const HERO_SLIDES: HeroSlide[] = [
     title: 'Storefront Headless',
     bullets: [
       'Catálogo, checkout y promociones en tiempo real',
-      'OAuth PKCE, OTP y Google integrados',
+      'OAuth PKCE, Google y contraseña integrados',
       'Llaves pk_live_ y SKILL.md listos al instante',
     ],
     ctaLabel: 'Configurar storefront',
@@ -1118,9 +1118,17 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                       size="sm"
                       onClick={async () => {
                         try {
-                          const r = await fetch(
-                            `/api/storefront/skill.md?store=${encodeURIComponent(settings.username || '')}`
+                          const activePub = publishableKeys.find(
+                            (k) => k.active && (k.publicKey || sessionPlaintextKeys[k.id])
                           );
+                          const pk =
+                            (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
+                            '';
+                          const qs = new URLSearchParams({
+                            store: settings.username || '',
+                            ...(pk ? { pk } : {}),
+                          });
+                          const r = await fetch(`/api/storefront/skill.md?${qs.toString()}`);
                           if (!r.ok) throw new Error();
                           const md = await r.text();
                           const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });

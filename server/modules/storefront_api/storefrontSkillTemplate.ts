@@ -140,26 +140,6 @@ export function createLidiniClient(opts: LidiniClientOptions) {
       getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
     },
     auth: {
-      sendOtp: (channel: 'whatsapp' | 'email', destination: string, turnstileToken?: string) =>
-        request('/auth/otp/send', {
-          method: 'POST',
-          body: JSON.stringify({ channel, destination, turnstileToken }),
-        }),
-      verifyOtp: async (params: {
-        channel: 'whatsapp' | 'email';
-        destination: string;
-        code: string;
-        fullName?: string;
-      }) => {
-        const data = await request('/auth/otp/verify', {
-          method: 'POST',
-          body: JSON.stringify(params),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
       registerWithPassword: async (params: {
         identifier: string;
         password: string;
@@ -355,20 +335,18 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 - \`GET /api/storefront/v1/products/:id\`
 
 ### Autenticación del Comprador
-- **OAuth PKCE (recomendado):** incluye Google, OTP y contraseña desde \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando en \`POST /api/storefront/v1/oauth/token\`.
-- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: 'whatsapp' | 'email', destination, turnstileToken? }\`
-- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\`
-- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\`
-- \`POST /api/storefront/v1/auth/password/register\` → \`{ identifier, password, fullName? }\`
+- **OAuth PKCE (recomendado):** flujo alojado «Continuar con Lidini» (Google y correo o WhatsApp con contraseña) en \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando el \`code\` en \`POST /api/storefront/v1/oauth/token\` → \`{ grant_type: 'authorization_code', code, code_verifier, client_id, redirect_uri }\`.
+- \`POST /api/storefront/v1/auth/password/register\` → \`{ identifier, password, fullName? }\` *(correo o WhatsApp; contraseña mín. 8 caracteres)*
 - \`POST /api/storefront/v1/auth/password/login\` → \`{ identifier, password }\`
 - \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* → \`{ newPassword, currentPassword? }\`
+- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\` *(login directo con Google ID Token)*
 - \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\`
 - \`POST /api/storefront/v1/auth/logout\` → \`{ refreshToken? }\`
 
 ### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
-- \`GET | PATCH /api/storefront/v1/me\`
+- \`GET | PATCH /api/storefront/v1/me\` → \`{ fullName?, email?, phone?, docType?, docNumber? }\`
 - \`GET | POST /api/storefront/v1/me/addresses\` · \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
-- \`GET /api/storefront/v1/my-orders\` · \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`GET /api/storefront/v1/my-orders?limit=&offset=\` · \`GET /api/storefront/v1/my-orders/:orderId\`
 - \`POST /api/storefront/v1/orders\` *(Bearer opcional para compras como invitado)*
 ${sdkSection}`;
 }
