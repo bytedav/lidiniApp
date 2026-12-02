@@ -29,6 +29,7 @@ import {
   getStoreWithPlanForDomains,
   listPendingCustomDomainsInRepo,
   listStoreDomainsInRepo,
+  listStoreIdsWithCustomDomainsInRepo,
   updateCanonicalRedirectInRepo,
   updateCustomDomainInRepo,
   upsertStoreSubdomainInRepo,
@@ -121,20 +122,21 @@ function resolveStoreEntitlements(storeWithPlan: Awaited<ReturnType<typeof getSt
   const sub = storeWithPlan?.subscription;
   const isExpired =
     sub?.planExpiryDate != null && new Date(sub.planExpiryDate).getTime() < Date.now();
-  const isActive = Boolean(sub && sub.planIsActive !== false && !isExpired);
+  const isCancelled = Boolean(sub?.isCancelled);
+  const isActive = Boolean(sub && sub.planIsActive !== false && !isCancelled && !isExpired);
   const rawPlanKey = isActive
     ? String(sub?.planConfig?.planKey || sub?.planConfigId || 'gratuito')
         .trim()
         .toLowerCase()
     : 'gratuito';
 
-  const dbCustomLimit = Number(sub?.planConfig?.customDomainLimit ?? 0);
+  const dbCustomLimit = sub?.planConfig?.customDomainLimit;
+  const hasDbCustomLimit = dbCustomLimit !== undefined && dbCustomLimit !== null;
   const isPremium =
     rawPlanKey.includes('premium') || rawPlanKey.includes('empresarial') || rawPlanKey.includes('enterprise');
-  const isComercial =
-    rawPlanKey.includes('comercial') || rawPlanKey.includes('crecimiento') || rawPlanKey.includes('pro');
 
-  const customDomainLimit = isActive && (dbCustomLimit > 0 || isPremium) ? 1 : 0;
+  const resolvedLimit = hasDbCustomLimit ? Math.max(0, Number(dbCustomLimit) || 0) : isPremium ? 1 : 0;
+  const customDomainLimit = isActive ? resolvedLimit : 0;
   const subdomainIncluded = true;
 
   return {
@@ -144,12 +146,84 @@ function resolveStoreEntitlements(storeWithPlan: Awaited<ReturnType<typeof getSt
   };
 }
 
+export async function enforceCustomDomainPlanEntitlementForStore(
+  prisma: PrismaClient,
+  storeId: string
+): Promise<{ removedCount: number; removedHostnames: string[] }> {
+  const [store, allDomains] = await Promise.all([
+    getStoreWithPlanForDomains(prisma, storeId),
+    listStoreDomainsInRepo(prisma, storeId),
+  ]);
+  const customRows = allDomains.filter((r) => r.tipo === 'personalizado');
+  if (customRows.length === 0) {
+    return { removedCount: 0, removedHostnames: [] };
+  }
+
+  const entitlements = resolveStoreEntitlements(store);
+  const allowedLimit = Math.max(0, entitlements.customDomainLimit);
+  if (customRows.length <= allowedLimit) {
+    return { removedCount: 0, removedHostnames: [] };
+  }
+
+  const rowsToRemove = allowedLimit === 0 ? customRows : customRows.slice(allowedLimit);
+  const removedHostnames: string[] = [];
+
+  for (const row of rowsToRemove) {
+    if (isCloudflareConfigured()) {
+      let cfId = row.cfCustomHostnameId ? String(row.cfCustomHostnameId).trim() : '';
+      if (!cfId && row.hostname) {
+        const found = await findCustomHostnameByName(row.hostname).catch(() => null);
+        if (found?.cfCustomHostnameId) {
+          cfId = found.cfCustomHostnameId;
+        }
+      }
+      if (cfId) {
+        const cfDel = await deleteCustomHostnameFromCloudflare(cfId).catch((err) => ({
+          ok: false,
+          error: err?.message || 'Error eliminando hostname en Cloudflare',
+        }));
+        if (!cfDel.ok) {
+          console.warn(
+            `[Domains] No se pudo eliminar ${row.hostname} (${cfId}) de Cloudflare al bajar de plan:`,
+            cfDel.error
+          );
+        }
+      }
+    }
+
+    await deleteStoreDomainByIdInRepo(prisma, row.id).catch((err) => {
+      console.warn(`[Domains] Error eliminando dominio ${row.hostname} de BD:`, err?.message || err);
+    });
+    invalidateDomainHostCache(row.hostname);
+    removedHostnames.push(row.hostname);
+  }
+
+  if (removedHostnames.length > 0) {
+    invalidateStoreContextCache(storeId);
+    publishStoreInvalidate(storeId, ['core', 'settings']);
+  }
+
+  return {
+    removedCount: removedHostnames.length,
+    removedHostnames,
+  };
+}
+
 export async function getStoreDomainsOverview(
   prisma: PrismaClient,
   storeId: string,
   storeUsername: string
 ): Promise<StoreDomainsOverviewDto> {
-  const rows = await listStoreDomainsInRepo(prisma, storeId);
+  let rows = await listStoreDomainsInRepo(prisma, storeId);
+  if (rows.some((r) => r.tipo === 'personalizado')) {
+    const enforced = await enforceCustomDomainPlanEntitlementForStore(prisma, storeId).catch(() => ({
+      removedCount: 0,
+      removedHostnames: [],
+    }));
+    if (enforced.removedCount > 0) {
+      rows = await listStoreDomainsInRepo(prisma, storeId);
+    }
+  }
   const subRow = rows.find((r) => r.tipo === 'subdominio');
   const customRows = rows.filter((r) => r.tipo === 'personalizado');
   const cfConfig = getCloudflareConfig();
@@ -624,15 +698,21 @@ export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () =
   });
 
   const tick = async () => {
-    if (running || !isCloudflareConfigured()) return;
+    if (running) return;
     running = true;
     try {
-      const pending = await listPendingCustomDomainsInRepo(prisma, 15);
-      for (const dom of pending) {
-        await verifyCustomDomain(prisma, {
-          storeId: dom.storeId,
-          domainId: dom.id,
-        }).catch(() => {});
+      const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma);
+      for (const sid of storeIdsWithCustom) {
+        await enforceCustomDomainPlanEntitlementForStore(prisma, sid).catch(() => {});
+      }
+      if (isCloudflareConfigured()) {
+        const pending = await listPendingCustomDomainsInRepo(prisma, 15);
+        for (const dom of pending) {
+          await verifyCustomDomain(prisma, {
+            storeId: dom.storeId,
+            domainId: dom.id,
+          }).catch(() => {});
+        }
       }
     } catch {
       // ignore transient monitor errors

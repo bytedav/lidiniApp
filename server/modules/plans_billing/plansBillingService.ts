@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { invalidateStoreFeatureFlagsCache } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
+import { enforceCustomDomainPlanEntitlementForStore } from '../domains';
 import { invalidateStoreLookupCache } from '../store_settings';
 import {
   createBalanceTransactionRecord,
@@ -244,9 +245,13 @@ export async function payPlanWithBalance(
     };
   }
 
+  await enforceCustomDomainPlanEntitlementForStore(prisma, storeId).catch((err) => {
+    console.warn('[PlansBilling] Error enforcing custom domain entitlement after payment:', err?.message || err);
+  });
+
   invalidateStoreFeatureFlagsCache(storeId);
   invalidateStoreLookupCache(storeId);
-  publishStoreInvalidate(storeId, ['balance', 'core']);
+  publishStoreInvalidate(storeId, ['balance', 'core', 'settings']);
 
   return {
     ok: true,
@@ -262,9 +267,12 @@ export async function cancelSubscriptionToFreePlan(
   verifiedCallerId: string
 ) {
   const result = await executeCancelAndDowngradeRpc(prisma, storeId, verifiedCallerId);
+  await enforceCustomDomainPlanEntitlementForStore(prisma, storeId).catch((err) => {
+    console.warn('[PlansBilling] Error enforcing custom domain entitlement after cancel:', err?.message || err);
+  });
   invalidateStoreFeatureFlagsCache(storeId);
   invalidateStoreLookupCache(storeId);
-  publishStoreInvalidate(storeId, ['balance', 'core']);
+  publishStoreInvalidate(storeId, ['balance', 'core', 'settings']);
   return result;
 }
 

@@ -73,9 +73,14 @@ import {
 import {
   hasPendingWorkspaceWrites,
   hydrateStoreWorkspaceFromSettings,
+  loadWorkspaceConfig,
   migrateWorkspaceConfigSlug,
+  setStoreDomainsLocally,
 } from './services/workspaceConfigService';
-import { syncStoreDomainsToWorkspace } from './services/domainService';
+import {
+  getCustomDomainPlanAllowance,
+  syncStoreDomainsToWorkspace,
+} from './services/domainService';
 import { deleteImageFromR2 } from './services/r2Service';
 import {
   subscribeChatbotEvents,
@@ -3853,16 +3858,42 @@ export default function App() {
                 }}
                 onUpdateSubscription={(newSub) => {
                   setSubscription(newSub);
-                  if (settings.username) {
+                  const slug = settings.username;
+                  const allowsCustomDomain =
+                    Boolean(newSub?.planIsActive ?? true) &&
+                    !newSub?.isCancelled &&
+                    getCustomDomainPlanAllowance(
+                      newSub?.planConfigName || newSub?.planName || newSub?.planConfigId
+                    ).limit > 0;
+                  if (!allowsCustomDomain && slug) {
+                    const currentDomains = loadWorkspaceConfig(slug).business.domains;
+                    if (Array.isArray(currentDomains.customDomains) && currentDomains.customDomains.length > 0) {
+                      setStoreDomainsLocally(slug, {
+                        ...currentDomains,
+                        canonicalRedirect: false,
+                        customDomains: [],
+                      });
+                    }
+                    setSettings((prev) =>
+                      Array.isArray(prev.domains)
+                        ? {
+                            ...prev,
+                            domains: prev.domains.filter((d) => d.tipo !== 'personalizado'),
+                          }
+                        : prev
+                    );
+                  }
+                  if (slug) {
                     const sections: StoreSectionKey[] = resolveStorePermissions(settingsRef.current).canManageBilling
-                      ? ['core', 'balance', 'catalog']
-                      : ['core', 'catalog'];
-                    void fetchStoreSections(settings.username, sections)
+                      ? ['core', 'settings', 'balance', 'catalog']
+                      : ['core', 'settings', 'catalog'];
+                    void fetchStoreSections(slug, sections)
                       .then((partial) => {
                         if (!partial) return;
                         applyPartialSectionsPayload(partial);
                       })
                       .catch(() => {});
+                    void syncStoreDomainsToWorkspace(slug).catch(() => {});
                   }
                 }}
                 onOnlinePaymentGenerated={(orderId, payment: OrderOnlinePaymentSummary) => {
@@ -4137,13 +4168,39 @@ export default function App() {
                   onOpenHelp={() => setIsHelpModalOpen(true)}
                   onUpdateSubscription={(newSub) => {
                     setSubscription(newSub);
-                    if (settings.username) {
-                      void fetchStoreSections(settings.username, ['core', 'balance', 'catalog'])
+                    const slug = settings.username;
+                    const allowsCustomDomain =
+                      Boolean(newSub?.planIsActive ?? true) &&
+                      !newSub?.isCancelled &&
+                      getCustomDomainPlanAllowance(
+                        newSub?.planConfigName || newSub?.planName || newSub?.planConfigId
+                      ).limit > 0;
+                    if (!allowsCustomDomain && slug) {
+                      const currentDomains = loadWorkspaceConfig(slug).business.domains;
+                      if (Array.isArray(currentDomains.customDomains) && currentDomains.customDomains.length > 0) {
+                        setStoreDomainsLocally(slug, {
+                          ...currentDomains,
+                          canonicalRedirect: false,
+                          customDomains: [],
+                        });
+                      }
+                      setSettings((prev) =>
+                        Array.isArray(prev.domains)
+                          ? {
+                              ...prev,
+                              domains: prev.domains.filter((d) => d.tipo !== 'personalizado'),
+                            }
+                          : prev
+                      );
+                    }
+                    if (slug) {
+                      void fetchStoreSections(slug, ['core', 'settings', 'balance', 'catalog'])
                         .then((partial) => {
                           if (!partial) return;
                           applyPartialSectionsPayload(partial);
                         })
                         .catch(() => {});
+                      void syncStoreDomainsToWorkspace(slug).catch(() => {});
                     }
                   }}
                 />

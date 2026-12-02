@@ -6,6 +6,7 @@ export {
   type ResolvedHostContext,
 } from './hostResolution';
 export {
+  enforceCustomDomainPlanEntitlementForStore,
   ensureAllStoreSubdomainsActive,
   getStoreDomainsOverview,
   invalidateDomainHostCache,

@@ -147,7 +147,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [savedStoreSlug]);
+  }, [savedStoreSlug, planKey]);
 
   // 1. Enlace con nombre (lidini.com/store)
   const [slugInput, setSlugInput] = useState<string>(draftSlug || savedStoreSlug);

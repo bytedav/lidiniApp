@@ -3,6 +3,7 @@ import { LRUCache } from 'lru-cache';
 import { invalidateStoreFeatureFlagsCache } from '../../core';
 import { broadcastGlobalRealtimeEvent, publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { deletedProductIds } from '../catalog';
+import { enforceCustomDomainPlanEntitlementForStore } from '../domains';
 import { invalidatePlansCache } from '../plans_billing';
 import { invalidateStoreLookupCache } from '../store_settings';
 import {
@@ -1056,10 +1057,14 @@ export async function updateAdminStoreSubscription(
     planKey,
   });
 
+  await enforceCustomDomainPlanEntitlementForStore(prisma, params.storeId).catch((err) => {
+    console.warn('[AdminSaas] Error enforcing custom domain entitlement after plan update:', err?.message || err);
+  });
+
   invalidateStoreFeatureFlagsCache(params.storeId);
   invalidateStoreLookupCache(params.storeId);
   invalidateAdminMetricsCache();
-  publishStoreInvalidate(params.storeId, ['core']);
+  publishStoreInvalidate(params.storeId, ['core', 'settings']);
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,

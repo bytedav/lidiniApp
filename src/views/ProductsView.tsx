@@ -314,7 +314,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [stockEditItems, setStockEditItems] = useState<Record<string, {
     productType: string;
     manageStock: boolean;
-    stockQuantity: number;
+    stockQuantity: string;
     price: string;
     previousPrice: string;
   }>>({});
@@ -452,10 +452,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
   const [priceTarget, setPriceTarget] = useState<'todos' | 'categoria'>('todos');
   const [priceSelectedCat, setPriceSelectedCat] = useState('');
+  const [priceSelectedProductIds, setPriceSelectedProductIds] = useState<string[]>([]);
+  const [priceProductSearch, setPriceProductSearch] = useState('');
   const [priceUnit, setPriceUnit] = useState<'S/' | '%'>('S/');
   const [priceAmount, setPriceAmount] = useState('');
   const [applyBasePrice, setApplyBasePrice] = useState(true);
   const [roundAmounts, setRoundAmounts] = useState(false);
+  const [priceModalError, setPriceModalError] = useState<string | null>(null);
 
   // Mass Dimensions Update state (image_615112c4.png / image_ad3c1d17.png)
   const [dimTarget, setDimTarget] = useState<'todos' | 'categoria'>('todos');
@@ -482,6 +485,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const filteredStockProducts = products.filter((p) =>
     matchesProductSearch(p, stockSearchTerm)
   );
+
+  // Filtered products for mass price update modal
+  const filteredPriceProducts = products.filter((p) =>
+    matchesProductSearch(p, priceProductSearch)
+  );
+  const eligiblePriceProductIds = products
+    .filter((p) => p.productType !== 'A consultar:')
+    .map((p) => p.id);
+  const priceSelectedProductIdSet = new Set(priceSelectedProductIds);
 
   // Filtered categories for edit categories modal
   const normalizedCatQuery = normalizeSearchText(editCategoriesSearch);
@@ -1127,35 +1139,155 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
   };
 
-  // Handle Save Mass Prices
+  // Handle Open & Save Mass Prices
+  const handleOpenPriceModal = () => {
+    if (!canManageCatalog) return;
+    const preselected =
+      selectedIds.size > 0
+        ? products
+            .filter((p) => selectedIds.has(p.id) && p.productType !== 'A consultar:')
+            .map((p) => p.id)
+        : [];
+    setPriceTarget('todos');
+    setPriceSelectedCat('');
+    setPriceSelectedProductIds(preselected);
+    setPriceProductSearch('');
+    setPriceAmount('');
+    setApplyBasePrice(true);
+    setRoundAmounts(false);
+    setPriceModalError(null);
+    setShowPriceModal(true);
+  };
+
+  const handleTogglePriceProduct = (productId: string) => {
+    setPriceModalError(null);
+    setPriceSelectedProductIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    );
+  };
+
   const handleSaveMassPrices = async () => {
-    if (!canManageCatalog || !onUpdateProducts || !priceAmount || isSavingMassPrices) return;
-    if (priceTarget === 'categoria' && !priceSelectedCat) return;
-    const num = parseFloat(priceAmount) || 0;
-    if (num <= 0) return;
+    if (isSavingMassPrices) return;
+    if (!canManageCatalog || !onUpdateProducts) {
+      notifyAction('No tienes permisos para actualizar precios.', 'error');
+      return;
+    }
+
+    if (priceTarget === 'todos' && priceSelectedProductIds.length === 0) {
+      setPriceModalError('Selecciona al menos un producto para aplicar el cambio.');
+      return;
+    }
+    if (priceTarget === 'categoria' && !priceSelectedCat) {
+      setPriceModalError('Selecciona una categoría para aplicar el cambio.');
+      return;
+    }
+
+    const normalizedAmount = priceAmount.trim().replace(',', '.');
+    const num = Number(normalizedAmount);
+    if (!normalizedAmount || !Number.isFinite(num) || num <= 0) {
+      setPriceModalError(
+        priceUnit === 'S/'
+          ? 'Ingresa un monto válido mayor a 0.'
+          : 'Ingresa un porcentaje válido mayor a 0.'
+      );
+      return;
+    }
+    if (priceUnit === '%' && priceAction === 'descontar' && num > 100) {
+      setPriceModalError('El descuento porcentual no puede superar el 100%.');
+      return;
+    }
+    if (!applyBasePrice) {
+      setPriceModalError('Marca "Precio base del producto" en Aplicar a.');
+      return;
+    }
+
+    const selectedSet = new Set(priceSelectedProductIds);
+    const normalizedTargetCat = priceSelectedCat.trim().toLowerCase();
+    let changedCount = 0;
 
     const updated = products.map((prod) => {
-      if (priceTarget === 'categoria' && prod.category !== priceSelectedCat) {
+      if (priceTarget === 'todos' && !selectedSet.has(prod.id)) {
         return prod;
       }
-      let newPrice = prod.price;
+      if (
+        priceTarget === 'categoria' &&
+        (prod.category || 'General').trim().toLowerCase() !== normalizedTargetCat
+      ) {
+        return prod;
+      }
+      if (prod.productType === 'A consultar:') {
+        return prod;
+      }
+
+      const currentPrice = Number(prod.price) || 0;
+      let rawPrice = currentPrice;
       if (priceUnit === 'S/') {
-        newPrice = priceAction === 'aumentar' ? prod.price + num : Math.max(0, prod.price - num);
+        rawPrice =
+          priceAction === 'aumentar'
+            ? currentPrice + num
+            : Math.max(0, currentPrice - num);
       } else {
         const factor = num / 100;
-        newPrice = priceAction === 'aumentar' ? prod.price * (1 + factor) : Math.max(0, prod.price * (1 - factor));
+        rawPrice =
+          priceAction === 'aumentar'
+            ? currentPrice * (1 + factor)
+            : Math.max(0, currentPrice * (1 - factor));
       }
-      if (roundAmounts) {
-        newPrice = Math.round(newPrice);
+
+      const newPrice = roundAmounts
+        ? Math.round(rawPrice)
+        : Math.round(rawPrice * 100) / 100;
+
+      if (newPrice === currentPrice) {
+        return prod;
       }
+
+      changedCount += 1;
+
+      if (
+        prod.productType === 'Promocional:' &&
+        typeof prod.previousPrice === 'number' &&
+        prod.previousPrice > 0 &&
+        newPrice >= prod.previousPrice
+      ) {
+        return {
+          ...prod,
+          price: newPrice,
+          productType: 'Disponible:',
+          previousPrice: undefined,
+        };
+      }
+
       return { ...prod, price: newPrice };
     });
 
+    if (changedCount === 0) {
+      setPriceModalError('No hubo precios por modificar en los productos seleccionados.');
+      return;
+    }
+
+    setPriceModalError(null);
     setIsSavingMassPrices(true);
     try {
-      await Promise.resolve(onUpdateProducts(updated));
+      const res: any = await Promise.resolve(onUpdateProducts(updated));
+      if (res && res.success === false) {
+        const errMsg = res.error || 'No se pudieron guardar los cambios de precios.';
+        setPriceModalError(errMsg);
+        notifyAction(errMsg, 'error');
+        return;
+      }
       setShowPriceModal(false);
-      notifyAction('¡Precios actualizados masivamente con éxito!', 'success');
+      notifyAction(
+        `¡Precios actualizados en ${changedCount} ${changedCount === 1 ? 'producto' : 'productos'}!`,
+        'success'
+      );
+    } catch (err: any) {
+      const errMsg =
+        err?.message || 'No se pudieron guardar los cambios de precios. Intenta nuevamente.';
+      setPriceModalError(errMsg);
+      notifyAction(errMsg, 'error');
     } finally {
       setIsSavingMassPrices(false);
     }
@@ -1193,18 +1325,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const initialItems: Record<string, {
       productType: string;
       manageStock: boolean;
-      stockQuantity: number;
+      stockQuantity: string;
       price: string;
       previousPrice: string;
     }> = {};
     products.forEach((p) => {
+      const resolvedType = p.productType || (p.isAvailable ? 'Disponible:' : 'Sin stock:');
       const isManaged =
-        Boolean(p.manageStock) ||
-        (Boolean(p.hasStock) && typeof p.stockQuantity === 'number' && p.stockQuantity > 0);
+        resolvedType !== 'A consultar:' &&
+        resolvedType !== 'Sin stock:' &&
+        (Boolean(p.manageStock) ||
+          (Boolean(p.hasStock) && typeof p.stockQuantity === 'number' && p.stockQuantity > 0));
       initialItems[p.id] = {
-        productType: p.productType || (p.isAvailable ? 'Disponible:' : 'Sin stock:'),
+        productType: resolvedType,
         manageStock: isManaged,
-        stockQuantity: isManaged ? (p.stockQuantity ?? 0) : 0,
+        stockQuantity: isManaged ? String(Math.max(0, Math.trunc(Number(p.stockQuantity) || 0))) : '0',
         price: p.price !== undefined && p.price !== null ? String(p.price) : '',
         previousPrice: p.previousPrice !== undefined && p.previousPrice !== null ? String(p.previousPrice) : '',
       };
@@ -1219,24 +1354,43 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     partial: Partial<{
       productType: string;
       manageStock: boolean;
-      stockQuantity: number;
+      stockQuantity: string;
       price: string;
       previousPrice: string;
     }>
   ) => {
-    setStockEditItems((prev) => ({
-      ...prev,
-      [id]: {
-        ...(prev[id] || {
-          productType: 'Disponible:',
-          manageStock: false,
-          stockQuantity: 0,
-          price: '',
-          previousPrice: '',
-        }),
-        ...partial,
-      },
-    }));
+    setStockEditItems((prev) => {
+      const baseProd = products.find((p) => p.id === id);
+      const fallbackType =
+        baseProd?.productType || (baseProd?.isAvailable === false ? 'Sin stock:' : 'Disponible:');
+      const fallbackManaged =
+        fallbackType !== 'A consultar:' &&
+        fallbackType !== 'Sin stock:' &&
+        (Boolean(baseProd?.manageStock) ||
+          (Boolean(baseProd?.hasStock) &&
+            typeof baseProd?.stockQuantity === 'number' &&
+            baseProd.stockQuantity > 0));
+      const existing = prev[id] || {
+        productType: fallbackType,
+        manageStock: fallbackManaged,
+        stockQuantity: fallbackManaged
+          ? String(Math.max(0, Math.trunc(Number(baseProd?.stockQuantity) || 0)))
+          : '0',
+        price:
+          baseProd?.price !== undefined && baseProd?.price !== null ? String(baseProd.price) : '',
+        previousPrice:
+          baseProd?.previousPrice !== undefined && baseProd?.previousPrice !== null
+            ? String(baseProd.previousPrice)
+            : '',
+      };
+      return {
+        ...prev,
+        [id]: {
+          ...existing,
+          ...partial,
+        },
+      };
+    });
   };
 
   const handleSaveStockChanges = async () => {
@@ -1246,10 +1400,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       if (!edited) return prod;
       const isPromo = edited.productType === 'Promocional:';
       const isConsult = edited.productType === 'A consultar:';
+      const isOutOfStockType = edited.productType === 'Sin stock:';
       const isAvailable =
         edited.productType === 'Disponible:' || isPromo || edited.productType === 'Variante:';
-      const tracks = !isConsult && edited.productType !== 'Sin stock:' && Boolean(edited.manageStock);
-      const safeQty = Math.max(0, Math.trunc(Number(edited.stockQuantity) || 0));
+      const tracks = !isConsult && !isOutOfStockType && Boolean(edited.manageStock);
+      const rawQtyNum = Number(edited.stockQuantity);
+      const safeQty = Number.isFinite(rawQtyNum) ? Math.max(0, Math.trunc(rawQtyNum)) : 0;
       const parsedPrice =
         edited.price.trim() !== '' && Number.isFinite(Number(edited.price))
           ? Number(edited.price)
@@ -1271,9 +1427,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
     setIsSavingMassStock(true);
     try {
-      await Promise.resolve(onUpdateProducts(updated));
+      const res: any = await Promise.resolve(onUpdateProducts(updated));
+      if (res && res.success === false) {
+        notifyAction(res.error || 'No se pudieron guardar los cambios de stock.', 'error');
+        return;
+      }
       setShowStockModal(false);
       notifyAction('¡Stocks actualizados con éxito!', 'success');
+    } catch (err: any) {
+      notifyAction(
+        err?.message || 'No se pudieron aplicar los cambios de stock. Intenta nuevamente.',
+        'error'
+      );
     } finally {
       setIsSavingMassStock(false);
     }
@@ -2606,21 +2771,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     : null;
 
   const stockModalScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldVirtualizeStockModal = showStockModal && filteredStockProducts.length > 25;
   const stockProductsVirtualizer = useVirtualizer({
-    count: showStockModal ? filteredStockProducts.length : 0,
+    count: shouldVirtualizeStockModal ? filteredStockProducts.length : 0,
     getScrollElement: () => stockModalScrollRef.current,
-    estimateSize: () => 185,
+    estimateSize: () => 155,
     gap: 8,
     overscan: 5,
     getItemKey: (idx) => filteredStockProducts[idx]?.id ?? idx,
   });
-  const stockProductVirtualItems = showStockModal ? stockProductsVirtualizer.getVirtualItems() : [];
+  const stockProductVirtualItems = shouldVirtualizeStockModal
+    ? stockProductsVirtualizer.getVirtualItems()
+    : [];
 
   useEffect(() => {
-    if (!showStockModal) return;
+    if (!shouldVirtualizeStockModal) return;
     const raf = window.requestAnimationFrame(() => stockProductsVirtualizer.measure());
     return () => window.cancelAnimationFrame(raf);
-  }, [showStockModal, stockProductsVirtualizer]);
+  }, [shouldVirtualizeStockModal, stockProductsVirtualizer, stockEditItems]);
 
   const editCategoriesScrollRef = useRef<HTMLDivElement | null>(null);
   const shouldVirtualizeEditCategories =
@@ -2859,7 +3027,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           <IoDocumentTextOutline className="w-4 h-4 text-slate-400 shrink-0" />
                           <span>Editar por planilla (Excel)</span>
                         </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setShowPriceModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                        <DropdownMenuItem onSelect={handleOpenPriceModal} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                           <IoPencilOutline className="w-4 h-4 text-slate-400 shrink-0" />
                           <span>Editar precios</span>
                         </DropdownMenuItem>
@@ -4146,7 +4314,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       {/* ========================================================
           MODAL 1: ACTUALIZACIÓN MASIVA DE PRECIOS
           ======================================================== */}
-      <Dialog open={showPriceModal} onOpenChange={setShowPriceModal}>
+      <Dialog
+        open={showPriceModal}
+        onOpenChange={(open) => {
+          setShowPriceModal(open);
+          if (!open) setPriceModalError(null);
+        }}
+      >
         <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-6">
             <DialogTitle className="text-base md:text-lg font-bold text-slate-900 leading-snug">
@@ -4161,7 +4335,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </Label>
             <RadioGroup
               value={priceAction}
-              onValueChange={(val) => setPriceAction(val as 'aumentar' | 'descontar')}
+              onValueChange={(val) => {
+                setPriceModalError(null);
+                setPriceAction(val as 'aumentar' | 'descontar');
+              }}
               className="grid grid-cols-2 gap-2"
             >
               {(
@@ -4196,7 +4373,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </Label>
             <RadioGroup
               value={priceTarget}
-              onValueChange={(val) => setPriceTarget(val as 'todos' | 'categoria')}
+              onValueChange={(val) => {
+                setPriceModalError(null);
+                setPriceTarget(val as 'todos' | 'categoria');
+              }}
               className="grid grid-cols-2 gap-2"
             >
               {(
@@ -4224,6 +4404,99 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </RadioGroup>
           </div>
 
+          {/* Product Selector if 'Productos' */}
+          {priceTarget === 'todos' && (
+            <div className="space-y-2 animate-fade-in">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-sm font-bold text-slate-800">
+                  Seleccioná los productos <span className="text-emerald-600">*</span>
+                </Label>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-slate-500 font-medium tabular-nums">
+                    {priceSelectedProductIds.length} de {eligiblePriceProductIds.length}
+                  </span>
+                  {eligiblePriceProductIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPriceModalError(null);
+                        const allSelected =
+                          eligiblePriceProductIds.length > 0 &&
+                          eligiblePriceProductIds.every((id) => priceSelectedProductIdSet.has(id));
+                        setPriceSelectedProductIds(allSelected ? [] : eligiblePriceProductIds);
+                      }}
+                      className="text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                    >
+                      {eligiblePriceProductIds.length > 0 &&
+                      eligiblePriceProductIds.every((id) => priceSelectedProductIdSet.has(id))
+                        ? 'Quitar todos'
+                        : 'Seleccionar todos'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="relative">
+                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  type="text"
+                  placeholder="Buscar producto por nombre..."
+                  value={priceProductSearch}
+                  onChange={(e) => setPriceProductSearch(e.target.value)}
+                  className="pl-9 md:pl-9 pr-3 py-1.5 h-9 md:text-sm border-slate-200 rounded-xl bg-white text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
+                />
+              </div>
+
+              <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                {filteredPriceProducts.length === 0 ? (
+                  <div className="py-5 px-3 text-center text-xs sm:text-sm text-slate-400">
+                    No se encontraron productos coincidentes.
+                  </div>
+                ) : (
+                  filteredPriceProducts.map((prod) => {
+                    const isConsult = prod.productType === 'A consultar:';
+                    const isChecked = !isConsult && priceSelectedProductIdSet.has(prod.id);
+                    return (
+                      <label
+                        key={prod.id}
+                        className={`flex items-center justify-between gap-2.5 px-3 py-2 text-sm transition-colors ${
+                          isConsult
+                            ? 'opacity-55 cursor-not-allowed bg-slate-50/70'
+                            : isChecked
+                              ? 'bg-emerald-50/60 cursor-pointer'
+                              : 'hover:bg-slate-50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <Checkbox
+                            checked={isChecked}
+                            disabled={isConsult}
+                            onCheckedChange={() => {
+                              if (!isConsult) handleTogglePriceProduct(prod.id);
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-slate-800 truncate leading-tight">
+                              {prod.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {prod.category || 'General'}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-semibold text-slate-600 tabular-nums shrink-0">
+                          {isConsult
+                            ? 'A consultar'
+                            : `${currencySymbol} ${formatPriceNumber(prod.price)}`}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Category Dropdown if 'Categoría' */}
           {priceTarget === 'categoria' && (
             <div className="space-y-1.5 animate-fade-in">
@@ -4232,7 +4505,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </Label>
               <Select
                 value={priceSelectedCat || '__none__'}
-                onValueChange={(val) => setPriceSelectedCat(val === '__none__' ? '' : val)}
+                onValueChange={(val) => {
+                  setPriceModalError(null);
+                  setPriceSelectedCat(val === '__none__' ? '' : val);
+                }}
               >
                 <SelectTrigger className="w-full h-10 bg-[#edf2f7] border-slate-200 rounded-xl text-sm text-slate-800">
                   <SelectValue placeholder="Elegir" />
@@ -4258,6 +4534,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
               <Input
                 type="number"
+                min="0"
+                step="any"
                 placeholder={
                   priceUnit === 'S/'
                     ? priceAction === 'aumentar'
@@ -4268,20 +4546,29 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       : '% de descuento'
                 }
                 value={priceAmount}
-                onChange={(e) => setPriceAmount(e.target.value)}
+                onChange={(e) => {
+                  setPriceModalError(null);
+                  setPriceAmount(e.target.value);
+                }}
                 className="min-w-0 w-full flex-1 h-auto px-3 sm:px-3.5 py-2.5 sm:py-3 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-base text-slate-900"
               />
               <div className="flex border-l border-slate-200 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setPriceUnit('S/')}
+                  onClick={() => {
+                    setPriceModalError(null);
+                    setPriceUnit('S/');
+                  }}
                   className={`px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-base cursor-pointer transition-colors ${priceUnit === 'S/' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
                 >
                   S/
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPriceUnit('%')}
+                  onClick={() => {
+                    setPriceModalError(null);
+                    setPriceUnit('%');
+                  }}
                   className={`px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-base cursor-pointer transition-colors ${priceUnit === '%' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
                 >
                   %
@@ -4302,7 +4589,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <Checkbox
                 id="mass-price-base"
                 checked={applyBasePrice}
-                onCheckedChange={(checked) => setApplyBasePrice(Boolean(checked))}
+                onCheckedChange={(checked) => {
+                  setPriceModalError(null);
+                  setApplyBasePrice(Boolean(checked));
+                }}
               />
               <span>Precio base del producto</span>
             </Label>
@@ -4319,6 +4609,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <span>Redondear montos</span>
             </Label>
           </div>
+
+          {priceModalError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs sm:text-sm font-medium text-rose-700">
+              {priceModalError}
+            </div>
+          )}
 
           <Button
             type="button"
@@ -4584,7 +4880,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               placeholder="Buscar producto por nombre..."
               value={stockSearchTerm}
               onChange={(e) => setStockSearchTerm(e.target.value)}
-              className="pl-9 pr-3 py-1.5 h-9 md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
+              className="pl-9 md:pl-9 pr-3 py-1.5 h-9 md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
             />
           </div>
 
@@ -4599,213 +4895,225 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <div className="text-center py-6 text-sm text-slate-400">
                 No se encontraron productos coincidentes.
               </div>
-            ) : stockProductVirtualItems.length > 0 ? (
-              <div
-                style={{
-                  height: `${stockProductsVirtualizer.getTotalSize()}px`,
-                  width: '100%',
-                  position: 'relative',
-                }}
-              >
-                {stockProductVirtualItems.map((vi) => {
-                  const prod = filteredStockProducts[vi.index];
-                  if (!prod) return null;
-                  const item = stockEditItems[prod.id] || {
-                    productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
-                    manageStock: prod.manageStock ?? false,
-                    stockQuantity: prod.stockQuantity ?? 0,
-                    price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
-                    previousPrice:
-                      prod.previousPrice !== undefined && prod.previousPrice !== null
-                        ? String(prod.previousPrice)
-                        : '',
-                  };
+            ) : (() => {
+              const renderStockModalCard = (
+                prod: Product,
+                virtualMeta?: { index: number; start: number }
+              ) => {
+                const defaultType =
+                  prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:');
+                const defaultManaged =
+                  defaultType !== 'A consultar:' &&
+                  defaultType !== 'Sin stock:' &&
+                  Boolean(prod.manageStock);
+                const item = stockEditItems[prod.id] || {
+                  productType: defaultType,
+                  manageStock: defaultManaged,
+                  stockQuantity: defaultManaged ? String(prod.stockQuantity ?? 0) : '0',
+                  price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
+                  previousPrice:
+                    prod.previousPrice !== undefined && prod.previousPrice !== null
+                      ? String(prod.previousPrice)
+                      : '',
+                };
+                const canTrackStock =
+                  item.productType !== 'A consultar:' && item.productType !== 'Sin stock:';
 
-                  return (
-                    <div
-                      key={prod.id}
-                      data-index={vi.index}
-                      ref={stockProductsVirtualizer.measureElement}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        transform: `translateY(${vi.start}px)`,
-                      }}
-                    >
-                      <Card className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs">
-                        {/* Product Name bold */}
-                        <div className="font-bold text-sm sm:text-base text-slate-900">
-                          {prod.name}
-                        </div>
-
-                        {/* Tipo de producto */}
-                        <div className="space-y-1">
-                          <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
-                            Tipo de producto:
-                          </Label>
-                          <div className="w-52 max-w-full sm:w-56">
-                            <Select
-                              value={item.productType}
-                              onValueChange={(val) =>
-                                handleUpdateStockItem(prod.id, { productType: val })
-                              }
-                            >
-                              <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent className="z-[150]">
-                                <SelectItem value="Disponible:">Disponible:</SelectItem>
-                                <SelectItem value="Sin stock:">Sin stock:</SelectItem>
-                                <SelectItem value="Promocional:">Promocional:</SelectItem>
-                                <SelectItem value="A consultar:">A consultar:</SelectItem>
-                                <SelectItem value="Variante:">Variante:</SelectItem>
-                                <SelectItem value="Oculto:">Oculto:</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-
-                        {/* Campos de promoción cuando el tipo es Promocional: */}
-                        {item.productType === 'Promocional:' && (
-                          <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
-                            <div>
-                              <Label className="block font-bold text-slate-800 text-xs mb-1">
-                                Precio <span className="text-emerald-600 font-bold">*</span>
-                              </Label>
-                              <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                                <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                                <Input
-                                  type="number"
-                                  step="any"
-                                  min="0"
-                                  value={item.price}
-                                  onChange={(e) =>
-                                    handleUpdateStockItem(prod.id, { price: e.target.value })
-                                  }
-                                  placeholder="0"
-                                  className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
-                                />
-                              </div>
-                              <p className="mt-1 text-xs text-slate-500">Precio base</p>
-                            </div>
-
-                            <div>
-                              <Label className="block font-bold text-slate-800 text-xs mb-1">
-                                Precio original <span className="text-emerald-600 font-bold">*</span>
-                              </Label>
-                              <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                                <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                                <Input
-                                  type="number"
-                                  step="any"
-                                  min="0"
-                                  value={item.previousPrice}
-                                  onChange={(e) =>
-                                    handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
-                                  }
-                                  placeholder="0"
-                                  className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
-                                />
-                              </div>
-                              <p className="mt-1 text-xs text-slate-500">Valor sin promoción</p>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Gestionar stock y Stock actual (ocultos en tipo "A consultar:") */}
-                        {item.productType !== 'A consultar:' && (
-                          <>
-                            <div className="flex items-center justify-start gap-3 pt-0.5">
-                              <div className="flex items-center gap-1.5 text-sm text-slate-700">
-                                <span>Gestionar stock</span>
-                                <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              </div>
-                              <Switch
-                                checked={item.manageStock}
-                                onCheckedChange={(checked) =>
-                                  handleUpdateStockItem(prod.id, { manageStock: checked })
-                                }
-                                aria-label={`Gestionar stock de ${prod.name}`}
-                              />
-                            </div>
-
-                            <div className="flex items-center justify-start gap-3 pt-0.5">
-                              <span className="text-sm text-slate-700 font-medium">
-                                Stock actual:
-                              </span>
-                              <Input
-                                type="number"
-                                min="0"
-                                value={item.stockQuantity}
-                                onChange={(e) =>
-                                  handleUpdateStockItem(prod.id, {
-                                    stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
-                                  })
-                                }
-                                className="w-24 h-10 md:h-8 px-2.5 py-1.5 text-base md:text-sm border-slate-200 rounded-lg text-center text-slate-800 focus-visible:border-emerald-600"
-                              />
-                            </div>
-                          </>
-                        )}
-                      </Card>
+                const cardNode = (
+                  <Card className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs">
+                    {/* Product Name bold */}
+                    <div className="font-bold text-sm sm:text-base text-slate-900">
+                      {prod.name}
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {filteredStockProducts.slice(0, 15).map((prod) => {
-                  const item = stockEditItems[prod.id] || {
-                    productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
-                    manageStock: prod.manageStock ?? false,
-                    stockQuantity: prod.stockQuantity ?? 0,
-                    price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
-                    previousPrice:
-                      prod.previousPrice !== undefined && prod.previousPrice !== null
-                        ? String(prod.previousPrice)
-                        : '',
-                  };
 
-                  return (
-                    <Card
-                      key={prod.id}
-                      className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs"
-                    >
-                      <div className="font-bold text-sm sm:text-base text-slate-900">
-                        {prod.name}
+                    {/* Tipo de producto */}
+                    <div className="space-y-1">
+                      <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
+                        Tipo de producto:
+                      </Label>
+                      <div className="w-52 max-w-full sm:w-56">
+                        <Select
+                          value={item.productType}
+                          onValueChange={(val) =>
+                            handleUpdateStockItem(prod.id, { productType: val })
+                          }
+                        >
+                          <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[150]">
+                            <SelectItem value="Disponible:">Disponible:</SelectItem>
+                            <SelectItem value="Sin stock:">Sin stock:</SelectItem>
+                            <SelectItem value="Promocional:">Promocional:</SelectItem>
+                            <SelectItem value="A consultar:">A consultar:</SelectItem>
+                            <SelectItem value="Variante:">Variante:</SelectItem>
+                            <SelectItem value="Oculto:">Oculto:</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
-                      <div className="space-y-1">
-                        <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
-                          Tipo de producto:
-                        </Label>
-                        <div className="w-52 max-w-full sm:w-56">
-                          <Select
-                            value={item.productType}
-                            onValueChange={(val) =>
-                              handleUpdateStockItem(prod.id, { productType: val })
-                            }
-                          >
-                            <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent className="z-[150]">
-                              <SelectItem value="Disponible:">Disponible:</SelectItem>
-                              <SelectItem value="Sin stock:">Sin stock:</SelectItem>
-                              <SelectItem value="Promocional:">Promocional:</SelectItem>
-                              <SelectItem value="A consultar:">A consultar:</SelectItem>
-                              <SelectItem value="Variante:">Variante:</SelectItem>
-                              <SelectItem value="Oculto:">Oculto:</SelectItem>
-                            </SelectContent>
-                          </Select>
+                    </div>
+
+                    {/* Campos de promoción cuando el tipo es Promocional: */}
+                    {item.productType === 'Promocional:' && (
+                      <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
+                        <div>
+                          <Label className="block font-bold text-slate-800 text-xs mb-1">
+                            Precio <span className="text-emerald-600 font-bold">*</span>
+                          </Label>
+                          <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                            <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                            <Input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={item.price}
+                              onChange={(e) =>
+                                handleUpdateStockItem(prod.id, { price: e.target.value })
+                              }
+                              placeholder="0"
+                              className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">Precio base</p>
+                        </div>
+
+                        <div>
+                          <Label className="block font-bold text-slate-800 text-xs mb-1">
+                            Precio original <span className="text-emerald-600 font-bold">*</span>
+                          </Label>
+                          <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                            <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                            <Input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={item.previousPrice}
+                              onChange={(e) =>
+                                handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
+                              }
+                              placeholder="0"
+                              className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">Valor sin promoción</p>
                         </div>
                       </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
+                    )}
+
+                    {/* Gestionar stock (y Stock actual solo cuando está activo) */}
+                    {canTrackStock && (
+                      <>
+                        <div className="flex items-center justify-start gap-3 pt-0.5 flex-wrap">
+                          <div className="flex items-center gap-1.5 text-sm text-slate-700">
+                            <span>Gestionar stock</span>
+                            <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          </div>
+                          <Switch
+                            checked={item.manageStock}
+                            onCheckedChange={(checked) =>
+                              handleUpdateStockItem(prod.id, {
+                                manageStock: checked,
+                                ...(checked && item.stockQuantity === ''
+                                  ? { stockQuantity: '0' }
+                                  : {}),
+                              })
+                            }
+                            aria-label={`Gestionar stock de ${prod.name}`}
+                          />
+                          {!item.manageStock && (
+                            <span className="text-xs font-medium text-slate-400">
+                              Stock ilimitado
+                            </span>
+                          )}
+                        </div>
+
+                        {item.manageStock && (
+                          <div className="flex items-center justify-start gap-3 pt-0.5 animate-fade-in">
+                            <span className="text-sm text-slate-700 font-medium">
+                              Stock actual:
+                            </span>
+                            <Input
+                              type="number"
+                              min="0"
+                              inputMode="numeric"
+                              value={item.stockQuantity}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === '') {
+                                  handleUpdateStockItem(prod.id, { stockQuantity: '' });
+                                  return;
+                                }
+                                const parsed = parseInt(raw, 10);
+                                handleUpdateStockItem(prod.id, {
+                                  stockQuantity: Number.isNaN(parsed)
+                                    ? ''
+                                    : String(Math.max(0, parsed)),
+                                });
+                              }}
+                              onBlur={() => {
+                                if (item.stockQuantity === '') {
+                                  handleUpdateStockItem(prod.id, { stockQuantity: '0' });
+                                }
+                              }}
+                              className="w-24 h-10 md:h-8 px-2.5 py-1.5 text-base md:text-sm border-slate-200 rounded-lg text-center text-slate-800 tabular-nums focus-visible:border-emerald-600"
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </Card>
+                );
+
+                if (!virtualMeta) {
+                  return <div key={prod.id}>{cardNode}</div>;
+                }
+
+                return (
+                  <div
+                    key={prod.id}
+                    data-index={virtualMeta.index}
+                    ref={stockProductsVirtualizer.measureElement}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualMeta.start}px)`,
+                    }}
+                  >
+                    {cardNode}
+                  </div>
+                );
+              };
+
+              if (shouldVirtualizeStockModal && stockProductVirtualItems.length > 0) {
+                return (
+                  <div
+                    style={{
+                      height: `${stockProductsVirtualizer.getTotalSize()}px`,
+                      width: '100%',
+                      position: 'relative',
+                    }}
+                  >
+                    {stockProductVirtualItems.map((vi) => {
+                      const prod = filteredStockProducts[vi.index];
+                      return prod
+                        ? renderStockModalCard(prod, { index: vi.index, start: vi.start })
+                        : null;
+                    })}
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-2">
+                  {(shouldVirtualizeStockModal
+                    ? filteredStockProducts.slice(0, 15)
+                    : filteredStockProducts
+                  ).map((prod) => renderStockModalCard(prod))}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Footer Buttons */}
@@ -5627,7 +5935,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   variant="ghost"
                   onClick={() => {
                     setShowMobileActionsSheet(false);
-                    setShowPriceModal(true);
+                    handleOpenPriceModal();
                   }}
                   className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
                 >

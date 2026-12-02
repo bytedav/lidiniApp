@@ -14,6 +14,7 @@ export async function getStoreWithPlanForDomains(prisma: PrismaClient, storeId: 
         select: {
           planConfigId: true,
           planIsActive: true,
+          isCancelled: true,
           planExpiryDate: true,
           planConfig: {
             select: {
@@ -216,6 +217,15 @@ export async function listPendingCustomDomainsInRepo(prisma: PrismaClient, limit
     orderBy: { updatedAt: 'asc' },
     take: limit,
   });
+}
+
+export async function listStoreIdsWithCustomDomainsInRepo(prisma: PrismaClient): Promise<string[]> {
+  const rows = await prisma.storeDomain.findMany({
+    where: { tipo: 'personalizado' },
+    select: { storeId: true },
+    distinct: ['storeId'],
+  });
+  return rows.map((r) => r.storeId);
 }
 
 export async function findActiveStoreByHostInRepo(prisma: PrismaClient, normalizedHost: string) {
