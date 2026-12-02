@@ -132,7 +132,7 @@ function buildDefaultFirstPartyClients(): OAuthClientRecord[] {
         'http://app.localhost:3000',
         'http://app.localhost:3000/',
       ],
-      allowedScopes: ['openid', 'profile', 'email', 'offline_access', 'store:read', 'store:write'],
+      allowedScopes: ['openid', 'profile', 'email', 'offline_access'],
       firstParty: true,
       isDynamic: false,
       isActive: true,
@@ -144,6 +144,8 @@ function buildDefaultFirstPartyClients(): OAuthClientRecord[] {
       name: 'Lidini Super Admin',
       logoUrl: '/icon.svg',
       redirectUris: [
+        'https://admin.lidini.com/api/admin/oidc/callback',
+        'http://admin.localhost:3000/api/admin/oidc/callback',
         'https://admin.lidini.com/api/auth/oidc/callback',
         'http://admin.localhost:3000/api/auth/oidc/callback',
       ],
@@ -163,9 +165,7 @@ function buildDefaultFirstPartyClients(): OAuthClientRecord[] {
 
 function ensureMemDefaults() {
   for (const c of buildDefaultFirstPartyClients()) {
-    if (!memClients.has(c.clientId)) {
-      memClients.set(c.clientId, c);
-    }
+    memClients.set(c.clientId, c);
   }
 }
 ensureMemDefaults();
@@ -181,7 +181,15 @@ export async function ensureFirstPartyClientsInRepo(prisma: PrismaClient): Promi
     try {
       await prisma.oAuthClient.upsert({
         where: { clientId: c.clientId },
-        update: {},
+        update: {
+          name: c.name,
+          logoUrl: c.logoUrl,
+          redirectUris: c.redirectUris,
+          postLogoutRedirectUris: c.postLogoutRedirectUris,
+          allowedScopes: c.allowedScopes,
+          firstParty: true,
+          isActive: true,
+        },
         create: {
           clientId: c.clientId,
           clientSecretHash: null,

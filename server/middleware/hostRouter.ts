@@ -45,7 +45,9 @@ function isStaticAssetPath(pathname: string): boolean {
 const ACCOUNTS_ALLOWED_UI_PATHS = new Set([
   '/',
   '/signin',
+  '/login',
   '/register',
+  '/signup',
   '/forgot-password',
   '/reset-password',
   '/verify-email',
@@ -74,6 +76,7 @@ function isAccountsPathAllowed(pathname: string): boolean {
 
 function isAdminPathAllowed(pathname: string): boolean {
   if (pathname === '/' || pathname === '/admin' || pathname.startsWith('/admin/')) return true;
+  if (pathname.startsWith('/api/admin/oidc/')) return true;
   if (pathname.startsWith('/api/auth/oidc/')) return true;
   if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return true;
   if (
@@ -96,7 +99,9 @@ function isAppBlockedPath(pathname: string): boolean {
   if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) return true;
   if (
     pathname === '/signin' ||
+    pathname === '/login' ||
     pathname === '/register' ||
+    pathname === '/signup' ||
     pathname === '/forgot-password' ||
     pathname === '/reset-password' ||
     pathname === '/verify-email' ||
@@ -118,6 +123,44 @@ function isAppBlockedPath(pathname: string): boolean {
     return true;
   }
   return false;
+}
+
+const API_HOST_ALLOWED_PREFIXES = [
+  '/api/oauth/',
+  '/api/mcp',
+  '/api/storefront/',
+  '/api/webhooks/',
+  '/api/orders',
+  '/api/visits',
+  '/api/chatbot/webhook',
+  '/api/payments/mercadopago/oauth/callback',
+  '/api/app-version',
+];
+
+function isAllowedApiSubdomainPath(cleanPath: string): boolean {
+  return (
+    cleanPath === '/.well-known/openid-configuration' ||
+    cleanPath.startsWith('/.well-known/oauth-protected-resource') ||
+    cleanPath.startsWith('/.well-known/oauth-authorization-server') ||
+    API_HOST_ALLOWED_PREFIXES.some((prefix) =>
+      prefix.endsWith('/') ? cleanPath.startsWith(prefix) : cleanPath === prefix || cleanPath.startsWith(`${prefix}/`)
+    )
+  );
+}
+
+export function requireHostGroups(allowed: readonly HostGroup[]): express.RequestHandler {
+  const allowedSet = new Set<HostGroup>(allowed);
+  return (req, res, next) => {
+    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    const hostCtx = parseHostHeader(rawHost);
+    if (!allowedSet.has(hostCtx.group)) {
+      return res.status(404).json({
+        success: false,
+        error: 'Ruta no disponible en este servicio.',
+      });
+    }
+    return next();
+  };
 }
 
 function applySecurityHeadersForGroup(
@@ -186,12 +229,7 @@ function rewriteApiSubdomainUrl(req: express.Request): boolean {
     req.url = `/api${cleanPath}${querySuffix}`;
     return true;
   }
-  if (
-    cleanPath.startsWith('/api/') ||
-    cleanPath.startsWith('/.well-known/oauth-protected-resource') ||
-    cleanPath.startsWith('/.well-known/oauth-authorization-server') ||
-    cleanPath === '/.well-known/openid-configuration'
-  ) {
+  if (isAllowedApiSubdomainPath(cleanPath)) {
     return true;
   }
   return false;

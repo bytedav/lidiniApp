@@ -52,6 +52,7 @@ export const IDP_SESSION_COOKIE = 'lidini_idp_session';
 export const APP_SESSION_COOKIE = 'lidini_app_session';
 export const ADMIN_SESSION_COOKIE = 'lidini_admin_session';
 export const OIDC_TX_COOKIE = 'lidini_oidc_tx';
+export const ADMIN_OIDC_TX_COOKIE = 'lidini_admin_oidc_tx';
 
 export const AUTH_CODE_TTL_MS = 60_000; // 60 segundos exactos (un solo uso)
 export const ACCESS_TOKEN_TTL_SECONDS = 3600; // 1 hora
@@ -131,7 +132,17 @@ export function isHttpsRequest(req: express.Request): boolean {
     .split(',')[0]
     .trim()
     .toLowerCase();
-  return rawProto === 'https' || req.secure || process.env.NODE_ENV === 'production';
+  if (rawProto === 'https' || req.secure) return true;
+  if (rawProto === 'http') return false;
+  const hostCtx = parseHostGroupFromReq(req);
+  if (hostCtx.isLocalhost) return false;
+  return process.env.NODE_ENV === 'production';
+}
+
+function resolveHostOnlySameSite(req: express.Request): 'lax' | 'none' {
+  const isHttps = isHttpsRequest(req);
+  const hostCtx = parseHostGroupFromReq(req);
+  return isHttps && hostCtx.isPreview ? 'none' : 'lax';
 }
 
 export function setHostOnlyCookie(
@@ -145,7 +156,7 @@ export function setHostOnlyCookie(
   res.cookie(name, value, {
     httpOnly: true,
     secure: isHttpsRequest(req),
-    sameSite: 'lax',
+    sameSite: resolveHostOnlySameSite(req),
     path: '/',
     maxAge: maxAgeMs,
   });
@@ -159,7 +170,7 @@ export function clearHostOnlyCookie(
   res.clearCookie(name, {
     httpOnly: true,
     secure: isHttpsRequest(req),
-    sameSite: 'lax',
+    sameSite: resolveHostOnlySameSite(req),
     path: '/',
   });
 }
@@ -279,8 +290,14 @@ export function validateExactClientRedirectUri(
   if (req && client.firstParty) {
     const hostCtx = parseHostGroupFromReq(req);
     if (hostCtx.isPreview) {
-      const previewCallback = `${getRequestOrigin(req).replace(/\/+$/, '')}/api/auth/oidc/callback`;
-      return clean === previewCallback;
+      const origin = getRequestOrigin(req).replace(/\/+$/, '');
+      if (client.clientId === 'lidini-admin') {
+        return (
+          clean === `${origin}/api/admin/oidc/callback` ||
+          clean === `${origin}/api/auth/oidc/callback`
+        );
+      }
+      return clean === `${origin}/api/auth/oidc/callback`;
     }
   }
   return false;
@@ -738,8 +755,11 @@ export function sealOidcTxCookie(payload: OidcTxCookiePayload): string {
   return sealSignedEnvelope('lidini_oidc_tx_v1', payload as unknown as Record<string, unknown>);
 }
 
-export function openOidcTxCookie(req: express.Request): OidcTxCookiePayload | null {
-  const raw = (req.cookies as Record<string, string> | undefined)?.[OIDC_TX_COOKIE];
+export function openOidcTxCookie(
+  req: express.Request,
+  cookieName: string = OIDC_TX_COOKIE
+): OidcTxCookiePayload | null {
+  const raw = (req.cookies as Record<string, string> | undefined)?.[cookieName];
   const parsed = openSignedEnvelope<OidcTxCookiePayload & Record<string, unknown>>(
     'lidini_oidc_tx_v1',
     raw
