@@ -943,18 +943,6 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
   return `${sectionLabel} · Lidini`;
 }
 
-export function buildLoginWithNextUrl(targetFullPath: string): string {
-  const safeNext =
-    targetFullPath && targetFullPath.startsWith('/') && !targetFullPath.startsWith('//')
-      ? targetFullPath
-      : DEFAULT_DASHBOARD_PATH;
-  const params = new URLSearchParams({ next: safeNext });
-  if (safeNext === ADMIN_BASE || safeNext.startsWith(`${ADMIN_BASE}/`)) {
-    params.set('target', 'admin');
-  }
-  return `/api/auth/oidc/login?${params.toString()}`;
-}
-
 export function extractSafeDashboardNext(search: string): {
   state: DashboardRouteState;
   path: string;
@@ -1037,89 +1025,6 @@ export function extractSafeAdminNext(search: string): {
   } catch {
     return null;
   }
-}
-
-export const MCP_OAUTH_AUTHORIZE_PATH = '/mcp/oauth/authorize';
-const PENDING_MCP_OAUTH_NEXT_KEY = 'lidini_pending_mcp_oauth_next';
-
-function parseSafeMcpOAuthTarget(rawTarget: string | null | undefined): {
-  path: string;
-  search: string;
-  fullUrl: string;
-} | null {
-  if (!rawTarget) return null;
-  const trimmed = rawTarget.trim();
-  if (!trimmed.startsWith(MCP_OAUTH_AUTHORIZE_PATH) || trimmed.startsWith('//')) {
-    return null;
-  }
-  if (
-    trimmed.length > MCP_OAUTH_AUTHORIZE_PATH.length &&
-    trimmed[MCP_OAUTH_AUTHORIZE_PATH.length] !== '/' &&
-    trimmed[MCP_OAUTH_AUTHORIZE_PATH.length] !== '?'
-  ) {
-    return null;
-  }
-  try {
-    const parsedUrl = new URL(trimmed, 'https://lidini.local');
-    if (parsedUrl.origin !== 'https://lidini.local') return null;
-    const nextSearch = parsedUrl.search || '';
-    return {
-      path: MCP_OAUTH_AUTHORIZE_PATH,
-      search: nextSearch,
-      fullUrl: `${MCP_OAUTH_AUTHORIZE_PATH}${nextSearch}`,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function extractSafeMcpOAuthNext(search: string): {
-  path: string;
-  search: string;
-  fullUrl: string;
-} | null {
-  if (!search) return null;
-  const params = new URLSearchParams(search);
-  return parseSafeMcpOAuthTarget(params.get('next'));
-}
-
-export function savePendingMcpOAuthNext(fullUrl: string | null | undefined): void {
-  if (typeof window === 'undefined') return;
-  const parsed = parseSafeMcpOAuthTarget(fullUrl);
-  if (!parsed) return;
-  try {
-    window.sessionStorage?.setItem(PENDING_MCP_OAUTH_NEXT_KEY, parsed.fullUrl);
-  } catch {}
-}
-
-export function peekPendingMcpOAuthNext(): {
-  path: string;
-  search: string;
-  fullUrl: string;
-} | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return parseSafeMcpOAuthTarget(window.sessionStorage?.getItem(PENDING_MCP_OAUTH_NEXT_KEY));
-  } catch {
-    return null;
-  }
-}
-
-export function clearPendingMcpOAuthNext(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage?.removeItem(PENDING_MCP_OAUTH_NEXT_KEY);
-  } catch {}
-}
-
-export function consumePendingMcpOAuthNext(): {
-  path: string;
-  search: string;
-  fullUrl: string;
-} | null {
-  const parsed = peekPendingMcpOAuthNext();
-  if (parsed) clearPendingMcpOAuthNext();
-  return parsed;
 }
 
 export function isPlainLeftClick(e: React.MouseEvent): boolean {

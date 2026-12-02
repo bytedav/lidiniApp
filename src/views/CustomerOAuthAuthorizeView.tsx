@@ -4,6 +4,7 @@ import {
   type AccountsLeftPanelMeta,
 } from '../groups/accounts/AccountsLayout';
 import { authRedirectUrl } from '../services/authRedirect';
+import { getClientPlatformUrls } from '../lib/hostGroup';
 import { createEphemeralOAuthSupabaseClient } from '../utils/supabase';
 
 interface OAuthClientInfo {
@@ -260,8 +261,16 @@ export const CustomerOAuthAuthorizeView: React.FC<{
         resolve(payload);
       };
 
+      const allowedOrigins = new Set<string>([window.location.origin]);
+      const platformUrls = getClientPlatformUrls();
+      for (const u of [platformUrls.appUrl, platformUrls.accountsUrl, platformUrls.adminUrl]) {
+        try {
+          allowedOrigins.add(new URL(u).origin);
+        } catch {}
+      }
+
       const onMessage = (event: MessageEvent) => {
-        if (event.origin !== window.location.origin) return;
+        if (!allowedOrigins.has(event.origin)) return;
         const msg = event.data as Record<string, any> | null;
         if (!msg || typeof msg !== 'object' || !expectedTypes.includes(String(msg.type || ''))) {
           return;

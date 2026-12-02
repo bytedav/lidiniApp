@@ -124,11 +124,9 @@ import {
   adminPathFromTab,
   adminTabFromPath,
   ChatbotInboxFilter,
-  consumePendingMcpOAuthNext,
   DashboardRouteState,
   DEFAULT_DASHBOARD_PATH,
   extractSafeDashboardNext,
-  extractSafeMcpOAuthNext,
   getAdminPageTitle,
   getDashboardPageTitle,
   getFallbackDashboardState,
@@ -137,14 +135,12 @@ import {
   isDashboardPath,
   isDashboardStateAllowed,
   isTabAllowedByTeamModules,
-  MCP_OAUTH_AUTHORIZE_PATH,
   MiWebDrill,
   MiWebRail,
   normalizePathname,
   pathFromState,
   PromotionsStatusTab,
   resolveAccessibleDashboardState,
-  savePendingMcpOAuthNext,
   stateFromPath,
 } from './routing/dashboardRoutes';
 import { fetchSaasConfig } from './services/saasPublicService';
@@ -176,16 +172,6 @@ const OrderTrackingView = React.lazy(() =>
 );
 const InviteView = React.lazy(() =>
   import('./views/InviteView').then((m) => ({ default: m.InviteView }))
-);
-const CustomerOAuthAuthorizeView = React.lazy(() =>
-  import('./views/CustomerOAuthAuthorizeView').then((m) => ({
-    default: m.CustomerOAuthAuthorizeView,
-  }))
-);
-const McpOAuthAuthorizeView = React.lazy(() =>
-  import('./views/McpOAuthAuthorizeView').then((m) => ({
-    default: m.McpOAuthAuthorizeView,
-  }))
 );
 const TestSellerMayaWidget = React.lazy(() =>
   import('./components/TestSellerMayaWidget').then((m) => ({ default: m.TestSellerMayaWidget }))
@@ -260,6 +246,7 @@ const StorefrontShellView = React.lazy(() =>
 import {
   buildOidcLoginRedirectHref,
   getClientHostGroup,
+  getClientPlatformUrls,
   resetAutoOidcRedirectBudget,
   tryConsumeAutoOidcRedirectBudget,
 } from './lib/hostGroup';
@@ -294,14 +281,8 @@ const getRouteScreen = (): AppScreen => {
   ) {
     return 'invite';
   }
-  if (norm === '/oauth/authorize' || norm.startsWith('/oauth/authorize/')) {
-    return 'oauth-authorize';
-  }
-  if (norm === '/mcp/oauth/authorize' || norm.startsWith('/mcp/oauth/authorize/')) {
-    return 'mcp-oauth-authorize';
-  }
   if (norm === '/welcome' || norm.startsWith('/welcome/')) return 'welcome';
-  if (norm === '/' || norm === '/login' || norm.startsWith('/login/') || norm === '/signup' || norm.startsWith('/signup/') || norm === '/auth' || norm.startsWith('/auth/')) {
+  if (norm === '/') {
     return 'oidc-gate';
   }
   return 'dashboard';
@@ -367,10 +348,6 @@ function MainWorkspaceApp() {
   );
   const canHydrateWelcome = Boolean(initialScreen === 'welcome' && bootSnapshot);
 
-  const canRenderPublicImmediately =
-    !isStrictAppHost &&
-    (initialScreen === 'oauth-authorize' || initialScreen === 'mcp-oauth-authorize');
-
   const [initialDash] = useState<DashboardRouteState | null>(() =>
     canHydrateDashboard ? stateFromPath(window.location.pathname) ?? getFallbackDashboardState() : null
   );
@@ -379,7 +356,6 @@ function MainWorkspaceApp() {
   );
   const [booting, setBooting] = useState<boolean>(
     !(
-      canRenderPublicImmediately ||
       canHydrateDashboard ||
       canHydrateBusinesses ||
       canHydrateAdmin ||
@@ -395,13 +371,9 @@ function MainWorkspaceApp() {
           ? 'admin'
           : canHydrateWelcome
             ? 'welcome'
-            : initialScreen === 'oauth-authorize'
-              ? 'oauth-authorize'
-              : initialScreen === 'mcp-oauth-authorize'
-                ? 'mcp-oauth-authorize'
-                : initialScreen === 'invite'
-                  ? 'invite'
-                  : 'oidc-gate'
+            : initialScreen === 'invite'
+              ? 'invite'
+              : 'oidc-gate'
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutRedirectPending, setLogoutRedirectPending] = useState(false);
@@ -712,7 +684,6 @@ function MainWorkspaceApp() {
   const [supportWhatsapp, setSupportWhatsapp] = useState<string>('');
   const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
-  const [oauthPendingEmail, setOauthPendingEmail] = useState<string | null>(null);
   const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>(
     () => bootSnapshot?.userBusinesses ?? businessesBootCache?.businesses ?? []
   );
@@ -1031,7 +1002,6 @@ function MainWorkspaceApp() {
         if (res.storeCreationQuota !== undefined) {
           setStoreCreationQuota(res.storeCreationQuota || null);
         }
-        setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         setPreferredStoreSlug(res.storeUsername);
         setActiveSession({ slug: res.storeUsername });
@@ -1085,20 +1055,6 @@ function MainWorkspaceApp() {
         ? (new URLSearchParams(window.location.search).get('token') || '').trim()
         : '';
     const route = getRouteScreen();
-    if (route === 'oauth-authorize') {
-      const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
-      setScreen('oauth-authorize');
-      setCanonicalUrl('/oauth/authorize', preservedSearch);
-      document.title = 'Continuar con Lidini';
-      return;
-    }
-    if (route === 'mcp-oauth-authorize') {
-      const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
-      setScreen('mcp-oauth-authorize');
-      setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, preservedSearch);
-      document.title = 'Conectar con Lidini';
-      return;
-    }
     const verified = await getVerifiedSession({ includeStore: true });
     const liveRoute = getRouteScreen();
     if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
@@ -1154,15 +1110,6 @@ function MainWorkspaceApp() {
       if (verified.isAdmin) {
         resetAutoOidcRedirectBudget('admin');
       }
-      const safeMcpNext =
-        (typeof window !== 'undefined' ? extractSafeMcpOAuthNext(window.location.search) : null) ||
-        consumePendingMcpOAuthNext();
-      if (safeMcpNext) {
-        setScreen('mcp-oauth-authorize');
-        setCanonicalUrl(MCP_OAUTH_AUTHORIZE_PATH, safeMcpNext.search);
-        document.title = 'Conectar con Lidini';
-        return;
-      }
       const pendingInvite = getPendingInviteToken();
       if (pendingInvite) {
         const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite);
@@ -1172,7 +1119,6 @@ function MainWorkspaceApp() {
       }
       if ((isAdminPath(rawPath) || route === 'admin') && verified.isAdmin) {
         pendingBusinessSelectorRef.current = false;
-        setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         const parsedAdmin = adminTabFromPath(rawPath);
         const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
@@ -1207,7 +1153,6 @@ function MainWorkspaceApp() {
 
       if (!hasBusinesses && !verified.isAdmin) {
         pendingBusinessSelectorRef.current = false;
-        setOauthPendingEmail(verified.email || null);
         setIsCreatingAdditionalBusiness(false);
 
         if (!verified.hasPhone) {
@@ -1236,7 +1181,6 @@ function MainWorkspaceApp() {
       if (wantsCreateOrg) {
         if (hasOwnedBusiness) {
           pendingBusinessSelectorRef.current = false;
-          setOauthPendingEmail(null);
           setIsCreatingAdditionalBusiness(false);
           setScreen('businesses');
           setCanonicalUrl('/negocios');
@@ -1244,7 +1188,6 @@ function MainWorkspaceApp() {
           return;
         }
         pendingBusinessSelectorRef.current = false;
-        setOauthPendingEmail(verified.email || null);
         setIsCreatingAdditionalBusiness(false);
         setScreen('create-organization');
         setCanonicalUrl('/crear-negocio');
@@ -1257,7 +1200,6 @@ function MainWorkspaceApp() {
         pendingBusinessSelectorRef.current
       ) {
         pendingBusinessSelectorRef.current = false;
-        setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         setScreen('businesses');
         setCanonicalUrl('/negocios');
@@ -1266,7 +1208,6 @@ function MainWorkspaceApp() {
       }
 
       if (verified.slug) {
-        setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         const needsLoad =
           !opts?.fromPopstate ||
@@ -1299,7 +1240,6 @@ function MainWorkspaceApp() {
           return;
         }
       } else if (verified.isAdmin) {
-        setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         const parsedAdmin = adminTabFromPath(rawPath);
         const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
@@ -1312,7 +1252,6 @@ function MainWorkspaceApp() {
       } else if (verified.email) {
         pendingBusinessSelectorRef.current = false;
         resetStoreState();
-        setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         setScreen('businesses');
         setCanonicalUrl('/negocios');
@@ -1322,7 +1261,6 @@ function MainWorkspaceApp() {
     }
 
     pendingBusinessSelectorRef.current = false;
-    setOauthPendingEmail(null);
     setIsCreatingAdditionalBusiness(false);
     // Sin sesión (o sesión sin negocio asociado): solo rutas públicas
     if (getRouteScreen() === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
@@ -1356,7 +1294,7 @@ function MainWorkspaceApp() {
       return;
     }
     const targetNext =
-      rawPath === '/' || rawPath === '/login' || rawPath === '/signup'
+      rawPath === '/'
         ? DEFAULT_DASHBOARD_PATH
         : `${rawPath}${typeof window !== 'undefined' ? window.location.search : ''}`;
     const canRedirect = tryConsumeAutoOidcRedirectBudget('app');
@@ -2181,7 +2119,6 @@ function MainWorkspaceApp() {
 
   const handleOpenBusinessesSelector = () => {
     const commit = () => {
-      setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       const sess = getActiveSession();
       if (sess?.email) setUserAccountEmail(sess.email);
@@ -2226,7 +2163,6 @@ function MainWorkspaceApp() {
       return false;
     }
 
-    setOauthPendingEmail(null);
     setIsCreatingAdditionalBusiness(false);
     setActiveSession({ slug });
 
@@ -2258,11 +2194,8 @@ function MainWorkspaceApp() {
       return;
     }
 
-    const emailForAccount =
-      userAccountEmail || sess?.email || settings.email || '';
     const hasInvitedOrAccessibleBusinesses = userBusinesses.length > 0;
     setIsCreatingAdditionalBusiness(false);
-    setOauthPendingEmail(emailForAccount || null);
 
     if (!hasInvitedOrAccessibleBusinesses && !isUserAdmin) {
       if (!sess?.hasPhone) {
@@ -2325,25 +2258,17 @@ function MainWorkspaceApp() {
   const handleNavigateToLogin = async () => {
     if (isCreatingAdditionalBusiness) {
       setIsCreatingAdditionalBusiness(false);
-      setOauthPendingEmail(null);
       window.history.pushState(null, '', '/negocios');
       setScreen('businesses');
       document.title = 'Selecciona una cuenta · Lidini';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (oauthPendingEmail) {
-      try {
-        await clearActiveSession({ skipIdpRedirect: true });
-      } catch {}
-      setOauthPendingEmail(null);
-    }
     window.location.assign(buildOidcLoginRedirectHref('app'));
   };
 
   const handleCreateStoreSuccess = (newStore: StoreSettings) => {
     const wasAdditional = isCreatingAdditionalBusiness;
-    setOauthPendingEmail(null);
     setIsCreatingAdditionalBusiness(false);
     welcomeStoreRef.current = newStore;
     if (newStore.username) {
@@ -2424,7 +2349,6 @@ function MainWorkspaceApp() {
       setUserBusinesses([]);
       setStoreCreationQuota(null);
       setUserAccountEmail('');
-      setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       setIsUserAdmin(false);
       businessesSwrCache.clear();
@@ -2438,11 +2362,6 @@ function MainWorkspaceApp() {
       setAuthNotice(null);
       setScreen('oidc-gate');
       setIsLoggingOut(false);
-      window.setTimeout(() => {
-        if (window.location.pathname !== '/signin') {
-          window.location.replace('/signin');
-        }
-      }, 1500);
     }
   };
 
@@ -2460,7 +2379,6 @@ function MainWorkspaceApp() {
       setUserBusinesses([]);
       setStoreCreationQuota(null);
       setUserAccountEmail('');
-      setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       setIsUserAdmin(false);
       resetStoreState();
@@ -4134,7 +4052,8 @@ function MainWorkspaceApp() {
               const targetNext = activeToken
                 ? `/invitacion?token=${encodeURIComponent(activeToken)}`
                 : '/invitacion';
-              const regUrl = `/register?redirect_to=${encodeURIComponent(buildOidcLoginRedirectHref('app', targetNext))}`;
+              const urls = getClientPlatformUrls();
+              const regUrl = `${urls.accountsUrl.replace(/\/+$/, '')}/register?redirect_to=${encodeURIComponent(buildOidcLoginRedirectHref('app', targetNext))}`;
               window.location.assign(regUrl);
             }}
             onSignIn={() => {
@@ -4197,7 +4116,7 @@ function MainWorkspaceApp() {
 
         {screen === 'create-organization' && (
           <CreateOrganizationView
-            accountEmail={oauthPendingEmail || userAccountEmail || getActiveSession()?.email || settings.email}
+            accountEmail={userAccountEmail || getActiveSession()?.email || settings.email}
             isCreatingAdditionalBusiness={isCreatingAdditionalBusiness}
             canGoBackToBusinesses={userBusinesses.length > 0 || isUserAdmin}
             hasOwnedBusiness={
@@ -4209,7 +4128,6 @@ function MainWorkspaceApp() {
             onSuccess={handleCreateStoreSuccess}
             onBackToBusinesses={() => {
               setIsCreatingAdditionalBusiness(false);
-              setOauthPendingEmail(null);
               window.history.pushState(null, '', '/negocios');
               setScreen('businesses');
               document.title = 'Selecciona una cuenta · Lidini';
@@ -4247,26 +4165,12 @@ function MainWorkspaceApp() {
           />
         )}
 
-        {screen === 'oauth-authorize' && <CustomerOAuthAuthorizeView />}
-
-        {screen === 'mcp-oauth-authorize' && (
-          <McpOAuthAuthorizeView
-            onNavigateToLogin={(nextFullUrl) => {
-              savePendingMcpOAuthNext(nextFullUrl);
-              window.location.assign(buildOidcLoginRedirectHref('app', nextFullUrl));
-            }}
-          />
-        )}
-
         {screen === 'oidc-gate' && (
           <AppOidcGate
             autoRedirect={!logoutRedirectPending && !oidcAutoRedirectPaused}
             redirectPaused={oidcAutoRedirectPaused}
             nextPath={
-              typeof window !== 'undefined' &&
-              window.location.pathname !== '/' &&
-              window.location.pathname !== '/login' &&
-              window.location.pathname !== '/signup'
+              typeof window !== 'undefined' && window.location.pathname !== '/'
                 ? `${window.location.pathname}${window.location.search}`
                 : DEFAULT_DASHBOARD_PATH
             }

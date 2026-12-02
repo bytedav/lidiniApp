@@ -25,7 +25,12 @@ import {
   setHostOnlyCookie,
   validateRedirectToWhitelist,
 } from '../oidc/oidcService';
-import { generateRandomToken } from '../oidc/oidcCrypto';
+import {
+  generateRandomToken,
+  openSignedEnvelope,
+  sealSignedEnvelope,
+} from '../oidc/oidcCrypto';
+import { checkAndSetDistributedDedupKey } from '../../core/distributedStore';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -43,6 +48,7 @@ export interface CustomerOAuthGoogleParams {
 }
 
 interface GoogleOAuthStateEntry {
+  jti?: string;
   purpose?: 'merchant' | 'customer_oauth' | 'idp_oidc';
   isPopup?: boolean;
   rawNonce: string;
@@ -53,10 +59,54 @@ interface GoogleOAuthStateEntry {
   createdAt: number;
 }
 
+const GOOGLE_OAUTH_STATE_PURPOSE = 'lidini_google_oauth_state_v1';
+export const IDP_GOOGLE_HANDOFF_PURPOSE = 'lidini_idp_google_handoff_v1';
+
 const googleOAuthStateStore = new LRUCache<string, GoogleOAuthStateEntry>({
   max: 2000,
   ttl: GOOGLE_STATE_TTL_MS,
 });
+
+function sealGoogleOAuthState(entry: GoogleOAuthStateEntry): string {
+  const jti = entry.jti || crypto.randomBytes(18).toString('base64url');
+  const payload: GoogleOAuthStateEntry & { jti: string; exp: number } = {
+    ...entry,
+    jti,
+    exp: Math.floor((entry.createdAt + GOOGLE_STATE_TTL_MS) / 1000),
+  };
+  googleOAuthStateStore.set(hashStateToken(jti), payload);
+  return sealSignedEnvelope(GOOGLE_OAUTH_STATE_PURPOSE, payload as unknown as Record<string, unknown>);
+}
+
+async function consumeGoogleOAuthState(rawState: string): Promise<GoogleOAuthStateEntry | undefined> {
+  if (!rawState) return undefined;
+  const legacyHash = hashStateToken(rawState);
+  const legacyEntry = googleOAuthStateStore.get(legacyHash);
+  if (legacyEntry) {
+    googleOAuthStateStore.delete(legacyHash);
+    return legacyEntry;
+  }
+
+  const sealed = openSignedEnvelope<Record<string, unknown>>(
+    GOOGLE_OAUTH_STATE_PURPOSE,
+    rawState
+  ) as (GoogleOAuthStateEntry & { jti?: string; exp?: number }) | null;
+  if (!sealed || !sealed.jti) return undefined;
+  if (typeof sealed.exp === 'number' && sealed.exp <= Math.floor(Date.now() / 1000)) {
+    return undefined;
+  }
+  const jtiHash = hashStateToken(sealed.jti);
+  googleOAuthStateStore.delete(jtiHash);
+  const isDuplicate = await checkAndSetDistributedDedupKey(
+    'google_oauth_state',
+    sealed.jti,
+    GOOGLE_STATE_TTL_MS
+  ).catch(() => false);
+  if (isDuplicate) {
+    return undefined;
+  }
+  return sealed;
+}
 
 function getConfiguredGoogleCredentials(): {
   clientId: string;
@@ -178,7 +228,6 @@ function resolveGoogleRedirectAndReturnOrigin(
     !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
 
   if (
-    !preferAccountsHost &&
     configuredRedirect &&
     (!isPreviewOrLocal ||
       (reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase()))
@@ -303,14 +352,15 @@ function buildDirectGoogleCallbackHtml(params: {
         }
       } catch (e) {}
       try {
+        var baseReturn = targetOrigin || window.location.origin;
         if (payload && payload.error) {
           var errQs = new URLSearchParams({
             error: String(payload.error || 'oauth_error'),
             error_description: String(payload.errorDescription || '')
           });
-          window.location.replace('/auth/callback?' + errQs.toString());
+          window.location.replace(baseReturn.replace(/\/+$/, '') + '/auth/callback?' + errQs.toString());
         } else {
-          window.location.replace('/auth/callback');
+          window.location.replace(baseReturn.replace(/\/+$/, '') + '/auth/callback');
         }
       } catch (e) {}
     })();
@@ -486,15 +536,13 @@ export function startDirectGoogleOAuth(params: {
     isIdp
   );
 
-  const rawState = crypto.randomBytes(32).toString('base64url');
-  const stateHash = hashStateToken(rawState);
   const rawNonce = crypto.randomBytes(32).toString('base64url');
   const hashedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
   const safeIdpReturn = isIdp
     ? validateRedirectToWhitelist(params.idpReturnPath, params.req) || '/settings'
     : undefined;
 
-  googleOAuthStateStore.set(stateHash, {
+  const rawState = sealGoogleOAuthState({
     purpose: isIdp ? 'idp_oidc' : 'merchant',
     isPopup: Boolean(params.isPopup),
     rawNonce,
@@ -553,12 +601,10 @@ export function startCustomerDirectGoogleOAuth(params: {
     true
   );
 
-  const rawState = crypto.randomBytes(32).toString('base64url');
-  const stateHash = hashStateToken(rawState);
   const rawNonce = crypto.randomBytes(32).toString('base64url');
   const hashedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
 
-  googleOAuthStateStore.set(stateHash, {
+  const rawState = sealGoogleOAuthState({
     purpose: 'customer_oauth',
     isPopup: Boolean(params.isPopup),
     rawNonce,
@@ -596,11 +642,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
       ? req.query.error_description.trim()
       : '';
 
-  const stateHash = state ? hashStateToken(state) : '';
-  const stateEntry = stateHash ? googleOAuthStateStore.get(stateHash) : undefined;
-  if (stateHash) {
-    googleOAuthStateStore.delete(stateHash);
-  }
+  const stateEntry = await consumeGoogleOAuthState(state);
 
   const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
 
@@ -908,8 +950,41 @@ export async function handleDirectGoogleOAuthCallback(params: {
       }
 
       if (stateEntry.purpose === 'idp_oidc') {
-        const rawSessionToken = generateRandomToken('ldn_idp_', 36);
         const actorId = dbUser?.id || user.id;
+        const urls = resolvePlatformUrlsForRequest(req);
+        const accountsOrigin = new URL(urls.accountsUrl).origin.replace(/\/+$/, '');
+        const currentOrigin = resolveOriginFromRequest(req).replace(/\/+$/, '');
+        const nextHref = stateEntry.idpReturnPath || '/settings';
+        const resolvedRedirect = nextHref.startsWith('http')
+          ? nextHref
+          : `${accountsOrigin}${nextHref.startsWith('/') ? nextHref : `/${nextHref}`}`;
+
+        // Si el callback corrió en el host configurado (ej. app.lidini.com) y el IdP vive en accounts.*,
+        // emitimos un ticket firmado de un solo uso (60s) para fijar la cookie host-only en accounts.*.
+        if (currentOrigin.toLowerCase() !== accountsOrigin.toLowerCase()) {
+          const handoffTicket = sealSignedEnvelope(IDP_GOOGLE_HANDOFF_PURPOSE, {
+            jti: crypto.randomBytes(18).toString('base64url'),
+            userId: actorId,
+            next: resolvedRedirect,
+            exp: Math.floor(Date.now() / 1000) + 60,
+          });
+          const completeUrl = `${accountsOrigin}/api/idp/google/complete?ticket=${encodeURIComponent(
+            handoffTicket
+          )}`;
+          return {
+            status: 200,
+            html: buildCustomerOAuthCallbackResponseHtml({
+              ok: true,
+              isPopup: Boolean(stateEntry.isPopup),
+              title: 'Sesión iniciada con Google',
+              subtitle: 'Redirigiendo a tu cuenta de Lidini...',
+              redirectTo: completeUrl,
+              returnOrigin: accountsOrigin,
+            }),
+          };
+        }
+
+        const rawSessionToken = generateRandomToken('ldn_idp_', 36);
         await createIdpSessionInRepo(prisma, {
           rawToken: rawSessionToken,
           userId: actorId,
@@ -925,10 +1000,6 @@ export async function handleDirectGoogleOAuthCallback(params: {
           ip: getRequestClientIp(req),
           userAgent: req.headers['user-agent'] || null,
         });
-        const nextHref = stateEntry.idpReturnPath || '/settings';
-        const resolvedRedirect = nextHref.startsWith('http')
-          ? nextHref
-          : `${returnOrigin.replace(/\/+$/, '')}${nextHref}`;
         return {
           status: 200,
           html: buildCustomerOAuthCallbackResponseHtml({
@@ -937,7 +1008,7 @@ export async function handleDirectGoogleOAuthCallback(params: {
             title: 'Sesión iniciada con Google',
             subtitle: 'Redirigiendo de vuelta a Lidini...',
             redirectTo: resolvedRedirect,
-            returnOrigin,
+            returnOrigin: accountsOrigin,
           }),
         };
       }

@@ -2,9 +2,7 @@ import { getEnvUrls, parseHostHeader, type HostGroup } from '../../lib/hostConfi
 
 const ACCOUNTS_ROUTES = new Set([
   '/signin',
-  '/login',
   '/register',
-  '/signup',
   '/forgot-password',
   '/reset-password',
   '/verify-email',

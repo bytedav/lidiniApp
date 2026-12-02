@@ -1,4 +1,5 @@
 import { supabase } from '../utils/supabase';
+import { getClientPlatformUrls } from '../lib/hostGroup';
 import { primeClientAccessToken } from './storeService';
 
 /**
@@ -23,8 +24,14 @@ export const AUTH_REDIRECT_PATHS = {
 } as const;
 
 /** URL absoluta a la que Supabase debe redirigir tras el enlace del correo o OAuth. */
-export const authRedirectUrl = (flow: keyof typeof AUTH_REDIRECT_PATHS): string =>
-  `${typeof window !== 'undefined' ? window.location.origin : ''}${AUTH_REDIRECT_PATHS[flow]}`;
+export const authRedirectUrl = (flow: keyof typeof AUTH_REDIRECT_PATHS): string => {
+  if (typeof window === 'undefined') return AUTH_REDIRECT_PATHS[flow];
+  const base =
+    flow === 'oauth'
+      ? window.location.origin
+      : getClientPlatformUrls().accountsUrl.replace(/\/+$/, '');
+  return `${base}${AUTH_REDIRECT_PATHS[flow]}`;
+};
 
 export interface AuthRedirectOutcome {
   flow: AuthFlow;
