@@ -865,7 +865,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = React.memo(({ store }
           : 'pendiente';
 
       const buildPayloadForOrderId = (targetOrderId: string) => {
-        const targetTrackingUrl = `https://orders.lidini.com/?id=${targetOrderId}`;
+        const targetTrackingUrl = `https://lidini.com/?id=${targetOrderId}`;
         const itemsPayload = verifiedItems.map((item) => {
           const variantLabel =
             item.selectedOptions && item.selectedOptions.length > 0
@@ -963,7 +963,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = React.memo(({ store }
       let finalTrackingUrl =
         saveResult.orderData?.trackingUrl ||
         built.trackingUrl ||
-        `https://orders.lidini.com/?id=${finalOrderId}`;
+        `https://lidini.com/?id=${finalOrderId}`;
 
       submittedOrderIdsRef.current.add(finalOrderId);
       submittedOrderIdsRef.current.add(orderId);

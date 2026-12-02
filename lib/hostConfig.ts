@@ -36,11 +36,7 @@ export function parseHostHeader(rawHostHeader: string | undefined | null): Parse
   hostNoPort = hostNoPort.replace(/\.+$/, '');
   const hostWithoutWww = hostNoPort.startsWith('www.') ? hostNoPort.slice(4) : hostNoPort;
 
-  const isLocalSubdomain =
-    hostWithoutWww === 'accounts.localhost' ||
-    hostWithoutWww === 'app.localhost' ||
-    hostWithoutWww === 'admin.localhost' ||
-    hostWithoutWww === 'api.localhost';
+  const isLocalSubdomain = hostWithoutWww === 'api.localhost';
 
   const isPlainLocal =
     !hostWithoutWww ||
@@ -48,21 +44,16 @@ export function parseHostHeader(rawHostHeader: string | undefined | null): Parse
     hostWithoutWww === '127.0.0.1' ||
     hostWithoutWww === '0.0.0.0';
 
+  const isRootDomain = hostWithoutWww === 'lidini.com';
+
   const isPreview =
-    isPlainLocal || PREVIEW_SUFFIXES.some((suffix) => hostWithoutWww.endsWith(suffix));
+    isPlainLocal ||
+    isRootDomain ||
+    PREVIEW_SUFFIXES.some((suffix) => hostWithoutWww.endsWith(suffix));
 
   let group: HostGroup = 'storefront';
 
-  if (
-    hostWithoutWww === 'accounts.localhost' ||
-    hostWithoutWww.startsWith('accounts.')
-  ) {
-    group = 'accounts';
-  } else if (hostWithoutWww === 'app.localhost' || hostWithoutWww.startsWith('app.')) {
-    group = 'app';
-  } else if (hostWithoutWww === 'admin.localhost' || hostWithoutWww.startsWith('admin.')) {
-    group = 'admin';
-  } else if (hostWithoutWww === 'api.localhost' || hostWithoutWww.startsWith('api.')) {
+  if (hostWithoutWww === 'api.localhost' || hostWithoutWww.startsWith('api.')) {
     group = 'api';
   } else if (isPreview) {
     group = 'preview';
@@ -102,10 +93,10 @@ export function getEnvUrls(rawOrigin?: string): {
         const p = u.port ? `:${u.port}` : ':3000';
         const proto = u.protocol || 'http:';
         return {
-          oauthIssuer: pick('OAUTH_ISSUER') || `${proto}//accounts.localhost${p}`,
-          accountsUrl: pick('ACCOUNTS_URL') || `${proto}//accounts.localhost${p}`,
-          appUrl: pick('NEXT_PUBLIC_APP_URL') || pick('APP_URL') || `${proto}//app.localhost${p}`,
-          adminUrl: pick('ADMIN_URL') || `${proto}//admin.localhost${p}`,
+          oauthIssuer: pick('OAUTH_ISSUER') || `${proto}//localhost${p}`,
+          accountsUrl: pick('ACCOUNTS_URL') || `${proto}//localhost${p}`,
+          appUrl: pick('NEXT_PUBLIC_APP_URL') || pick('APP_URL') || `${proto}//localhost${p}`,
+          adminUrl: pick('ADMIN_URL') || `${proto}//localhost${p}`,
           apiUrl: pick('API_URL') || `${proto}//api.localhost${p}`,
         };
       }
@@ -115,18 +106,18 @@ export function getEnvUrls(rawOrigin?: string): {
           accountsUrl: u.origin,
           appUrl: u.origin,
           adminUrl: u.origin,
-          apiUrl: u.origin,
+          apiUrl: pick('API_URL') || (parsed.hostWithoutWww === 'lidini.com' ? 'https://api.lidini.com' : u.origin),
         };
       }
     } catch {}
   }
 
-  const oauthIssuer = pick('OAUTH_ISSUER') || 'https://accounts.lidini.com';
+  const oauthIssuer = pick('OAUTH_ISSUER') || 'https://lidini.com';
   return {
     oauthIssuer,
     accountsUrl: pick('ACCOUNTS_URL') || oauthIssuer,
-    appUrl: pick('NEXT_PUBLIC_APP_URL') || pick('APP_URL') || 'https://app.lidini.com',
-    adminUrl: pick('ADMIN_URL') || 'https://admin.lidini.com',
+    appUrl: pick('NEXT_PUBLIC_APP_URL') || pick('APP_URL') || 'https://lidini.com',
+    adminUrl: pick('ADMIN_URL') || 'https://lidini.com',
     apiUrl: pick('API_URL') || 'https://api.lidini.com',
   };
 }

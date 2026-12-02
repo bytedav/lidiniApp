@@ -99,7 +99,7 @@ export interface OidcTxCookiePayload {
 
 export function getOidcIssuer(): string {
   const configured = String(process.env.OAUTH_ISSUER || '').trim().replace(/\/+$/, '');
-  return configured || 'https://accounts.lidini.com';
+  return configured || 'https://lidini.com';
 }
 
 export function getRequestOrigin(req: express.Request): string {
@@ -312,11 +312,7 @@ export function validateExactClientRedirectUri(
         return false;
       }
       const host = parsed.hostname.toLowerCase();
-      const isLocal =
-        host === 'localhost' ||
-        host === '127.0.0.1' ||
-        host === 'app.localhost' ||
-        host === 'admin.localhost';
+      const isLocal = host === 'localhost' || host === '127.0.0.1';
       if (parsed.protocol === 'http:' && isLocal) {
         return true;
       }

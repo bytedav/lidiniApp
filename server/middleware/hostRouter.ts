@@ -234,11 +234,11 @@ function rewriteApiSubdomainUrl(req: express.Request): boolean {
 }
 
 /**
- * Middleware de separación por subdominios (adaptado para Express + Vite SPA):
+ * Middleware de separación de host:
  * - Lee Host / X-Forwarded-Host ignorando puerto y `www.`
  * - Reescribe internamente rutas técnicas en `api.*` (`/mcp` -> `/api/mcp`, `/oauth/*` -> `/api/oauth/*`)
- * - Bloquea acceso cruzado con HTTP 404 entre `accounts.*`, `app.*`, `admin.*`, `api.*` y storefronts
- * - Mantiene `preview` (*.run.app / localhost:3000) operativo dentro del entorno AI Studio
+ * - Mantiene el dominio raíz `lidini.com` y `preview` (*.run.app / localhost:3000) operativos de forma unificada
+ * - Mantiene aislamiento de storefronts externos (*.lidini.com / dominios propios)
  */
 export function createHostRouterMiddleware(): express.RequestHandler {
   return (req, res, next) => {

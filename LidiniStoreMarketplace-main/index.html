@@ -23,7 +23,7 @@
         var isRoot = l.pathname.replace(/\/+$/, '') === '';
         var envRedirect = '%VITE_ROOT_REDIRECT_URL%';
         var hasEnvRedirect = envRedirect.indexOf('VITE_ROOT_REDIRECT_URL') === -1;
-        var targetRedirect = hasEnvRedirect ? envRedirect.trim() : 'https://web.lidini.com';
+        var targetRedirect = hasEnvRedirect ? envRedirect.trim() : 'https://lidini.com';
         var rootRedirectUrl = !isPreviewHost && isProdHost ? targetRedirect : '';
         if (isRoot && rootRedirectUrl && !l.search && !l.hash.replace(/^#\/?/, '')) {
           l.replace(rootRedirectUrl);

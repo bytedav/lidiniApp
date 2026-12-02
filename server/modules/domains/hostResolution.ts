@@ -95,7 +95,7 @@ export function createHostResolutionMiddleware(options?: {
           (context.classification.kind === 'reserved_subdomain' &&
             context.classification.subdomain === 'www'))
       ) {
-        return res.redirect(302, `https://web.${rootDomain}`);
+        return next();
       }
 
       if (

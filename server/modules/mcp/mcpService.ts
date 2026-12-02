@@ -339,7 +339,7 @@ export async function executeMcpTool(
   accountsUrl = (
     process.env.ACCOUNTS_URL ||
     process.env.OAUTH_ISSUER ||
-    'https://accounts.lidini.com'
+    'https://lidini.com'
   ).replace(/\/+$/, '')
 ): Promise<
   | { ok: true; data: any; summaryText: string }

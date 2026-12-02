@@ -60,7 +60,7 @@ const getEnvVar = (key: string, fallback: string = ''): string => {
 const SUPABASE_URL = getEnvVar('VITE_SUPABASE_URL', 'https://dmcvjvzkooeuwraxqnxr.supabase.co');
 const SUPABASE_KEY = getEnvVar('VITE_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_MdpowsVhNriIMzHVNnosKA_xEm7Elag');
 const R2_PUBLIC_URL = getEnvVar('VITE_R2_PUBLIC_URL', 'https://cdn.lidini.com');
-const API_BASE_URL = getEnvVar('VITE_API_BASE_URL', 'https://app.lidini.com').replace(/\/+$/, '');
+const API_BASE_URL = getEnvVar('VITE_API_BASE_URL', 'https://api.lidini.com').replace(/\/+$/, '');
 
 export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
 

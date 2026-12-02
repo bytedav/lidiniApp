@@ -77,7 +77,7 @@ const MarketplaceApp = lazy(() => import('./components/marketplace/MarketplaceAp
 const RAW_ROOT_REDIRECT = import.meta.env.VITE_ROOT_REDIRECT_URL;
 const HAS_EXPLICIT_ROOT_REDIRECT = typeof RAW_ROOT_REDIRECT === 'string';
 const ROOT_REDIRECT_URL = (
-  HAS_EXPLICIT_ROOT_REDIRECT ? RAW_ROOT_REDIRECT : 'https://web.lidini.com'
+  HAS_EXPLICIT_ROOT_REDIRECT ? RAW_ROOT_REDIRECT : 'https://lidini.com'
 ).trim();
 
 function isPreviewHost(): boolean {

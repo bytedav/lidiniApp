@@ -1187,7 +1187,7 @@ export const MarketplaceShell: React.FC<{
                   </li>
                   <li>
                     <a
-                      href="https://web.lidini.com"
+                      href="https://lidini.com"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="hover:text-neutral-950 transition-colors inline-block"

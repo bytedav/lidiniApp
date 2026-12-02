@@ -10,7 +10,7 @@ export interface StorefrontSkillContext {
 
 export function buildStorefrontSdkSource(
   defaultBaseUrl = 'https://api.lidini.com',
-  defaultAccountsUrl = 'https://accounts.lidini.com'
+  defaultAccountsUrl = 'https://lidini.com'
 ): string {
   return `// lib/lidiniClient.ts — SDK para Storefronts Headless en Lidini
 export interface LidiniClientOptions {
@@ -296,7 +296,7 @@ export function createLidiniClient(opts: LidiniClientOptions) {
 
 export function buildStorefrontSkillMarkdown(ctx: StorefrontSkillContext): string {
   const baseUrl = (ctx.baseUrl || 'https://api.lidini.com').replace(/\/+$/, '');
-  const accountsUrl = (ctx.accountsUrl || 'https://accounts.lidini.com').replace(/\/+$/, '');
+  const accountsUrl = (ctx.accountsUrl || 'https://lidini.com').replace(/\/+$/, '');
   const storeSlug = ctx.storeSlug || 'mi-tienda';
   const storeName = ctx.storeName || storeSlug;
   const currency = ctx.currency || 'PEN';

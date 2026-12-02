@@ -566,7 +566,7 @@ export async function getVerifiedAdminUser(
       return {
         authorized: false,
         reauthRequired: true,
-        error: 'Se requiere verificación MFA y reautenticación reciente en accounts.lidini.com.',
+        error: 'Se requiere verificación MFA y reautenticación reciente.',
         status: 401,
       };
     }

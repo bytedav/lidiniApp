@@ -75,7 +75,7 @@ function resolveRequestBaseUrl(req: express.Request): string {
   const host =
     String(req.headers['x-forwarded-host'] || req.get('host') || '')
       .split(',')[0]
-      .trim() || 'app.lidini.com';
+      .trim() || 'lidini.com';
   return `${proto}://${host}`;
 }
 

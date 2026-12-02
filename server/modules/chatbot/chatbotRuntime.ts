@@ -390,22 +390,7 @@ export function buildOrderTrackingUrl(orderId: string, baseUrl?: string): string
   const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, '');
   try {
     const u = new URL(/^https?:\/\//i.test(appRoot) ? appRoot : `https://${appRoot}`);
-    const host = u.hostname.toLowerCase();
-    const isLocalOrPreview =
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host.endsWith('.run.app');
-    if (isLocalOrPreview) {
-      return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
-    }
-    const ordersHost = host.startsWith('orders.')
-      ? host
-      : host.startsWith('www.') || host.startsWith('app.')
-        ? `orders.${host.replace(/^(?:www|app)\./, '')}`
-        : `orders.${host}`;
-    const portSuffix = u.port ? `:${u.port}` : '';
-    return `${u.protocol}//${ordersHost}${portSuffix}/?id=${encodeURIComponent(orderId)}`;
+    return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
   } catch {
     return `${appRoot}/?id=${encodeURIComponent(orderId)}`;
   }

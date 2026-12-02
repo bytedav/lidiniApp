@@ -72,7 +72,7 @@ const R2_PUBLIC_URL = (
 const API_BASE_URL = (
   process.env.VITE_API_BASE_URL ||
   process.env.API_BASE_URL ||
-  'https://app.lidini.com'
+  'https://api.lidini.com'
 ).replace(/\/+$/, '');
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);

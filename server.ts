@@ -203,7 +203,13 @@ const app = express();
 app.set('etag', 'weak');
 const portArgIdx = process.argv.indexOf('--port');
 const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
-const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3000;
+const isNginxSharedPort =
+  Boolean(process.env.NGINX_PORT) && process.env.PORT === process.env.NGINX_PORT;
+const envPort =
+  !isProductionEnv || isNginxSharedPort
+    ? Number(process.env.DEFAULT_APP_PORT || 3000)
+    : Number(process.env.PORT);
+const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : envPort) || 3000;
 
 // CORS middleware para soporte completo en iframe y orígenes externos
 app.use((req, res, next) => {

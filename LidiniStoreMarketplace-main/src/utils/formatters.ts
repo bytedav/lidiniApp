@@ -591,7 +591,7 @@ export function buildWhatsAppTicket(params: TicketParams): string {
     msg += `*Notas:* ${notes.trim()}\n\n`;
   }
 
-  const finalTrackingUrl = trackingUrl || `https://orders.lidini.com/?id=${orderId}`;
+  const finalTrackingUrl = trackingUrl || `https://lidini.com/?id=${orderId}`;
   msg += `*Rastreo en vivo:* ${finalTrackingUrl}`;
 
   return msg;

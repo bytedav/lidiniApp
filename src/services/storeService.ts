@@ -3882,7 +3882,7 @@ export function buildStoreInviteUrl(token: string): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://app.lidini.com';
+      : 'https://lidini.com';
   return `${origin}/invitacion?token=${encodeURIComponent(token)}`;
 }
 
