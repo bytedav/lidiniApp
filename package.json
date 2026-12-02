@@ -29,6 +29,8 @@
     "eval:agent": "tsx scripts/eval_agent.ts",
     "test:contracts": "tsx scripts/test_module_contracts.ts",
     "docs:map": "tsx scripts/generate_platform_map.ts",
+    "docs:sync": "tsx scripts/sync_docs.ts",
+    "docs:check": "tsx scripts/sync_docs.ts --check",
     "check:env": "tsx scripts/check_env.ts"
   },
   "prisma": {

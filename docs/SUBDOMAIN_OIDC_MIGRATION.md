@@ -1,6 +1,8 @@
-# Arquitectura Multi-Subdominio y Proveedor OIDC / OAuth 2.1 (`lidiniApp`)
+# Arquitectura de Hosts y Proveedor OIDC / OAuth 2.1 (`lidiniApp`)
 
-Este documento resume la separación de la plataforma Lidini en 4 subdominios dentro de un **único repositorio (Express + Vite React SPA)** manteniendo Supabase Auth como motor interno envuelto por un proveedor OIDC / OAuth 2.1 propio (`OAUTH_ISSUER=https://accounts.lidini.com`).
+> **Estado actual (actualizado):** Se consolidaron los subdominios de plataforma (`accounts.*`, `app.*`, `admin.*`, `web.*`, `orders.*`) en el **dominio raíz (`https://lidini.com`)**, manteniendo únicamente **`https://api.lidini.com`** para APIs públicas, webhooks y MCP (ver `lib/hostConfig.ts` y `server/middleware/hostRouter.ts`).
+
+Este documento conserva la referencia histórica de la separación OIDC / OAuth 2.1 dentro del repositorio único (Express + Vite React SPA), adaptada al dominio raíz (`OAUTH_ISSUER=https://lidini.com`).
 
 ---
 
