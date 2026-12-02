@@ -9,6 +9,11 @@ import {
   fetchPublicStorefrontBySlug,
   normalizeAllowedOriginUrl,
 } from '../store_settings';
+import { evaluatePromotionForOrder } from '../promotions';
+import {
+  findActiveShippingZonesWithTypesInRepo,
+  findPublicAvailableStoreProductsInRepo,
+} from '../orders/ordersRepo';
 import {
   consumeCustomerOAuthCodeAtomicInRepo,
   createCustomerAccountWithPasswordInRepo,
@@ -29,6 +34,7 @@ import {
   listCustomerAddressesInRepo,
   listCustomerOrdersForStoreInRepo,
   listStorefrontProductsInRepo,
+  revokeAllCustomerSessionsInRepo,
   revokeCustomerSessionByHashInRepo,
   rotateCustomerSessionAtomicInRepo,
   touchApiKeyLastUsedInRepo,
@@ -1054,6 +1060,18 @@ export async function logoutCustomerSession(
   return { status: 200, body: { success: true } };
 }
 
+export async function logoutAllCustomerSessions(
+  prisma: PrismaClient,
+  claims: StorefrontCustomerClaims
+) {
+  const revokedCount = await revokeAllCustomerSessionsInRepo(
+    prisma,
+    claims.customerAccountId,
+    claims.storeId
+  );
+  return { status: 200, body: { success: true, revokedCount } };
+}
+
 export async function getPublicStoreOverviewForStorefront(
   prisma: PrismaClient,
   store: StorefrontStoreContext
@@ -1216,6 +1234,7 @@ export async function getCustomerMe(
     avatarUrl: account.avatarUrl,
     docType: storeCustomer.docType || null,
     docNumber: storeCustomer.docNumber || null,
+    marketingEmailOptIn: storeCustomer.optInStatus === 'confirmado',
     ordersCount: storeCustomer.ordersCount,
     totalSpent: Number(storeCustomer.totalSpent || 0),
     lastOrderAt: storeCustomer.lastOrderAt,
@@ -1231,6 +1250,7 @@ export async function patchCustomerMe(
     phone?: string;
     docType?: string;
     docNumber?: string;
+    marketingEmailOptIn?: boolean;
   }
 ) {
   await updateCustomerProfileInRepo(prisma, {
@@ -1360,7 +1380,7 @@ export async function createServerAuthoritativeStorefrontOrder(
     process.env.PUBLIC_APP_URL ||
     `${params.req.protocol}://${params.req.get('host')}`;
 
-  return createFullOrder(prisma, {
+  const res = await createFullOrder(prisma, {
     targetStore: {
       id: params.store.id,
       userId: params.store.userId,
@@ -1375,6 +1395,261 @@ export async function createServerAuthoritativeStorefrontOrder(
     req: params.req,
     baseUrl,
   });
+
+  if (
+    res.ok &&
+    typeof params.body.marketingEmailOptIn === 'boolean' &&
+    params.customerClaims?.storeCustomerId
+  ) {
+    await prisma.storeCustomer
+      .updateMany({
+        where: {
+          id: params.customerClaims.storeCustomerId,
+          storeId: params.store.id,
+        },
+        data: {
+          optInStatus: params.body.marketingEmailOptIn ? 'confirmado' : 'de_baja',
+          optInSource: 'storefront_checkout',
+          optInAt: new Date(),
+        },
+      })
+      .catch(() => {});
+  }
+
+  return res;
+}
+
+const PROMO_REASON_LABELS: Record<string, string> = {
+  PROMOTION_NOT_FOUND: 'El código promocional no existe o ya no está activo.',
+  PROMOTION_NOT_STARTED: 'Esta promoción aún no ha iniciado.',
+  PROMOTION_EXPIRED: 'Este código promocional ha expirado.',
+  FIRST_PURCHASE_ONLY: 'Este código solo aplica para tu primera compra.',
+  MAX_TOTAL_USES_REACHED: 'Este código alcanzó el límite máximo de usos.',
+  MAX_CUSTOMER_USES_REACHED: 'Ya utilizaste este código el máximo de veces permitido.',
+  NO_ELIGIBLE_ITEMS: 'Ningún producto de tu carrito aplica para este código.',
+  MIN_PURCHASE_NOT_MET: 'Tu compra aún no alcanza el monto mínimo requerido para este cupón.',
+};
+
+export async function quoteStorefrontCheckout(
+  prisma: PrismaClient,
+  params: {
+    store: StorefrontStoreContext;
+    customerClaims?: StorefrontCustomerClaims;
+    body: {
+      items: Array<{ productId: string; quantity: number; variantOptionIds?: string[] }>;
+      couponCode?: string;
+      promotionId?: string;
+      deliveryMethod?: string;
+      shippingCarrier?: string;
+      customerPhone?: string;
+    };
+  }
+) {
+  const productIds = Array.from(new Set(params.body.items.map((it) => String(it.productId).trim())));
+  const [dbProducts, activeZones] = await Promise.all([
+    findPublicAvailableStoreProductsInRepo(prisma, params.store.id, productIds),
+    findActiveShippingZonesWithTypesInRepo(prisma, params.store.id),
+  ]);
+
+  const productMap = new Map<string, (typeof dbProducts)[number]>();
+  for (const p of dbProducts) productMap.set(p.id, p);
+
+  const totalQtyByProduct = new Map<string, number>();
+  for (const it of params.body.items) {
+    const pid = String(it.productId).trim();
+    const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+  }
+
+  const isWholesaleEnabled = Boolean(params.store.moduleMayoristas);
+  let subtotal = 0;
+  const lineItems: Array<{
+    productId: string;
+    name: string;
+    unitPrice: number;
+    lineTotal: number;
+    quantity: number;
+    imageUrl: string | null;
+    variantLabels: string[];
+  }> = [];
+  const evaluableItems: Array<{
+    productId: string | null;
+    categoryId: string | null;
+    price: number;
+    quantity: number;
+  }> = [];
+
+  for (const it of params.body.items) {
+    const pid = String(it.productId).trim();
+    const dbProduct = productMap.get(pid);
+    if (
+      !dbProduct ||
+      dbProduct.productType === 'Oculto:' ||
+      dbProduct.productType === 'Sin stock:' ||
+      dbProduct.productType === 'A consultar:' ||
+      (!dbProduct.isAvailable && dbProduct.productType !== 'Variante:')
+    ) {
+      return {
+        ok: false as const,
+        status: 400,
+        error: `Uno de los productos de tu carrito ya no está disponible.`,
+      };
+    }
+
+    const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    const effectiveWholesaleQty =
+      (dbProduct as any).wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
+    const minWholesaleQty = Math.max(1, Number((dbProduct as any).wholesaleMinQuantity) || 1);
+    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+      const customMsg = String((dbProduct as any).wholesaleMinMessage || '').trim();
+      return {
+        ok: false as const,
+        status: 400,
+        error: customMsg || `El pedido mínimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`,
+      };
+    }
+
+    const optionMap = new Map<string, { price: number; name: string; imageUrl: string | null }>();
+    for (const v of dbProduct.variants || []) {
+      for (const opt of v.options || []) {
+        if (opt.visible !== false) {
+          optionMap.set(opt.id, {
+            price: Number(opt.price) || 0,
+            name: opt.name,
+            imageUrl: (opt as any).imageUrl || null,
+          });
+        }
+      }
+    }
+
+    const requestedOptionIds = Array.isArray(it.variantOptionIds)
+      ? Array.from(new Set(it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))))
+      : [];
+
+    const optionsDelta = requestedOptionIds.reduce((s, id) => s + (optionMap.get(id)?.price || 0), 0);
+    let baseProductPrice = Number(dbProduct.price) || 0;
+    const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
+      ? (dbProduct as any).wholesaleTiers
+      : [];
+    if (isWholesaleEnabled && rawTiers.length > 0) {
+      let bestTierQty = 0;
+      for (const t of rawTiers) {
+        const tMin = Number(t?.minQuantity) || 0;
+        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+          bestTierQty = tMin;
+          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+        }
+      }
+    }
+
+    const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
+    const lineTotal = Number((unitPrice * qty).toFixed(2));
+    subtotal += lineTotal;
+
+    const optionImage = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+    lineItems.push({
+      productId: dbProduct.id,
+      name: dbProduct.name,
+      unitPrice,
+      lineTotal,
+      quantity: qty,
+      imageUrl: optionImage || (Array.isArray(dbProduct.images) && dbProduct.images[0]) || null,
+      variantLabels: requestedOptionIds.map((id) => optionMap.get(id)?.name || '').filter(Boolean),
+    });
+    evaluableItems.push({
+      productId: dbProduct.id,
+      categoryId: dbProduct.categoryId ?? null,
+      price: unitPrice,
+      quantity: qty,
+    });
+  }
+
+  subtotal = Number(subtotal.toFixed(2));
+  let discountAmount = 0;
+  let freeShippingFromPromo = false;
+  let promotionId: string | null = null;
+  let promotionName: string | null = null;
+  let couponError: string | null = null;
+  let giftDescription: string | null = null;
+
+  const cleanCode = String(params.body.couponCode || '').trim();
+  const cleanPromoId = String(params.body.promotionId || '').trim();
+  if (cleanCode || cleanPromoId) {
+    const promoEval = await evaluatePromotionForOrder(prisma, {
+      storeId: params.store.id,
+      couponCode: cleanCode || null,
+      promotionId: cleanPromoId || null,
+      items: evaluableItems,
+      itemsSubtotal: subtotal,
+      customerId: params.customerClaims?.storeCustomerId || null,
+      customerPhone: params.body.customerPhone ? String(params.body.customerPhone).trim() : null,
+    });
+    if (promoEval.applied) {
+      discountAmount = Number(promoEval.discountAmount.toFixed(2));
+      freeShippingFromPromo = promoEval.freeShipping;
+      promotionId = promoEval.promotionId;
+      promotionName = promoEval.promotionName;
+      giftDescription = promoEval.giftDescription;
+    } else if (promoEval.reason) {
+      couponError = PROMO_REASON_LABELS[promoEval.reason] || 'No se pudo aplicar el código promocional.';
+    }
+  }
+
+  const discountedSubtotal = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+  const normalizeStr = (v: unknown) =>
+    String(v || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+  const normalizedDelivery = normalizeStr(params.body.deliveryMethod);
+  const normalizedCarrier = normalizeStr(params.body.shippingCarrier);
+
+  let shippingCost = 0;
+  if (!freeShippingFromPromo && normalizedDelivery !== 'retiro en tienda') {
+    const allTypes = activeZones.flatMap((z) => z.deliveryTypes || []);
+    const matched = allTypes.find((dt) => {
+      const tpl = normalizeStr(dt.template);
+      const custom = normalizeStr(dt.customName);
+      return (
+        (normalizedCarrier &&
+          (tpl === normalizedCarrier || custom === normalizedCarrier || normalizedCarrier.includes(tpl))) ||
+        (normalizedDelivery &&
+          (tpl === normalizedDelivery || (custom && (normalizedDelivery === custom || normalizedDelivery.includes(custom)))))
+      );
+    });
+    if (matched) {
+      if (matched.costMode === 'gratis') {
+        shippingCost = 0;
+      } else if (matched.costMode === 'fijo') {
+        const freeFrom = Number(matched.freeShippingFrom || 0);
+        shippingCost =
+          freeFrom > 0 && discountedSubtotal >= freeFrom
+            ? 0
+            : Math.max(0, Number(matched.fixedCost) || 0);
+      }
+    }
+  }
+
+  const total = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
+
+  return {
+    ok: true as const,
+    quote: {
+      currency: params.store.currency || 'PEN',
+      items: lineItems,
+      subtotal,
+      discountAmount,
+      promotionId,
+      promotionName,
+      freeShipping: freeShippingFromPromo,
+      giftDescription,
+      couponError,
+      shippingCost,
+      total,
+    },
+  };
 }
 
 export async function validateOAuthClientAndRedirectUri(

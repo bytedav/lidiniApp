@@ -29,11 +29,12 @@ export const storefrontLogoutSchema = z.object({
 });
 
 export const storefrontPatchMeSchema = z.object({
-  fullName: z.string().trim().min(1, 'El nombre no puede estar vacío.').max(120).optional(),
+  fullName: z.string().trim().max(120).optional(),
   email: z.string().trim().email('Correo electrónico inválido.').max(160).optional(),
-  phone: z.string().trim().min(6).max(30).optional(),
+  phone: z.union([z.string().trim().max(30), z.literal('')]).optional(),
   docType: z.string().trim().max(20).optional(),
   docNumber: z.string().trim().max(30).optional(),
+  marketingEmailOptIn: z.boolean().optional(),
 });
 
 export const storefrontAddressCreateSchema = z.object({
@@ -81,7 +82,17 @@ export const storefrontCreateOrderSchema = z.object({
   couponCode: z.string().trim().max(60).optional(),
   promotionId: z.string().trim().max(80).optional(),
   notes: z.string().trim().max(500).optional(),
+  marketingEmailOptIn: z.boolean().optional(),
   additionalFieldValues: z.record(z.string(), z.any()).optional(),
+});
+
+export const storefrontCheckoutQuoteSchema = z.object({
+  items: z.array(storefrontOrderItemSchema).min(1, 'Agrega al menos 1 producto al carrito.').max(100),
+  couponCode: z.string().trim().max(60).optional(),
+  promotionId: z.string().trim().max(80).optional(),
+  deliveryMethod: z.string().trim().max(80).optional(),
+  shippingCarrier: z.string().trim().max(80).optional(),
+  customerPhone: z.string().trim().max(30).optional(),
 });
 
 export const oauthPkceBaseSchema = z.object({

@@ -82,6 +82,7 @@ import {
   startCustomDomainVerificationMonitor,
 } from './server/modules/domains';
 import { createStorefrontApiRouter } from './server/modules/storefront_api';
+import { createPublicStorefrontRouter } from './server/modules/public_storefront';
 import { createMcpRouter } from './server/modules/mcp';
 import { createHostRouterMiddleware } from './server/middleware/hostRouter';
 import { createOidcRouter } from './server/modules/oidc';
@@ -687,6 +688,7 @@ app.use(
   })
 );
 app.use(createStorefrontApiRouter({ prisma }));
+app.use(createPublicStorefrontRouter({ prisma, publicOrderCreateRateLimiter }));
 app.use(
   createMcpRouter({
     prisma,

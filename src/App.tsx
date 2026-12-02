@@ -254,6 +254,9 @@ const AdminGroupRoot = React.lazy(() =>
 const AppOidcGate = React.lazy(() =>
   import('./groups/app/AppOidcGate').then((m) => ({ default: m.AppOidcGate }))
 );
+const StorefrontShellView = React.lazy(() =>
+  import('./views/storefront').then((m) => ({ default: m.StorefrontShellView }))
+);
 import { buildOidcLoginRedirectHref, getClientHostGroup } from './lib/hostGroup';
 
 const getRouteScreen = (): AppScreen => {
@@ -4450,6 +4453,19 @@ function MainWorkspaceApp() {
   );
 }
 
+function parsePreviewStorefrontRoute(): { slug: string; basePrefix: string } | null {
+  if (typeof window === 'undefined') return null;
+  const pathname = window.location.pathname || '/';
+  const match = /^\/tienda\/([^/]+)(?:\/.*)?$/i.exec(pathname);
+  if (!match || !match[1]) return null;
+  const slug = decodeURIComponent(match[1]).toLowerCase().trim();
+  if (!slug) return null;
+  return {
+    slug,
+    basePrefix: `/tienda/${match[1]}`,
+  };
+}
+
 export default function App() {
   const hostGroup = getClientHostGroup();
   if (hostGroup === 'accounts') {
@@ -4463,6 +4479,24 @@ export default function App() {
     return (
       <Suspense fallback={<AdminShellSkeleton />}>
         <AdminGroupRoot />
+      </Suspense>
+    );
+  }
+  if (hostGroup === 'storefront') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-white" />}>
+        <StorefrontShellView />
+      </Suspense>
+    );
+  }
+  const previewStore = parsePreviewStorefrontRoute();
+  if (previewStore) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-white" />}>
+        <StorefrontShellView
+          explicitSlug={previewStore.slug}
+          basePathPrefix={previewStore.basePrefix}
+        />
       </Suspense>
     );
   }

@@ -711,6 +711,22 @@ export async function revokeCustomerSessionByHashInRepo(
     .catch(() => {});
 }
 
+export async function revokeAllCustomerSessionsInRepo(
+  prisma: PrismaClient,
+  customerAccountId: string,
+  storeId: string
+) {
+  const res = await prisma.customerSession.updateMany({
+    where: {
+      customerAccountId,
+      storeId,
+      revokedAt: null,
+    },
+    data: { revokedAt: new Date() },
+  });
+  return res.count;
+}
+
 export async function findCustomerProfileInRepo(
   prisma: PrismaClient,
   customerAccountId: string,
@@ -742,6 +758,7 @@ export async function findCustomerProfileInRepo(
           email: true,
           docType: true,
           docNumber: true,
+          optInStatus: true,
           ordersCount: true,
           totalSpent: true,
           lastOrderAt: true,
@@ -764,12 +781,48 @@ export async function updateCustomerProfileInRepo(
     phone?: string;
     docType?: string;
     docNumber?: string;
+    marketingEmailOptIn?: boolean;
   }
 ) {
   return measureDb('storefrontApiRepo.updateCustomerProfile', () =>
     prisma.$transaction(async (tx) => {
       const accountPatch: Record<string, any> = {};
       if (params.fullName !== undefined) accountPatch.fullName = params.fullName;
+
+      if (params.email !== undefined) {
+        const cleanEmail = params.email.trim().toLowerCase();
+        if (cleanEmail) {
+          const emailTaken = await tx.customerAccount.findUnique({
+            where: { emailNormalized: cleanEmail },
+            select: { id: true },
+          });
+          if (emailTaken && emailTaken.id !== params.customerAccountId) {
+            const conflictErr: any = new Error('Ese correo ya pertenece a otra cuenta.');
+            conflictErr.code = 'EMAIL_IN_USE';
+            throw conflictErr;
+          }
+          accountPatch.emailNormalized = cleanEmail;
+        }
+      }
+
+      if (params.phone !== undefined) {
+        const cleanPhone = params.phone.trim();
+        if (cleanPhone) {
+          const phoneTaken = await tx.customerAccount.findUnique({
+            where: { phone: cleanPhone },
+            select: { id: true },
+          });
+          if (phoneTaken && phoneTaken.id !== params.customerAccountId) {
+            const conflictErr: any = new Error('Ese teléfono ya pertenece a otra cuenta.');
+            conflictErr.code = 'PHONE_IN_USE';
+            throw conflictErr;
+          }
+          accountPatch.phone = cleanPhone;
+        } else {
+          accountPatch.phone = null;
+        }
+      }
+
       if (Object.keys(accountPatch).length > 0) {
         await tx.customerAccount.update({
           where: { id: params.customerAccountId },
@@ -779,10 +832,15 @@ export async function updateCustomerProfileInRepo(
 
       const scPatch: Record<string, any> = { lastActivityAt: new Date() };
       if (params.fullName !== undefined) scPatch.name = params.fullName;
-      if (params.email !== undefined) scPatch.email = params.email.toLowerCase();
-      if (params.phone !== undefined) scPatch.phone = params.phone;
+      if (params.email !== undefined) scPatch.email = params.email.trim().toLowerCase() || null;
+      if (params.phone !== undefined) scPatch.phone = params.phone.trim() || null;
       if (params.docType !== undefined) scPatch.docType = params.docType;
       if (params.docNumber !== undefined) scPatch.docNumber = params.docNumber;
+      if (params.marketingEmailOptIn !== undefined) {
+        scPatch.optInStatus = params.marketingEmailOptIn ? 'confirmado' : 'de_baja';
+        scPatch.optInSource = 'storefront_profile';
+        scPatch.optInAt = new Date();
+      }
 
       await tx.storeCustomer.updateMany({
         where: {
