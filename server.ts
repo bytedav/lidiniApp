@@ -173,31 +173,38 @@ if (normalizedDatabaseUrl) {
   process.env.DATABASE_URL = normalizedDatabaseUrl;
 }
 
-let prisma: PrismaClient;
+let activePrisma: PrismaClient;
+let usingMockPrisma = false;
 if (!normalizedDatabaseUrl) {
   console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client');
-  prisma = createMockPrisma();
+  activePrisma = createMockPrisma();
+  usingMockPrisma = true;
 } else {
   try {
-    prisma = new PrismaClient({
+    activePrisma = new PrismaClient({
       datasources: { db: { url: normalizedDatabaseUrl } },
       transactionOptions: {
         maxWait: 10_000,
         timeout: 25_000,
       },
     });
-    if (!isProductionEnv) {
-      void prisma.$connect().catch(() => {});
-    }
   } catch (err) {
     if (isProductionEnv) {
       console.error('[FATAL] No se pudo inicializar PrismaClient en producción:', err);
       process.exit(1);
     }
     console.warn('[AI Studio] Database not connected — using mock (development only)', err);
-    prisma = createMockPrisma();
+    activePrisma = createMockPrisma();
+    usingMockPrisma = true;
   }
 }
+
+const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const val = (activePrisma as any)[prop];
+    return typeof val === 'function' ? val.bind(activePrisma) : val;
+  },
+});
 
 const app = express();
 app.set('etag', 'weak');
@@ -302,8 +309,8 @@ app.get('/healthz', (_req, res) => {
 });
 
 app.get('/readyz', async (_req, res) => {
-  let dbReady = !normalizedDatabaseUrl;
-  if (normalizedDatabaseUrl) {
+  let dbReady = !normalizedDatabaseUrl || usingMockPrisma;
+  if (normalizedDatabaseUrl && !usingMockPrisma) {
     try {
       await prisma.$queryRaw`SELECT 1`;
       dbReady = true;
@@ -775,6 +782,23 @@ app.all('/api/{*splat}', (_req, res) => {
 async function startServer() {
   if (isProductionEnv) {
     await prisma.$connect();
+  } else if (normalizedDatabaseUrl && !usingMockPrisma) {
+    const probeOk = await Promise.race([
+      activePrisma.$queryRawUnsafe('SELECT 1 FROM "public"."stores" LIMIT 1').then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
+    ]).catch((err: any) => {
+      console.warn(
+        '[AI Studio] Database unreachable or schema not initialized — using mock Prisma client:',
+        err?.message || err
+      );
+      return false;
+    });
+    if (!probeOk) {
+      const oldClient = activePrisma;
+      activePrisma = createMockPrisma();
+      usingMockPrisma = true;
+      void oldClient.$disconnect().catch(() => {});
+    }
   }
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);

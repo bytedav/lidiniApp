@@ -67,6 +67,10 @@ function attachRedisErrorHandler(client: Redis, role: string) {
   client.on('ready', () => {
     redisErrorLogged = false;
   });
+  client.on('end', () => {
+    if (client === pubClient) pubClient = null;
+    if (client === subClient) subClient = null;
+  });
 }
 
 function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
@@ -77,17 +81,20 @@ function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
   }
   redisInitAttempted = true;
   try {
+    const retryStrategy = (times: number) => (times > 1 ? null : 250);
     pubClient = new Redis(url, {
       lazyConnect: true,
+      connectTimeout: 2000,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
-      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
+      retryStrategy,
     });
     subClient = new Redis(url, {
       lazyConnect: true,
-      maxRetriesPerRequest: null,
-      enableOfflineQueue: true,
-      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
+      connectTimeout: 2000,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      retryStrategy,
     });
     attachRedisErrorHandler(pubClient, 'pub');
     attachRedisErrorHandler(subClient, 'sub');
@@ -105,8 +112,14 @@ function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
       }
     });
 
-    void pubClient.connect().catch(() => {});
-    void subClient.connect().catch(() => {});
+    void pubClient.connect().catch(() => {
+      pubClient?.disconnect();
+      pubClient = null;
+    });
+    void subClient.connect().catch(() => {
+      subClient?.disconnect();
+      subClient = null;
+    });
   } catch (err: any) {
     console.warn('[DistributedStore] No se pudo inicializar Redis; usando memoria local:', err?.message || err);
     pubClient = null;

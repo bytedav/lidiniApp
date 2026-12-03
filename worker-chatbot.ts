@@ -62,25 +62,35 @@ if (normalizedDatabaseUrl) {
   process.env.DATABASE_URL = normalizedDatabaseUrl;
 }
 
-const prisma = normalizedDatabaseUrl
+const mockWorkerPrisma = new Proxy(
+  {},
+  {
+    get: (_t, prop) => {
+      if (prop === '$connect' || prop === '$disconnect') return async () => {};
+      if (prop === '$queryRaw' || prop === '$queryRawUnsafe') return async () => [];
+      return {
+        findMany: async () => [],
+        findFirst: async () => null,
+        findUnique: async () => null,
+      };
+    },
+  }
+) as unknown as PrismaClient;
+
+let activePrisma: PrismaClient = normalizedDatabaseUrl
   ? new PrismaClient({
       datasources: { db: { url: normalizedDatabaseUrl } },
       transactionOptions: { maxWait: 10_000, timeout: 25_000 },
     })
-  : (new Proxy(
-      {},
-      {
-        get: (_t, prop) => {
-          if (prop === '$connect' || prop === '$disconnect') return async () => {};
-          if (prop === '$queryRaw' || prop === '$queryRawUnsafe') return async () => [];
-          return {
-            findMany: async () => [],
-            findFirst: async () => null,
-            findUnique: async () => null,
-          };
-        },
-      }
-    ) as unknown as PrismaClient);
+  : mockWorkerPrisma;
+let usingMockPrisma = !normalizedDatabaseUrl;
+
+const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const val = (activePrisma as any)[prop];
+    return typeof val === 'function' ? val.bind(activePrisma) : val;
+  },
+});
 
 const CHATBOT_OUTBOUND_ORDER_CHANNEL = 'lidini:chatbot:outbound-order-status';
 const CHATBOT_OUTBOUND_ORDER_QUEUE = 'chatbot:outbound-order-status';
@@ -146,8 +156,21 @@ app.all('/{*splat}', (_req, res) => {
 });
 
 async function startWorker() {
-  if (normalizedDatabaseUrl) {
-    await prisma.$connect();
+  if (normalizedDatabaseUrl && !usingMockPrisma) {
+    if (process.env.NODE_ENV === 'production') {
+      await prisma.$connect();
+    } else {
+      const probeOk = await Promise.race([
+        activePrisma.$queryRawUnsafe('SELECT 1 FROM "public"."stores" LIMIT 1').then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
+      ]).catch(() => false);
+      if (!probeOk) {
+        const oldClient = activePrisma;
+        activePrisma = mockWorkerPrisma;
+        usingMockPrisma = true;
+        void oldClient.$disconnect().catch(() => {});
+      }
+    }
   }
   registerAllPlatformModules();
 
