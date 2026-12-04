@@ -21,6 +21,7 @@ import {
   StoreVisit,
   StoreCustomer,
   StoreCategoryItem,
+  StoreBrandItem,
   CajaOrderFieldsConfig,
   TeamModulesConfig,
   AccessibleBusinessSummary,
@@ -1371,6 +1372,7 @@ export interface PartialStoreSectionsPayload {
   products?: Product[];
   categories?: string[];
   categoriesFull?: StoreSettings['categoriesFull'];
+  brandsFull?: StoreSettings['brandsFull'];
   orders?: Order[];
   visits?: StoreVisit[];
   transactions?: BalanceTransaction[];
@@ -1430,6 +1432,16 @@ function mapRawCategoryItem(c: any, idx: number): StoreCategoryItem {
   };
 }
 
+function mapRawBrandItem(b: any, idx: number): StoreBrandItem {
+  return {
+    id: String(b?.id || ''),
+    name: String(b?.name || ''),
+    sortOrder: typeof b?.sortOrder === 'number' ? b.sortOrder : idx,
+    isVisible: b?.isVisible !== false,
+    imageUrl: typeof b?.imageUrl === 'string' && b.imageUrl.trim() ? b.imageUrl.trim() : null,
+  };
+}
+
 function mapRawProducts(rawProducts: any[]): Product[] {
   return (rawProducts || []).map((p: any) => {
     const primaryName = String(p.category?.name || p.categoryName || '').trim();
@@ -1475,6 +1487,9 @@ function mapRawProducts(rawProducts: any[]): Product[] {
       }
     }
 
+    const brandName = String(p.brand?.name || p.brandName || (typeof p.brand === 'string' ? p.brand : '') || '').trim();
+    const brandId = p.brandId ? String(p.brandId) : p.brand?.id ? String(p.brand.id) : null;
+
     return {
       id: p.id,
       name: p.name,
@@ -1483,6 +1498,8 @@ function mapRawProducts(rawProducts: any[]): Product[] {
       categoryId: p.categoryId ? String(p.categoryId) : null,
       categoryIds: rawCategoryIds,
       categories: dedupedCategories,
+      brand: brandName || undefined,
+      brandId,
       description: p.description || '',
       imageUrl: (p.images && p.images[0]) || '',
       images: p.images || [],
@@ -1711,6 +1728,9 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     categoriesFull: Array.isArray(storeRow.categories)
       ? storeRow.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx))
       : [],
+    brandsFull: Array.isArray(storeRow.brands)
+      ? storeRow.brands.map((b: any, idx: number) => mapRawBrandItem(b, idx))
+      : [],
     promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
     currentUserAccessRole: storeRow.currentUserAccessRole || undefined,
     members: Array.isArray(storeRow.members) ? storeRow.members : undefined,
@@ -1850,6 +1870,9 @@ export async function fetchStoreSections(
         out.categories = s.categories.map((c: any) => c.name);
         out.categoriesFull = s.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx));
       }
+      if ('brands' in s && Array.isArray(s.brands)) {
+        out.brandsFull = s.brands.map((b: any, idx: number) => mapRawBrandItem(b, idx));
+      }
       if ('orders' in s) {
         out.orders = (Array.isArray(s.orders) ? s.orders : []).map(mapRawOrder);
       }
@@ -1882,6 +1905,7 @@ export interface PaginatedProductsResponse {
   products: Product[];
   categories?: string[];
   categoriesFull?: StoreSettings['categoriesFull'];
+  brandsFull?: StoreSettings['brandsFull'];
   nextCursor: string | null;
   hasMore: boolean;
   totalCount?: number;
@@ -1924,6 +1948,11 @@ export async function fetchPaginatedProducts(
         ? {
             categories: json.categories.map((c: any) => c.name),
             categoriesFull: json.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx)),
+          }
+        : {}),
+      ...(Array.isArray(json.brands)
+        ? {
+            brandsFull: json.brands.map((b: any, idx: number) => mapRawBrandItem(b, idx)),
           }
         : {}),
       nextCursor: json.nextCursor || null,
@@ -3421,6 +3450,163 @@ export async function deleteCategoryFromSupabase(params: {
     return {
       success: false,
       error: err?.message || 'Error de conexión al eliminar la categoría.',
+    };
+  }
+}
+
+export interface BrandUpdateResult {
+  success: boolean;
+  brand?: StoreBrandItem | null;
+  brands?: StoreBrandItem[];
+  error?: string;
+}
+
+export async function createBrandWithMetaToSupabase(params: {
+  storeSlug: string;
+  name: string;
+  imageUrl?: string | null;
+}): Promise<BrandUpdateResult> {
+  const cleanBrand = (params.name || '').trim();
+  const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
+  if (!cleanSlug || !cleanBrand) {
+    return { success: false, error: 'Nombre de marca inválido.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/brands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        name: cleanBrand,
+        ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        brand: json.brand ? mapRawBrandItem(json.brand, 0) : null,
+        brands: Array.isArray(json.brands)
+          ? json.brands.map((b: any, idx: number) => mapRawBrandItem(b, idx))
+          : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al crear la marca.`,
+    };
+  } catch (err: any) {
+    console.warn('Error creando marca en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al crear la marca.',
+    };
+  }
+}
+
+export async function syncBrandUpdateToSupabase(params: {
+  storeSlug: string;
+  brandId?: string | null;
+  oldName: string;
+  newName?: string;
+  imageUrl?: string | null;
+}): Promise<BrandUpdateResult> {
+  const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
+  const cleanOld = (params.oldName || '').trim();
+  const cleanNew = typeof params.newName === 'string' ? params.newName.trim() : undefined;
+  if (!cleanSlug || !cleanOld) {
+    return { success: false, error: 'Datos de marca inválidos.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/brands/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        ...(params.brandId ? { brandId: params.brandId } : {}),
+        oldName: cleanOld,
+        ...(cleanNew !== undefined ? { newName: cleanNew } : {}),
+        ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        brand: json.brand ? mapRawBrandItem(json.brand, 0) : null,
+        brands: Array.isArray(json.brands)
+          ? json.brands.map((b: any, idx: number) => mapRawBrandItem(b, idx))
+          : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al actualizar la marca.`,
+    };
+  } catch (err: any) {
+    console.warn('Error actualizando marca en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al actualizar la marca.',
+    };
+  }
+}
+
+export interface BrandDeleteResult {
+  success: boolean;
+  deletedId?: string;
+  deletedName?: string;
+  brands?: StoreBrandItem[];
+  error?: string;
+}
+
+export async function deleteBrandFromSupabase(params: {
+  storeSlug: string;
+  brandId?: string | null;
+  name?: string | null;
+}): Promise<BrandDeleteResult> {
+  const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
+  const cleanId = params.brandId ? String(params.brandId).trim() : undefined;
+  const cleanName = params.name ? String(params.name).trim() : undefined;
+  if (!cleanSlug || (!cleanId && !cleanName)) {
+    return { success: false, error: 'Datos de marca inválidos.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/brands/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        ...(cleanId ? { brandId: cleanId } : {}),
+        ...(cleanName ? { name: cleanName } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        deletedId: json.deletedId ? String(json.deletedId) : cleanId,
+        deletedName: json.deletedName ? String(json.deletedName) : cleanName,
+        brands: Array.isArray(json.brands)
+          ? json.brands.map((b: any, idx: number) => mapRawBrandItem(b, idx))
+          : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al eliminar la marca.`,
+    };
+  } catch (err: any) {
+    console.warn('Error eliminando marca en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al eliminar la marca.',
     };
   }
 }

@@ -1144,9 +1144,10 @@ export async function getStorefrontCatalog(
   storeId: string,
   opts: { category?: string; search?: string; featuredOnly?: boolean }
 ) {
-  const { products, categories } = await listStorefrontProductsInRepo(prisma, storeId, opts);
+  const { products, categories, brands } = await listStorefrontProductsInRepo(prisma, storeId, opts);
   return {
     categories,
+    brands,
     products: products.map((p: any) => {
       const pcLinks = Array.isArray(p.productCategories) ? p.productCategories : [];
       const catObjs = new Map<string, { id: string; name: string; parentId: string | null }>();
@@ -1177,6 +1178,11 @@ export async function getStorefrontCatalog(
         categoryName: p.category?.name || 'General',
         categoryIds,
         categories: Array.from(catObjs.values()),
+        brandId: p.brandId ?? null,
+        brandName: p.brand?.name || null,
+        brand: p.brand
+          ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null }
+          : null,
         images: p.images || [],
         productType: p.productType,
         isAvailable: p.isAvailable,
@@ -1250,6 +1256,11 @@ export async function getStorefrontProductDetail(
     categoryName: p.category?.name || 'General',
     categoryIds: Array.from(catObjs.keys()),
     categories: Array.from(catObjs.values()),
+    brandId: p.brandId ?? null,
+    brandName: p.brand?.name || null,
+    brand: p.brand
+      ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null }
+      : null,
     images: p.images || [],
     productType: p.productType,
     isAvailable: p.isAvailable,

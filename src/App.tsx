@@ -19,6 +19,7 @@ import {
   OrderWorkflowStage,
   StoreCustomer,
   StoreCategoryItem,
+  StoreBrandItem,
   CajaOrderFieldsConfig,
   TeamModulesConfig,
   AccessibleBusinessSummary,
@@ -43,6 +44,9 @@ import {
   syncCategoryUpdateToSupabase,
   createCategoryWithMetaToSupabase,
   deleteCategoryFromSupabase,
+  syncBrandUpdateToSupabase,
+  createBrandWithMetaToSupabase,
+  deleteBrandFromSupabase,
   syncCatalogOrderToSupabase,
   addCategoryToSupabase,
   addBalanceTransactionToSupabase,
@@ -851,6 +855,7 @@ export default function App() {
           paymentConfig: prevSettings.paymentConfig ?? data.settings.paymentConfig,
           promotions: prevSettings.promotions ?? data.settings.promotions,
           categoriesFull: prevSettings.categoriesFull ?? data.settings.categoriesFull,
+          brandsFull: prevSettings.brandsFull ?? data.settings.brandsFull,
         }
       : data.settings;
     settingsRef.current = nextSettings;
@@ -1872,7 +1877,7 @@ export default function App() {
         );
       }
     } else {
-      if (!skipWorkspaceHydration && (partial.shippingZones || partial.paymentConfig || partial.workspacePatch || partial.promotions || partial.categoriesFull)) {
+      if (!skipWorkspaceHydration && (partial.shippingZones || partial.paymentConfig || partial.workspacePatch || partial.promotions || partial.categoriesFull || partial.brandsFull)) {
         if (partial.workspacePatch) {
           hydrateStoreWorkspaceFromSettings({
             ...settingsRef.current,
@@ -1893,6 +1898,7 @@ export default function App() {
           if (partial.workspacePatch) Object.assign(next, partial.workspacePatch);
           if (partial.promotions) next.promotions = partial.promotions;
           if (partial.categoriesFull) next.categoriesFull = partial.categoriesFull;
+          if (partial.brandsFull) next.brandsFull = partial.brandsFull;
           return sameJson(prev, next) ? prev : next;
         });
       } else if (partial.suspensionPatch || partial.paymentConfig) {
@@ -1953,6 +1959,7 @@ export default function App() {
       products: allProducts,
       categories: first.categories,
       categoriesFull: first.categoriesFull,
+      brandsFull: first.brandsFull,
     };
   };
 
@@ -2041,6 +2048,13 @@ export default function App() {
           sameJson(prev.categoriesFull, catalogPage.categoriesFull)
             ? prev
             : { ...prev, categoriesFull: catalogPage.categoriesFull }
+        );
+      }
+      if (catalogPage.brandsFull !== undefined) {
+        setSettings((prev) =>
+          sameJson(prev.brandsFull, catalogPage.brandsFull)
+            ? prev
+            : { ...prev, brandsFull: catalogPage.brandsFull }
         );
       }
     }
@@ -2994,17 +3008,60 @@ export default function App() {
     };
     const prevCategories = categories;
     const prevCategoriesFull = settingsRef.current.categoriesFull;
+    const prevBrandsFull = settingsRef.current.brandsFull;
     setProducts((prev) => [...prev, finalProd]);
     syncLocalCategoriesFromProducts([...products, finalProd]);
+    syncLocalBrandsFromProducts([...products, finalProd]);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
       return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug), ['catalog']);
     } catch (err) {
       setProducts((prev) => prev.filter((p) => p.id !== finalProd.id));
       setCategories(prevCategories);
-      setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+      setSettings((prev) => ({
+        ...prev,
+        categoriesFull: prevCategoriesFull,
+        brandsFull: prevBrandsFull,
+      }));
       throw err;
     }
+  };
+
+  const syncLocalBrandsFromProducts = (nextProducts: Product[]) => {
+    const brandNames: string[] = [];
+    const seenLower = new Set<string>();
+    for (const p of nextProducts) {
+      const clean = (p.brand || '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (!seenLower.has(low)) {
+        seenLower.add(low);
+        brandNames.push(clean);
+      }
+    }
+    if (brandNames.length === 0) return;
+
+    setSettings((prev) => {
+      const keptFull = Array.isArray(prev.brandsFull) ? [...prev.brandsFull] : [];
+      const keptLower = new Set(
+        keptFull.map((b) => (b.name || '').trim().toLowerCase()).filter(Boolean)
+      );
+      const addedFull: StoreBrandItem[] = [];
+      for (const bName of brandNames) {
+        const low = bName.toLowerCase();
+        if (!keptLower.has(low)) {
+          keptLower.add(low);
+          addedFull.push({
+            id: `brand_local_${keptFull.length + addedFull.length}`,
+            name: bName,
+            sortOrder: keptFull.length + addedFull.length,
+            isVisible: true,
+            imageUrl: null,
+          });
+        }
+      }
+      return addedFull.length > 0 ? { ...prev, brandsFull: [...keptFull, ...addedFull] } : prev;
+    });
   };
 
   const syncLocalCategoriesFromProducts = (nextProducts: Product[]) => {
@@ -3066,15 +3123,18 @@ export default function App() {
     }
     const prevProducts = products;
     const prevCategories = categories;
+    const prevBrandsFull = settingsRef.current.brandsFull;
     const nextProducts = products.map((p) => (p.id === updatedProd.id ? updatedProd : p));
     setProducts(nextProducts);
     syncLocalCategoriesFromProducts(nextProducts);
+    syncLocalBrandsFromProducts(nextProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
       return await trackWrite(() => syncProductToSupabase(updatedProd, targetSlug), ['catalog']);
     } catch (err) {
       setProducts(prevProducts);
       setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, brandsFull: prevBrandsFull }));
       throw err;
     }
   };
@@ -3086,8 +3146,10 @@ export default function App() {
     }
     const prevProducts = products;
     const prevCategories = categories;
+    const prevBrandsFull = settingsRef.current.brandsFull;
     setProducts(updatedProducts);
     syncLocalCategoriesFromProducts(updatedProducts);
+    syncLocalBrandsFromProducts(updatedProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     // Sincronizar solo los productos que tuvieron cambios para evitar sobrecargar la base de datos
     const changed = updatedProducts.filter((p) => {
@@ -3100,6 +3162,7 @@ export default function App() {
     } catch (err) {
       setProducts(prevProducts);
       setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, brandsFull: prevBrandsFull }));
       throw err;
     }
   };
@@ -3360,6 +3423,205 @@ export default function App() {
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Error al eliminar la categoría.' };
+    }
+  };
+
+  const handleCreateBrand = async (params: {
+    name: string;
+    imageUrl?: string | null;
+  }): Promise<{ success: boolean; brand?: StoreBrandItem | null; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede crear marcas.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const cleanName = (params.name || '').trim();
+    if (!cleanName) {
+      return { success: false, error: 'Nombre de marca inválido.' };
+    }
+    const targetSlug = settingsRef.current.username || getActiveSession()?.slug || '';
+    try {
+      const res = await trackWrite(
+        () =>
+          createBrandWithMetaToSupabase({
+            storeSlug: targetSlug,
+            name: cleanName,
+            imageUrl: params.imageUrl,
+          }),
+        ['catalog']
+      );
+      if (!res?.success) {
+        return { success: false, error: res?.error || 'No se pudo crear la marca.' };
+      }
+      if (Array.isArray(res.brands)) {
+        setSettings((prev) => ({ ...prev, brandsFull: res.brands }));
+      }
+      return { success: true, brand: res.brand || null };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error al crear la marca.' };
+    }
+  };
+
+  const handleUpdateBrand = async (params: {
+    brandId?: string | null;
+    oldName: string;
+    newName: string;
+    imageUrl?: string | null;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede editar marcas.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const cleanOld = (params.oldName || '').trim();
+    const cleanNew = (params.newName || cleanOld).trim();
+    if (!cleanOld || !cleanNew) {
+      return { success: false, error: 'Nombre de marca inválido.' };
+    }
+    const oldLower = cleanOld.toLowerCase();
+    const newLower = cleanNew.toLowerCase();
+    const prevProducts = products;
+    const prevBrandsFull = settingsRef.current.brandsFull;
+    const targetIsMerge =
+      oldLower !== newLower &&
+      (prevBrandsFull || []).some((b) => (b.name || '').trim().toLowerCase() === newLower);
+
+    setProducts((prev) =>
+      prev.map((p) => {
+        const prodBrand = (p.brand || '').trim();
+        if (
+          (params.brandId && p.brandId === params.brandId) ||
+          prodBrand.toLowerCase() === oldLower
+        ) {
+          return { ...p, brand: cleanNew };
+        }
+        return p;
+      })
+    );
+    setSettings((prev) => {
+      const currentFull = Array.isArray(prev.brandsFull) ? prev.brandsFull : [];
+      const existingIdx = currentFull.findIndex(
+        (b) =>
+          (params.brandId && b.id === params.brandId) ||
+          (b.name || '').trim().toLowerCase() === oldLower
+      );
+      let nextFull: StoreBrandItem[];
+      if (targetIsMerge) {
+        const withoutOld = currentFull.filter(
+          (b) =>
+            !(
+              (params.brandId && b.id === params.brandId) ||
+              (b.name || '').trim().toLowerCase() === oldLower
+            )
+        );
+        nextFull = withoutOld.map((b) =>
+          (b.name || '').trim().toLowerCase() === newLower
+            ? {
+                ...b,
+                name: cleanNew,
+                ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+              }
+            : b
+        );
+      } else if (existingIdx >= 0) {
+        nextFull = currentFull.map((b, idx) =>
+          idx === existingIdx
+            ? {
+                ...b,
+                name: cleanNew,
+                ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+              }
+            : b
+        );
+      } else {
+        nextFull = [
+          ...currentFull,
+          {
+            id: params.brandId || `brand_${Date.now()}`,
+            name: cleanNew,
+            sortOrder: currentFull.length,
+            isVisible: true,
+            imageUrl: params.imageUrl ?? null,
+          },
+        ];
+      }
+      return { ...prev, brandsFull: nextFull };
+    });
+
+    const targetSlug = settingsRef.current.username || getActiveSession()?.slug || '';
+    try {
+      const res = await trackWrite(
+        () =>
+          syncBrandUpdateToSupabase({
+            storeSlug: targetSlug,
+            brandId: params.brandId,
+            oldName: cleanOld,
+            newName: cleanNew,
+            imageUrl: params.imageUrl,
+          }),
+        ['catalog']
+      );
+      if (!res?.success) {
+        setProducts(prevProducts);
+        setSettings((prev) => ({ ...prev, brandsFull: prevBrandsFull }));
+        return { success: false, error: res?.error || 'No se pudo actualizar la marca.' };
+      }
+      if (Array.isArray(res.brands)) {
+        setSettings((prev) => ({ ...prev, brandsFull: res.brands }));
+      }
+      return { success: true };
+    } catch (err: any) {
+      setProducts(prevProducts);
+      setSettings((prev) => ({ ...prev, brandsFull: prevBrandsFull }));
+      return { success: false, error: err?.message || 'Error al actualizar la marca.' };
+    }
+  };
+
+  const handleDeleteBrand = async (params: {
+    brandId?: string | null;
+    name: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede eliminar marcas.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const cleanName = (params.name || '').trim();
+    const targetLower = cleanName.toLowerCase();
+    const targetSlug = settingsRef.current.username || getActiveSession()?.slug || '';
+    try {
+      const res = await trackWrite(
+        () =>
+          deleteBrandFromSupabase({
+            storeSlug: targetSlug,
+            brandId: params.brandId,
+            name: cleanName,
+          }),
+        ['catalog']
+      );
+      if (!res?.success) {
+        return { success: false, error: res?.error || 'No se pudo eliminar la marca.' };
+      }
+      const deletedId = res.deletedId || params.brandId || null;
+      const deletedLower = (res.deletedName || cleanName).trim().toLowerCase() || targetLower;
+
+      setProducts((prev) =>
+        prev.map((p) => {
+          const brandLower = (p.brand || '').trim().toLowerCase();
+          if (brandLower === deletedLower || (deletedId && p.brandId === deletedId)) {
+            return {
+              ...p,
+              brand: undefined,
+              brandId: null,
+            };
+          }
+          return p;
+        })
+      );
+
+      if (Array.isArray(res.brands)) {
+        setSettings((prev) => ({ ...prev, brandsFull: res.brands }));
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error al eliminar la marca.' };
     }
   };
 
@@ -4416,6 +4678,7 @@ export default function App() {
                   catalogReady={catalogReady}
                   categories={categories}
                   categoriesFull={settings.categoriesFull}
+                  brandsFull={settings.brandsFull}
                   subscription={subscription}
                   storeSlug={settings.username || getActiveSession()?.slug || ''}
                   accessRole={settings.currentUserAccessRole}
@@ -4438,6 +4701,9 @@ export default function App() {
                   onDeleteCategory={handleDeleteCategory}
                   onRenameCategory={handleRenameCategory}
                   onAddCategory={handleAddCategory}
+                  onCreateBrand={handleCreateBrand}
+                  onUpdateBrand={handleUpdateBrand}
+                  onDeleteBrand={handleDeleteBrand}
                   onSaveCatalogOrder={handleSaveCatalogOrder}
                 />
               )}

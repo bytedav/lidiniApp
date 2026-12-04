@@ -61,6 +61,30 @@ export const deleteCategoryRequestSchema = z
     message: 'Debes indicar categoryId o name.',
   });
 
+export const createBrandRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(120),
+  imageUrl: z.string().trim().max(1000).optional().nullable(),
+});
+
+export const updateBrandRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  brandId: z.string().trim().optional().nullable(),
+  oldName: z.string().trim().min(1),
+  newName: z.string().trim().min(1).max(120).optional(),
+  imageUrl: z.string().trim().max(1000).optional().nullable(),
+});
+
+export const deleteBrandRequestSchema = z
+  .object({
+    storeSlug: z.string().trim().min(1),
+    brandId: z.string().trim().optional().nullable(),
+    name: z.string().trim().optional().nullable(),
+  })
+  .refine((v) => Boolean(v.brandId?.trim() || v.name?.trim()), {
+    message: 'Debes indicar brandId o name.',
+  });
+
 export const catalogListProductsToolArgsSchema = z.object({
   search: z.string().optional(),
   categoryName: z.string().optional(),

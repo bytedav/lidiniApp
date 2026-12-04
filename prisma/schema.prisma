@@ -98,6 +98,7 @@ model Store {
   webBuilderPublished        Json?
   transactions               BalanceTransaction[]
   categories                 Category[]
+  brands                     Brand[]
   schedules                  DaySchedule[]
   feedbacks                  Feedback[]
   orders                     Order[]
@@ -216,10 +217,27 @@ model Category {
 }
 
 /// TENANT
+model Brand {
+  id        String    @id @default(dbgenerated("gen_random_uuid()"))
+  storeId   String
+  name      String
+  sortOrder Int       @default(0)
+  isVisible Boolean   @default(true)
+  imageUrl  String?
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products  Product[]
+
+  @@unique([storeId, name])
+  @@index([storeId, sortOrder])
+  @@map("brands")
+}
+
+/// TENANT
 model Product {
   id                String                @id @default(dbgenerated("gen_random_uuid()"))
   storeId           String
   categoryId        String?
+  brandId           String?
   name              String
   price             Decimal               @db.Decimal(10, 2)
   description       String?
@@ -253,11 +271,13 @@ model Product {
   priceHistory         ProductPriceHistory[]
   stockMovements       StockMovement[]
   category             Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand                Brand?                 @relation(fields: [brandId], references: [id], onDelete: SetNull)
   store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
   agentFlowAutoRules   AgentFlowAutoRule[]
 
   @@index([storeId, name])
   @@index([storeId, categoryId])
+  @@index([storeId, brandId])
   @@index([storeId, isArchived])
   @@index([storeId, isAvailable, isArchived])
   @@index([storeId, sortOrder])

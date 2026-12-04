@@ -4,6 +4,7 @@ import http from "http";
 import compression from "compression";
 import path5 from "path";
 import fs4 from "fs";
+import net from "node:net";
 import zlib2 from "node:zlib";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
@@ -1423,28 +1424,17 @@ async function deleteProductAndCleanupCategoriesInRepo(prisma2, productId, resol
     return null;
   });
   if (resolvedStoreId && hasDatabaseUrl()) {
-    await prisma2.$executeRawUnsafe(
-      `WITH lim AS (
-           SELECT public.sync_store_product_limits($1::text) AS ok
-         )
-         DELETE FROM "categories" c
-         USING lim
-         WHERE c."storeId" = $1
-           AND NOT EXISTS (
-             SELECT 1 FROM "products" p
-             WHERE p."storeId" = $1
-               AND p."categoryId" = c.id
-           )`,
-      resolvedStoreId
-    ).catch(() => {
+    await prisma2.$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, resolvedStoreId).catch(() => {
     });
   }
+  return [];
 }
 async function upsertSingleProductRowInRepo(prisma2, params) {
   if (!hasDatabaseUrl()) {
     return prisma2.product.upsert({
       where: { id: params.productId },
       update: {
+        ...params.shouldUpdateBrand ? { brandId: params.brandId ?? null } : {},
         name: params.name,
         price: params.numericPrice,
         wholesaleMinQuantity: params.wholesaleMinQuantity,
@@ -1454,6 +1444,7 @@ async function upsertSingleProductRowInRepo(prisma2, params) {
       create: {
         id: params.productId,
         storeId: params.storeId,
+        brandId: params.brandId ?? null,
         name: params.name,
         price: params.numericPrice,
         wholesaleMinQuantity: params.wholesaleMinQuantity,
@@ -1475,14 +1466,14 @@ async function upsertSingleProductRowInRepo(prisma2, params) {
        WHERE "storeId" = $2
      )
      INSERT INTO "products" (
-       "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
+       "id", "storeId", "categoryId", "brandId", "name", "price", "description", "images", "productType",
        "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
        "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode",
        "wholesaleMinQuantity", "wholesaleMinMessage", "wholesaleSumVariants",
        "sortOrder", "updatedAt"
      )
      SELECT
-       $4, $2, cat.id, $5, $6::numeric(10,2), $7, $8::text[], $9,
+       $4, $2, cat.id, $28::text, $5, $6::numeric(10,2), $7, $8::text[], $9,
        $10, $11, $12::int4, $13, $14::numeric(10,2), $15,
        $16::text[], $17, $18, $19, $20, $21, $23, $24,
        $25::int4, $26, $27::boolean,
@@ -1490,6 +1481,7 @@ async function upsertSingleProductRowInRepo(prisma2, params) {
      FROM cat, next_sort
      ON CONFLICT ("id") DO UPDATE SET
        "categoryId" = EXCLUDED."categoryId",
+       "brandId" = CASE WHEN $29::boolean THEN EXCLUDED."brandId" ELSE "products"."brandId" END,
        "name" = EXCLUDED."name",
        "price" = EXCLUDED."price",
        "description" = EXCLUDED."description",
@@ -1541,7 +1533,9 @@ async function upsertSingleProductRowInRepo(prisma2, params) {
     params.barcode,
     params.wholesaleMinQuantity,
     params.wholesaleMinMessage,
-    params.wholesaleSumVariants
+    params.wholesaleSumVariants,
+    params.brandId ?? null,
+    params.shouldUpdateBrand !== false
   );
   return rows?.[0] || { id: params.productId, storeId: params.storeId, name: params.name };
 }
@@ -1566,21 +1560,22 @@ async function findProductVariantsSnapshotInRepo(prisma2, productId, incomingVar
   ]);
 }
 async function syncProductPostOpsInRepo(prisma2, params) {
+  const deletedCategoryImages = [];
   const postSaveOps = [
     prisma2.$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, params.storeId).catch(() => {
-    }),
-    prisma2.$executeRawUnsafe(
-      `DELETE FROM "categories" c
-         WHERE c."storeId" = $1
-           AND NOT EXISTS (
-             SELECT 1 FROM "products" p
-             WHERE p."storeId" = $1
-               AND p."categoryId" = c.id
-           )`,
-      params.storeId
-    ).catch(() => {
     })
   ];
+  if (hasDatabaseUrl() && (params.primaryCategoryId || Array.isArray(params.extraCategoryIds) && params.extraCategoryIds.length > 0 || Array.isArray(params.extraCategoryNames) && params.extraCategoryNames.length > 0)) {
+    postSaveOps.push(
+      syncSingleProductCategoriesInRepo(prisma2, {
+        storeId: params.storeId,
+        productId: params.productId,
+        primaryCategoryId: params.primaryCategoryId || null,
+        extraCategoryIds: params.extraCategoryIds || [],
+        extraCategoryNames: params.extraCategoryNames || []
+      })
+    );
+  }
   const v = params.variantsPayload;
   if (hasDatabaseUrl()) {
     if (v && v.vIds.length > 0) {
@@ -1715,11 +1710,20 @@ async function syncProductPostOpsInRepo(prisma2, params) {
     }
   }
   await Promise.all(postSaveOps);
+  return deletedCategoryImages;
 }
 async function findExistingProductsForBulkInRepo(prisma2, prodIds) {
   return prisma2.product.findMany({
     where: { id: { in: prodIds } },
-    select: { id: true, storeId: true, images: true, price: true, stockQuantity: true, name: true }
+    select: {
+      id: true,
+      storeId: true,
+      brandId: true,
+      images: true,
+      price: true,
+      stockQuantity: true,
+      name: true
+    }
   });
 }
 async function upsertBulkCategoriesInRepo(prisma2, storeId, catSeedIds, uniqueCatNames) {
@@ -1734,6 +1738,63 @@ async function upsertBulkCategoriesInRepo(prisma2, storeId, catSeedIds, uniqueCa
     uniqueCatNames
   );
 }
+async function resolveOrCreateBrandsInRepo(prisma2, storeId, brandNames) {
+  const cleanUniqueNames = [];
+  const seenLower = /* @__PURE__ */ new Set();
+  for (const raw of brandNames) {
+    const clean = String(raw || "").trim();
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    if (!seenLower.has(low)) {
+      seenLower.add(low);
+      cleanUniqueNames.push(clean);
+    }
+  }
+  if (!hasDatabaseUrl()) {
+    const brandIdByLower2 = /* @__PURE__ */ new Map();
+    const brands = cleanUniqueNames.map((name, idx) => {
+      const id = `brand_${Date.now()}_${idx}`;
+      brandIdByLower2.set(name.toLowerCase(), id);
+      return { id, storeId, name, sortOrder: idx, isVisible: true, imageUrl: null };
+    });
+    return { brands, brandIdByLower: brandIdByLower2 };
+  }
+  const existingBrands = await prisma2.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+  });
+  const brandIdByLower = new Map(
+    existingBrands.map((b) => [b.name.trim().toLowerCase(), b.id])
+  );
+  const missingNames = cleanUniqueNames.filter((n) => !brandIdByLower.has(n.toLowerCase()));
+  if (missingNames.length > 0) {
+    const maxSort = existingBrands.reduce((acc, b) => Math.max(acc, b.sortOrder ?? 0), -1);
+    const seedIds = missingNames.map(
+      (_, idx) => `brand_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    const sortOrders = missingNames.map((_, idx) => maxSort + 1 + idx);
+    await prisma2.$queryRawUnsafe(
+      `INSERT INTO "brands" ("id", "storeId", "name", "sortOrder")
+       SELECT v.id, $1, v.name, v.sort_ord
+       FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, name, sort_ord)
+       ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
+       RETURNING "id", "name"`,
+      storeId,
+      seedIds,
+      missingNames,
+      sortOrders
+    );
+    const reloaded = await prisma2.brand.findMany({
+      where: { storeId },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+    });
+    return {
+      brands: reloaded,
+      brandIdByLower: new Map(reloaded.map((b) => [b.name.trim().toLowerCase(), b.id]))
+    };
+  }
+  return { brands: existingBrands, brandIdByLower };
+}
 async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays, toInsertArrays) {
   const dbOps = [];
   if (toUpdateArrays) {
@@ -1742,6 +1803,7 @@ async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays,
       prisma2.$executeRawUnsafe(
         `UPDATE "products" AS p SET
            "categoryId" = v.cat_id,
+           "brandId" = v.brand_id,
            "name" = v.name,
            "price" = v.price::numeric(10,2),
            "description" = v.descr,
@@ -1768,8 +1830,8 @@ async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays,
            $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
            $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
            $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
-           $21::text[], $22::int4[]
-         ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord)
+           $21::text[], $22::int4[], $24::text[]
+         ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, brand_id)
          WHERE p.id = v.id AND p."storeId" = $23`,
         u.ids,
         u.catIds,
@@ -1793,7 +1855,8 @@ async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays,
         u.skus,
         u.barcodes,
         u.sorts,
-        storeId
+        storeId,
+        u.brandIds
       )
     );
   }
@@ -1807,12 +1870,12 @@ async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays,
            WHERE "storeId" = $23
          )
          INSERT INTO "products" (
-           "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
+           "id", "storeId", "categoryId", "brandId", "name", "price", "description", "images", "productType",
            "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
            "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode", "sortOrder", "updatedAt"
          )
          SELECT
-           v.id, $23, v.cat_id, v.name, v.price::numeric(10,2), v.descr,
+           v.id, $23, v.cat_id, v.brand_id, v.name, v.price::numeric(10,2), v.descr,
            ARRAY(SELECT jsonb_array_elements_text(v.imgs::jsonb)),
            v.ptype, v.avail, v.has_stk, v.stk_qty, v.mgr_stk, v.prev_price::numeric(10,2), v.feat,
            ARRAY(SELECT jsonb_array_elements_text(v.badges::jsonb)),
@@ -1823,11 +1886,12 @@ async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays,
            $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
            $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
            $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
-           $21::text[], $22::int4[]
-         ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, rn),
+           $21::text[], $22::int4[], $24::text[]
+         ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, brand_id, rn),
          base_sort
          ON CONFLICT ("id") DO UPDATE SET
            "categoryId" = EXCLUDED."categoryId",
+           "brandId" = EXCLUDED."brandId",
            "name" = EXCLUDED."name",
            "price" = EXCLUDED."price",
            "sku" = EXCLUDED."sku",
@@ -1855,32 +1919,121 @@ async function executeBulkProductSyncSqlInRepo(prisma2, storeId, toUpdateArrays,
         ins.skus,
         ins.barcodes,
         ins.sorts,
-        storeId
+        storeId,
+        ins.brandIds
       )
     );
   }
   if (dbOps.length > 0) {
     await Promise.all(dbOps);
   }
-  await prisma2.$executeRawUnsafe(
-    `WITH lim AS (
-         SELECT public.sync_store_product_limits($1::text) AS ok
-       )
-       DELETE FROM "categories" c
-       USING lim
-       WHERE c."storeId" = $1
-         AND NOT EXISTS (
-           SELECT 1 FROM "products" p
-           WHERE p."storeId" = $1
-             AND p."categoryId" = c.id
-         )`,
-    storeId
-  ).catch(() => {
+  if (hasDatabaseUrl()) {
+    await prisma2.$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, storeId).catch(() => {
+    });
+  }
+  return [];
+}
+async function syncSingleProductCategoriesInRepo(prisma2, params) {
+  if (!hasDatabaseUrl()) {
+    return params.primaryCategoryId ? [params.primaryCategoryId] : [];
+  }
+  const orderedCatIds = [];
+  const seenCatIds = /* @__PURE__ */ new Set();
+  const pushCatId = (id) => {
+    const clean = typeof id === "string" ? id.trim() : "";
+    if (clean && !seenCatIds.has(clean)) {
+      seenCatIds.add(clean);
+      orderedCatIds.push(clean);
+    }
+  };
+  pushCatId(params.primaryCategoryId);
+  const cleanExtraIds = Array.from(
+    new Set(params.extraCategoryIds.map((id) => String(id || "").trim()).filter(Boolean))
+  );
+  if (cleanExtraIds.length > 0) {
+    const validExtraCats = await prisma2.category.findMany({
+      where: { storeId: params.storeId, id: { in: cleanExtraIds } },
+      select: { id: true }
+    });
+    const validIdSet = new Set(validExtraCats.map((c) => c.id));
+    for (const id of cleanExtraIds) {
+      if (validIdSet.has(id)) pushCatId(id);
+    }
+  }
+  const cleanExtraNames = Array.from(
+    new Set(params.extraCategoryNames.map((n) => String(n || "").trim()).filter(Boolean))
+  );
+  if (cleanExtraNames.length > 0) {
+    const nowTs = Date.now();
+    const seedIds = cleanExtraNames.map(
+      (_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    const catRows = await upsertBulkCategoriesInRepo(prisma2, params.storeId, seedIds, cleanExtraNames);
+    const idByLower = new Map(catRows.map((c) => [c.name.trim().toLowerCase(), c.id]));
+    for (const name of cleanExtraNames) {
+      pushCatId(idByLower.get(name.toLowerCase()));
+    }
+  }
+  await prisma2.$transaction(async (tx) => {
+    if (orderedCatIds.length === 0) {
+      await tx.productCategory.deleteMany({ where: { productId: params.productId } });
+      return;
+    }
+    await tx.productCategory.deleteMany({
+      where: {
+        productId: params.productId,
+        categoryId: { notIn: orderedCatIds }
+      }
+    });
+    const linkIds = orderedCatIds.map(
+      (_, idx) => `pc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    const sortOrders = orderedCatIds.map((_, idx) => idx);
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "product_categories" ("id", "productId", "categoryId", "sortOrder")
+       SELECT v.id, $1, v.cat_id, v.sort_ord
+       FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, cat_id, sort_ord)
+       ON CONFLICT ("productId", "categoryId") DO UPDATE SET
+         "sortOrder" = EXCLUDED."sortOrder"`,
+      params.productId,
+      linkIds,
+      orderedCatIds,
+      sortOrders
+    );
+  });
+  return orderedCatIds;
+}
+async function syncBulkProductCategoriesInRepo(prisma2, links) {
+  if (!hasDatabaseUrl() || links.length === 0) return;
+  const prodIds = Array.from(new Set(links.map((l) => l.productId)));
+  const linkIds = links.map(
+    (_, idx) => `pc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  const pIds = links.map((l) => l.productId);
+  const cIds = links.map((l) => l.categoryId);
+  const sOrds = links.map((l) => l.sortOrder);
+  await prisma2.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `DELETE FROM "product_categories"
+       WHERE "productId" = ANY($1::text[])`,
+      prodIds
+    );
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "product_categories" ("id", "productId", "categoryId", "sortOrder")
+       SELECT v.id, v.prod_id, v.cat_id, v.sort_ord
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::int4[]) AS v(id, prod_id, cat_id, sort_ord)
+       ON CONFLICT ("productId", "categoryId") DO UPDATE SET
+         "sortOrder" = EXCLUDED."sortOrder"`,
+      linkIds,
+      pIds,
+      cIds,
+      sOrds
+    );
   });
 }
 async function reorderCatalogInRepo(prisma2, params) {
-  if (!hasDatabaseUrl()) return;
-  await prisma2.$executeRawUnsafe(
+  if (!hasDatabaseUrl()) return [];
+  const deletedCats = await prisma2.$queryRawUnsafe(
     `WITH up_cats AS (
        INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
        SELECT v.id, $1, v.name, v.sort_ord
@@ -1910,7 +2063,17 @@ async function reorderCatalogInRepo(prisma2, params) {
          WHERE p."storeId" = $1
            AND p."categoryId" = c.id
            AND (cardinality($5::text[]) = 0 OR p.id <> ALL($5::text[]))
-       )`,
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM "product_categories" pc
+         WHERE pc."categoryId" = c.id
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM "categories" child
+         WHERE child."storeId" = $1
+           AND child."parentId" = c.id
+       )
+     RETURNING c."imageUrl"`,
     params.storeId,
     params.catSeedIds,
     params.finalCatNames,
@@ -1920,19 +2083,546 @@ async function reorderCatalogInRepo(prisma2, params) {
     params.prodSortOrders,
     params.keepCatLowerList
   );
+  return (deletedCats || []).map((c) => typeof c?.imageUrl === "string" ? c.imageUrl.trim() : "").filter(Boolean);
 }
-async function createCategoryInRepo(prisma2, storeId, newId, name) {
-  if (!hasDatabaseUrl()) return;
-  await prisma2.category.createMany({
-    data: [{ id: newId, storeId, name, sortOrder: 0 }],
-    skipDuplicates: true
+async function createCategoryInRepo(prisma2, storeId, newId, name, opts) {
+  const cleanName = name.trim();
+  const requestedParentId = opts?.parentId ? String(opts.parentId).trim() : null;
+  const cleanImageUrl = opts?.imageUrl === void 0 ? null : opts.imageUrl;
+  if (!hasDatabaseUrl()) {
+    const fallbackCat = {
+      id: newId,
+      storeId,
+      parentId: requestedParentId,
+      name: cleanName,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: cleanImageUrl
+    };
+    return { category: fallbackCat, categories: [fallbackCat] };
+  }
+  let verifiedParentId = null;
+  if (requestedParentId) {
+    const parentRow = await prisma2.category.findFirst({
+      where: { id: requestedParentId, storeId },
+      select: { id: true }
+    });
+    if (!parentRow) {
+      throw new Error("La categor\xEDa padre seleccionada no existe en esta tienda.");
+    }
+    verifiedParentId = parentRow.id;
+  }
+  const existing = await prisma2.category.findFirst({
+    where: { storeId, name: { equals: cleanName, mode: "insensitive" } }
   });
+  let savedCategory;
+  if (existing) {
+    savedCategory = await prisma2.category.update({
+      where: { id: existing.id },
+      data: {
+        ...opts?.parentId !== void 0 ? { parentId: verifiedParentId } : {},
+        ...opts?.imageUrl !== void 0 ? { imageUrl: cleanImageUrl } : {}
+      }
+    });
+  } else {
+    const maxSortRow = await prisma2.category.aggregate({
+      where: { storeId },
+      _max: { sortOrder: true }
+    });
+    const nextSortOrder = (maxSortRow._max.sortOrder ?? -1) + 1;
+    savedCategory = await prisma2.category.create({
+      data: {
+        id: newId,
+        storeId,
+        parentId: verifiedParentId,
+        name: cleanName,
+        sortOrder: nextSortOrder,
+        isVisible: true,
+        imageUrl: cleanImageUrl
+      }
+    });
+  }
+  const categories = await prisma2.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: "asc" }
+  });
+  return { category: savedCategory, categories };
 }
 async function renameCategoryInRepo(prisma2, storeId, oldName, newName) {
   await prisma2.category.updateMany({
     where: { storeId, name: oldName },
     data: { name: newName }
   });
+}
+async function assertValidCategoryParent(prisma2, storeId, categoryId, requestedParentId) {
+  const cleanParentId = requestedParentId ? requestedParentId.trim() : "";
+  if (!cleanParentId) return null;
+  if (categoryId && cleanParentId === categoryId) {
+    throw new Error("Una categor\xEDa no puede ser subcategor\xEDa de s\xED misma.");
+  }
+  const storeCategories = await prisma2.category.findMany({
+    where: { storeId },
+    select: { id: true, parentId: true }
+  });
+  const byId = new Map(storeCategories.map((c) => [c.id, c.parentId || null]));
+  if (!byId.has(cleanParentId)) {
+    throw new Error("La categor\xEDa padre seleccionada no pertenece a esta tienda.");
+  }
+  if (categoryId) {
+    let cursor = cleanParentId;
+    const visited = /* @__PURE__ */ new Set();
+    while (cursor) {
+      if (cursor === categoryId) {
+        throw new Error(
+          "No puedes mover una categor\xEDa dentro de una de sus propias subcategor\xEDas."
+        );
+      }
+      if (visited.has(cursor)) break;
+      visited.add(cursor);
+      cursor = byId.get(cursor) ?? null;
+    }
+  }
+  return cleanParentId;
+}
+async function updateCategoryInRepo(prisma2, params) {
+  const { storeId, categoryId, oldName, newName, imageUrl, parentId, newSeedId } = params;
+  const cleanOld = oldName.trim();
+  const cleanNew = newName ? newName.trim() : "";
+  if (!hasDatabaseUrl()) {
+    const fallbackCategory = {
+      id: categoryId || newSeedId,
+      storeId,
+      parentId: parentId === void 0 ? null : parentId,
+      name: cleanNew || cleanOld,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: imageUrl === void 0 ? null : imageUrl
+    };
+    return {
+      category: fallbackCategory,
+      previousImageUrls: [],
+      categories: [fallbackCategory]
+    };
+  }
+  let existing = categoryId ? await prisma2.category.findFirst({
+    where: { id: categoryId, storeId }
+  }) : null;
+  if (!existing && cleanOld) {
+    existing = await prisma2.category.findFirst({
+      where: {
+        storeId,
+        name: { equals: cleanOld, mode: "insensitive" }
+      }
+    });
+  }
+  const targetByName = cleanNew && (!existing || cleanNew.toLowerCase() !== existing.name.trim().toLowerCase()) ? await prisma2.category.findFirst({
+    where: {
+      storeId,
+      name: { equals: cleanNew, mode: "insensitive" }
+    }
+  }) : null;
+  let resolvedParentId = void 0;
+  if (parentId !== void 0) {
+    const selfIdForCycle = existing && targetByName && targetByName.id !== existing.id ? targetByName.id : (existing || targetByName)?.id || null;
+    resolvedParentId = await assertValidCategoryParent(prisma2, storeId, selfIdForCycle, parentId);
+  }
+  const previousImageUrls = [];
+  let savedCategory;
+  if (existing && targetByName && targetByName.id !== existing.id) {
+    if (existing.imageUrl && existing.imageUrl.trim()) {
+      previousImageUrls.push(existing.imageUrl.trim());
+    }
+    if (imageUrl !== void 0 && targetByName.imageUrl && targetByName.imageUrl.trim() && targetByName.imageUrl.trim() !== (imageUrl || "")) {
+      previousImageUrls.push(targetByName.imageUrl.trim());
+    }
+    savedCategory = await prisma2.$transaction(async (tx) => {
+      await tx.product.updateMany({
+        where: { storeId, categoryId: existing.id },
+        data: { categoryId: targetByName.id }
+      });
+      const oldProdCats = await tx.productCategory.findMany({
+        where: { categoryId: existing.id },
+        select: { id: true, productId: true }
+      });
+      if (oldProdCats.length > 0) {
+        const existingTargetLinks = await tx.productCategory.findMany({
+          where: {
+            categoryId: targetByName.id,
+            productId: { in: oldProdCats.map((pc) => pc.productId) }
+          },
+          select: { productId: true }
+        });
+        const conflictProdIds = new Set(existingTargetLinks.map((pc) => pc.productId));
+        const toMove = oldProdCats.filter((pc) => !conflictProdIds.has(pc.productId));
+        if (toMove.length > 0) {
+          await tx.productCategory.updateMany({
+            where: { id: { in: toMove.map((pc) => pc.id) } },
+            data: { categoryId: targetByName.id }
+          });
+        }
+        await tx.productCategory.deleteMany({
+          where: { categoryId: existing.id }
+        });
+      }
+      await tx.category.updateMany({
+        where: {
+          storeId,
+          parentId: existing.id,
+          id: { not: targetByName.id }
+        },
+        data: { parentId: targetByName.id }
+      });
+      const oldPromoCats = await tx.promotionCategory.findMany({
+        where: { categoryId: existing.id },
+        select: { id: true, promotionId: true }
+      });
+      if (oldPromoCats.length > 0) {
+        const existingTargetPromos = await tx.promotionCategory.findMany({
+          where: {
+            categoryId: targetByName.id,
+            promotionId: { in: oldPromoCats.map((pc) => pc.promotionId) }
+          },
+          select: { promotionId: true }
+        });
+        const conflictPromoIds = new Set(existingTargetPromos.map((p) => p.promotionId));
+        const toMove = oldPromoCats.filter((pc) => !conflictPromoIds.has(pc.promotionId));
+        if (toMove.length > 0) {
+          await tx.promotionCategory.updateMany({
+            where: { id: { in: toMove.map((pc) => pc.id) } },
+            data: { categoryId: targetByName.id }
+          });
+        }
+        await tx.promotionCategory.deleteMany({
+          where: { categoryId: existing.id }
+        });
+      }
+      await tx.category.delete({
+        where: { id: existing.id }
+      });
+      return tx.category.update({
+        where: { id: targetByName.id },
+        data: {
+          name: cleanNew,
+          ...imageUrl !== void 0 ? { imageUrl } : {},
+          ...resolvedParentId !== void 0 ? { parentId: resolvedParentId } : {}
+        }
+      });
+    });
+  } else {
+    const targetRow = existing || targetByName;
+    if (targetRow) {
+      if (imageUrl !== void 0 && targetRow.imageUrl && targetRow.imageUrl.trim() && targetRow.imageUrl.trim() !== (imageUrl || "")) {
+        previousImageUrls.push(targetRow.imageUrl.trim());
+      }
+      savedCategory = await prisma2.category.update({
+        where: { id: targetRow.id },
+        data: {
+          ...cleanNew ? { name: cleanNew } : {},
+          ...imageUrl !== void 0 ? { imageUrl } : {},
+          ...resolvedParentId !== void 0 ? { parentId: resolvedParentId } : {}
+        }
+      });
+    } else {
+      const maxSortRow = await prisma2.category.aggregate({
+        where: { storeId },
+        _max: { sortOrder: true }
+      });
+      savedCategory = await prisma2.category.create({
+        data: {
+          id: categoryId || newSeedId,
+          storeId,
+          parentId: resolvedParentId ?? null,
+          name: cleanNew || cleanOld,
+          sortOrder: (maxSortRow._max.sortOrder ?? -1) + 1,
+          isVisible: true,
+          imageUrl: imageUrl === void 0 ? null : imageUrl
+        }
+      });
+    }
+  }
+  const categories = await prisma2.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: "asc" }
+  });
+  return {
+    category: savedCategory,
+    previousImageUrls: Array.from(new Set(previousImageUrls)),
+    categories
+  };
+}
+async function deleteCategoryInRepo(prisma2, params) {
+  const { storeId, categoryId, name } = params;
+  const cleanId = categoryId ? categoryId.trim() : "";
+  const cleanName = name ? name.trim() : "";
+  if (!hasDatabaseUrl()) {
+    return {
+      deletedId: cleanId || null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null,
+      categories: []
+    };
+  }
+  let target = cleanId ? await prisma2.category.findFirst({ where: { id: cleanId, storeId } }) : null;
+  if (!target && cleanName) {
+    target = await prisma2.category.findFirst({
+      where: { storeId, name: { equals: cleanName, mode: "insensitive" } }
+    });
+  }
+  if (!target) {
+    const categories2 = await prisma2.category.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: "asc" }
+    });
+    return {
+      deletedId: null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null,
+      categories: categories2
+    };
+  }
+  const deletedImageUrl = typeof target.imageUrl === "string" && target.imageUrl.trim() ? target.imageUrl.trim() : null;
+  await prisma2.$transaction(async (tx) => {
+    await tx.category.updateMany({
+      where: { storeId, parentId: target.id },
+      data: { parentId: target.parentId ?? null }
+    });
+    const affectedProducts = await tx.product.findMany({
+      where: { storeId, categoryId: target.id },
+      select: {
+        id: true,
+        productCategories: {
+          where: { categoryId: { not: target.id } },
+          orderBy: { sortOrder: "asc" },
+          take: 1,
+          select: { categoryId: true }
+        }
+      }
+    });
+    for (const ap of affectedProducts) {
+      const nextPrimaryId = ap.productCategories?.[0]?.categoryId || null;
+      await tx.product.update({
+        where: { id: ap.id },
+        data: { categoryId: nextPrimaryId }
+      });
+    }
+    await tx.productCategory.deleteMany({
+      where: { categoryId: target.id }
+    });
+    await tx.promotionCategory.deleteMany({
+      where: { categoryId: target.id }
+    });
+    await tx.category.delete({
+      where: { id: target.id }
+    });
+  });
+  const categories = await prisma2.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: "asc" }
+  });
+  return {
+    deletedId: target.id,
+    deletedName: target.name,
+    deletedImageUrl,
+    categories
+  };
+}
+async function createBrandInRepo(prisma2, storeId, newId, name, opts) {
+  const cleanName = name.trim();
+  const cleanImageUrl = opts?.imageUrl === void 0 ? null : opts.imageUrl;
+  if (!hasDatabaseUrl()) {
+    const fallbackBrand = {
+      id: newId,
+      storeId,
+      name: cleanName,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: cleanImageUrl
+    };
+    return { brand: fallbackBrand, brands: [fallbackBrand] };
+  }
+  const existing = await prisma2.brand.findFirst({
+    where: { storeId, name: { equals: cleanName, mode: "insensitive" } }
+  });
+  let savedBrand;
+  if (existing) {
+    savedBrand = opts?.imageUrl !== void 0 ? await prisma2.brand.update({
+      where: { id: existing.id },
+      data: { imageUrl: cleanImageUrl }
+    }) : existing;
+  } else {
+    const maxSortRow = await prisma2.brand.aggregate({
+      where: { storeId },
+      _max: { sortOrder: true }
+    });
+    const nextSortOrder = (maxSortRow._max.sortOrder ?? -1) + 1;
+    savedBrand = await prisma2.brand.create({
+      data: {
+        id: newId,
+        storeId,
+        name: cleanName,
+        sortOrder: nextSortOrder,
+        isVisible: true,
+        imageUrl: cleanImageUrl
+      }
+    });
+  }
+  const brands = await prisma2.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+  });
+  return { brand: savedBrand, brands };
+}
+async function updateBrandInRepo(prisma2, params) {
+  const { storeId, brandId, oldName, newName, imageUrl, newSeedId } = params;
+  const cleanOld = oldName.trim();
+  const cleanNew = newName ? newName.trim() : "";
+  if (!hasDatabaseUrl()) {
+    const fallbackBrand = {
+      id: brandId || newSeedId,
+      storeId,
+      name: cleanNew || cleanOld,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: imageUrl === void 0 ? null : imageUrl
+    };
+    return {
+      brand: fallbackBrand,
+      previousImageUrls: [],
+      brands: [fallbackBrand]
+    };
+  }
+  let existing = brandId ? await prisma2.brand.findFirst({
+    where: { id: brandId, storeId }
+  }) : null;
+  if (!existing && cleanOld) {
+    existing = await prisma2.brand.findFirst({
+      where: {
+        storeId,
+        name: { equals: cleanOld, mode: "insensitive" }
+      }
+    });
+  }
+  const targetByName = cleanNew && (!existing || cleanNew.toLowerCase() !== existing.name.trim().toLowerCase()) ? await prisma2.brand.findFirst({
+    where: {
+      storeId,
+      name: { equals: cleanNew, mode: "insensitive" }
+    }
+  }) : null;
+  const previousImageUrls = [];
+  let savedBrand;
+  if (existing && targetByName && targetByName.id !== existing.id) {
+    if (existing.imageUrl && existing.imageUrl.trim()) {
+      previousImageUrls.push(existing.imageUrl.trim());
+    }
+    if (imageUrl !== void 0 && targetByName.imageUrl && targetByName.imageUrl.trim() && targetByName.imageUrl.trim() !== (imageUrl || "")) {
+      previousImageUrls.push(targetByName.imageUrl.trim());
+    }
+    savedBrand = await prisma2.$transaction(async (tx) => {
+      await tx.product.updateMany({
+        where: { storeId, brandId: existing.id },
+        data: { brandId: targetByName.id }
+      });
+      await tx.brand.delete({
+        where: { id: existing.id }
+      });
+      return tx.brand.update({
+        where: { id: targetByName.id },
+        data: {
+          name: cleanNew,
+          ...imageUrl !== void 0 ? { imageUrl } : {}
+        }
+      });
+    });
+  } else {
+    const targetRow = existing || targetByName;
+    if (targetRow) {
+      if (imageUrl !== void 0 && targetRow.imageUrl && targetRow.imageUrl.trim() && targetRow.imageUrl.trim() !== (imageUrl || "")) {
+        previousImageUrls.push(targetRow.imageUrl.trim());
+      }
+      savedBrand = await prisma2.brand.update({
+        where: { id: targetRow.id },
+        data: {
+          ...cleanNew ? { name: cleanNew } : {},
+          ...imageUrl !== void 0 ? { imageUrl } : {}
+        }
+      });
+    } else {
+      const maxSortRow = await prisma2.brand.aggregate({
+        where: { storeId },
+        _max: { sortOrder: true }
+      });
+      savedBrand = await prisma2.brand.create({
+        data: {
+          id: brandId || newSeedId,
+          storeId,
+          name: cleanNew || cleanOld,
+          sortOrder: (maxSortRow._max.sortOrder ?? -1) + 1,
+          isVisible: true,
+          imageUrl: imageUrl === void 0 ? null : imageUrl
+        }
+      });
+    }
+  }
+  const brands = await prisma2.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+  });
+  return {
+    brand: savedBrand,
+    previousImageUrls: Array.from(new Set(previousImageUrls)),
+    brands
+  };
+}
+async function deleteBrandInRepo(prisma2, params) {
+  const { storeId, brandId, name } = params;
+  const cleanId = brandId ? brandId.trim() : "";
+  const cleanName = name ? name.trim() : "";
+  if (!hasDatabaseUrl()) {
+    return {
+      deletedId: cleanId || null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null,
+      brands: []
+    };
+  }
+  let target = cleanId ? await prisma2.brand.findFirst({ where: { id: cleanId, storeId } }) : null;
+  if (!target && cleanName) {
+    target = await prisma2.brand.findFirst({
+      where: { storeId, name: { equals: cleanName, mode: "insensitive" } }
+    });
+  }
+  if (!target) {
+    const brands2 = await prisma2.brand.findMany({
+      where: { storeId },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+    });
+    return {
+      deletedId: null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null,
+      brands: brands2
+    };
+  }
+  const deletedImageUrl = typeof target.imageUrl === "string" && target.imageUrl.trim() ? target.imageUrl.trim() : null;
+  await prisma2.$transaction(async (tx) => {
+    await tx.product.updateMany({
+      where: { storeId, brandId: target.id },
+      data: { brandId: null }
+    });
+    await tx.brand.delete({
+      where: { id: target.id }
+    });
+  });
+  const brands = await prisma2.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+  });
+  return {
+    deletedId: target.id,
+    deletedName: target.name,
+    deletedImageUrl,
+    brands
+  };
 }
 async function findCatalogProductsInRepo(prisma2, storeId, filters) {
   return prisma2.product.findMany({
@@ -1945,12 +2635,14 @@ async function findCatalogProductsInRepo(prisma2, storeId, filters) {
         OR: [
           { name: { contains: filters.search, mode: "insensitive" } },
           { sku: { contains: filters.search, mode: "insensitive" } },
-          { barcode: { contains: filters.search, mode: "insensitive" } }
+          { barcode: { contains: filters.search, mode: "insensitive" } },
+          { brand: { name: { contains: filters.search, mode: "insensitive" } } }
         ]
       } : {}
     },
     include: {
       category: { select: { id: true, name: true } },
+      brand: { select: { id: true, name: true, imageUrl: true } },
       variants: {
         orderBy: { sortOrder: "asc" },
         include: { options: { orderBy: { sortOrder: "asc" } } }
@@ -2061,29 +2753,73 @@ async function recordStockMovementsInRepo(prisma2, entries) {
   }).catch(() => {
   });
 }
+async function resolveCategorySubtreeIdsInRepo(prisma2, storeId, categoryName) {
+  const cleanName = categoryName.trim().toLowerCase();
+  if (!cleanName || !hasDatabaseUrl()) return [];
+  const allCats = await prisma2.category.findMany({
+    where: { storeId },
+    select: { id: true, name: true, parentId: true }
+  });
+  const root = allCats.find((c) => c.name.trim().toLowerCase() === cleanName);
+  if (!root) return [];
+  const ids = /* @__PURE__ */ new Set([root.id]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const c of allCats) {
+      if (c.parentId && ids.has(c.parentId) && !ids.has(c.id)) {
+        ids.add(c.id);
+        expanded = true;
+      }
+    }
+  }
+  return Array.from(ids);
+}
 async function findPaginatedCatalogProductsInRepo(prisma2, storeId, opts) {
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(opts.limit || 50)));
   const cleanSearch = String(opts.search || "").trim();
   const cleanCategory = String(opts.category || "").trim();
   const includeArchived = opts.includeArchived !== false;
+  const categorySubtreeIds = cleanCategory ? await resolveCategorySubtreeIdsInRepo(prisma2, storeId, cleanCategory) : [];
+  const categoryFilterWhere = cleanCategory ? categorySubtreeIds.length > 0 ? {
+    OR: [
+      { categoryId: { in: categorySubtreeIds } },
+      { productCategories: { some: { categoryId: { in: categorySubtreeIds } } } }
+    ]
+  } : {
+    OR: [
+      { category: { name: { equals: cleanCategory, mode: "insensitive" } } },
+      {
+        productCategories: {
+          some: { category: { name: { equals: cleanCategory, mode: "insensitive" } } }
+        }
+      }
+    ]
+  } : {};
+  const searchWhere = cleanSearch ? {
+    OR: [
+      { name: { contains: cleanSearch, mode: "insensitive" } },
+      { sku: { contains: cleanSearch, mode: "insensitive" } },
+      { barcode: { contains: cleanSearch, mode: "insensitive" } },
+      { brand: { name: { contains: cleanSearch, mode: "insensitive" } } }
+    ]
+  } : {};
   const where = {
     storeId,
     ...includeArchived ? {} : { isArchived: false },
-    ...cleanCategory ? { category: { name: { equals: cleanCategory, mode: "insensitive" } } } : {},
-    ...cleanSearch ? {
-      OR: [
-        { name: { contains: cleanSearch, mode: "insensitive" } },
-        { sku: { contains: cleanSearch, mode: "insensitive" } },
-        { barcode: { contains: cleanSearch, mode: "insensitive" } }
-      ]
-    } : {}
+    ...cleanCategory && cleanSearch ? { AND: [categoryFilterWhere, searchWhere] } : { ...categoryFilterWhere, ...searchWhere }
   };
   return measureDb("catalogRepo.findPaginatedCatalogProducts", async () => {
-    const [rows, categories, totalCount] = await Promise.all([
+    const [rows, categories, brands, totalCount] = await Promise.all([
       prisma2.product.findMany({
         where,
         include: {
-          category: { select: { id: true, name: true } },
+          category: { select: { id: true, name: true, parentId: true } },
+          brand: { select: { id: true, name: true, imageUrl: true } },
+          productCategories: {
+            orderBy: { sortOrder: "asc" },
+            include: { category: { select: { id: true, name: true, parentId: true } } }
+          },
           variants: {
             orderBy: { sortOrder: "asc" },
             include: { options: { orderBy: { sortOrder: "asc" } } }
@@ -2100,59 +2836,82 @@ async function findPaginatedCatalogProductsInRepo(prisma2, storeId, opts) {
         where: { storeId },
         orderBy: { sortOrder: "asc" }
       }) : Promise.resolve(null),
+      !opts.cursor ? prisma2.brand.findMany({
+        where: { storeId },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }]
+      }) : Promise.resolve(null),
       !opts.cursor ? prisma2.product.count({ where }) : Promise.resolve(null)
     ]);
     const hasMore = rows.length > safeLimit;
     const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
     const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
     return {
-      products: sliced.map((pr) => ({
-        id: pr.id,
-        storeId: pr.storeId,
-        categoryId: pr.categoryId,
-        name: pr.name,
-        price: Number(pr.price),
-        categoryName: pr.category?.name || "General",
-        description: pr.description || "",
-        images: Array.isArray(pr.images) ? pr.images : [],
-        productType: pr.productType || "Disponible:",
-        isAvailable: pr.isAvailable ?? true,
-        hasStock: pr.hasStock ?? false,
-        stockQuantity: pr.stockQuantity ?? null,
-        manageStock: pr.manageStock ?? false,
-        previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
-        isFeatured: Boolean(pr.isFeatured),
-        badges: sanitizeProductBadges(pr.badges),
-        isArchived: Boolean(pr.isArchived),
-        weight: pr.weight || null,
-        depth: pr.depth || null,
-        height: pr.height || null,
-        width: pr.width || null,
-        sku: pr.sku || null,
-        barcode: pr.barcode || null,
-        wholesaleMinQuantity: Number(pr.wholesaleMinQuantity) || 1,
-        wholesaleMinMessage: pr.wholesaleMinMessage || null,
-        wholesaleSumVariants: pr.wholesaleSumVariants !== false,
-        wholesaleTiers: Array.isArray(pr.wholesaleTiers) ? pr.wholesaleTiers.map((wt) => ({
-          id: wt.id,
-          minQuantity: Number(wt.minQuantity),
-          unitPrice: Number(wt.unitPrice),
-          sortOrder: wt.sortOrder ?? 0
-        })) : [],
-        createdAt: pr.createdAt instanceof Date ? pr.createdAt.toISOString() : pr.createdAt,
-        sortOrder: pr.sortOrder ?? 0,
-        variants: Array.isArray(pr.variants) ? pr.variants.map((pv) => ({
-          id: pv.id,
-          title: pv.title,
-          isRequired: Boolean(pv.isRequired),
-          selectionType: pv.selectionType,
-          minSelections: pv.minSelections ?? null,
-          maxSelections: pv.maxSelections ?? null,
-          sortOrder: pv.sortOrder ?? 0,
-          options: Array.isArray(pv.options) ? pv.options : []
-        })) : []
-      })),
+      products: sliced.map((pr) => {
+        const primaryCatId = pr.categoryId ? String(pr.categoryId) : null;
+        const primaryCatName = pr.category?.name || "General";
+        const pcLinks = Array.isArray(pr.productCategories) ? pr.productCategories.map((pc) => ({
+          categoryId: String(pc?.categoryId || pc?.category?.id || ""),
+          name: String(pc?.category?.name || "")
+        })).filter((x) => x.categoryId && x.name) : [];
+        const categoryIds = Array.from(
+          new Set([primaryCatId, ...pcLinks.map((x) => x.categoryId)].filter(Boolean))
+        );
+        const categoryNames = Array.from(
+          new Set([primaryCatName, ...pcLinks.map((x) => x.name)].filter(Boolean))
+        );
+        return {
+          id: pr.id,
+          storeId: pr.storeId,
+          categoryId: primaryCatId,
+          categoryIds,
+          categoryNames,
+          brandId: pr.brandId ? String(pr.brandId) : null,
+          brandName: pr.brand?.name || null,
+          name: pr.name,
+          price: Number(pr.price),
+          categoryName: primaryCatName,
+          description: pr.description || "",
+          images: Array.isArray(pr.images) ? pr.images : [],
+          productType: pr.productType || "Disponible:",
+          isAvailable: pr.isAvailable ?? true,
+          hasStock: pr.hasStock ?? false,
+          stockQuantity: pr.stockQuantity ?? null,
+          manageStock: pr.manageStock ?? false,
+          previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
+          isFeatured: Boolean(pr.isFeatured),
+          badges: sanitizeProductBadges(pr.badges),
+          isArchived: Boolean(pr.isArchived),
+          weight: pr.weight || null,
+          depth: pr.depth || null,
+          height: pr.height || null,
+          width: pr.width || null,
+          sku: pr.sku || null,
+          barcode: pr.barcode || null,
+          wholesaleMinQuantity: Number(pr.wholesaleMinQuantity) || 1,
+          wholesaleMinMessage: pr.wholesaleMinMessage || null,
+          wholesaleSumVariants: pr.wholesaleSumVariants !== false,
+          wholesaleTiers: Array.isArray(pr.wholesaleTiers) ? pr.wholesaleTiers.map((wt) => ({
+            id: wt.id,
+            minQuantity: Number(wt.minQuantity),
+            unitPrice: Number(wt.unitPrice),
+            sortOrder: wt.sortOrder ?? 0
+          })) : [],
+          createdAt: pr.createdAt instanceof Date ? pr.createdAt.toISOString() : pr.createdAt,
+          sortOrder: pr.sortOrder ?? 0,
+          variants: Array.isArray(pr.variants) ? pr.variants.map((pv) => ({
+            id: pv.id,
+            title: pv.title,
+            isRequired: Boolean(pv.isRequired),
+            selectionType: pv.selectionType,
+            minSelections: pv.minSelections ?? null,
+            maxSelections: pv.maxSelections ?? null,
+            sortOrder: pv.sortOrder ?? 0,
+            options: Array.isArray(pv.options) ? pv.options : []
+          })) : []
+        };
+      }),
       categories: Array.isArray(categories) ? categories : void 0,
+      brands: Array.isArray(brands) ? brands : void 0,
       nextCursor,
       hasMore,
       totalCount: typeof totalCount === "number" ? totalCount : void 0
@@ -2175,11 +2934,18 @@ async function deleteCatalogProduct(deps, params) {
   const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2 } = deps;
   const { productId, resolvedStoreId, existingImages, cleanSlug } = params;
   deletedProductIds.add(productId);
-  await deleteProductAndCleanupCategoriesInRepo(prisma2, productId, resolvedStoreId);
-  if (Array.isArray(existingImages) && existingImages.length > 0) {
-    const imgsToCleanup = [...existingImages];
+  const deletedCatImgs = await deleteProductAndCleanupCategoriesInRepo(
+    prisma2,
+    productId,
+    resolvedStoreId
+  );
+  const mediaToCleanup = [
+    ...Array.isArray(existingImages) ? existingImages : [],
+    ...deletedCatImgs
+  ].filter(Boolean);
+  if (mediaToCleanup.length > 0) {
     setImmediate(() => {
-      void deleteUnreferencedMediaUrls2(imgsToCleanup).catch(() => {
+      void deleteUnreferencedMediaUrls2(mediaToCleanup).catch(() => {
       });
     });
   }
@@ -2197,6 +2963,35 @@ async function syncCatalogProduct(deps, params) {
   const hasDatabase = hasDatabaseUrl2();
   const categoryName = (product.category || "General").trim() || "General";
   const catSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const hasBrandInput = "brand" in product || "brandId" in product;
+  const cleanBrandName = typeof product.brand === "string" ? product.brand.trim() : "";
+  const requestedBrandId = typeof product.brandId === "string" && product.brandId.trim() ? product.brandId.trim() : null;
+  let resolvedBrandId = null;
+  let resolvedBrandName = cleanBrandName || null;
+  if (hasBrandInput) {
+    if (cleanBrandName) {
+      const { brands: storeBrands, brandIdByLower } = await resolveOrCreateBrandsInRepo(
+        prisma2,
+        storeId,
+        [cleanBrandName]
+      );
+      resolvedBrandId = brandIdByLower.get(cleanBrandName.toLowerCase()) || null;
+      const matched = storeBrands.find((b) => b.id === resolvedBrandId);
+      if (matched) resolvedBrandName = matched.name;
+    } else if (requestedBrandId && hasDatabase) {
+      const existingBrand = await prisma2.brand.findFirst({
+        where: { id: requestedBrandId, storeId },
+        select: { id: true, name: true }
+      });
+      resolvedBrandId = existingBrand?.id || null;
+      resolvedBrandName = existingBrand?.name || null;
+    } else if (requestedBrandId) {
+      resolvedBrandId = requestedBrandId;
+    } else {
+      resolvedBrandId = null;
+      resolvedBrandName = null;
+    }
+  }
   const hasStk = product.hasStock ?? false;
   const tracksStock = product.manageStock !== void 0 ? Boolean(product.manageStock) : hasStk;
   const isPromo = product.productType === "Promocional:";
@@ -2226,6 +3021,8 @@ async function syncCatalogProduct(deps, params) {
       catSeedId,
       storeId,
       categoryName,
+      brandId: resolvedBrandId,
+      shouldUpdateBrand: hasBrandInput,
       productId: product.id,
       name: product.name,
       numericPrice,
@@ -2390,14 +3187,19 @@ async function syncCatalogProduct(deps, params) {
       tSorts: sortedTiers.map((_, idx) => idx)
     };
   }
-  await syncProductPostOpsInRepo(prisma2, {
+  const extraCategoryIds = Array.isArray(product.categoryIds) ? product.categoryIds.map((id) => String(id || "").trim()).filter(Boolean) : [];
+  const extraCategoryNames = Array.isArray(product.categories) ? product.categories.map((n) => String(n || "").trim()).filter(Boolean) : [];
+  const deletedCatImgs = await syncProductPostOpsInRepo(prisma2, {
     storeId,
     productId: product.id,
+    primaryCategoryId: saved?.categoryId ? String(saved.categoryId) : null,
+    extraCategoryIds,
+    extraCategoryNames,
     pruneMissingVariants: hasVariantsArray,
     variantsPayload,
     wholesaleTiersPayload
   });
-  const removedMediaUrls = [];
+  const removedMediaUrls = [...deletedCatImgs];
   if (existingProdOwner?.images?.length) {
     const keptImageSet = new Set(finalImgs.map((u) => u.trim()));
     for (const u of existingProdOwner.images) {
@@ -2486,11 +3288,20 @@ async function syncCatalogProduct(deps, params) {
   } else if (!(existingProdOwner && existingProdOwner.price !== void 0 && existingProdOwner.price !== null && Number(existingProdOwner.price) !== numericPrice)) {
     publishStoreInvalidate(storeId, ["catalog"], product.id);
   }
-  return { success: true, product: { ...saved, categoryName } };
+  return {
+    success: true,
+    product: {
+      ...saved,
+      categoryName,
+      categories: Array.from(/* @__PURE__ */ new Set([categoryName, ...extraCategoryNames])),
+      ...hasBrandInput ? { brandId: resolvedBrandId, brandName: resolvedBrandName } : {}
+    }
+  };
 }
-function buildBulkProductArrays(list, catIdByName) {
+function buildBulkProductArrays(list, catIdByName, brandOpts) {
   const ids = [];
   const catIds = [];
+  const brandIds = [];
   const names = [];
   const prices = [];
   const descs = [];
@@ -2513,6 +3324,20 @@ function buildBulkProductArrays(list, catIdByName) {
   const sorts = [];
   for (const p of list) {
     const catName = String(p.category || "General").trim() || "General";
+    let resolvedBulkBrandId = null;
+    if ("brand" in p || "brandId" in p) {
+      const cleanB = typeof p.brand === "string" ? p.brand.trim() : "";
+      const rawBId = typeof p.brandId === "string" ? p.brandId.trim() : "";
+      if (cleanB) {
+        resolvedBulkBrandId = brandOpts.brandIdByLower.get(cleanB.toLowerCase()) || null;
+      } else if (rawBId && brandOpts.validStoreBrandIds.has(rawBId)) {
+        resolvedBulkBrandId = rawBId;
+      } else {
+        resolvedBulkBrandId = null;
+      }
+    } else {
+      resolvedBulkBrandId = brandOpts.existingById.get(String(p.id))?.brandId ?? null;
+    }
     const hasStk = p.hasStock ?? false;
     const tracksStock = p.manageStock !== void 0 ? Boolean(p.manageStock) : hasStk;
     const isPromo = p.productType === "Promocional:";
@@ -2526,6 +3351,7 @@ function buildBulkProductArrays(list, catIdByName) {
     const bulkQty = tracksStock ? p.stockQuantity ?? null : null;
     ids.push(String(p.id));
     catIds.push(catIdByName.get(catName) || null);
+    brandIds.push(resolvedBulkBrandId);
     names.push(String(p.name || "Producto"));
     prices.push(Number(p.price) || 0);
     descs.push(p.description || "");
@@ -2554,6 +3380,7 @@ function buildBulkProductArrays(list, catIdByName) {
   return {
     ids,
     catIds,
+    brandIds,
     names,
     prices,
     descs,
@@ -2605,24 +3432,88 @@ async function bulkSyncCatalogProducts(deps, params) {
   const existingImagesById = new Map(
     existingProds.map((ep) => [ep.id, Array.isArray(ep.images) ? ep.images : []])
   );
-  const uniqueCatNames = Array.from(
-    new Set(filtered.map((p) => String(p.category || "General").trim() || "General"))
-  );
+  const uniqueCatNamesSet = /* @__PURE__ */ new Set();
+  for (const p of filtered) {
+    const primaryName = String(p.category || "General").trim() || "General";
+    uniqueCatNamesSet.add(primaryName);
+    if (Array.isArray(p.categories)) {
+      for (const extraName of p.categories) {
+        const cleanExtra = String(extraName || "").trim();
+        if (cleanExtra) uniqueCatNamesSet.add(cleanExtra);
+      }
+    }
+  }
+  const uniqueCatNames = Array.from(uniqueCatNamesSet);
   if (hasDatabaseUrl2()) {
     const catSeedIds = uniqueCatNames.map(
       (_, idx) => `cat_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
     );
     const catRows = await upsertBulkCategoriesInRepo(prisma2, storeId, catSeedIds, uniqueCatNames);
     const catIdByName = new Map(catRows.map((c) => [c.name, c.id]));
-    const toUpdate = filtered.filter((p) => existingIdSet.has(String(p.id)));
-    const toInsert = filtered.filter((p) => !existingIdSet.has(String(p.id)));
-    await executeBulkProductSyncSqlInRepo(
+    const catIdByLower = new Map(catRows.map((c) => [c.name.trim().toLowerCase(), c.id]));
+    const hasExplicitCategoryIds = filtered.some(
+      (p) => Array.isArray(p.categoryIds) && p.categoryIds.length > 0
+    );
+    const validStoreCategoryIds = hasExplicitCategoryIds ? new Set(
+      (await prisma2.category.findMany({
+        where: { storeId },
+        select: { id: true }
+      })).map((c) => c.id)
+    ) : new Set(catRows.map((c) => c.id));
+    const uniqueBrandNames = Array.from(
+      new Set(
+        filtered.map((p) => typeof p.brand === "string" ? p.brand.trim() : "").filter(Boolean)
+      )
+    );
+    const { brands: storeBrands, brandIdByLower } = await resolveOrCreateBrandsInRepo(
       prisma2,
       storeId,
-      toUpdate.length > 0 ? buildBulkProductArrays(toUpdate, catIdByName) : null,
-      toInsert.length > 0 ? buildBulkProductArrays(toInsert, catIdByName) : null
+      uniqueBrandNames
     );
-    const removedBulkImages = [];
+    const validStoreBrandIds = new Set(storeBrands.map((b) => b.id));
+    const brandOpts = { brandIdByLower, validStoreBrandIds, existingById };
+    const toUpdate = filtered.filter((p) => existingIdSet.has(String(p.id)));
+    const toInsert = filtered.filter((p) => !existingIdSet.has(String(p.id)));
+    const deletedBulkCatImgs = await executeBulkProductSyncSqlInRepo(
+      prisma2,
+      storeId,
+      toUpdate.length > 0 ? buildBulkProductArrays(toUpdate, catIdByName, brandOpts) : null,
+      toInsert.length > 0 ? buildBulkProductArrays(toInsert, catIdByName, brandOpts) : null
+    );
+    const bulkCategoryLinks = [];
+    for (const p of filtered) {
+      const prodId = String(p.id);
+      const primaryName = String(p.category || "General").trim() || "General";
+      const primaryId = catIdByName.get(primaryName) || catIdByLower.get(primaryName.toLowerCase());
+      const orderedIds = [];
+      const seenIds = /* @__PURE__ */ new Set();
+      const pushId = (cid) => {
+        if (cid && !seenIds.has(cid)) {
+          seenIds.add(cid);
+          orderedIds.push(cid);
+        }
+      };
+      pushId(primaryId);
+      if (Array.isArray(p.categoryIds)) {
+        for (const rawId of p.categoryIds) {
+          const cleanId = String(rawId || "").trim();
+          if (cleanId && validStoreCategoryIds.has(cleanId)) pushId(cleanId);
+        }
+      }
+      if (Array.isArray(p.categories)) {
+        for (const rawName of p.categories) {
+          const cleanName = String(rawName || "").trim().toLowerCase();
+          if (cleanName) pushId(catIdByLower.get(cleanName));
+        }
+      }
+      orderedIds.forEach((cid, idx) => {
+        bulkCategoryLinks.push({ productId: prodId, categoryId: cid, sortOrder: idx });
+      });
+    }
+    if (bulkCategoryLinks.length > 0) {
+      await syncBulkProductCategoriesInRepo(prisma2, bulkCategoryLinks);
+    }
+    const removedBulkImages = [...deletedBulkCatImgs];
     for (const p of toUpdate) {
       const oldImgs = existingImagesById.get(String(p.id)) || [];
       if (oldImgs.length === 0) continue;
@@ -2724,7 +3615,7 @@ async function bulkSyncCatalogProducts(deps, params) {
   return { status: 200, body: { success: true, count: filtered.length } };
 }
 async function reorderCatalog(deps, params) {
-  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2 } = deps;
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2 } = deps;
   const { storeId, orderedCategories, orderedProducts } = params;
   const prodList = Array.isArray(
     orderedProducts
@@ -2752,7 +3643,7 @@ async function reorderCatalog(deps, params) {
     }
   }
   const nowTs = Date.now();
-  await reorderCatalogInRepo(prisma2, {
+  const deletedCatImgs = await reorderCatalogInRepo(prisma2, {
     storeId,
     catSeedIds: finalCatNames.map(
       (_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 5)}`
@@ -2764,20 +3655,208 @@ async function reorderCatalog(deps, params) {
     prodSortOrders: prodList.map((p) => p.sortOrder),
     keepCatLowerList: finalCatNames.map((c) => c.toLowerCase())
   });
+  if (deletedCatImgs.length > 0 && deleteUnreferencedMediaUrls2) {
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls2(deletedCatImgs).catch(() => {
+      });
+    });
+  }
   invalidateStoreLookupCache2(storeId);
   publishStoreInvalidate(storeId, ["catalog"]);
   return { success: true };
 }
-async function createCategory(prisma2, storeId, name) {
+async function createCategory(prisma2, storeId, name, opts) {
+  let normalizedImageUrl = void 0;
+  if (opts?.imageUrl !== void 0) {
+    if (opts.imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(opts.imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error("URL de imagen de categor\xEDa inv\xE1lida");
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
   const newId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  await createCategoryInRepo(prisma2, storeId, newId, name);
+  const res = await createCategoryInRepo(prisma2, storeId, newId, name, {
+    parentId: opts?.parentId,
+    imageUrl: normalizedImageUrl
+  });
   publishStoreInvalidate(storeId, ["catalog"]);
-  return { success: true };
+  return {
+    success: true,
+    category: res.category,
+    categories: res.categories
+  };
 }
 async function renameCategory(prisma2, storeId, oldName, newName) {
   await renameCategoryInRepo(prisma2, storeId, oldName, newName);
   publishStoreInvalidate(storeId, ["catalog"]);
   return { success: true };
+}
+async function updateCategory(deps, params) {
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2 } = deps;
+  const { storeId, categoryId, oldName, newName, imageUrl, parentId } = params;
+  let normalizedImageUrl = void 0;
+  if (imageUrl !== void 0) {
+    if (imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error("URL de imagen de categor\xEDa inv\xE1lida");
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+  const newSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const res = await updateCategoryInRepo(prisma2, {
+    storeId,
+    categoryId,
+    oldName,
+    newName,
+    imageUrl: normalizedImageUrl,
+    parentId,
+    newSeedId
+  });
+  if (res.previousImageUrls.length > 0) {
+    const urlsToClean = [...res.previousImageUrls];
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls2(urlsToClean).catch(() => {
+      });
+    });
+  }
+  invalidateStoreLookupCache2(storeId);
+  publishStoreInvalidate(storeId, ["catalog"]);
+  return {
+    success: true,
+    category: res.category,
+    categories: res.categories
+  };
+}
+async function deleteCategory(deps, params) {
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2 } = deps;
+  const { storeId, categoryId, name } = params;
+  const res = await deleteCategoryInRepo(prisma2, { storeId, categoryId, name });
+  if (res.deletedImageUrl) {
+    const urlToClean = res.deletedImageUrl;
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls2([urlToClean]).catch(() => {
+      });
+    });
+  }
+  invalidateStoreLookupCache2(storeId);
+  publishStoreInvalidate(storeId, ["catalog"]);
+  return {
+    success: true,
+    deletedId: res.deletedId,
+    deletedName: res.deletedName,
+    categories: res.categories
+  };
+}
+async function createBrand(prisma2, storeId, name, opts) {
+  let normalizedImageUrl = void 0;
+  if (opts?.imageUrl !== void 0) {
+    if (opts.imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(opts.imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error("URL de imagen de marca inv\xE1lida");
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+  const newId = `brand_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const res = await createBrandInRepo(prisma2, storeId, newId, name, {
+    imageUrl: normalizedImageUrl
+  });
+  publishStoreInvalidate(storeId, ["catalog"]);
+  return {
+    success: true,
+    brand: res.brand,
+    brands: res.brands
+  };
+}
+async function updateBrand(deps, params) {
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2 } = deps;
+  const { storeId, brandId, oldName, newName, imageUrl } = params;
+  let normalizedImageUrl = void 0;
+  if (imageUrl !== void 0) {
+    if (imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error("URL de imagen de marca inv\xE1lida");
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+  const newSeedId = `brand_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const res = await updateBrandInRepo(prisma2, {
+    storeId,
+    brandId,
+    oldName,
+    newName,
+    imageUrl: normalizedImageUrl,
+    newSeedId
+  });
+  if (res.previousImageUrls.length > 0) {
+    const urlsToClean = [...res.previousImageUrls];
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls2(urlsToClean).catch(() => {
+      });
+    });
+  }
+  invalidateStoreLookupCache2(storeId);
+  publishStoreInvalidate(storeId, ["catalog"]);
+  return {
+    success: true,
+    brand: res.brand,
+    brands: res.brands
+  };
+}
+async function deleteBrand(deps, params) {
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2 } = deps;
+  const { storeId, brandId, name } = params;
+  const res = await deleteBrandInRepo(prisma2, { storeId, brandId, name });
+  if (res.deletedImageUrl) {
+    const urlToClean = res.deletedImageUrl;
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls2([urlToClean]).catch(() => {
+      });
+    });
+  }
+  invalidateStoreLookupCache2(storeId);
+  publishStoreInvalidate(storeId, ["catalog"]);
+  return {
+    success: true,
+    deletedId: res.deletedId,
+    deletedName: res.deletedName,
+    brands: res.brands
+  };
 }
 async function listCatalogProducts(prisma2, storeId, filters) {
   const take = Math.min(Math.max(Number(filters?.limit || 30), 1), 100);
@@ -2791,6 +3870,7 @@ async function listCatalogProducts(prisma2, storeId, filters) {
     id: p.id,
     name: p.name,
     category: p.category?.name || "General",
+    brand: p.brand?.name || null,
     price: Number(p.price),
     previousPrice: p.previousPrice ? Number(p.previousPrice) : null,
     isAvailable: p.isAvailable,
@@ -3105,12 +4185,48 @@ var reorderCatalogRequestSchema = z.object({
 });
 var createCategoryRequestSchema = z.object({
   storeSlug: z.string().trim().min(1),
-  name: z.string().trim().min(1)
+  name: z.string().trim().min(1).max(120),
+  parentId: z.string().trim().optional().nullable(),
+  imageUrl: z.string().trim().max(1e3).optional().nullable()
 });
 var renameCategoryRequestSchema = z.object({
   storeSlug: z.string().trim().min(1),
   oldName: z.string().trim().min(1),
   newName: z.string().trim().min(1)
+});
+var updateCategoryRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  categoryId: z.string().trim().optional().nullable(),
+  oldName: z.string().trim().min(1),
+  newName: z.string().trim().min(1).max(120).optional(),
+  imageUrl: z.string().trim().max(1e3).optional().nullable(),
+  parentId: z.string().trim().optional().nullable()
+});
+var deleteCategoryRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  categoryId: z.string().trim().optional().nullable(),
+  name: z.string().trim().optional().nullable()
+}).refine((v) => Boolean(v.categoryId?.trim() || v.name?.trim()), {
+  message: "Debes indicar categoryId o name."
+});
+var createBrandRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(120),
+  imageUrl: z.string().trim().max(1e3).optional().nullable()
+});
+var updateBrandRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  brandId: z.string().trim().optional().nullable(),
+  oldName: z.string().trim().min(1),
+  newName: z.string().trim().min(1).max(120).optional(),
+  imageUrl: z.string().trim().max(1e3).optional().nullable()
+});
+var deleteBrandRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  brandId: z.string().trim().optional().nullable(),
+  name: z.string().trim().optional().nullable()
+}).refine((v) => Boolean(v.brandId?.trim() || v.name?.trim()), {
+  message: "Debes indicar brandId o name."
 });
 var catalogListProductsToolArgsSchema = z.object({
   search: z.string().optional(),
@@ -3453,13 +4569,16 @@ function createCatalogRouter(deps) {
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
         return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
       }
-      const result = await createCategory(prisma2, store.id, cleanName);
+      const result = await createCategory(prisma2, store.id, cleanName, {
+        parentId: parsed.data.parentId,
+        imageUrl: parsed.data.imageUrl
+      });
       bumpStoreEtagVersion(`catalog:${store.id}`);
       invalidateStoreLookupCache2(store.id);
       return res.json(result);
     } catch (err) {
       console.error("Error in POST /api/categories:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al crear categor\xEDa" });
+      return res.status(400).json({ success: false, error: err?.message || "Error al crear categor\xEDa" });
     }
   });
   router.post("/api/categories/rename", async (req, res) => {
@@ -3497,6 +4616,190 @@ function createCatalogRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al renombrar categor\xEDa" });
     }
   });
+  router.post("/api/categories/update", async (req, res) => {
+    try {
+      const parsed = updateCategoryRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : "";
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth3(req, res),
+        cleanSlug ? getCachedStoreSummary3(cleanSlug) : Promise.resolve(null)
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: "No autenticado" });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden editar categor\xEDas"
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+        return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      }
+      const result = await updateCategory(serviceDeps, {
+        storeId: store.id,
+        categoryId: parsed.data.categoryId,
+        oldName: parsed.data.oldName,
+        newName: parsed.data.newName,
+        imageUrl: parsed.data.imageUrl,
+        parentId: parsed.data.parentId
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err) {
+      console.error("Error in POST /api/categories/update:", err);
+      return res.status(400).json({ success: false, error: err?.message || "Error al actualizar categor\xEDa" });
+    }
+  });
+  router.post("/api/categories/delete", async (req, res) => {
+    try {
+      const parsed = deleteCategoryRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : "";
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth3(req, res),
+        cleanSlug ? getCachedStoreSummary3(cleanSlug) : Promise.resolve(null)
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: "No autenticado" });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden eliminar categor\xEDas"
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+        return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      }
+      const result = await deleteCategory(serviceDeps, {
+        storeId: store.id,
+        categoryId: parsed.data.categoryId,
+        name: parsed.data.name
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err) {
+      console.error("Error in POST /api/categories/delete:", err);
+      return res.status(400).json({ success: false, error: err?.message || "Error al eliminar categor\xEDa" });
+    }
+  });
+  router.post("/api/brands", async (req, res) => {
+    try {
+      const parsed = createBrandRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : "";
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth3(req, res),
+        cleanSlug ? getCachedStoreSummary3(cleanSlug) : Promise.resolve(null)
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: "No autenticado" });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden crear marcas"
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+        return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      }
+      const result = await createBrand(prisma2, store.id, parsed.data.name, {
+        imageUrl: parsed.data.imageUrl
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      invalidateStoreLookupCache2(store.id);
+      return res.json(result);
+    } catch (err) {
+      console.error("Error in POST /api/brands:", err);
+      return res.status(400).json({ success: false, error: err?.message || "Error al crear marca" });
+    }
+  });
+  router.post("/api/brands/update", async (req, res) => {
+    try {
+      const parsed = updateBrandRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : "";
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth3(req, res),
+        cleanSlug ? getCachedStoreSummary3(cleanSlug) : Promise.resolve(null)
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: "No autenticado" });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden editar marcas"
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+        return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      }
+      const result = await updateBrand(serviceDeps, {
+        storeId: store.id,
+        brandId: parsed.data.brandId,
+        oldName: parsed.data.oldName,
+        newName: parsed.data.newName,
+        imageUrl: parsed.data.imageUrl
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err) {
+      console.error("Error in POST /api/brands/update:", err);
+      return res.status(400).json({ success: false, error: err?.message || "Error al actualizar marca" });
+    }
+  });
+  router.post("/api/brands/delete", async (req, res) => {
+    try {
+      const parsed = deleteBrandRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : "";
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth3(req, res),
+        cleanSlug ? getCachedStoreSummary3(cleanSlug) : Promise.resolve(null)
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: "No autenticado" });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
+      }
+      if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden eliminar marcas"
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
+        return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
+      }
+      const result = await deleteBrand(serviceDeps, {
+        storeId: store.id,
+        brandId: parsed.data.brandId,
+        name: parsed.data.name
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err) {
+      console.error("Error in POST /api/brands/delete:", err);
+      return res.status(400).json({ success: false, error: err?.message || "Error al eliminar marca" });
+    }
+  });
   return router;
 }
 
@@ -3515,7 +4818,9 @@ var catalogModule = {
     bulkSyncCatalogProducts,
     reorderCatalog,
     createCategory,
+    deleteCategory,
     renameCategory,
+    updateCategory,
     listCatalogProducts,
     adjustCatalogPricesByPercent,
     updateProductCatalogAttributes,
@@ -8641,7 +9946,7 @@ function extractNodeMediaItems(node) {
     if (t === "link" || t === "enlace") return "link";
     const clean = rawUrl.split("?")[0].toLowerCase();
     if (clean.endsWith(".pdf")) return "pdf";
-    if (/\.(png|jpe?g|webp|gif)$/i.test(clean) || rawUrl.startsWith("data:image/")) return "image";
+    if (/\.(png|jpe?g|webp|gif|avif)$/i.test(clean) || rawUrl.startsWith("data:image/")) return "image";
     if (/\.(mp3|m4a|ogg|aac|wav|amr)$/i.test(clean) || rawUrl.startsWith("data:audio/")) return "audio";
     if (/\.(mp4|mov|3gp|webm)$/i.test(clean) || rawUrl.startsWith("data:video/")) return "video";
     return "link";
@@ -12067,7 +13372,7 @@ async function runChatbotAiTurnCore(params) {
   const inferMediaTypeFromUrl = (rawUrl) => {
     const clean = rawUrl.split("?")[0].toLowerCase();
     if (clean.endsWith(".pdf")) return "pdf";
-    if (/\.(png|jpe?g|webp|gif)$/i.test(clean) || rawUrl.startsWith("data:image/")) return "image";
+    if (/\.(png|jpe?g|webp|gif|avif)$/i.test(clean) || rawUrl.startsWith("data:image/")) return "image";
     if (/\.(mp3|m4a|ogg|aac|wav|amr)$/i.test(clean) || rawUrl.startsWith("data:audio/")) return "audio";
     if (/\.(mp4|mov|3gp|webm)$/i.test(clean) || rawUrl.startsWith("data:video/")) return "video";
     return "link";
@@ -18868,6 +20173,7 @@ function inferChatbotMediaExtension(mimeType, mediaType) {
   if (m === "image/jpeg" || m === "image/jpg") return ".jpg";
   if (m === "image/png") return ".png";
   if (m === "image/webp") return ".webp";
+  if (m === "image/avif") return ".avif";
   if (m === "image/gif") return ".gif";
   if (m === "audio/ogg") return ".ogg";
   if (m === "audio/webm") return ".webm";
@@ -20226,13 +21532,33 @@ async function evaluatePromotionForOrder(prisma2, params) {
   const targetCatSet = new Set(Array.isArray(promo.categoryIds) ? promo.categoryIds : []);
   const isScopedToProducts = (promo.scope === "productos" || promo.scope === "productos_especificos") && targetProdSet.size > 0;
   const isScopedToCategories = (promo.scope === "categorias" || promo.scope === "categorias_especificas" || promo.tagFilterMode === "por_categoria") && targetCatSet.size > 0;
+  if (isScopedToCategories && typeof prisma2?.category?.findMany === "function") {
+    const storeCats = await prisma2.category.findMany({
+      where: { storeId: params.storeId },
+      select: { id: true, parentId: true }
+    }).catch(() => []);
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const c of storeCats) {
+        if (c.parentId && targetCatSet.has(c.parentId) && !targetCatSet.has(c.id)) {
+          targetCatSet.add(c.id);
+          expanded = true;
+        }
+      }
+    }
+  }
   const eligibleItems = (params.items || []).filter((it) => {
     if (it.productId && excludedSet.has(it.productId)) return false;
     if (isScopedToProducts) {
       return Boolean(it.productId && targetProdSet.has(it.productId));
     }
     if (isScopedToCategories) {
-      return Boolean(it.categoryId && targetCatSet.has(it.categoryId));
+      const itemCats = [
+        it.categoryId,
+        ...Array.isArray(it.categoryIds) ? it.categoryIds : []
+      ];
+      return itemCats.some((cid) => Boolean(cid && targetCatSet.has(cid)));
     }
     return true;
   });
@@ -21316,7 +22642,18 @@ function detectFileSignature(buffer, declaredMime) {
     }
   }
   if (buffer.length >= 12 && buffer.subarray(4, 8).toString("ascii") === "ftyp") {
+    const boxSize = buffer.readUInt32BE(0);
     const majorBrand = buffer.subarray(8, 12).toString("ascii");
+    const compatibleBrands = [];
+    if (boxSize >= 16) {
+      const scanEnd = Math.min(buffer.length, boxSize, 512);
+      for (let off = 16; off + 4 <= scanEnd; off += 4) {
+        compatibleBrands.push(buffer.subarray(off, off + 4).toString("ascii"));
+      }
+    }
+    if (majorBrand === "avif" || majorBrand === "avis" || (majorBrand === "mif1" || majorBrand === "msf1") && (compatibleBrands.includes("avif") || compatibleBrands.includes("avis"))) {
+      return { mimeType: "image/avif", ext: ".avif", category: "image" };
+    }
     if (majorBrand === "qt  ") {
       return { mimeType: "video/quicktime", ext: ".mov", category: "video" };
     }
@@ -21392,21 +22729,21 @@ function validateUploadAsset(buffer, rawFolder, declaredMime, originalName) {
     if (detected.category !== "image") {
       throw new StorageValidationError(
         400,
-        `La carpeta ${folder} solo acepta im\xE1genes reales (JPG, PNG, WebP o GIF).`
+        `La carpeta ${folder} solo acepta im\xE1genes reales (JPG, PNG, WebP, AVIF o GIF).`
       );
     }
   } else if (folder === "catalog") {
     if (detected.category !== "image" && detected.category !== "pdf") {
       throw new StorageValidationError(
         400,
-        "La carpeta catalog solo acepta im\xE1genes (JPG, PNG, WebP, GIF) o PDF."
+        "La carpeta catalog solo acepta im\xE1genes (JPG, PNG, WebP, AVIF, GIF) o PDF."
       );
     }
   } else if (folder === "receipts") {
     if (detected.category !== "image" && detected.category !== "pdf") {
       throw new StorageValidationError(
         400,
-        "La carpeta receipts solo acepta im\xE1genes (JPG, PNG, WebP, GIF) o PDF."
+        "La carpeta receipts solo acepta im\xE1genes (JPG, PNG, WebP, AVIF, GIF) o PDF."
       );
     }
   } else if (folder === "faq-media") {
@@ -28211,7 +29548,7 @@ function serializePublicStorefront(store) {
   const isStoreUnavailable = Boolean(store.isDisabled);
   return {
     ...publicStoreFields,
-    ...isStoreUnavailable ? { products: [], categories: [] } : {},
+    ...isStoreUnavailable ? { products: [], categories: [], brands: [] } : {},
     webBuilderPublished: publishedBuilder,
     promotions: isStoreUnavailable ? [] : activePublicPromotions,
     shippingZones: activePublicZones,
@@ -29022,6 +30359,19 @@ var STORE_CATALOG_SQL = `
         'id', pr.id,
         'storeId', pr."storeId",
         'categoryId', pr."categoryId",
+        'categoryIds', COALESCE((
+          SELECT json_agg(pc."categoryId" ORDER BY pc."sortOrder" ASC)
+          FROM product_categories pc
+          WHERE pc."productId" = pr.id
+        ), '[]'::json),
+        'categoryNames', COALESCE((
+          SELECT json_agg(cat2.name ORDER BY pc."sortOrder" ASC)
+          FROM product_categories pc
+          JOIN categories cat2 ON cat2.id = pc."categoryId"
+          WHERE pc."productId" = pr.id
+        ), '[]'::json),
+        'brandId', pr."brandId",
+        'brandName', br.name,
         'name', pr.name,
         'price', pr.price,
         'categoryName', COALESCE(cat.name, 'General'),
@@ -29076,9 +30426,11 @@ var STORE_CATALOG_SQL = `
     )
     FROM products pr
     LEFT JOIN categories cat ON cat.id = pr."categoryId"
+    LEFT JOIN brands br ON br.id = pr."brandId"
     WHERE pr."storeId" = s.id
   ), '[]'::json) AS products,
-  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories
+  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories,
+  COALESCE((SELECT json_agg(row_to_json(b) ORDER BY b."sortOrder" ASC, b.name ASC) FROM brands b WHERE b."storeId" = s.id), '[]'::json) AS brands
 `;
 var STORE_SCHEDULES_SQL = `
   COALESCE((
@@ -29555,6 +30907,19 @@ var PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
           'id', pr.id,
           'storeId', pr."storeId",
           'categoryId', pr."categoryId",
+          'categoryIds', COALESCE((
+            SELECT json_agg(pc."categoryId" ORDER BY pc."sortOrder" ASC)
+            FROM product_categories pc
+            WHERE pc."productId" = pr.id
+          ), '[]'::json),
+          'categoryNames', COALESCE((
+            SELECT json_agg(cat2.name ORDER BY pc."sortOrder" ASC)
+            FROM product_categories pc
+            JOIN categories cat2 ON cat2.id = pc."categoryId"
+            WHERE pc."productId" = pr.id
+          ), '[]'::json),
+          'brandId', pr."brandId",
+          'brandName', br.name,
           'name', pr.name,
           'price', pr.price,
           'categoryName', COALESCE(cat.name, 'General'),
@@ -29609,6 +30974,7 @@ var PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
       )
       FROM products pr
       LEFT JOIN categories cat ON cat.id = pr."categoryId"
+      LEFT JOIN brands br ON br.id = pr."brandId"
       WHERE pr."storeId" = s.id
     ), '[]'::json)
   END AS products,
@@ -29616,6 +30982,10 @@ var PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
     WHEN s."isDisabled" THEN '[]'::json
     ELSE COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json)
   END AS categories,
+  CASE
+    WHEN s."isDisabled" THEN '[]'::json
+    ELSE COALESCE((SELECT json_agg(row_to_json(b) ORDER BY b."sortOrder" ASC, b.name ASC) FROM brands b WHERE b."storeId" = s.id), '[]'::json)
+  END AS brands,
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -29967,6 +31337,11 @@ async function findPublicStorefrontBySlugPrismaFallback(prisma2, cleanSlug) {
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         include: {
           category: { select: { name: true } },
+          brand: { select: { id: true, name: true, imageUrl: true } },
+          productCategories: {
+            orderBy: { sortOrder: "asc" },
+            include: { category: { select: { id: true, name: true, parentId: true } } }
+          },
           variants: {
             orderBy: { sortOrder: "asc" },
             include: { options: { orderBy: { sortOrder: "asc" } } }
@@ -29977,6 +31352,7 @@ async function findPublicStorefrontBySlugPrismaFallback(prisma2, cleanSlug) {
         }
       },
       categories: { orderBy: { sortOrder: "asc" } },
+      brands: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
       schedules: { include: { ranges: true } },
       promotions: {
         where: { isActive: true },
@@ -30029,6 +31405,11 @@ async function findFullStoreBySlugPrismaFallback(prisma2, cleanSlug) {
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         include: {
           category: { select: { name: true } },
+          brand: { select: { id: true, name: true, imageUrl: true } },
+          productCategories: {
+            orderBy: { sortOrder: "asc" },
+            include: { category: { select: { id: true, name: true, parentId: true } } }
+          },
           variants: {
             orderBy: { sortOrder: "asc" },
             include: { options: { orderBy: { sortOrder: "asc" } } }
@@ -30039,6 +31420,7 @@ async function findFullStoreBySlugPrismaFallback(prisma2, cleanSlug) {
         }
       },
       categories: { orderBy: { sortOrder: "asc" } },
+      brands: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
       schedules: { include: { ranges: true } },
       promotions: {
         orderBy: { createdAt: "desc" },
@@ -30170,6 +31552,11 @@ async function findStoreSectionsBySlugPrismaFallback(prisma2, cleanSlug, section
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       include: {
         category: { select: { name: true } },
+        brand: { select: { id: true, name: true, imageUrl: true } },
+        productCategories: {
+          orderBy: { sortOrder: "asc" },
+          include: { category: { select: { id: true, name: true, parentId: true } } }
+        },
         variants: {
           orderBy: { sortOrder: "asc" },
           include: { options: { orderBy: { sortOrder: "asc" } } }
@@ -30180,6 +31567,7 @@ async function findStoreSectionsBySlugPrismaFallback(prisma2, cleanSlug, section
       }
     };
     include.categories = { orderBy: { sortOrder: "asc" } };
+    include.brands = { orderBy: [{ sortOrder: "asc" }, { name: "asc" }] };
   }
   if (set.has("settings")) {
     include.schedules = { include: { ranges: true } };
@@ -31208,6 +32596,7 @@ function mapSqlRowToPublicStorefront(r) {
     ...r.store,
     products: isStoreUnavailable ? [] : r.products || [],
     categories: isStoreUnavailable ? [] : r.categories || [],
+    brands: isStoreUnavailable ? [] : r.brands || [],
     schedules: normalizeServerSchedules(r.schedules || []),
     promotions: isStoreUnavailable || !Array.isArray(r.promotions) ? [] : r.promotions.map(mapDbPromotionRow).filter((p) => p && p.isActive !== false),
     subscription: r.subscription || null,
@@ -31256,10 +32645,22 @@ async function fetchPublicStorefrontBySlug(prisma2, cleanSlug) {
           mercadoPagoConnected: hasActiveMpCred
         } : null,
         schedules: normalizeServerSchedules(fallbackStore.schedules || []),
-        products: (fallbackStore.products || []).map((pr) => ({
-          ...pr,
-          categoryName: pr.category?.name || "General"
-        })),
+        products: (fallbackStore.products || []).map((pr) => {
+          const primaryName = pr.category?.name || "General";
+          const links = Array.isArray(pr.productCategories) ? pr.productCategories : [];
+          return {
+            ...pr,
+            categoryName: primaryName,
+            brandId: pr.brandId ? String(pr.brandId) : null,
+            brandName: pr.brand?.name || null,
+            categoryIds: Array.from(
+              new Set([pr.categoryId, ...links.map((l) => l?.categoryId)].filter(Boolean))
+            ),
+            categoryNames: Array.from(
+              new Set([primaryName, ...links.map((l) => l?.category?.name)].filter(Boolean))
+            )
+          };
+        }),
         promotions: Array.isArray(fallbackStore.promotions) ? fallbackStore.promotions.map(mapDbPromotionRow).filter(Boolean) : [],
         subscription: fallbackStore.subscription ? {
           ...fallbackStore.subscription,
@@ -31284,6 +32685,7 @@ function mapSqlRowToFullStore(r) {
     ...r.store,
     products: r.products || [],
     categories: r.categories || [],
+    brands: r.brands || [],
     schedules: normalizeServerSchedules(r.schedules || []),
     promotions: Array.isArray(r.promotions) ? r.promotions.map(mapDbPromotionRow).filter(Boolean) : [],
     subscription: r.subscription || null,
@@ -31354,10 +32756,22 @@ async function fetchFullStoreBySlug(prisma2, cleanSlug) {
         visits: aggregatedVisits,
         customers: [],
         schedules: normalizeServerSchedules(fallbackStore.schedules || []),
-        products: fallbackStore.products.map((pr) => ({
-          ...pr,
-          categoryName: pr.category?.name || "General"
-        })),
+        products: fallbackStore.products.map((pr) => {
+          const primaryName = pr.category?.name || "General";
+          const links = Array.isArray(pr.productCategories) ? pr.productCategories : [];
+          return {
+            ...pr,
+            categoryName: primaryName,
+            brandId: pr.brandId ? String(pr.brandId) : null,
+            brandName: pr.brand?.name || null,
+            categoryIds: Array.from(
+              new Set([pr.categoryId, ...links.map((l) => l?.categoryId)].filter(Boolean))
+            ),
+            categoryNames: Array.from(
+              new Set([primaryName, ...links.map((l) => l?.category?.name)].filter(Boolean))
+            )
+          };
+        }),
         promotions: Array.isArray(fallbackStore.promotions) ? fallbackStore.promotions.map(mapDbPromotionRow).filter(Boolean) : [],
         subscription: fallbackStore.subscription ? {
           ...fallbackStore.subscription,
@@ -31429,6 +32843,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
       if (sectionSet.has("catalog")) {
         partial.products = r.products || [];
         partial.categories = r.categories || [];
+        partial.brands = r.brands || [];
       }
       if (sectionSet.has("settings")) {
         partial.schedules = normalizeServerSchedules(r.schedules || []);
@@ -31505,11 +32920,24 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         } : null;
       }
       if (sectionSet.has("catalog")) {
-        partial.products = (fb.products || []).map((pr) => ({
-          ...pr,
-          categoryName: pr.category?.name || "General"
-        }));
+        partial.products = (fb.products || []).map((pr) => {
+          const primaryName = pr.category?.name || "General";
+          const links = Array.isArray(pr.productCategories) ? pr.productCategories : [];
+          return {
+            ...pr,
+            categoryName: primaryName,
+            brandId: pr.brandId ? String(pr.brandId) : null,
+            brandName: pr.brand?.name || null,
+            categoryIds: Array.from(
+              new Set([pr.categoryId, ...links.map((l) => l?.categoryId)].filter(Boolean))
+            ),
+            categoryNames: Array.from(
+              new Set([primaryName, ...links.map((l) => l?.category?.name)].filter(Boolean))
+            )
+          };
+        });
         partial.categories = fb.categories || [];
+        partial.brands = fb.brands || [];
       }
       if (sectionSet.has("settings")) {
         partial.schedules = normalizeServerSchedules(fb.schedules || []);
@@ -34759,9 +36187,13 @@ async function runR2AndMediaAudit(deps, options) {
       "Cloudflare R2 no est\xE1 configurado en el entorno: se auditar\xE1n archivos locales y URLs inline inv\xE1lidas sin marcar URLs remotas de R2 como faltantes."
     );
   }
-  const [stores, products, variantOptions, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] = await Promise.all([
+  const [stores, categories, products, variantOptions, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] = await Promise.all([
     deps.prisma.store.findMany({
       select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true }
+    }),
+    deps.prisma.category.findMany({
+      where: { imageUrl: { not: null } },
+      select: { id: true, imageUrl: true }
     }),
     deps.prisma.product.findMany({
       select: { id: true, images: true }
@@ -34829,6 +36261,9 @@ async function runR2AndMediaAudit(deps, options) {
     if (s.logoUrl) registerUrl("stores", s.id, "logoUrl", s.logoUrl);
     if (s.bannerUrl) registerUrl("stores", s.id, "bannerUrl", s.bannerUrl);
     if (s.mobileBannerUrl) registerUrl("stores", s.id, "mobileBannerUrl", s.mobileBannerUrl);
+  }
+  for (const cat of categories) {
+    if (cat.imageUrl) registerUrl("categories", cat.id, "imageUrl", cat.imageUrl);
   }
   for (const p of products) {
     for (const img of p.images || []) {
@@ -35194,6 +36629,17 @@ async function runR2AndMediaAudit(deps, options) {
         await deps.prisma.store.update({ where: { id: s.id }, data });
         report.summary.dbRecordsCleaned += 1;
         report.summary.dbMediaEntriesRemoved += removed;
+        touchedStores = true;
+      }
+    }
+    for (const cat of categories) {
+      if (cat.imageUrl && brokenDbUrlSetByRecord.has(`categories:${cat.id}:imageUrl`)) {
+        await deps.prisma.category.update({
+          where: { id: cat.id },
+          data: { imageUrl: null }
+        });
+        report.summary.dbRecordsCleaned += 1;
+        report.summary.dbMediaEntriesRemoved += 1;
         touchedStores = true;
       }
     }
@@ -35889,6 +37335,15 @@ async function runDatabaseOrphansAudit(deps, options) {
         ...paramArr
       );
       rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_categories pc
+         WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = pc."productId")
+            OR NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.id = pc."categoryId")
+            OR EXISTS (
+              SELECT 1 FROM public.products p WHERE p.id = pc."productId" AND ${remainingStoreCheck("p")}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.products p WHERE ${remainingStoreCheck("p")}`,
         ...paramArr
       );
@@ -36139,6 +37594,12 @@ async function runDatabaseOrphansAudit(deps, options) {
          SET "adminUserId" = NULL
          WHERE a."adminUserId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = a."adminUserId")`
       );
+      fkPointersRepaired += await tx.$executeRawUnsafe(
+        `UPDATE public.categories c
+         SET "parentId" = NULL
+         WHERE c."parentId" IS NOT NULL
+           AND (c."parentId" = c.id OR NOT EXISTS (SELECT 1 FROM public.categories p WHERE p.id = c."parentId" AND p."storeId" = c."storeId"))`
+      );
       if (cleanAuthOrphanUsers) {
         await tx.$executeRawUnsafe(
           `DO $$
@@ -36158,7 +37619,7 @@ async function runDatabaseOrphansAudit(deps, options) {
   report.executed.rowsDeleted = rowsDeleted + (cleanAuthOrphanUsers ? authOrphanCount : 0);
   report.executed.fkPointersRepaired = fkPointersRepaired;
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptProducts, keptVarOpts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] = await Promise.all([
+    const [keptStores, keptCategories, keptProducts, keptVarOpts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] = await Promise.all([
       deps.prisma.store.findMany({
         where: {
           OR: [
@@ -36168,6 +37629,10 @@ async function runDatabaseOrphansAudit(deps, options) {
           ]
         },
         select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true }
+      }),
+      deps.prisma.category.findMany({
+        where: { imageUrl: { in: candidateMediaUrls } },
+        select: { imageUrl: true }
       }),
       deps.prisma.product.findMany({
         where: { images: { hasSome: candidateMediaUrls } },
@@ -36199,6 +37664,9 @@ async function runDatabaseOrphansAudit(deps, options) {
       if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
       if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
       if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+    }
+    for (const cat of keptCategories) {
+      if (cat.imageUrl) stillReferenced.add(cat.imageUrl.trim());
     }
     for (const p of keptProducts) {
       for (const img of p.images || []) if (img) stillReferenced.add(img.trim());
@@ -39151,6 +40619,7 @@ async function findPublicAvailableStoreProductsInRepo(prisma2, storeId, productI
       isArchived: false
     },
     include: {
+      productCategories: { select: { categoryId: true } },
       variants: {
         include: {
           options: true
@@ -39167,6 +40636,7 @@ async function findStoreProductsWithVariantsByIdsInRepo(prisma2, storeId, produc
   return prisma2.product.findMany({
     where: { id: { in: productIds }, storeId },
     include: {
+      productCategories: { select: { categoryId: true } },
       variants: {
         include: {
           options: true
@@ -40494,6 +41964,7 @@ async function createFullOrder(prisma2, params) {
       evaluableItems.push({
         productId: dbProduct.id,
         categoryId: dbProduct.categoryId ?? null,
+        categoryIds: Array.isArray(dbProduct.productCategories) ? dbProduct.productCategories.map((pc) => pc.categoryId).filter(Boolean) : [],
         price: unitPrice,
         quantity: qty
       });
@@ -41115,6 +42586,7 @@ async function previewPublicStorefrontOrder(prisma2, params) {
     evaluableItems.push({
       productId: dbProduct.id,
       categoryId: dbProduct.categoryId ?? null,
+      categoryIds: Array.isArray(dbProduct.productCategories) ? dbProduct.productCategories.map((pc) => pc.categoryId).filter(Boolean) : [],
       price: unitPrice,
       quantity: qty
     });
@@ -45801,7 +47273,7 @@ ${transcript}`,
         const requestedType = String(req.body?.mediaType || "").trim().toLowerCase();
         const mime = String(file.mimetype || "application/octet-stream").split(";")[0].trim().toLowerCase();
         let storedMediaType = "document";
-        if (requestedType === "image" || mime.startsWith("image/")) {
+        if (requestedType === "image" || mime.startsWith("image/") || /\.avif$/i.test(String(file.originalname || "").trim())) {
           storedMediaType = "image";
         } else if (requestedType === "video" || mime.startsWith("video/")) {
           storedMediaType = "video";
@@ -52922,7 +54394,7 @@ import {
 
 // server/modules/media_r2/mediaR2Repo.ts
 async function findReferencedMediaUrls(prisma2, uniqueUrls) {
-  const [refStores, refProducts, refVariantOptions, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
+  const [refStores, refCategories, refBrands, refProducts, refVariantOptions, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
     prisma2.store.findMany({
       where: {
         OR: [
@@ -52932,6 +54404,14 @@ async function findReferencedMediaUrls(prisma2, uniqueUrls) {
         ]
       },
       select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true }
+    }),
+    prisma2.category.findMany({
+      where: { imageUrl: { in: uniqueUrls } },
+      select: { imageUrl: true }
+    }),
+    prisma2.brand.findMany({
+      where: { imageUrl: { in: uniqueUrls } },
+      select: { imageUrl: true }
     }),
     prisma2.product.findMany({
       where: { images: { hasSome: uniqueUrls } },
@@ -52966,6 +54446,12 @@ async function findReferencedMediaUrls(prisma2, uniqueUrls) {
     if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
     if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
     if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+  }
+  for (const c of refCategories) {
+    if (c.imageUrl) stillReferenced.add(c.imageUrl.trim());
+  }
+  for (const b of refBrands) {
+    if (b.imageUrl) stillReferenced.add(b.imageUrl.trim());
   }
   for (const p of refProducts) {
     for (const img of p.images || []) {
@@ -53096,6 +54582,16 @@ async function checkAssetOwnedByOtherUserInDb(prisma2, userId, key, dbUserId = "
     `SELECT 1 AS found FROM stores s
        WHERE ${notAuthorizedPredicate}
          AND (s."logoUrl" LIKE $2 OR s."bannerUrl" LIKE $2 OR s."mobileBannerUrl" LIKE $2)
+       UNION ALL
+       SELECT 1 AS found FROM categories c
+       JOIN stores s ON s.id = c."storeId"
+       WHERE ${notAuthorizedPredicate}
+         AND c."imageUrl" LIKE $2
+       UNION ALL
+       SELECT 1 AS found FROM brands b
+       JOIN stores s ON s.id = b."storeId"
+       WHERE ${notAuthorizedPredicate}
+         AND b."imageUrl" LIKE $2
        UNION ALL
        SELECT 1 AS found FROM products p
        JOIN stores s ON s.id = p."storeId"
@@ -53294,6 +54790,7 @@ function inferMimeFromExtension(filePathOrKey) {
   if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
   if (ext === ".png") return "image/png";
   if (ext === ".webp") return "image/webp";
+  if (ext === ".avif") return "image/avif";
   if (ext === ".gif") return "image/gif";
   if (ext === ".svg") return "image/svg+xml";
   if (ext === ".ogg") return "audio/ogg";
@@ -54361,22 +55858,82 @@ async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
   return measureDb("storefrontApiRepo.listProducts", async () => {
     const cleanSearch = (opts.search || "").trim();
     const cleanCategory = (opts.category || "").trim();
+    const [categories, brands] = await Promise.all([
+      prisma2.category.findMany({
+        where: { storeId },
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          parentId: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true,
+          imageUrl: true
+        }
+      }),
+      prisma2.brand.findMany({
+        where: { storeId, isVisible: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true,
+          imageUrl: true
+        }
+      })
+    ]);
+    let categoryFilterWhere = {};
+    if (cleanCategory) {
+      const targetLower = cleanCategory.toLowerCase();
+      const matchedRoot = categories.find(
+        (c) => c.id === cleanCategory || c.name.trim().toLowerCase() === targetLower
+      );
+      if (matchedRoot) {
+        const subtreeIds = /* @__PURE__ */ new Set([matchedRoot.id]);
+        let expanded = true;
+        while (expanded) {
+          expanded = false;
+          for (const c of categories) {
+            if (c.parentId && subtreeIds.has(c.parentId) && !subtreeIds.has(c.id)) {
+              subtreeIds.add(c.id);
+              expanded = true;
+            }
+          }
+        }
+        const idList = Array.from(subtreeIds);
+        categoryFilterWhere = {
+          OR: [
+            { categoryId: { in: idList } },
+            { productCategories: { some: { categoryId: { in: idList } } } }
+          ]
+        };
+      } else {
+        categoryFilterWhere = {
+          OR: [
+            { category: { name: { equals: cleanCategory, mode: "insensitive" } } },
+            {
+              productCategories: {
+                some: { category: { name: { equals: cleanCategory, mode: "insensitive" } } }
+              }
+            }
+          ]
+        };
+      }
+    }
     const products = await prisma2.product.findMany({
       where: {
         storeId,
         isArchived: false,
         productType: { not: "Oculto:" },
         ...opts.featuredOnly ? { isFeatured: true } : {},
-        ...cleanCategory ? {
-          category: {
-            name: { equals: cleanCategory, mode: "insensitive" }
-          }
-        } : {},
+        ...categoryFilterWhere,
         ...cleanSearch ? {
           OR: [
             { name: { contains: cleanSearch, mode: "insensitive" } },
             { description: { contains: cleanSearch, mode: "insensitive" } },
-            { sku: { contains: cleanSearch, mode: "insensitive" } }
+            { sku: { contains: cleanSearch, mode: "insensitive" } },
+            { brand: { name: { contains: cleanSearch, mode: "insensitive" } } }
           ]
         } : {}
       },
@@ -54385,6 +55942,7 @@ async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
         id: true,
         storeId: true,
         categoryId: true,
+        brandId: true,
         name: true,
         price: true,
         previousPrice: true,
@@ -54407,7 +55965,15 @@ async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
         wholesaleSumVariants: true,
         sortOrder: true,
         createdAt: true,
-        category: { select: { id: true, name: true, sortOrder: true } },
+        category: { select: { id: true, name: true, parentId: true, sortOrder: true } },
+        brand: { select: { id: true, name: true, imageUrl: true } },
+        productCategories: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            categoryId: true,
+            category: { select: { id: true, name: true, parentId: true } }
+          }
+        },
         variants: {
           orderBy: { sortOrder: "asc" },
           select: {
@@ -54445,18 +56011,7 @@ async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
         }
       }
     });
-    const categories = await prisma2.category.findMany({
-      where: { storeId },
-      orderBy: { sortOrder: "asc" },
-      select: {
-        id: true,
-        name: true,
-        sortOrder: true,
-        isVisible: true,
-        imageUrl: true
-      }
-    });
-    return { products, categories };
+    return { products, categories, brands };
   });
 }
 async function findStorefrontProductByIdInRepo(prisma2, storeId, productId) {
@@ -54473,6 +56028,7 @@ async function findStorefrontProductByIdInRepo(prisma2, storeId, productId) {
         id: true,
         storeId: true,
         categoryId: true,
+        brandId: true,
         name: true,
         price: true,
         previousPrice: true,
@@ -54495,7 +56051,15 @@ async function findStorefrontProductByIdInRepo(prisma2, storeId, productId) {
         wholesaleSumVariants: true,
         sortOrder: true,
         createdAt: true,
-        category: { select: { id: true, name: true, sortOrder: true } },
+        category: { select: { id: true, name: true, parentId: true, sortOrder: true } },
+        brand: { select: { id: true, name: true, imageUrl: true } },
+        productCategories: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            categoryId: true,
+            category: { select: { id: true, name: true, parentId: true } }
+          }
+        },
         variants: {
           orderBy: { sortOrder: "asc" },
           select: {
@@ -55937,56 +57501,101 @@ async function getPublicStoreOverviewForStorefront(prisma2, store) {
   };
 }
 async function getStorefrontCatalog(prisma2, storeId, opts) {
-  const { products, categories } = await listStorefrontProductsInRepo(prisma2, storeId, opts);
+  const { products, categories, brands } = await listStorefrontProductsInRepo(prisma2, storeId, opts);
   return {
     categories,
-    products: products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      price: Number(p.price),
-      previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
-      categoryId: p.categoryId,
-      categoryName: p.category?.name || "General",
-      images: p.images || [],
-      productType: p.productType,
-      isAvailable: p.isAvailable,
-      hasStock: p.hasStock,
-      stockQuantity: p.stockQuantity,
-      manageStock: p.manageStock,
-      isFeatured: p.isFeatured,
-      badges: p.badges || [],
-      sku: p.sku,
-      wholesaleMinQuantity: p.wholesaleMinQuantity,
-      wholesaleMinMessage: p.wholesaleMinMessage,
-      wholesaleSumVariants: p.wholesaleSumVariants,
-      wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
-        id: t.id,
-        minQuantity: t.minQuantity,
-        unitPrice: Number(t.unitPrice)
-      })),
-      variants: (p.variants || []).map((v) => ({
-        id: v.id,
-        title: v.title,
-        isRequired: v.isRequired,
-        selectionType: v.selectionType,
-        minSelections: v.minSelections,
-        maxSelections: v.maxSelections,
-        options: (v.options || []).map((o) => ({
-          id: o.id,
-          name: o.name,
-          priceDelta: Number(o.price),
-          hasStock: o.hasStock,
-          stockQuantity: o.stockQuantity,
-          imageUrl: o.imageUrl
+    brands,
+    products: products.map((p) => {
+      const pcLinks = Array.isArray(p.productCategories) ? p.productCategories : [];
+      const catObjs = /* @__PURE__ */ new Map();
+      if (p.category?.id && p.category?.name) {
+        catObjs.set(p.category.id, {
+          id: p.category.id,
+          name: p.category.name,
+          parentId: p.category.parentId ?? null
+        });
+      }
+      for (const link of pcLinks) {
+        if (link?.category?.id && link?.category?.name && !catObjs.has(link.category.id)) {
+          catObjs.set(link.category.id, {
+            id: link.category.id,
+            name: link.category.name,
+            parentId: link.category.parentId ?? null
+          });
+        }
+      }
+      const categoryIds = Array.from(catObjs.keys());
+      return {
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        price: Number(p.price),
+        previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+        categoryId: p.categoryId,
+        categoryName: p.category?.name || "General",
+        categoryIds,
+        categories: Array.from(catObjs.values()),
+        brandId: p.brandId ?? null,
+        brandName: p.brand?.name || null,
+        brand: p.brand ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null } : null,
+        images: p.images || [],
+        productType: p.productType,
+        isAvailable: p.isAvailable,
+        hasStock: p.hasStock,
+        stockQuantity: p.stockQuantity,
+        manageStock: p.manageStock,
+        isFeatured: p.isFeatured,
+        badges: p.badges || [],
+        sku: p.sku,
+        wholesaleMinQuantity: p.wholesaleMinQuantity,
+        wholesaleMinMessage: p.wholesaleMinMessage,
+        wholesaleSumVariants: p.wholesaleSumVariants,
+        wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+          id: t.id,
+          minQuantity: t.minQuantity,
+          unitPrice: Number(t.unitPrice)
+        })),
+        variants: (p.variants || []).map((v) => ({
+          id: v.id,
+          title: v.title,
+          isRequired: v.isRequired,
+          selectionType: v.selectionType,
+          minSelections: v.minSelections,
+          maxSelections: v.maxSelections,
+          options: (v.options || []).map((o) => ({
+            id: o.id,
+            name: o.name,
+            priceDelta: Number(o.price),
+            hasStock: o.hasStock,
+            stockQuantity: o.stockQuantity,
+            imageUrl: o.imageUrl
+          }))
         }))
-      }))
-    }))
+      };
+    })
   };
 }
 async function getStorefrontProductDetail(prisma2, storeId, productId) {
   const p = await findStorefrontProductByIdInRepo(prisma2, storeId, productId);
   if (!p) return null;
+  const pcLinks = Array.isArray(p.productCategories) ? p.productCategories : [];
+  const catObjs = /* @__PURE__ */ new Map();
+  if (p.category?.id && p.category?.name) {
+    catObjs.set(p.category.id, {
+      id: p.category.id,
+      name: p.category.name,
+      parentId: p.category.parentId ?? null
+    });
+  }
+  for (const link of pcLinks) {
+    if (link?.category?.id && link?.category?.name && !catObjs.has(link.category.id)) {
+      catObjs.set(link.category.id, {
+        id: link.category.id,
+        name: link.category.name,
+        parentId: link.category.parentId ?? null
+      });
+    }
+  }
   return {
     id: p.id,
     name: p.name,
@@ -55995,6 +57604,11 @@ async function getStorefrontProductDetail(prisma2, storeId, productId) {
     previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
     categoryId: p.categoryId,
     categoryName: p.category?.name || "General",
+    categoryIds: Array.from(catObjs.keys()),
+    categories: Array.from(catObjs.values()),
+    brandId: p.brandId ?? null,
+    brandName: p.brand?.name || null,
+    brand: p.brand ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null } : null,
     images: p.images || [],
     productType: p.productType,
     isAvailable: p.isAvailable,
@@ -62371,9 +63985,87 @@ function normalizeDatabaseUrlForPool(rawUrl) {
     return rawUrl;
   }
 }
+function probeTcpReachable(host, port2, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const socket = net.connect({ host, port: port2, timeout: timeoutMs }, () => {
+      socket.destroy();
+      finish(true);
+    });
+    socket.on("error", () => {
+      socket.destroy();
+      finish(false);
+    });
+    socket.on("timeout", () => {
+      socket.destroy();
+      finish(false);
+    });
+  });
+}
+function deriveSupabaseDirectUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!/\.pooler\.supabase\.com$/i.test(parsed.hostname)) return null;
+    const decodedUser = decodeURIComponent(parsed.username || "");
+    const match = decodedUser.match(/^([^.]+)\.([a-z0-9]{10,})$/i);
+    if (!match) return null;
+    const [, baseUser, projectRef] = match;
+    const direct = new URL(parsed.toString());
+    direct.username = baseUser;
+    direct.hostname = `db.${projectRef}.supabase.co`;
+    direct.port = "5432";
+    direct.searchParams.delete("pgbouncer");
+    return normalizeDatabaseUrlForPool(direct.toString());
+  } catch {
+    return null;
+  }
+}
+async function resolveReachableDatabaseUrl(rawUrl, rawDirectUrl2) {
+  const primary = normalizeDatabaseUrlForPool(rawUrl);
+  try {
+    const parsedPrimary = new URL(primary);
+    const primaryPort = Number(parsedPrimary.port || "5432");
+    if (await probeTcpReachable(parsedPrimary.hostname, primaryPort, 1500)) {
+      return primary;
+    }
+    const candidates = [];
+    const trimmedDirect = String(rawDirectUrl2 || "").trim();
+    if (trimmedDirect) {
+      candidates.push(normalizeDatabaseUrlForPool(trimmedDirect));
+    }
+    const derivedDirect = deriveSupabaseDirectUrl(primary);
+    if (derivedDirect && !candidates.includes(derivedDirect)) {
+      candidates.push(derivedDirect);
+    }
+    for (const candidate of candidates) {
+      try {
+        const parsedCand = new URL(candidate);
+        const candPort = Number(parsedCand.port || "5432");
+        if (parsedCand.hostname === parsedPrimary.hostname && candPort === primaryPort) {
+          continue;
+        }
+        if (await probeTcpReachable(parsedCand.hostname, candPort, 1500)) {
+          console.warn(
+            `[DB] Host ${parsedPrimary.hostname}:${primaryPort} no responde; usando conexi\xF3n directa ${parsedCand.hostname}:${candPort}.`
+          );
+          return candidate;
+        }
+      } catch {
+      }
+    }
+  } catch {
+  }
+  return primary;
+}
 var isProductionEnv = process.env.NODE_ENV === "production";
 var rawDatabaseUrl = String(process.env.DATABASE_URL || "").trim();
-var normalizedDatabaseUrl = rawDatabaseUrl ? normalizeDatabaseUrlForPool(rawDatabaseUrl) : "";
+var rawDirectUrl = String(process.env.DIRECT_URL || "").trim();
+var normalizedDatabaseUrl = rawDatabaseUrl ? await resolveReachableDatabaseUrl(rawDatabaseUrl, rawDirectUrl) : "";
 if (normalizedDatabaseUrl) {
   process.env.DATABASE_URL = normalizedDatabaseUrl;
 }

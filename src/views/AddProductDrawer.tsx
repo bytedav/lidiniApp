@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Product, ProductVariant, ProductWholesaleTier, StoreCategoryItem } from '../types';
+import { Product, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
   IoCloseOutline,
@@ -96,6 +96,11 @@ interface AddProductDrawerProps {
     parentId?: string | null;
     imageUrl?: string | null;
   }) => Promise<{ success: boolean; category?: StoreCategoryItem | null; error?: string } | void>;
+  brandsFull?: StoreBrandItem[];
+  onCreateBrand?: (params: {
+    name: string;
+    imageUrl?: string | null;
+  }) => Promise<{ success: boolean; brand?: StoreBrandItem | null; error?: string } | void>;
   initialProduct?: Product | null;
   isDuplicating?: boolean;
   isLimitReached?: boolean;
@@ -114,6 +119,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   existingCategories = [],
   categoriesFull = [],
   onCreateCategory,
+  brandsFull = [],
+  onCreateBrand,
   initialProduct,
   isDuplicating = false,
   isLimitReached = false,
@@ -156,6 +163,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     return out;
   });
   const [createdInlineCategories, setCreatedInlineCategories] = useState<string[]>([]);
+  const [brandName, setBrandName] = useState<string>(initialProduct?.brand || '');
+  const [brandId, setBrandId] = useState<string | null>(initialProduct?.brandId || null);
+  const [createdInlineBrands, setCreatedInlineBrands] = useState<StoreBrandItem[]>([]);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
   const [stockQuantity, setStockQuantity] = useState('');
@@ -210,6 +220,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const categoryComboboxRef = useRef<HTMLDivElement>(null);
   const categoryInputRef = useRef<HTMLInputElement>(null);
 
+  // Inline Marca combobox state
+  const [isBrandMenuOpen, setIsBrandMenuOpen] = useState(false);
+  const [brandSearchQuery, setBrandSearchQuery] = useState('');
+  const brandComboboxRef = useRef<HTMLDivElement>(null);
+  const brandInputRef = useRef<HTMLInputElement>(null);
+
   // Más opciones modal/bottom-sheet state
   const [showMoreOptionsModal, setShowMoreOptionsModal] = useState(false);
   const [moreOptionsPage, setMoreOptionsPage] = useState<MoreOptionsPage>('menu');
@@ -261,6 +277,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setMoreOptionsPage('menu');
     setIsCategoryMenuOpen(false);
     setCategorySearchQuery('');
+    setIsBrandMenuOpen(false);
+    setBrandSearchQuery('');
+    setCreatedInlineBrands([]);
     setActivePreviewIdx(0);
     pendingUploadedImagesRef.current.clear();
 
@@ -292,6 +311,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setSelectedCategories(initCats);
       setCategory(initCats[0] || '');
       setCreatedInlineCategories([]);
+      const initBrandName = (initialProduct.brand || '').trim();
+      setBrandName(initBrandName);
+      setBrandId(initialProduct.brandId || null);
       setIsAvailable(
         initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:')
       );
@@ -412,6 +434,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setSelectedCategories(defaultNewCat);
       setCategory(defaultNewCat[0] || '');
       setCreatedInlineCategories([]);
+      setBrandName('');
+      setBrandId(null);
       setIsAvailable('Disponible:');
       setHasStock(false);
       setStockQuantity('');
@@ -463,6 +487,20 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isCategoryMenuOpen]);
+
+  useEffect(() => {
+    if (!isBrandMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        brandComboboxRef.current &&
+        !brandComboboxRef.current.contains(event.target as Node)
+      ) {
+        setIsBrandMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isBrandMenuOpen]);
 
   type CategoryOptionNode = {
     id: string;
@@ -629,6 +667,121 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const raf = window.requestAnimationFrame(() => categoryOptionsVirtualizer.measure());
     return () => window.cancelAnimationFrame(raf);
   }, [shouldVirtualizeCategories, filteredCategoryOptions.length, categoryOptionsVirtualizer]);
+
+  const brandOptions = useMemo<StoreBrandItem[]>(() => {
+    const byLower = new Map<string, StoreBrandItem>();
+    const items: StoreBrandItem[] = [];
+    const appendBrand = (b: Partial<StoreBrandItem> | null | undefined, idx: number) => {
+      const cleanName = (b?.name || '').trim();
+      if (!cleanName) return;
+      const low = cleanName.toLowerCase();
+      if (byLower.has(low)) {
+        const existing = byLower.get(low)!;
+        if (existing.id.startsWith('brand_name_') && b?.id && !String(b.id).startsWith('brand_name_')) {
+          existing.id = String(b.id);
+        }
+        if (!existing.imageUrl && b?.imageUrl) {
+          existing.imageUrl = b.imageUrl;
+        }
+        return;
+      }
+      const normalized: StoreBrandItem = {
+        id: String(b?.id || `brand_${idx}`),
+        name: cleanName,
+        sortOrder: typeof b?.sortOrder === 'number' ? b.sortOrder : idx,
+        isVisible: b?.isVisible !== false,
+        imageUrl: b?.imageUrl || null,
+      };
+      byLower.set(low, normalized);
+      items.push(normalized);
+    };
+
+    (brandsFull || []).forEach((b, idx) => appendBrand(b, idx));
+    createdInlineBrands.forEach((b, idx) => appendBrand(b, items.length + idx));
+    if (brandName.trim()) {
+      appendBrand(
+        {
+          id: brandId || `brand_name_${brandName.trim().toLowerCase()}`,
+          name: brandName.trim(),
+          sortOrder: items.length,
+          isVisible: true,
+          imageUrl: null,
+        },
+        items.length
+      );
+    }
+
+    items.sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })
+    );
+    return items;
+  }, [brandsFull, createdInlineBrands, brandName, brandId]);
+
+  const trimmedBrandQuery = brandSearchQuery.trim();
+  const hasExactSavedBrand = brandOptions.some(
+    (b) => b.name.toLowerCase() === trimmedBrandQuery.toLowerCase()
+  );
+  const filteredBrandOptions = useMemo(() => {
+    const q = trimmedBrandQuery.toLowerCase();
+    if (!q) return brandOptions;
+    return brandOptions.filter((b) => b.name.toLowerCase().includes(q));
+  }, [brandOptions, trimmedBrandQuery]);
+
+  const handleSelectBrandOption = (opt: StoreBrandItem) => {
+    setBrandName(opt.name);
+    setBrandId(opt.id && !opt.id.startsWith('brand_name_') ? opt.id : null);
+    setBrandSearchQuery('');
+    setIsBrandMenuOpen(false);
+    setIsDirty(true);
+  };
+
+  const handleClearBrand = () => {
+    setBrandName('');
+    setBrandId(null);
+    setIsDirty(true);
+  };
+
+  const handleInlineCreateBrand = async (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    const existing = brandOptions.find((b) => b.name.toLowerCase() === low);
+    if (existing) {
+      handleSelectBrandOption(existing);
+      return;
+    }
+
+    const tempBrand: StoreBrandItem = {
+      id: `brand_name_${low}`,
+      name: clean,
+      sortOrder: brandOptions.length,
+      isVisible: true,
+      imageUrl: null,
+    };
+    setCreatedInlineBrands((prev) =>
+      prev.some((b) => b.name.toLowerCase() === low) ? prev : [...prev, tempBrand]
+    );
+    setBrandName(clean);
+    setBrandId(null);
+    setBrandSearchQuery('');
+    setIsBrandMenuOpen(false);
+    setIsDirty(true);
+
+    if (onCreateBrand) {
+      const res = await onCreateBrand({ name: clean });
+      if (res?.success && res.brand) {
+        const persisted = res.brand;
+        setCreatedInlineBrands((prev) => {
+          const rest = prev.filter((b) => b.name.toLowerCase() !== persisted.name.toLowerCase());
+          return [...rest, persisted];
+        });
+        setBrandName((curr) =>
+          curr.trim().toLowerCase() === persisted.name.toLowerCase() ? persisted.name : curr
+        );
+        setBrandId((currId) => currId || persisted.id);
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -1074,6 +1227,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       .map((nameItem) => catIdByLower.get(nameItem.toLowerCase()))
       .filter((id): id is string => Boolean(id));
 
+    const cleanBrandName = brandName.trim();
+    const matchedBrandOpt = cleanBrandName
+      ? brandOptions.find((b) => b.name.toLowerCase() === cleanBrandName.toLowerCase())
+      : undefined;
+    const resolvedBrandId = cleanBrandName
+      ? (brandId && !brandId.startsWith('brand_name_')
+          ? brandId
+          : matchedBrandOpt?.id && !matchedBrandOpt.id.startsWith('brand_name_')
+            ? matchedBrandOpt.id
+            : null)
+      : null;
+
     const newProduct: Product = {
       id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
       name: name.trim() || 'Nuevo Producto',
@@ -1088,6 +1253,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       categoryId: resolvedCategoryIds[0] || null,
       categoryIds: resolvedCategoryIds,
       categories: finalSelectedCats,
+      brand: cleanBrandName || '',
+      brandId: resolvedBrandId,
       description,
       imageUrl: cleanImgs[0] || '',
       images: cleanImgs,
@@ -1937,6 +2104,167 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500">
                           Toca cualquier etiqueta seleccionada para marcarla como principal.
                         </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* 4b. Marca (opcional, selección única o creación rápida por nombre) */}
+                <div ref={brandComboboxRef} className="relative">
+                  <div
+                    onClick={() => {
+                      if (!readOnly) {
+                        setIsBrandMenuOpen(true);
+                        brandInputRef.current?.focus();
+                      }
+                    }}
+                    className={`flex flex-wrap items-center gap-1.5 bg-white rounded-xl border px-3 py-2 min-h-[42px] transition-all cursor-text ${
+                      isBrandMenuOpen
+                        ? 'border-[#1b4d3e] ring-2 ring-[#1b4d3e]/10'
+                        : 'border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10'
+                    }`}
+                  >
+                    {brandName.trim() && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium border max-w-full bg-[#ecfdf5] text-[#164e43] border-[#1b4d3e]/25">
+                        <span className="truncate max-w-[180px]">{brandName.trim()}</span>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleClearBrand();
+                            }}
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                            aria-label={`Quitar marca ${brandName.trim()}`}
+                          >
+                            <IoCloseOutline className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </span>
+                    )}
+
+                    <div className="flex items-center gap-1 flex-1 min-w-[140px]">
+                      <Input
+                        ref={brandInputRef}
+                        type="text"
+                        value={brandSearchQuery}
+                        disabled={readOnly}
+                        onFocus={() => {
+                          if (!readOnly) setIsBrandMenuOpen(true);
+                        }}
+                        onChange={(e) => {
+                          if (readOnly) return;
+                          setBrandSearchQuery(e.target.value);
+                          setIsBrandMenuOpen(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            if (trimmedBrandQuery && !hasExactSavedBrand) {
+                              e.preventDefault();
+                              void handleInlineCreateBrand(trimmedBrandQuery);
+                            } else if (trimmedBrandQuery && hasExactSavedBrand) {
+                              e.preventDefault();
+                              const exact = brandOptions.find(
+                                (b) => b.name.toLowerCase() === trimmedBrandQuery.toLowerCase()
+                              );
+                              if (exact) handleSelectBrandOption(exact);
+                            } else if (isBrandMenuOpen) {
+                              e.preventDefault();
+                              setIsBrandMenuOpen(false);
+                            }
+                          } else if (
+                            e.key === 'Backspace' &&
+                            !brandSearchQuery &&
+                            brandName.trim() &&
+                            !readOnly
+                          ) {
+                            handleClearBrand();
+                          } else if (e.key === 'Escape') {
+                            setIsBrandMenuOpen(false);
+                          }
+                        }}
+                        placeholder={
+                          brandName.trim()
+                            ? 'Cambiar marca...'
+                            : 'Marca (opcional, elige o escribe para crear)'
+                        }
+                        aria-label="Marca del producto"
+                        className="w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0.5 py-0.5 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
+                      />
+
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsBrandMenuOpen((prev) => !prev);
+                          }}
+                          className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+                          title="Ver marcas"
+                          aria-label="Ver marcas"
+                        >
+                          <IoChevronDownOutline
+                            className={`w-4 h-4 transition-transform ${
+                              isBrandMenuOpen ? 'rotate-180 text-[#1b4d3e]' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isBrandMenuOpen && !readOnly && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden animate-fade-in">
+                      {trimmedBrandQuery && !hasExactSavedBrand && (
+                        <button
+                          type="button"
+                          onClick={() => void handleInlineCreateBrand(trimmedBrandQuery)}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[#1b4d3e] bg-[#ecfdf5]/70 hover:bg-[#ecfdf5] border-b border-slate-100 text-left cursor-pointer transition-colors"
+                        >
+                          <IoAddOutline className="w-4 h-4 shrink-0" />
+                          <span className="truncate">Crear marca “{trimmedBrandQuery}”</span>
+                        </button>
+                      )}
+
+                      {filteredBrandOptions.length > 0 ? (
+                        <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                          {filteredBrandOptions.map((brandOpt) => {
+                            const selected =
+                              brandName.trim().toLowerCase() === brandOpt.name.toLowerCase();
+                            return (
+                              <button
+                                key={brandOpt.id}
+                                type="button"
+                                onClick={() => handleSelectBrandOption(brandOpt)}
+                                className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'bg-[#ecfdf5]/70 text-[#1b4d3e] font-semibold'
+                                    : 'hover:bg-slate-50 text-slate-700'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  {brandOpt.imageUrl && (
+                                    <img
+                                      src={brandOpt.imageUrl}
+                                      alt={brandOpt.name}
+                                      className="w-5 h-5 rounded object-cover border border-slate-200 shrink-0"
+                                    />
+                                  )}
+                                  <span className="truncate">{brandOpt.name}</span>
+                                </span>
+                                {selected && (
+                                  <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        !trimmedBrandQuery && (
+                          <div className="px-3 py-2.5 text-xs text-slate-500">
+                            Aún no tienes marcas. Escribe arriba el nombre para crear la primera.
+                          </div>
+                        )
                       )}
                     </div>
                   )}

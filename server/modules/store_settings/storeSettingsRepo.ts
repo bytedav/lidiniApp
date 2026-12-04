@@ -99,6 +99,8 @@ const STORE_CATALOG_SQL = `
           JOIN categories cat2 ON cat2.id = pc."categoryId"
           WHERE pc."productId" = pr.id
         ), '[]'::json),
+        'brandId', pr."brandId",
+        'brandName', br.name,
         'name', pr.name,
         'price', pr.price,
         'categoryName', COALESCE(cat.name, 'General'),
@@ -153,9 +155,11 @@ const STORE_CATALOG_SQL = `
     )
     FROM products pr
     LEFT JOIN categories cat ON cat.id = pr."categoryId"
+    LEFT JOIN brands br ON br.id = pr."brandId"
     WHERE pr."storeId" = s.id
   ), '[]'::json) AS products,
-  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories
+  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories,
+  COALESCE((SELECT json_agg(row_to_json(b) ORDER BY b."sortOrder" ASC, b.name ASC) FROM brands b WHERE b."storeId" = s.id), '[]'::json) AS brands
 `;
 
 const STORE_SCHEDULES_SQL = `
@@ -654,6 +658,8 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
             JOIN categories cat2 ON cat2.id = pc."categoryId"
             WHERE pc."productId" = pr.id
           ), '[]'::json),
+          'brandId', pr."brandId",
+          'brandName', br.name,
           'name', pr.name,
           'price', pr.price,
           'categoryName', COALESCE(cat.name, 'General'),
@@ -708,6 +714,7 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
       )
       FROM products pr
       LEFT JOIN categories cat ON cat.id = pr."categoryId"
+      LEFT JOIN brands br ON br.id = pr."brandId"
       WHERE pr."storeId" = s.id
     ), '[]'::json)
   END AS products,
@@ -715,6 +722,10 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
     WHEN s."isDisabled" THEN '[]'::json
     ELSE COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json)
   END AS categories,
+  CASE
+    WHEN s."isDisabled" THEN '[]'::json
+    ELSE COALESCE((SELECT json_agg(row_to_json(b) ORDER BY b."sortOrder" ASC, b.name ASC) FROM brands b WHERE b."storeId" = s.id), '[]'::json)
+  END AS brands,
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -1085,6 +1096,7 @@ export async function findPublicStorefrontBySlugPrismaFallback(
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {
           category: { select: { name: true } },
+          brand: { select: { id: true, name: true, imageUrl: true } },
           productCategories: {
             orderBy: { sortOrder: 'asc' },
             include: { category: { select: { id: true, name: true, parentId: true } } },
@@ -1099,6 +1111,7 @@ export async function findPublicStorefrontBySlugPrismaFallback(
         },
       },
       categories: { orderBy: { sortOrder: 'asc' } },
+      brands: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
       schedules: { include: { ranges: true } },
       promotions: {
         where: { isActive: true },
@@ -1152,6 +1165,7 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {
           category: { select: { name: true } },
+          brand: { select: { id: true, name: true, imageUrl: true } },
           productCategories: {
             orderBy: { sortOrder: 'asc' },
             include: { category: { select: { id: true, name: true, parentId: true } } },
@@ -1166,6 +1180,7 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
         },
       },
       categories: { orderBy: { sortOrder: 'asc' } },
+      brands: { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },
       schedules: { include: { ranges: true } },
       promotions: {
         orderBy: { createdAt: 'desc' },
@@ -1303,6 +1318,7 @@ export async function findStoreSectionsBySlugPrismaFallback(
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
         category: { select: { name: true } },
+        brand: { select: { id: true, name: true, imageUrl: true } },
         productCategories: {
           orderBy: { sortOrder: 'asc' },
           include: { category: { select: { id: true, name: true, parentId: true } } },
@@ -1317,6 +1333,7 @@ export async function findStoreSectionsBySlugPrismaFallback(
       },
     };
     include.categories = { orderBy: { sortOrder: 'asc' } };
+    include.brands = { orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] };
   }
   if (set.has('settings')) {
     include.schedules = { include: { ranges: true } };

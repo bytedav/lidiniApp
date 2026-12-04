@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { flexRender, useTable } from '@tanstack/react-table';
 import { useVirtualizer, useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { Product, ProductWholesaleTier, StoreCategoryItem } from '../types';
+import { Product, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
 import { buildStorePublicChildUrl } from '@/lib/reserved';
@@ -230,6 +230,7 @@ const matchesProductSearch = (product: Product, rawQuery: string): boolean => {
       product.description || '',
       product.category || '',
       ...(Array.isArray(product.categories) ? product.categories : []),
+      product.brand || '',
       product.baseProduct || '',
       ...variantTexts,
     ].join(' ')
@@ -263,6 +264,21 @@ interface ProductsViewProps {
     categoryId?: string | null;
     name: string;
   }) => Promise<{ success: boolean; error?: string } | void>;
+  brandsFull?: StoreBrandItem[];
+  onCreateBrand?: (params: {
+    name: string;
+    imageUrl?: string | null;
+  }) => Promise<{ success: boolean; brand?: StoreBrandItem | null; error?: string } | void>;
+  onUpdateBrand?: (params: {
+    brandId?: string | null;
+    oldName: string;
+    newName: string;
+    imageUrl?: string | null;
+  }) => Promise<{ success: boolean; error?: string } | void>;
+  onDeleteBrand?: (params: {
+    brandId?: string | null;
+    name: string;
+  }) => Promise<{ success: boolean; error?: string } | void>;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
   onSaveCatalogOrder?: (categories: string[], products: Product[]) => Promise<void> | void;
@@ -286,6 +302,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onUpdateCategory,
   onCreateCategory,
   onDeleteCategory,
+  brandsFull,
+  onCreateBrand,
+  onUpdateBrand,
+  onDeleteBrand,
   onRenameCategory: _onRenameCategory,
   onAddCategory,
   onSaveCatalogOrder,
@@ -368,6 +388,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [collapsedCategoryKeys, setCollapsedCategoryKeys] = useState<Set<string>>(() => new Set());
   const [showEditCategoriesModal, setShowEditCategoriesModal] = useState(false);
   const [editCategoriesSearch, setEditCategoriesSearch] = useState('');
+  const [brandModalMode, setBrandModalMode] = useState<'edit' | 'create' | null>(null);
+  const [renameBrandTarget, setRenameBrandTarget] = useState<string | null>(null);
+  const [editingBrandId, setEditingBrandId] = useState<string | null>(null);
+  const [newBrandName, setNewBrandName] = useState('');
+  const [editingBrandImageUrl, setEditingBrandImageUrl] = useState<string | null>(null);
+  const [isUploadingBrandImage, setIsUploadingBrandImage] = useState(false);
+  const [isSavingBrandEdit, setIsSavingBrandEdit] = useState(false);
+  const [brandImageError, setBrandImageError] = useState<string | null>(null);
+  const brandImageInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingBrandUploadedUrlsRef = useRef<string[]>([]);
+  const [brandToDelete, setBrandToDelete] = useState<StoreBrandItem | null>(null);
+  const [isDeletingBrand, setIsDeletingBrand] = useState(false);
+  const [showEditBrandsModal, setShowEditBrandsModal] = useState(false);
+  const [editBrandsSearch, setEditBrandsSearch] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
   const [isSavingMassPrices, setIsSavingMassPrices] = useState(false);
@@ -781,6 +815,89 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
     return visibleRows;
   }, [categoryTreeData, normalizedCatQuery, categoryMetaById, collapsedCategoryKeys]);
+
+  // Lista unificada de marcas de la tienda (conservando marcas sin productos aún y logos)
+  const normalizedBrandItems = useMemo<StoreBrandItem[]>(() => {
+    const byLower = new Map<string, StoreBrandItem>();
+    const ordered: StoreBrandItem[] = [];
+    (brandsFull || []).forEach((item, idx) => {
+      const cleanName = (item?.name || '').trim();
+      if (!cleanName) return;
+      const low = cleanName.toLowerCase();
+      if (byLower.has(low)) return;
+      const normalized: StoreBrandItem = {
+        id: String(item.id || `brand_${idx}`),
+        name: cleanName,
+        sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : idx,
+        isVisible: item.isVisible !== false,
+        imageUrl: item.imageUrl || null,
+      };
+      byLower.set(low, normalized);
+      ordered.push(normalized);
+    });
+
+    products.forEach((p) => {
+      const clean = (p.brand || '').trim();
+      if (!clean) return;
+      const low = clean.toLowerCase();
+      if (byLower.has(low)) return;
+      const item: StoreBrandItem = {
+        id: `brand_name_${low}`,
+        name: clean,
+        sortOrder: ordered.length,
+        isVisible: true,
+        imageUrl: null,
+      };
+      byLower.set(low, item);
+      ordered.push(item);
+    });
+
+    ordered.sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })
+    );
+    return ordered;
+  }, [brandsFull, products]);
+
+  const brandMetaById = useMemo(() => {
+    const map = new Map<string, StoreBrandItem>();
+    for (const item of normalizedBrandItems) {
+      if (item.id) map.set(item.id, item);
+    }
+    return map;
+  }, [normalizedBrandItems]);
+
+  const brandMetaByLower = useMemo(() => {
+    const map = new Map<string, StoreBrandItem>();
+    for (const item of normalizedBrandItems) {
+      const key = item.name.trim().toLowerCase();
+      if (key && !map.has(key)) {
+        map.set(key, item);
+      }
+    }
+    return map;
+  }, [normalizedBrandItems]);
+
+  const brandProductCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      const clean = (p.brand || '').trim().toLowerCase();
+      const matched =
+        (p.brandId ? brandMetaById.get(p.brandId) : undefined) ||
+        (clean ? brandMetaByLower.get(clean) : undefined);
+      if (matched) {
+        counts.set(matched.id, (counts.get(matched.id) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [products, brandMetaById, brandMetaByLower]);
+
+  const normalizedBrandQuery = normalizeSearchText(editBrandsSearch);
+  const filteredEditBrands = useMemo(() => {
+    if (!normalizedBrandQuery) return normalizedBrandItems;
+    return normalizedBrandItems.filter((b) =>
+      normalizeSearchText(b.name).includes(normalizedBrandQuery)
+    );
+  }, [normalizedBrandItems, normalizedBrandQuery]);
 
   const copyTextToClipboard = async (text: string) => {
     try {
@@ -2023,6 +2140,218 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       notifyAction('Categoría eliminada', 'success');
     } finally {
       setIsDeletingCategory(false);
+    }
+  };
+
+  const openCreateBrandModal = () => {
+    setBrandModalMode('create');
+    setRenameBrandTarget(null);
+    setEditingBrandId(null);
+    setNewBrandName('');
+    setEditingBrandImageUrl(null);
+    setBrandImageError(null);
+    pendingBrandUploadedUrlsRef.current = [];
+  };
+
+  const openEditBrandModal = (brandInput: string | StoreBrandItem) => {
+    const brandName = typeof brandInput === 'string' ? brandInput : brandInput.name;
+    const meta =
+      typeof brandInput === 'string'
+        ? brandMetaByLower.get(brandName.trim().toLowerCase())
+        : brandInput;
+    setBrandModalMode('edit');
+    setRenameBrandTarget(brandName);
+    setEditingBrandId(meta?.id || null);
+    setNewBrandName(brandName);
+    setEditingBrandImageUrl(meta?.imageUrl || null);
+    setBrandImageError(null);
+    pendingBrandUploadedUrlsRef.current = [];
+  };
+
+  const handleCloseEditBrandModal = () => {
+    if (isSavingBrandEdit || isUploadingBrandImage) return;
+    const toCleanup = pendingBrandUploadedUrlsRef.current.filter(Boolean);
+    pendingBrandUploadedUrlsRef.current = [];
+    for (const url of toCleanup) {
+      void deleteImageFromR2(url);
+    }
+    setBrandModalMode(null);
+    setRenameBrandTarget(null);
+    setEditingBrandId(null);
+    setNewBrandName('');
+    setEditingBrandImageUrl(null);
+    setBrandImageError(null);
+  };
+
+  const handleBrandImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const lowerName = (file.name || '').toLowerCase();
+    const hasAllowedExt = /\.(png|jpe?g|webp|avif)$/i.test(lowerName);
+    const hasAllowedMime = /^image\/(png|jpe?g|webp|avif)$/i.test(file.type || '');
+    if (!hasAllowedMime && !hasAllowedExt) {
+      setBrandImageError('Formato no soportado. Usa PNG, JPG, WEBP o AVIF.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setBrandImageError('La imagen no puede superar los 5 MB.');
+      return;
+    }
+
+    setBrandImageError(null);
+    setIsUploadingBrandImage(true);
+    try {
+      const res = await uploadImageToR2(file, 'catalog');
+      if (!res.success || !res.url) {
+        setBrandImageError(res.error || 'No se pudo subir la imagen de la marca.');
+        return;
+      }
+      const prevPending = editingBrandImageUrl;
+      if (
+        prevPending &&
+        prevPending !== res.url &&
+        pendingBrandUploadedUrlsRef.current.includes(prevPending)
+      ) {
+        pendingBrandUploadedUrlsRef.current = pendingBrandUploadedUrlsRef.current.filter(
+          (u) => u !== prevPending
+        );
+        void deleteImageFromR2(prevPending);
+      }
+      pendingBrandUploadedUrlsRef.current.push(res.url);
+      setEditingBrandImageUrl(res.url);
+    } catch (err: any) {
+      setBrandImageError(err?.message || 'Error al subir la imagen.');
+    } finally {
+      setIsUploadingBrandImage(false);
+    }
+  };
+
+  const handleRemoveEditingBrandImage = () => {
+    if (isUploadingBrandImage || isSavingBrandEdit) return;
+    const currentUrl = editingBrandImageUrl;
+    if (currentUrl && pendingBrandUploadedUrlsRef.current.includes(currentUrl)) {
+      pendingBrandUploadedUrlsRef.current = pendingBrandUploadedUrlsRef.current.filter(
+        (u) => u !== currentUrl
+      );
+      void deleteImageFromR2(currentUrl);
+    }
+    setEditingBrandImageUrl(null);
+    setBrandImageError(null);
+  };
+
+  const handleConfirmBrandSave = async () => {
+    if (!canManageCatalog || !brandModalMode || !newBrandName.trim()) return;
+    if (isUploadingBrandImage || isSavingBrandEdit) return;
+
+    const cleanNewName = newBrandName.trim();
+    const nextImageUrl = editingBrandImageUrl || null;
+
+    if (brandModalMode === 'create') {
+      if (brandMetaByLower.has(cleanNewName.toLowerCase())) {
+        setBrandImageError('Ya existe una marca con ese nombre en tu tienda.');
+        return;
+      }
+      if (onCreateBrand) {
+        setIsSavingBrandEdit(true);
+        setBrandImageError(null);
+        try {
+          const res = await onCreateBrand({
+            name: cleanNewName,
+            imageUrl: nextImageUrl,
+          });
+          if (res && res.success === false) {
+            setBrandImageError(res.error || 'No se pudo crear la marca.');
+            return;
+          }
+          pendingBrandUploadedUrlsRef.current = [];
+          setBrandModalMode(null);
+          setRenameBrandTarget(null);
+          setEditingBrandId(null);
+          setNewBrandName('');
+          setEditingBrandImageUrl(null);
+          setBrandImageError(null);
+          notifyAction('Marca creada', 'success');
+        } finally {
+          setIsSavingBrandEdit(false);
+        }
+      }
+      return;
+    }
+
+    if (!renameBrandTarget) return;
+    const cleanOldName = renameBrandTarget.trim();
+    const targetLower = cleanOldName.toLowerCase();
+    const existingMeta =
+      (editingBrandId ? brandMetaById.get(editingBrandId) : undefined) ||
+      brandMetaByLower.get(targetLower);
+    const savedImageUrl = existingMeta?.imageUrl || null;
+
+    if (cleanNewName === cleanOldName && nextImageUrl === savedImageUrl) {
+      pendingBrandUploadedUrlsRef.current = [];
+      setBrandModalMode(null);
+      setRenameBrandTarget(null);
+      setEditingBrandId(null);
+      setNewBrandName('');
+      setEditingBrandImageUrl(null);
+      setBrandImageError(null);
+      return;
+    }
+
+    if (onUpdateBrand) {
+      setIsSavingBrandEdit(true);
+      setBrandImageError(null);
+      try {
+        const effectiveBrandId =
+          existingMeta?.id && !existingMeta.id.startsWith('brand_name_') ? existingMeta.id : null;
+        const res = await onUpdateBrand({
+          brandId: effectiveBrandId,
+          oldName: cleanOldName,
+          newName: cleanNewName,
+          imageUrl: nextImageUrl,
+        });
+        if (res && res.success === false) {
+          setBrandImageError(res.error || 'No se pudo actualizar la marca.');
+          return;
+        }
+        const leftoverUrls = pendingBrandUploadedUrlsRef.current.filter(
+          (url) => url && url !== nextImageUrl
+        );
+        pendingBrandUploadedUrlsRef.current = [];
+        for (const url of leftoverUrls) {
+          void deleteImageFromR2(url);
+        }
+        setBrandModalMode(null);
+        setRenameBrandTarget(null);
+        setEditingBrandId(null);
+        setNewBrandName('');
+        setEditingBrandImageUrl(null);
+        setBrandImageError(null);
+        notifyAction('Marca actualizada', 'success');
+      } finally {
+        setIsSavingBrandEdit(false);
+      }
+    }
+  };
+
+  const handleConfirmDeleteBrand = async () => {
+    if (!brandToDelete || isDeletingBrand || !onDeleteBrand) return;
+    const target = brandToDelete;
+    setIsDeletingBrand(true);
+    try {
+      const res = await onDeleteBrand({
+        brandId: target.id && !target.id.startsWith('brand_name_') ? target.id : null,
+        name: target.name,
+      });
+      if (res && res.success === false) {
+        notifyAction(res.error || 'No se pudo eliminar la marca.', 'error');
+        return;
+      }
+      setBrandToDelete(null);
+      notifyAction('Marca eliminada', 'success');
+    } finally {
+      setIsDeletingBrand(false);
     }
   };
 
@@ -3627,6 +3956,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         >
                           <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
                           <span>Editar categorías</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setEditBrandsSearch('');
+                            setShowEditBrandsModal(true);
+                          }}
+                          className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                        >
+                          <IoPricetagOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Editar marcas</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={handleSortAlphabetically} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                           <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
@@ -6561,6 +6900,353 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       </AlertDialog>
 
       {/* ========================================================
+          MODAL: EDITAR MARCAS (LISTADO CON LOGO)
+          ======================================================== */}
+      <Dialog open={showEditBrandsModal} onOpenChange={setShowEditBrandsModal}>
+        <DialogContent className="md:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-5 gap-2.5 sm:gap-3">
+          <DialogHeader className="text-left pr-8 shrink-0">
+            <DialogTitle className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-snug">
+              Editar marcas
+            </DialogTitle>
+            <DialogDescription className="hidden md:block text-xs text-slate-500">
+              Administra las marcas de tus productos, agrega su logotipo o actualiza su nombre.
+            </DialogDescription>
+          </DialogHeader>
+
+          <InputGroup className="h-11 md:h-9 rounded-lg border-slate-200 bg-white shrink-0">
+            <InputGroupAddon align="inline-start" className="text-slate-400">
+              <IoSearchOutline className="w-4 h-4" />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="text"
+              placeholder="Buscar marca..."
+              value={editBrandsSearch}
+              onChange={(e) => setEditBrandsSearch(e.target.value)}
+              className="text-base md:text-sm text-slate-800 placeholder:text-slate-400"
+            />
+            {editBrandsSearch && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  onClick={() => setEditBrandsSearch('')}
+                  aria-label="Limpiar búsqueda"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <div className="text-xs sm:text-sm text-slate-500 font-medium tabular-nums">
+              {filteredEditBrands.length}{' '}
+              {filteredEditBrands.length === 1 ? 'marca' : 'marcas'}
+            </div>
+            {canManageCatalog && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateBrandModal}
+                className="h-8 px-3 rounded-lg bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold gap-1.5"
+              >
+                <IoAddOutline className="w-3.5 h-3.5" />
+                <span>Nueva marca</span>
+              </Button>
+            )}
+          </div>
+
+          <div className="overflow-y-auto pr-1 flex-1 min-h-0">
+            {filteredEditBrands.length === 0 ? (
+              <div className="text-center py-6 text-sm text-slate-400">
+                {normalizedBrandItems.length === 0
+                  ? 'No hay marcas creadas aún'
+                  : 'No se encontraron marcas coincidentes.'}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredEditBrands.map((brandItem) => {
+                  const count = brandProductCounts.get(brandItem.id) || 0;
+                  return (
+                    <Card
+                      key={brandItem.id}
+                      className="border-slate-200 rounded-xl px-2.5 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openEditBrandModal(brandItem)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                        title="Editar marca"
+                      >
+                        <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                          {brandItem.imageUrl ? (
+                            <img
+                              src={brandItem.imageUrl}
+                              alt={brandItem.name}
+                              className="w-full h-full object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <IoImageOutline className="w-4 h-4 text-slate-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-semibold text-sm text-slate-800 truncate">
+                              {brandItem.name}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              size="xs"
+                              className="bg-slate-50 text-slate-600 tabular-nums shrink-0"
+                              title={`${count} ${count === 1 ? 'producto' : 'productos'}`}
+                            >
+                              {count}
+                            </Badge>
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditBrandModal(brandItem)}
+                          className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                          title="Editar marca"
+                          aria-label={`Editar marca ${brandItem.name}`}
+                        >
+                          <SquarePenIcon className="w-4 h-4" />
+                        </button>
+                        {canManageCatalog && onDeleteBrand && (
+                          <button
+                            type="button"
+                            onClick={() => setBrandToDelete(brandItem)}
+                            className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                            title="Eliminar marca"
+                            aria-label={`Eliminar marca ${brandItem.name}`}
+                          >
+                            <IoTrashOutline className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="pt-3 border-t border-slate-100 shrink-0 flex-row justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowEditBrandsModal(false)}
+              className="rounded-xl text-sm md:text-xs font-semibold"
+            >
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================
+          MODAL: CREAR / EDITAR MARCA (NOMBRE E IMAGEN)
+          ======================================================== */}
+      <Dialog
+        open={Boolean(brandModalMode)}
+        onOpenChange={(open) => {
+          if (!open) handleCloseEditBrandModal();
+        }}
+      >
+        <DialogContent className="md:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3.5">
+          <DialogHeader className="text-left pr-8">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
+              {brandModalMode === 'create' ? 'Nueva marca' : 'Editar marca'}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600">
+              {brandModalMode === 'create' ? (
+                'Define el nombre y el logotipo opcional de tu nueva marca.'
+              ) : (
+                <>
+                  Actualiza el logotipo o el nombre de{' '}
+                  <strong className="text-slate-900">{renameBrandTarget}</strong>. Los productos asociados mantendrán su vínculo.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            <Label className="block text-xs font-bold text-slate-700">
+              Imagen o logotipo de la marca
+            </Label>
+            <input
+              ref={brandImageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/jpg,image/webp,image/avif,.avif,.webp,.png,.jpg,.jpeg"
+              onChange={handleBrandImageFileChange}
+              className="hidden"
+            />
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                {editingBrandImageUrl ? (
+                  <img
+                    src={editingBrandImageUrl}
+                    alt={newBrandName || renameBrandTarget || 'Marca'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <IoImageOutline className="w-6 h-6 text-slate-400" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploadingBrandImage || isSavingBrandEdit}
+                    onClick={() => brandImageInputRef.current?.click()}
+                    className="h-8 rounded-lg text-xs font-semibold bg-white"
+                  >
+                    {isUploadingBrandImage ? (
+                      <>
+                        <Spinner className="w-3.5 h-3.5" />
+                        Subiendo...
+                      </>
+                    ) : editingBrandImageUrl ? (
+                      'Cambiar imagen'
+                    ) : (
+                      'Subir imagen'
+                    )}
+                  </Button>
+                  {editingBrandImageUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isUploadingBrandImage || isSavingBrandEdit}
+                      onClick={handleRemoveEditingBrandImage}
+                      className="h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                    >
+                      <IoTrashOutline className="w-3.5 h-3.5" />
+                      Quitar
+                    </Button>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 leading-tight">
+                  PNG, JPG, WEBP o AVIF · Máx. 5 MB
+                </p>
+              </div>
+            </div>
+            {brandImageError && (
+              <p className="text-xs text-rose-600 font-medium">{brandImageError}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="rename-brand-input" className="block text-xs font-bold text-slate-700">
+              Nombre de la marca <span className="text-rose-500">*</span>
+            </Label>
+            <Input
+              id="rename-brand-input"
+              type="text"
+              placeholder="Ej: Shoei, Alpinestars, KTM..."
+              value={newBrandName}
+              disabled={isSavingBrandEdit}
+              onChange={(e) => setNewBrandName(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  newBrandName.trim() &&
+                  !isUploadingBrandImage &&
+                  !isSavingBrandEdit
+                ) {
+                  e.preventDefault();
+                  void handleConfirmBrandSave();
+                }
+              }}
+              className="h-11 md:h-9 rounded-lg border-slate-300 text-base md:text-xs"
+              autoFocus
+            />
+          </div>
+
+          <DialogFooter className="pt-1 flex-row justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isUploadingBrandImage || isSavingBrandEdit}
+              onClick={handleCloseEditBrandModal}
+              className="rounded-xl text-xs font-bold"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!newBrandName.trim() || isUploadingBrandImage || isSavingBrandEdit}
+              onClick={() => void handleConfirmBrandSave()}
+              className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
+            >
+              {isSavingBrandEdit ? (
+                <>
+                  <Spinner className="w-3.5 h-3.5" />
+                  Guardando...
+                </>
+              ) : brandModalMode === 'create' ? (
+                'Crear marca'
+              ) : (
+                'Guardar cambios'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================
+          MODAL: CONFIRMAR ELIMINACIÓN SEGURA DE MARCA
+          ======================================================== */}
+      <AlertDialog
+        open={Boolean(brandToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingBrand) setBrandToDelete(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md p-4 sm:p-5 gap-3">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle className="text-base font-bold text-slate-900">
+              ¿Eliminar “{brandToDelete?.name}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs sm:text-sm text-slate-500 leading-snug">
+              Sus productos no se eliminarán: conservarán sus demás datos y quedarán sin marca asignada.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="pt-1 flex-row justify-end gap-2">
+            <AlertDialogCancel
+              disabled={isDeletingBrand}
+              className="rounded-xl text-xs font-semibold mt-0"
+            >
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeletingBrand}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmDeleteBrand();
+              }}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+            >
+              {isDeletingBrand ? (
+                <>
+                  <Spinner className="w-3.5 h-3.5 text-white" />
+                  <span>Eliminando...</span>
+                </>
+              ) : (
+                'Eliminar marca'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ========================================================
           MODAL: CONFIRMAR ELIMINACIÓN DE PRODUCTO
           ======================================================== */}
       <AlertDialog
@@ -6958,6 +7644,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <span className="flex items-center gap-3">
                     <SquarePenIcon className="w-4 h-4 text-slate-500" />
                     <span>Editar categorías</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setEditBrandsSearch('');
+                    setShowEditBrandsModal(true);
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <IoPricetagOutline className="w-4 h-4 text-slate-500" />
+                    <span>Editar marcas</span>
                   </span>
                   <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
                 </Button>
@@ -7848,6 +8551,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         existingCategories={categories}
         categoriesFull={normalizedCategoryItems}
         onCreateCategory={onCreateCategory}
+        brandsFull={normalizedBrandItems}
+        onCreateBrand={onCreateBrand}
         initialProduct={editingProduct || duplicatingProduct}
         isDuplicating={Boolean(duplicatingProduct && !editingProduct)}
         isLimitReached={isLimitReached}

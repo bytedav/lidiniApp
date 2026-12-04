@@ -4,7 +4,9 @@ import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   applyBulkProductPriceUpdatesInRepo,
   type BulkProductColumnArrays,
+  createBrandInRepo,
   createCategoryInRepo,
+  deleteBrandInRepo,
   deleteCategoryInRepo,
   deleteProductAndCleanupCategoriesInRepo,
   executeBulkProductSyncSqlInRepo,
@@ -18,9 +20,11 @@ import {
   recordStockMovementsInRepo,
   renameCategoryInRepo,
   reorderCatalogInRepo,
+  resolveOrCreateBrandsInRepo,
   sanitizeProductBadges,
   syncBulkProductCategoriesInRepo,
   syncProductPostOpsInRepo,
+  updateBrandInRepo,
   updateCategoryInRepo,
   updateProductStatusOrStockInRepo,
   upsertBulkCategoriesInRepo,
@@ -111,6 +115,37 @@ export async function syncCatalogProduct(
   const categoryName = (product.category || 'General').trim() || 'General';
   const catSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
+  const hasBrandInput = 'brand' in product || 'brandId' in product;
+  const cleanBrandName = typeof product.brand === 'string' ? product.brand.trim() : '';
+  const requestedBrandId =
+    typeof product.brandId === 'string' && product.brandId.trim() ? product.brandId.trim() : null;
+  let resolvedBrandId: string | null = null;
+  let resolvedBrandName: string | null = cleanBrandName || null;
+  if (hasBrandInput) {
+    if (cleanBrandName) {
+      const { brands: storeBrands, brandIdByLower } = await resolveOrCreateBrandsInRepo(
+        prisma,
+        storeId,
+        [cleanBrandName]
+      );
+      resolvedBrandId = brandIdByLower.get(cleanBrandName.toLowerCase()) || null;
+      const matched = storeBrands.find((b) => b.id === resolvedBrandId);
+      if (matched) resolvedBrandName = matched.name;
+    } else if (requestedBrandId && hasDatabase) {
+      const existingBrand = await prisma.brand.findFirst({
+        where: { id: requestedBrandId, storeId },
+        select: { id: true, name: true },
+      });
+      resolvedBrandId = existingBrand?.id || null;
+      resolvedBrandName = existingBrand?.name || null;
+    } else if (requestedBrandId) {
+      resolvedBrandId = requestedBrandId;
+    } else {
+      resolvedBrandId = null;
+      resolvedBrandName = null;
+    }
+  }
+
   const hasStk = product.hasStock ?? false;
   const tracksStock = product.manageStock !== undefined ? Boolean(product.manageStock) : hasStk;
   const isPromo = product.productType === 'Promocional:';
@@ -172,6 +207,8 @@ export async function syncCatalogProduct(
       catSeedId,
       storeId,
       categoryName,
+      brandId: resolvedBrandId,
+      shouldUpdateBrand: hasBrandInput,
       productId: product.id,
       name: product.name,
       numericPrice,
@@ -508,16 +545,23 @@ export async function syncCatalogProduct(
       ...saved,
       categoryName,
       categories: Array.from(new Set([categoryName, ...extraCategoryNames])),
+      ...(hasBrandInput ? { brandId: resolvedBrandId, brandName: resolvedBrandName } : {}),
     },
   };
 }
 
 function buildBulkProductArrays(
   list: any[],
-  catIdByName: Map<string, string>
+  catIdByName: Map<string, string>,
+  brandOpts: {
+    brandIdByLower: Map<string, string>;
+    validStoreBrandIds: Set<string>;
+    existingById: Map<string, { brandId?: string | null }>;
+  }
 ): BulkProductColumnArrays {
   const ids: string[] = [];
   const catIds: Array<string | null> = [];
+  const brandIds: Array<string | null> = [];
   const names: string[] = [];
   const prices: number[] = [];
   const descs: string[] = [];
@@ -541,6 +585,21 @@ function buildBulkProductArrays(
 
   for (const p of list) {
     const catName = String(p.category || 'General').trim() || 'General';
+    let resolvedBulkBrandId: string | null = null;
+    if ('brand' in p || 'brandId' in p) {
+      const cleanB = typeof p.brand === 'string' ? p.brand.trim() : '';
+      const rawBId = typeof p.brandId === 'string' ? p.brandId.trim() : '';
+      if (cleanB) {
+        resolvedBulkBrandId = brandOpts.brandIdByLower.get(cleanB.toLowerCase()) || null;
+      } else if (rawBId && brandOpts.validStoreBrandIds.has(rawBId)) {
+        resolvedBulkBrandId = rawBId;
+      } else {
+        resolvedBulkBrandId = null;
+      }
+    } else {
+      resolvedBulkBrandId = brandOpts.existingById.get(String(p.id))?.brandId ?? null;
+    }
+
     const hasStk = p.hasStock ?? false;
     const tracksStock = p.manageStock !== undefined ? Boolean(p.manageStock) : hasStk;
     const isPromo = p.productType === 'Promocional:';
@@ -561,6 +620,7 @@ function buildBulkProductArrays(
 
     ids.push(String(p.id));
     catIds.push(catIdByName.get(catName) || null);
+    brandIds.push(resolvedBulkBrandId);
     names.push(String(p.name || 'Producto'));
     prices.push(Number(p.price) || 0);
     descs.push(p.description || '');
@@ -597,6 +657,7 @@ function buildBulkProductArrays(
   return {
     ids,
     catIds,
+    brandIds,
     names,
     prices,
     descs,
@@ -699,14 +760,29 @@ export async function bulkSyncCatalogProducts(
         )
       : new Set<string>(catRows.map((c) => c.id));
 
+    const uniqueBrandNames = Array.from(
+      new Set(
+        filtered
+          .map((p: any) => (typeof p.brand === 'string' ? p.brand.trim() : ''))
+          .filter(Boolean)
+      )
+    );
+    const { brands: storeBrands, brandIdByLower } = await resolveOrCreateBrandsInRepo(
+      prisma,
+      storeId,
+      uniqueBrandNames
+    );
+    const validStoreBrandIds = new Set(storeBrands.map((b) => b.id));
+    const brandOpts = { brandIdByLower, validStoreBrandIds, existingById };
+
     const toUpdate = filtered.filter((p: any) => existingIdSet.has(String(p.id)));
     const toInsert = filtered.filter((p: any) => !existingIdSet.has(String(p.id)));
 
     const deletedBulkCatImgs = await executeBulkProductSyncSqlInRepo(
       prisma,
       storeId,
-      toUpdate.length > 0 ? buildBulkProductArrays(toUpdate, catIdByName) : null,
-      toInsert.length > 0 ? buildBulkProductArrays(toInsert, catIdByName) : null
+      toUpdate.length > 0 ? buildBulkProductArrays(toUpdate, catIdByName, brandOpts) : null,
+      toInsert.length > 0 ? buildBulkProductArrays(toInsert, catIdByName, brandOpts) : null
     );
 
     const bulkCategoryLinks: Array<{ productId: string; categoryId: string; sortOrder: number }> =
@@ -1082,6 +1158,143 @@ export async function deleteCategory(
 }
 
 /**
+ * Crea una marca idempotente para la tienda.
+ */
+export async function createBrand(
+  prisma: PrismaClient,
+  storeId: string,
+  name: string,
+  opts?: {
+    imageUrl?: string | null;
+  }
+) {
+  let normalizedImageUrl: string | null | undefined = undefined;
+  if (opts?.imageUrl !== undefined) {
+    if (opts.imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(opts.imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error('URL de imagen de marca inválida');
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+
+  const newId = `brand_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const res = await createBrandInRepo(prisma, storeId, newId, name, {
+    imageUrl: normalizedImageUrl,
+  });
+  publishStoreInvalidate(storeId, ['catalog']);
+  return {
+    success: true,
+    brand: res.brand,
+    brands: res.brands,
+  };
+}
+
+/**
+ * Actualiza el nombre e imagen de una marca existente en la tienda,
+ * limpiando la imagen anterior en R2 si fue reemplazada o quitada.
+ */
+export async function updateBrand(
+  deps: CatalogServiceDeps,
+  params: {
+    storeId: string;
+    brandId?: string | null;
+    oldName: string;
+    newName?: string;
+    imageUrl?: string | null;
+  }
+) {
+  const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
+  const { storeId, brandId, oldName, newName, imageUrl } = params;
+
+  let normalizedImageUrl: string | null | undefined = undefined;
+  if (imageUrl !== undefined) {
+    if (imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error('URL de imagen de marca inválida');
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+
+  const newSeedId = `brand_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const res = await updateBrandInRepo(prisma, {
+    storeId,
+    brandId,
+    oldName,
+    newName,
+    imageUrl: normalizedImageUrl,
+    newSeedId,
+  });
+
+  if (res.previousImageUrls.length > 0) {
+    const urlsToClean = [...res.previousImageUrls];
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(urlsToClean).catch(() => {});
+    });
+  }
+
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
+
+  return {
+    success: true,
+    brand: res.brand,
+    brands: res.brands,
+  };
+}
+
+/**
+ * Elimina una marca de forma segura: desvincula brandId en productos (null) y limpia su imagen en R2.
+ */
+export async function deleteBrand(
+  deps: CatalogServiceDeps,
+  params: {
+    storeId: string;
+    brandId?: string | null;
+    name?: string | null;
+  }
+) {
+  const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
+  const { storeId, brandId, name } = params;
+
+  const res = await deleteBrandInRepo(prisma, { storeId, brandId, name });
+
+  if (res.deletedImageUrl) {
+    const urlToClean = res.deletedImageUrl;
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls([urlToClean]).catch(() => {});
+    });
+  }
+
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
+
+  return {
+    success: true,
+    deletedId: res.deletedId,
+    deletedName: res.deletedName,
+    brands: res.brands,
+  };
+}
+
+/**
  * Servicio puro para consulta estructurada de catálogo (consumible por tools del agente IA).
  */
 export async function listCatalogProducts(
@@ -1102,10 +1315,11 @@ export async function listCatalogProducts(
     take,
   });
 
-  return products.map((p) => ({
+  return products.map((p: any) => ({
     id: p.id,
     name: p.name,
     category: p.category?.name || 'General',
+    brand: p.brand?.name || null,
     price: Number(p.price),
     previousPrice: p.previousPrice ? Number(p.previousPrice) : null,
     isAvailable: p.isAvailable,

@@ -228,7 +228,7 @@ export function serializePublicStorefront(store: any) {
 
   return {
     ...publicStoreFields,
-    ...(isStoreUnavailable ? { products: [], categories: [] } : {}),
+    ...(isStoreUnavailable ? { products: [], categories: [], brands: [] } : {}),
     webBuilderPublished: publishedBuilder,
     promotions: isStoreUnavailable ? [] : activePublicPromotions,
     shippingZones: activePublicZones,

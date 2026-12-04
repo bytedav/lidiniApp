@@ -15,23 +15,29 @@ import {
 } from './catalogRepo';
 import {
   bulkSyncProductsRequestSchema,
+  createBrandRequestSchema,
   createCategoryRequestSchema,
+  deleteBrandRequestSchema,
   deleteCategoryRequestSchema,
   deleteProductRequestSchema,
   renameCategoryRequestSchema,
   reorderCatalogRequestSchema,
   syncProductRequestSchema,
+  updateBrandRequestSchema,
   updateCategoryRequestSchema,
 } from './catalogSchemas';
 import {
   bulkSyncCatalogProducts,
+  createBrand,
   createCategory,
+  deleteBrand,
   deleteCatalogProduct,
   deleteCategory,
   deletedProductIds,
   renameCategory,
   reorderCatalog,
   syncCatalogProduct,
+  updateBrand,
   updateCategory,
 } from './catalogService';
 
@@ -63,6 +69,7 @@ export interface CatalogRouterDeps {
 const productsFirstPageCache = createDistributedCache<{
   products: any[];
   categories?: any[];
+  brands?: any[];
   nextCursor: string | null;
   hasMore: boolean;
   totalCount?: number;
@@ -585,6 +592,137 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       return res
         .status(400)
         .json({ success: false, error: err?.message || 'Error al eliminar categoría' });
+    }
+  });
+
+  router.post('/api/brands', async (req, res) => {
+    try {
+      const parsed = createBrandRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden crear marcas',
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res
+          .status(403)
+          .json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const result = await createBrand(prisma, store.id, parsed.data.name, {
+        imageUrl: parsed.data.imageUrl,
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      invalidateStoreLookupCache(store.id);
+      return res.json(result);
+    } catch (err: any) {
+      console.error('Error in POST /api/brands:', err);
+      return res
+        .status(400)
+        .json({ success: false, error: err?.message || 'Error al crear marca' });
+    }
+  });
+
+  router.post('/api/brands/update', async (req, res) => {
+    try {
+      const parsed = updateBrandRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden editar marcas',
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res
+          .status(403)
+          .json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const result = await updateBrand(serviceDeps, {
+        storeId: store.id,
+        brandId: parsed.data.brandId,
+        oldName: parsed.data.oldName,
+        newName: parsed.data.newName,
+        imageUrl: parsed.data.imageUrl,
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err: any) {
+      console.error('Error in POST /api/brands/update:', err);
+      return res
+        .status(400)
+        .json({ success: false, error: err?.message || 'Error al actualizar marca' });
+    }
+  });
+
+  router.post('/api/brands/delete', async (req, res) => {
+    try {
+      const parsed = deleteBrandRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar marcas',
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res
+          .status(403)
+          .json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const result = await deleteBrand(serviceDeps, {
+        storeId: store.id,
+        brandId: parsed.data.brandId,
+        name: parsed.data.name,
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err: any) {
+      console.error('Error in POST /api/brands/delete:', err);
+      return res
+        .status(400)
+        .json({ success: false, error: err?.message || 'Error al eliminar marca' });
     }
   });
 

@@ -205,6 +205,8 @@ export async function upsertSingleProductRowInRepo(
     catSeedId: string;
     storeId: string;
     categoryName: string;
+    brandId?: string | null;
+    shouldUpdateBrand?: boolean;
     productId: string;
     name: string;
     numericPrice: number;
@@ -235,6 +237,7 @@ export async function upsertSingleProductRowInRepo(
     return prisma.product.upsert({
       where: { id: params.productId },
       update: {
+        ...(params.shouldUpdateBrand ? { brandId: params.brandId ?? null } : {}),
         name: params.name,
         price: params.numericPrice,
         wholesaleMinQuantity: params.wholesaleMinQuantity,
@@ -244,6 +247,7 @@ export async function upsertSingleProductRowInRepo(
       create: {
         id: params.productId,
         storeId: params.storeId,
+        brandId: params.brandId ?? null,
         name: params.name,
         price: params.numericPrice,
         wholesaleMinQuantity: params.wholesaleMinQuantity,
@@ -266,14 +270,14 @@ export async function upsertSingleProductRowInRepo(
        WHERE "storeId" = $2
      )
      INSERT INTO "products" (
-       "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
+       "id", "storeId", "categoryId", "brandId", "name", "price", "description", "images", "productType",
        "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
        "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode",
        "wholesaleMinQuantity", "wholesaleMinMessage", "wholesaleSumVariants",
        "sortOrder", "updatedAt"
      )
      SELECT
-       $4, $2, cat.id, $5, $6::numeric(10,2), $7, $8::text[], $9,
+       $4, $2, cat.id, $28::text, $5, $6::numeric(10,2), $7, $8::text[], $9,
        $10, $11, $12::int4, $13, $14::numeric(10,2), $15,
        $16::text[], $17, $18, $19, $20, $21, $23, $24,
        $25::int4, $26, $27::boolean,
@@ -281,6 +285,7 @@ export async function upsertSingleProductRowInRepo(
      FROM cat, next_sort
      ON CONFLICT ("id") DO UPDATE SET
        "categoryId" = EXCLUDED."categoryId",
+       "brandId" = CASE WHEN $29::boolean THEN EXCLUDED."brandId" ELSE "products"."brandId" END,
        "name" = EXCLUDED."name",
        "price" = EXCLUDED."price",
        "description" = EXCLUDED."description",
@@ -332,7 +337,9 @@ export async function upsertSingleProductRowInRepo(
     params.barcode,
     params.wholesaleMinQuantity,
     params.wholesaleMinMessage,
-    params.wholesaleSumVariants
+    params.wholesaleSumVariants,
+    params.brandId ?? null,
+    params.shouldUpdateBrand !== false
   );
   return rows?.[0] || { id: params.productId, storeId: params.storeId, name: params.name };
 }
@@ -572,7 +579,15 @@ export async function syncProductPostOpsInRepo(
 export async function findExistingProductsForBulkInRepo(prisma: PrismaClient, prodIds: string[]) {
   return prisma.product.findMany({
     where: { id: { in: prodIds } },
-    select: { id: true, storeId: true, images: true, price: true, stockQuantity: true, name: true },
+    select: {
+      id: true,
+      storeId: true,
+      brandId: true,
+      images: true,
+      price: true,
+      stockQuantity: true,
+      name: true,
+    },
   });
 }
 
@@ -594,9 +609,79 @@ export async function upsertBulkCategoriesInRepo(
   );
 }
 
+export async function resolveOrCreateBrandsInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  brandNames: string[]
+): Promise<{
+  brands: Array<{ id: string; storeId: string; name: string; sortOrder: number; isVisible: boolean; imageUrl: string | null }>;
+  brandIdByLower: Map<string, string>;
+}> {
+  const cleanUniqueNames: string[] = [];
+  const seenLower = new Set<string>();
+  for (const raw of brandNames) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    if (!seenLower.has(low)) {
+      seenLower.add(low);
+      cleanUniqueNames.push(clean);
+    }
+  }
+
+  if (!hasDatabaseUrl()) {
+    const brandIdByLower = new Map<string, string>();
+    const brands = cleanUniqueNames.map((name, idx) => {
+      const id = `brand_${Date.now()}_${idx}`;
+      brandIdByLower.set(name.toLowerCase(), id);
+      return { id, storeId, name, sortOrder: idx, isVisible: true, imageUrl: null };
+    });
+    return { brands, brandIdByLower };
+  }
+
+  const existingBrands = await prisma.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+  const brandIdByLower = new Map<string, string>(
+    existingBrands.map((b) => [b.name.trim().toLowerCase(), b.id])
+  );
+  const missingNames = cleanUniqueNames.filter((n) => !brandIdByLower.has(n.toLowerCase()));
+
+  if (missingNames.length > 0) {
+    const maxSort = existingBrands.reduce((acc, b) => Math.max(acc, b.sortOrder ?? 0), -1);
+    const seedIds = missingNames.map(
+      (_, idx) => `brand_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    const sortOrders = missingNames.map((_, idx) => maxSort + 1 + idx);
+    await prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(
+      `INSERT INTO "brands" ("id", "storeId", "name", "sortOrder")
+       SELECT v.id, $1, v.name, v.sort_ord
+       FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, name, sort_ord)
+       ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
+       RETURNING "id", "name"`,
+      storeId,
+      seedIds,
+      missingNames,
+      sortOrders
+    );
+    const reloaded = await prisma.brand.findMany({
+      where: { storeId },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    return {
+      brands: reloaded,
+      brandIdByLower: new Map(reloaded.map((b) => [b.name.trim().toLowerCase(), b.id])),
+    };
+  }
+
+  return { brands: existingBrands, brandIdByLower };
+}
+
 export interface BulkProductColumnArrays {
   ids: string[];
   catIds: Array<string | null>;
+  brandIds: Array<string | null>;
   names: string[];
   prices: number[];
   descs: string[];
@@ -633,6 +718,7 @@ export async function executeBulkProductSyncSqlInRepo(
       prisma.$executeRawUnsafe(
         `UPDATE "products" AS p SET
            "categoryId" = v.cat_id,
+           "brandId" = v.brand_id,
            "name" = v.name,
            "price" = v.price::numeric(10,2),
            "description" = v.descr,
@@ -659,8 +745,8 @@ export async function executeBulkProductSyncSqlInRepo(
            $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
            $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
            $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
-           $21::text[], $22::int4[]
-         ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord)
+           $21::text[], $22::int4[], $24::text[]
+         ) AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, brand_id)
          WHERE p.id = v.id AND p."storeId" = $23`,
         u.ids,
         u.catIds,
@@ -684,7 +770,8 @@ export async function executeBulkProductSyncSqlInRepo(
         u.skus,
         u.barcodes,
         u.sorts,
-        storeId
+        storeId,
+        u.brandIds
       )
     );
   }
@@ -699,12 +786,12 @@ export async function executeBulkProductSyncSqlInRepo(
            WHERE "storeId" = $23
          )
          INSERT INTO "products" (
-           "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
+           "id", "storeId", "categoryId", "brandId", "name", "price", "description", "images", "productType",
            "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
            "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode", "sortOrder", "updatedAt"
          )
          SELECT
-           v.id, $23, v.cat_id, v.name, v.price::numeric(10,2), v.descr,
+           v.id, $23, v.cat_id, v.brand_id, v.name, v.price::numeric(10,2), v.descr,
            ARRAY(SELECT jsonb_array_elements_text(v.imgs::jsonb)),
            v.ptype, v.avail, v.has_stk, v.stk_qty, v.mgr_stk, v.prev_price::numeric(10,2), v.feat,
            ARRAY(SELECT jsonb_array_elements_text(v.badges::jsonb)),
@@ -715,11 +802,12 @@ export async function executeBulkProductSyncSqlInRepo(
            $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::int4[],
            $11::boolean[], $12::numeric[], $13::boolean[], $14::text[], $15::boolean[],
            $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
-           $21::text[], $22::int4[]
-         ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, rn),
+           $21::text[], $22::int4[], $24::text[]
+         ) WITH ORDINALITY AS v(id, cat_id, name, price, descr, imgs, ptype, avail, has_stk, stk_qty, mgr_stk, prev_price, feat, badges, arch, weight, depth, height, width, sku, barcode, sort_ord, brand_id, rn),
          base_sort
          ON CONFLICT ("id") DO UPDATE SET
            "categoryId" = EXCLUDED."categoryId",
+           "brandId" = EXCLUDED."brandId",
            "name" = EXCLUDED."name",
            "price" = EXCLUDED."price",
            "sku" = EXCLUDED."sku",
@@ -747,7 +835,8 @@ export async function executeBulkProductSyncSqlInRepo(
         ins.skus,
         ins.barcodes,
         ins.sorts,
-        storeId
+        storeId,
+        ins.brandIds
       )
     );
   }
@@ -1387,6 +1476,273 @@ export async function deleteCategoryInRepo(
   };
 }
 
+export async function createBrandInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  newId: string,
+  name: string,
+  opts?: { imageUrl?: string | null }
+) {
+  const cleanName = name.trim();
+  const cleanImageUrl = opts?.imageUrl === undefined ? null : opts.imageUrl;
+
+  if (!hasDatabaseUrl()) {
+    const fallbackBrand = {
+      id: newId,
+      storeId,
+      name: cleanName,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: cleanImageUrl,
+    };
+    return { brand: fallbackBrand, brands: [fallbackBrand] };
+  }
+
+  const existing = await prisma.brand.findFirst({
+    where: { storeId, name: { equals: cleanName, mode: 'insensitive' } },
+  });
+
+  let savedBrand: any;
+  if (existing) {
+    savedBrand =
+      opts?.imageUrl !== undefined
+        ? await prisma.brand.update({
+            where: { id: existing.id },
+            data: { imageUrl: cleanImageUrl },
+          })
+        : existing;
+  } else {
+    const maxSortRow = await prisma.brand.aggregate({
+      where: { storeId },
+      _max: { sortOrder: true },
+    });
+    const nextSortOrder = (maxSortRow._max.sortOrder ?? -1) + 1;
+    savedBrand = await prisma.brand.create({
+      data: {
+        id: newId,
+        storeId,
+        name: cleanName,
+        sortOrder: nextSortOrder,
+        isVisible: true,
+        imageUrl: cleanImageUrl,
+      },
+    });
+  }
+
+  const brands = await prisma.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+
+  return { brand: savedBrand, brands };
+}
+
+export async function updateBrandInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    brandId?: string | null;
+    oldName: string;
+    newName?: string;
+    imageUrl?: string | null;
+    newSeedId: string;
+  }
+) {
+  const { storeId, brandId, oldName, newName, imageUrl, newSeedId } = params;
+  const cleanOld = oldName.trim();
+  const cleanNew = newName ? newName.trim() : '';
+
+  if (!hasDatabaseUrl()) {
+    const fallbackBrand = {
+      id: brandId || newSeedId,
+      storeId,
+      name: cleanNew || cleanOld,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: imageUrl === undefined ? null : imageUrl,
+    };
+    return {
+      brand: fallbackBrand,
+      previousImageUrls: [] as string[],
+      brands: [fallbackBrand],
+    };
+  }
+
+  let existing = brandId
+    ? await prisma.brand.findFirst({
+        where: { id: brandId, storeId },
+      })
+    : null;
+  if (!existing && cleanOld) {
+    existing = await prisma.brand.findFirst({
+      where: {
+        storeId,
+        name: { equals: cleanOld, mode: 'insensitive' },
+      },
+    });
+  }
+
+  const targetByName =
+    cleanNew && (!existing || cleanNew.toLowerCase() !== existing.name.trim().toLowerCase())
+      ? await prisma.brand.findFirst({
+          where: {
+            storeId,
+            name: { equals: cleanNew, mode: 'insensitive' },
+          },
+        })
+      : null;
+
+  const previousImageUrls: string[] = [];
+  let savedBrand: any;
+
+  if (existing && targetByName && targetByName.id !== existing.id) {
+    if (existing.imageUrl && existing.imageUrl.trim()) {
+      previousImageUrls.push(existing.imageUrl.trim());
+    }
+    if (
+      imageUrl !== undefined &&
+      targetByName.imageUrl &&
+      targetByName.imageUrl.trim() &&
+      targetByName.imageUrl.trim() !== (imageUrl || '')
+    ) {
+      previousImageUrls.push(targetByName.imageUrl.trim());
+    }
+
+    savedBrand = await prisma.$transaction(async (tx) => {
+      await tx.product.updateMany({
+        where: { storeId, brandId: existing!.id },
+        data: { brandId: targetByName.id },
+      });
+
+      await tx.brand.delete({
+        where: { id: existing!.id },
+      });
+
+      return tx.brand.update({
+        where: { id: targetByName.id },
+        data: {
+          name: cleanNew,
+          ...(imageUrl !== undefined ? { imageUrl } : {}),
+        },
+      });
+    });
+  } else {
+    const targetRow = existing || targetByName;
+    if (targetRow) {
+      if (
+        imageUrl !== undefined &&
+        targetRow.imageUrl &&
+        targetRow.imageUrl.trim() &&
+        targetRow.imageUrl.trim() !== (imageUrl || '')
+      ) {
+        previousImageUrls.push(targetRow.imageUrl.trim());
+      }
+      savedBrand = await prisma.brand.update({
+        where: { id: targetRow.id },
+        data: {
+          ...(cleanNew ? { name: cleanNew } : {}),
+          ...(imageUrl !== undefined ? { imageUrl } : {}),
+        },
+      });
+    } else {
+      const maxSortRow = await prisma.brand.aggregate({
+        where: { storeId },
+        _max: { sortOrder: true },
+      });
+      savedBrand = await prisma.brand.create({
+        data: {
+          id: brandId || newSeedId,
+          storeId,
+          name: cleanNew || cleanOld,
+          sortOrder: (maxSortRow._max.sortOrder ?? -1) + 1,
+          isVisible: true,
+          imageUrl: imageUrl === undefined ? null : imageUrl,
+        },
+      });
+    }
+  }
+
+  const brands = await prisma.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+
+  return {
+    brand: savedBrand,
+    previousImageUrls: Array.from(new Set(previousImageUrls)),
+    brands,
+  };
+}
+
+export async function deleteBrandInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    brandId?: string | null;
+    name?: string | null;
+  }
+) {
+  const { storeId, brandId, name } = params;
+  const cleanId = brandId ? brandId.trim() : '';
+  const cleanName = name ? name.trim() : '';
+
+  if (!hasDatabaseUrl()) {
+    return {
+      deletedId: cleanId || null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null as string | null,
+      brands: [] as any[],
+    };
+  }
+
+  let target = cleanId
+    ? await prisma.brand.findFirst({ where: { id: cleanId, storeId } })
+    : null;
+  if (!target && cleanName) {
+    target = await prisma.brand.findFirst({
+      where: { storeId, name: { equals: cleanName, mode: 'insensitive' } },
+    });
+  }
+
+  if (!target) {
+    const brands = await prisma.brand.findMany({
+      where: { storeId },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    return {
+      deletedId: null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null as string | null,
+      brands,
+    };
+  }
+
+  const deletedImageUrl =
+    typeof target.imageUrl === 'string' && target.imageUrl.trim() ? target.imageUrl.trim() : null;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.product.updateMany({
+      where: { storeId, brandId: target!.id },
+      data: { brandId: null },
+    });
+    await tx.brand.delete({
+      where: { id: target!.id },
+    });
+  });
+
+  const brands = await prisma.brand.findMany({
+    where: { storeId },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+
+  return {
+    deletedId: target.id,
+    deletedName: target.name,
+    deletedImageUrl,
+    brands,
+  };
+}
+
 export async function findCatalogProductsInRepo(
   prisma: PrismaClient,
   storeId: string,
@@ -1411,12 +1767,14 @@ export async function findCatalogProductsInRepo(
               { name: { contains: filters.search, mode: 'insensitive' } },
               { sku: { contains: filters.search, mode: 'insensitive' } },
               { barcode: { contains: filters.search, mode: 'insensitive' } },
+              { brand: { name: { contains: filters.search, mode: 'insensitive' } } },
             ],
           }
         : {}),
     },
     include: {
       category: { select: { id: true, name: true } },
+      brand: { select: { id: true, name: true, imageUrl: true } },
       variants: {
         orderBy: { sortOrder: 'asc' },
         include: { options: { orderBy: { sortOrder: 'asc' } } },
@@ -1667,6 +2025,7 @@ export async function findPaginatedCatalogProductsInRepo(
           { name: { contains: cleanSearch, mode: 'insensitive' } },
           { sku: { contains: cleanSearch, mode: 'insensitive' } },
           { barcode: { contains: cleanSearch, mode: 'insensitive' } },
+          { brand: { name: { contains: cleanSearch, mode: 'insensitive' } } },
         ],
       }
     : {};
@@ -1680,11 +2039,12 @@ export async function findPaginatedCatalogProductsInRepo(
   };
 
   return measureDb('catalogRepo.findPaginatedCatalogProducts', async () => {
-    const [rows, categories, totalCount] = await Promise.all([
+    const [rows, categories, brands, totalCount] = await Promise.all([
       prisma.product.findMany({
         where,
         include: {
           category: { select: { id: true, name: true, parentId: true } },
+          brand: { select: { id: true, name: true, imageUrl: true } },
           productCategories: {
             orderBy: { sortOrder: 'asc' },
             include: { category: { select: { id: true, name: true, parentId: true } } },
@@ -1705,6 +2065,12 @@ export async function findPaginatedCatalogProductsInRepo(
         ? prisma.category.findMany({
             where: { storeId },
             orderBy: { sortOrder: 'asc' },
+          })
+        : Promise.resolve(null),
+      !opts.cursor
+        ? prisma.brand.findMany({
+            where: { storeId },
+            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           })
         : Promise.resolve(null),
       !opts.cursor ? prisma.product.count({ where }) : Promise.resolve(null),
@@ -1738,6 +2104,8 @@ export async function findPaginatedCatalogProductsInRepo(
           categoryId: primaryCatId,
           categoryIds,
           categoryNames,
+          brandId: pr.brandId ? String(pr.brandId) : null,
+          brandName: pr.brand?.name || null,
           name: pr.name,
           price: Number(pr.price),
           categoryName: primaryCatName,
@@ -1786,6 +2154,7 @@ export async function findPaginatedCatalogProductsInRepo(
         };
       }),
       categories: Array.isArray(categories) ? categories : undefined,
+      brands: Array.isArray(brands) ? brands : undefined,
       nextCursor,
       hasMore,
       totalCount: typeof totalCount === 'number' ? totalCount : undefined,

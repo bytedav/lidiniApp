@@ -3,6 +3,7 @@ import http from 'http';
 import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
+import net from 'node:net';
 import zlib from 'node:zlib';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
@@ -152,9 +153,102 @@ function normalizeDatabaseUrlForPool(rawUrl: string): string {
   }
 }
 
+function probeTcpReachable(host: string, port: number, timeoutMs = 1500): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const socket = net.connect({ host, port, timeout: timeoutMs }, () => {
+      socket.destroy();
+      finish(true);
+    });
+    socket.on('error', () => {
+      socket.destroy();
+      finish(false);
+    });
+    socket.on('timeout', () => {
+      socket.destroy();
+      finish(false);
+    });
+  });
+}
+
+function deriveSupabaseDirectUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!/\.pooler\.supabase\.com$/i.test(parsed.hostname)) return null;
+    const decodedUser = decodeURIComponent(parsed.username || '');
+    const match = decodedUser.match(/^([^.]+)\.([a-z0-9]{10,})$/i);
+    if (!match) return null;
+    const [, baseUser, projectRef] = match;
+    const direct = new URL(parsed.toString());
+    direct.username = baseUser;
+    direct.hostname = `db.${projectRef}.supabase.co`;
+    direct.port = '5432';
+    direct.searchParams.delete('pgbouncer');
+    return normalizeDatabaseUrlForPool(direct.toString());
+  } catch {
+    return null;
+  }
+}
+
+async function resolveReachableDatabaseUrl(
+  rawUrl: string,
+  rawDirectUrl?: string
+): Promise<string> {
+  const primary = normalizeDatabaseUrlForPool(rawUrl);
+  try {
+    const parsedPrimary = new URL(primary);
+    const primaryPort = Number(parsedPrimary.port || '5432');
+    if (await probeTcpReachable(parsedPrimary.hostname, primaryPort, 1500)) {
+      return primary;
+    }
+
+    const candidates: string[] = [];
+    const trimmedDirect = String(rawDirectUrl || '').trim();
+    if (trimmedDirect) {
+      candidates.push(normalizeDatabaseUrlForPool(trimmedDirect));
+    }
+    const derivedDirect = deriveSupabaseDirectUrl(primary);
+    if (derivedDirect && !candidates.includes(derivedDirect)) {
+      candidates.push(derivedDirect);
+    }
+
+    for (const candidate of candidates) {
+      try {
+        const parsedCand = new URL(candidate);
+        const candPort = Number(parsedCand.port || '5432');
+        if (
+          parsedCand.hostname === parsedPrimary.hostname &&
+          candPort === primaryPort
+        ) {
+          continue;
+        }
+        if (await probeTcpReachable(parsedCand.hostname, candPort, 1500)) {
+          console.warn(
+            `[DB] Host ${parsedPrimary.hostname}:${primaryPort} no responde; usando conexión directa ${parsedCand.hostname}:${candPort}.`
+          );
+          return candidate;
+        }
+      } catch {
+        // Ignorar candidato malformado
+      }
+    }
+  } catch {
+    // URL no parseable; devolver valor normalizado original
+  }
+  return primary;
+}
+
 const isProductionEnv = process.env.NODE_ENV === 'production';
 const rawDatabaseUrl = String(process.env.DATABASE_URL || '').trim();
-const normalizedDatabaseUrl = rawDatabaseUrl ? normalizeDatabaseUrlForPool(rawDatabaseUrl) : '';
+const rawDirectUrl = String(process.env.DIRECT_URL || '').trim();
+const normalizedDatabaseUrl = rawDatabaseUrl
+  ? await resolveReachableDatabaseUrl(rawDatabaseUrl, rawDirectUrl)
+  : '';
 if (normalizedDatabaseUrl) {
   process.env.DATABASE_URL = normalizedDatabaseUrl;
 }

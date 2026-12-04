@@ -70,18 +70,31 @@ export async function listStorefrontProductsInRepo(
     const cleanSearch = (opts.search || '').trim();
     const cleanCategory = (opts.category || '').trim();
 
-    const categories = await prisma.category.findMany({
-      where: { storeId },
-      orderBy: { sortOrder: 'asc' },
-      select: {
-        id: true,
-        parentId: true,
-        name: true,
-        sortOrder: true,
-        isVisible: true,
-        imageUrl: true,
-      },
-    });
+    const [categories, brands] = await Promise.all([
+      prisma.category.findMany({
+        where: { storeId },
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          parentId: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true,
+          imageUrl: true,
+        },
+      }),
+      prisma.brand.findMany({
+        where: { storeId, isVisible: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true,
+          imageUrl: true,
+        },
+      }),
+    ]);
 
     let categoryFilterWhere: Record<string, any> = {};
     if (cleanCategory) {
@@ -135,6 +148,7 @@ export async function listStorefrontProductsInRepo(
                 { name: { contains: cleanSearch, mode: 'insensitive' } },
                 { description: { contains: cleanSearch, mode: 'insensitive' } },
                 { sku: { contains: cleanSearch, mode: 'insensitive' } },
+                { brand: { name: { contains: cleanSearch, mode: 'insensitive' } } },
               ],
             }
           : {}),
@@ -144,6 +158,7 @@ export async function listStorefrontProductsInRepo(
         id: true,
         storeId: true,
         categoryId: true,
+        brandId: true,
         name: true,
         price: true,
         previousPrice: true,
@@ -167,6 +182,7 @@ export async function listStorefrontProductsInRepo(
         sortOrder: true,
         createdAt: true,
         category: { select: { id: true, name: true, parentId: true, sortOrder: true } },
+        brand: { select: { id: true, name: true, imageUrl: true } },
         productCategories: {
           orderBy: { sortOrder: 'asc' },
           select: {
@@ -212,7 +228,7 @@ export async function listStorefrontProductsInRepo(
       },
     });
 
-    return { products, categories };
+    return { products, categories, brands };
   });
 }
 
@@ -233,6 +249,7 @@ export async function findStorefrontProductByIdInRepo(
         id: true,
         storeId: true,
         categoryId: true,
+        brandId: true,
         name: true,
         price: true,
         previousPrice: true,
@@ -256,6 +273,7 @@ export async function findStorefrontProductByIdInRepo(
         sortOrder: true,
         createdAt: true,
         category: { select: { id: true, name: true, parentId: true, sortOrder: true } },
+        brand: { select: { id: true, name: true, imageUrl: true } },
         productCategories: {
           orderBy: { sortOrder: 'asc' },
           select: {

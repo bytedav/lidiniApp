@@ -127,6 +127,8 @@ export interface Product {
   categoryId?: string | null;
   categoryIds?: string[];
   categories?: string[];
+  brand?: string | null;
+  brandId?: string | null;
   description?: string;
   imageUrl?: string;
   images?: string[];
@@ -274,6 +276,7 @@ export interface StoreSettings {
   webBuilderDraft?: MiWebConfig | null;
   webBuilderPublished?: MiWebConfig | null;
   categoriesFull?: StoreCategoryItem[];
+  brandsFull?: StoreBrandItem[];
   promotions?: Promotion[];
   currentUserAccessRole?: 'Propietario' | 'Admin' | 'Usuario';
   members?: Array<{
@@ -348,6 +351,14 @@ export interface StoreCategoryItem {
   isVisible: boolean;
   imageUrl?: string | null;
   parentId?: string | null;
+}
+
+export interface StoreBrandItem {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isVisible: boolean;
+  imageUrl?: string | null;
 }
 
 export type MiWebBlockType =

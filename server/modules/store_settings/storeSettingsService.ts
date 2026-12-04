@@ -636,6 +636,7 @@ export function mapSqlRowToPublicStorefront(r: any) {
     ...r.store,
     products: isStoreUnavailable ? [] : r.products || [],
     categories: isStoreUnavailable ? [] : r.categories || [],
+    brands: isStoreUnavailable ? [] : r.brands || [],
     schedules: normalizeServerSchedules(r.schedules || []),
     promotions:
       isStoreUnavailable || !Array.isArray(r.promotions)
@@ -698,6 +699,8 @@ export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlu
           return {
             ...pr,
             categoryName: primaryName,
+            brandId: pr.brandId ? String(pr.brandId) : null,
+            brandName: pr.brand?.name || null,
             categoryIds: Array.from(
               new Set([pr.categoryId, ...links.map((l: any) => l?.categoryId)].filter(Boolean))
             ),
@@ -736,6 +739,7 @@ export function mapSqlRowToFullStore(r: any) {
     ...r.store,
     products: r.products || [],
     categories: r.categories || [],
+    brands: r.brands || [],
     schedules: normalizeServerSchedules(r.schedules || []),
     promotions: Array.isArray(r.promotions)
       ? r.promotions.map(mapDbPromotionRow).filter(Boolean)
@@ -821,6 +825,8 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
         return {
           ...pr,
           categoryName: primaryName,
+          brandId: pr.brandId ? String(pr.brandId) : null,
+          brandName: pr.brand?.name || null,
           categoryIds: Array.from(
             new Set([pr.categoryId, ...links.map((l: any) => l?.categoryId)].filter(Boolean))
           ),
@@ -920,6 +926,7 @@ export async function fetchStoreSectionsBySlug(
       if (sectionSet.has('catalog')) {
         partial.products = r.products || [];
         partial.categories = r.categories || [];
+        partial.brands = r.brands || [];
       }
       if (sectionSet.has('settings')) {
         partial.schedules = normalizeServerSchedules(r.schedules || []);
@@ -1011,6 +1018,8 @@ export async function fetchStoreSectionsBySlug(
           return {
             ...pr,
             categoryName: primaryName,
+            brandId: pr.brandId ? String(pr.brandId) : null,
+            brandName: pr.brand?.name || null,
             categoryIds: Array.from(
               new Set([pr.categoryId, ...links.map((l: any) => l?.categoryId)].filter(Boolean))
             ),
@@ -1020,6 +1029,7 @@ export async function fetchStoreSectionsBySlug(
           };
         });
         partial.categories = fb.categories || [];
+        partial.brands = fb.brands || [];
       }
       if (sectionSet.has('settings')) {
         partial.schedules = normalizeServerSchedules(fb.schedules || []);
