@@ -16,6 +16,7 @@ import {
   oauthTokenExchangeSchema,
   storefrontAddressCreateSchema,
   storefrontAddressPatchSchema,
+  storefrontCheckoutPreviewSchema,
   storefrontCreateOrderSchema,
   storefrontCustomerLoginSchema,
   storefrontLogoutSchema,
@@ -44,6 +45,7 @@ import {
   logoutCustomerSession,
   optionalCustomerAuth,
   patchCustomerMe,
+  previewStorefrontCheckout,
   refreshCustomerSession,
   requireCustomerAuth,
   sendStorefrontPasswordResetOtp,
@@ -876,6 +878,36 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     } catch (err) {
       console.error('Error en GET /storefront/v1/my-orders/:orderId:', err);
       return res.status(500).json({ success: false, error: 'Error obteniendo detalle de pedido.' });
+    }
+  });
+
+  v1.post('/checkout/preview', optionalCustomerAuth, async (req: StorefrontRequest, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
+      }
+      const parsed = storefrontCheckoutPreviewSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Datos de carrito inválidos.',
+        });
+      }
+      const result = await previewStorefrontCheckout(prisma, {
+        store: req.storefrontStore,
+        customerClaims: req.storefrontCustomer,
+        body: parsed.data,
+      });
+      if (!result.ok) {
+        return res.status(result.httpStatus).json({ success: false, error: result.error });
+      }
+      return res.json({
+        success: true,
+        preview: result.preview,
+      });
+    } catch (err) {
+      console.error('Error en POST /storefront/v1/checkout/preview:', err);
+      return res.status(500).json({ success: false, error: 'Error cotizando carrito.' });
     }
   });
 

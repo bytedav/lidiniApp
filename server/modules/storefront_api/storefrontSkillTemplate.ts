@@ -65,6 +65,19 @@ export interface LidiniCreateOrderPayload {
   additionalFieldValues?: Record<string, any>;
 }
 
+export interface LidiniCheckoutPreviewPayload {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    variantOptionIds?: string[];
+  }>;
+  deliveryMethod?: string;
+  shippingCarrier?: string;
+  couponCode?: string;
+  promotionId?: string;
+  customerPhone?: string;
+}
+
 export function createLidiniClient(opts: LidiniClientOptions) {
   const baseUrl = (opts.baseUrl || '${safeBaseUrl}').replace(/\\/+$/, '');
   const publishableKey = opts.publishableKey;
@@ -304,6 +317,12 @@ export function createLidiniClient(opts: LidiniClientOptions) {
         request(\`/my-orders/\${encodeURIComponent(orderId)}\`, { auth: true }),
     },
     orders: {
+      previewCheckout: (payload: LidiniCheckoutPreviewPayload) =>
+        request('/checkout/preview', {
+          method: 'POST',
+          auth: Boolean(readTokens().accessToken),
+          body: JSON.stringify(payload),
+        }),
       createOrder: (payload: LidiniCreateOrderPayload) =>
         request('/orders', {
           method: 'POST',
@@ -383,6 +402,7 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 - \`GET | PATCH /api/storefront/v1/me\`
 - \`GET | POST /api/storefront/v1/me/addresses\` · \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
 - \`GET /api/storefront/v1/my-orders?limit=20&offset=0\` · \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/checkout/preview\` *(cotiza precios exactos, escalas mayoristas, stock, cupón y costo de envío sin crear pedido)*
 - \`POST /api/storefront/v1/orders\` *(acepta modo invitado si incluye \`customerName\`, o \`Bearer <accessToken>\`; devuelve \`{ success: true, order }\` incluyendo \`order.onlinePaymentUrl\` si corresponde a pago online)*.
 
 ## 4. Rutas Públicas Complementarias (sin \`x-lidini-key\`)

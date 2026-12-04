@@ -60,7 +60,8 @@ type IntegrationCategory =
   | 'Todas'
   | 'Pagos'
   | 'Marketing'
-  | 'Canal';
+  | 'Canal'
+  | 'IA';
 
 interface IntegrationCatalogItem {
   id: string;
@@ -123,14 +124,14 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
   {
     id: 'mcp_ia',
     name: 'MCP (IA)',
-    category: 'Canal',
+    category: 'IA',
     description:
       'Conecta Claude.ai, Cursor o Claude Code directamente a tu tienda mediante el servidor MCP (/api/mcp).',
     actionLabel: 'Configurar',
     details: [
       'Compatible con OAuth 2.1 (PKCE + DCR) en Claude.ai sin copiar llaves manualmente.',
       'Soporte para llave secreta sk_live_ en Cursor, Claude Code y CLI.',
-      'Herramientas para leer catálogo, configuración, contratos API y gestionar pk_live_.',
+      'Herramientas para leer catálogo, contratos API, consultar/actualizar pedidos, ajustar stock o precios y ver métricas.',
     ],
     iconBg: 'bg-emerald-50 text-[#164e43]',
     icon: <IoSparklesOutline className="w-6 h-6" />,
@@ -225,12 +226,19 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const [originDraftByKeyId, setOriginDraftByKeyId] = useState<Record<string, string>>({});
   const [creatingKeyName, setCreatingKeyName] = useState('');
   const [showCreateKeyInput, setShowCreateKeyInput] = useState(false);
+  const [storefrontSnippetTab, setStorefrontSnippetTab] = useState<'catalog' | 'env' | 'pkce' | 'checkout'>('catalog');
+  const [storefrontTestResult, setStorefrontTestResult] = useState<{
+    status: 'idle' | 'loading' | 'ok' | 'error';
+    message?: string;
+  }>({ status: 'idle' });
+  const [mcpSnippetTab, setMcpSnippetTab] = useState<'mcp_json' | 'claude_cli'>('mcp_json');
 
   const categories: IntegrationCategory[] = [
     'Todas',
     'Pagos',
     'Marketing',
     'Canal',
+    'IA',
   ];
 
   const allApiKeys = wsBundle.business.apiKeys || [];
@@ -404,6 +412,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       setShowCreateKeyInput(false);
       setCreatingKeyName('');
       setOriginFormKeyId(null);
+      setStorefrontSnippetTab('catalog');
+      setStorefrontTestResult({ status: 'idle' });
+      setMcpSnippetTab('mcp_json');
       setActiveConfigModal(item.id);
       return;
     }
@@ -882,6 +893,37 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           </DialogHeader>
 
           <div className="space-y-3">
+            {/* Estado de WhatsApp de la tienda para envío de códigos OTP de 5 dígitos */}
+            {settings.isWhatsappVerified ? (
+              <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] px-3 py-2 flex items-center gap-2 text-xs text-[#164e43]">
+                <IoCheckmarkCircleOutline className="w-4 h-4 shrink-0" />
+                <span>
+                  WhatsApp conectado: los códigos OTP de 5 dígitos para registro y recuperación de compradores se enviarán desde tu número.
+                </span>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+                <div className="flex items-start sm:items-center gap-2">
+                  <IoLogoWhatsapp className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+                  <span>
+                    Tu WhatsApp aún no está conectado. Conéctalo para que tu tienda envíe los códigos de 5 dígitos al registrar o recuperar cuentas de compradores.
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    setActiveConfigModal(null);
+                    onNavigateToTab('chatbot', 'canal-whatsapp');
+                  }}
+                  className="rounded-full bg-white border-amber-300 text-amber-900 hover:bg-amber-100 shrink-0 self-start sm:self-center"
+                >
+                  Conectar WhatsApp
+                </Button>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700">
                 Llaves públicas (pk_live_)
@@ -1132,16 +1174,120 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
               const samplePk =
                 (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
                 'pk_live_tu_llave_publica';
+              const hasRealPk = samplePk.startsWith('pk_live_') && samplePk !== 'pk_live_tu_llave_publica';
               const originUrl = normalizePublicIntegrationOrigin(
                 typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com'
               );
-              const snippet = `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePk}' }\n});`;
+              const snippets: Record<'catalog' | 'env' | 'pkce' | 'checkout', string> = {
+                catalog: `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePk}' }\n});`,
+                env: `VITE_LIDINI_API_URL=${originUrl}\nVITE_LIDINI_PUBLISHABLE_KEY=${samplePk}\n\nNEXT_PUBLIC_LIDINI_API_URL=${originUrl}\nNEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${samplePk}`,
+                pkce: `// Redirigir al usuario para iniciar sesión con WhatsApp\n${originUrl}/oauth/authorize?client_id=${samplePk}&redirect_uri=https://mitienda.com/auth/callback&response_type=code&code_challenge=<S256>&code_challenge_method=S256`,
+                checkout: `fetch('${originUrl}/api/storefront/v1/checkout/preview', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'x-lidini-key': '${samplePk}'\n  },\n  body: JSON.stringify({\n    items: [{ productId: 'ID_PRODUCTO', quantity: 1 }],\n    deliveryMethod: 'Envío a domicilio',\n    couponCode: 'PROMO10'\n  })\n});`,
+              };
+              const activeSnippet = snippets[storefrontSnippetTab];
               return (
-                <div className="space-y-2">
-                  <div className="rounded-xl bg-slate-900 text-emerald-300 p-2.5 text-[0.6875rem] font-mono whitespace-pre-wrap break-all">
-                    {snippet}
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 text-[0.6875rem] font-semibold">
+                      {(
+                        [
+                          { id: 'catalog', label: 'Catálogo' },
+                          { id: 'env', label: '.env' },
+                          { id: 'pkce', label: 'PKCE' },
+                          { id: 'checkout', label: 'Cotizar' },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setStorefrontSnippetTab(tab.id)}
+                          className={`px-2.5 py-1 rounded-md transition-colors ${
+                            storefrontSnippetTab === tab.id
+                              ? 'bg-white text-[#164e43] shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeSnippet);
+                        notifyAction('Fragmento copiado', 'success');
+                      }}
+                      className="h-7 rounded-lg text-[0.6875rem] text-slate-600 hover:text-[#164e43]"
+                    >
+                      <IoCopyOutline className="w-3.5 h-3.5" />
+                      <span>Copiar snippet</span>
+                    </Button>
                   </div>
+
+                  <div className="rounded-xl bg-slate-900 text-emerald-300 p-2.5 text-[0.6875rem] font-mono whitespace-pre-wrap break-all">
+                    {activeSnippet}
+                  </div>
+
+                  {storefrontTestResult.status !== 'idle' && (
+                    <div
+                      className={`rounded-xl px-3 py-2 text-xs flex items-center gap-2 border ${
+                        storefrontTestResult.status === 'ok'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : storefrontTestResult.status === 'error'
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {storefrontTestResult.status === 'ok' && (
+                        <IoCheckmarkCircleOutline className="w-4 h-4 shrink-0 text-emerald-600" />
+                      )}
+                      <span>{storefrontTestResult.message}</span>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={storefrontTestResult.status === 'loading'}
+                      onClick={async () => {
+                        if (!hasRealPk) {
+                          setStorefrontTestResult({
+                            status: 'error',
+                            message: 'Genera o activa primero una llave pk_live_ para probar la conexión.',
+                          });
+                          return;
+                        }
+                        setStorefrontTestResult({ status: 'loading', message: 'Probando conexión con /api/storefront/v1/store...' });
+                        try {
+                          const r = await fetch('/api/storefront/v1/store', {
+                            headers: { 'x-lidini-key': samplePk },
+                          });
+                          const data = await r.json().catch(() => ({}));
+                          if (!r.ok || !data?.success) {
+                            throw new Error(data?.error || `Error HTTP ${r.status}`);
+                          }
+                          setStorefrontTestResult({
+                            status: 'ok',
+                            message: `Conexión exitosa con "${data.store?.businessName || settings.businessName}" (${data.store?.currency || settings.currency}).`,
+                          });
+                        } catch (err: any) {
+                          setStorefrontTestResult({
+                            status: 'error',
+                            message: err?.message || 'No se pudo validar la llave pk_live_ (revisa orígenes CORS).',
+                          });
+                        }
+                      }}
+                      className="rounded-xl text-xs"
+                    >
+                      <IoFlashOutline className="w-3.5 h-3.5" />
+                      <span>
+                        {storefrontTestResult.status === 'loading' ? 'Probando...' : 'Probar conexión'}
+                      </span>
+                    </Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -1150,7 +1296,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                         try {
                           const qs = new URLSearchParams({
                             store: settings.username || '',
-                            ...(samplePk.startsWith('pk_live_') ? { pk: samplePk } : {}),
+                            ...(hasRealPk ? { pk: samplePk } : {}),
                           });
                           const r = await fetch(`/api/storefront/skill.md?${qs.toString()}`);
                           if (!r.ok) throw new Error();
@@ -1174,7 +1320,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                         try {
                           const qs = new URLSearchParams({
                             store: settings.username || '',
-                            ...(samplePk.startsWith('pk_live_') ? { pk: samplePk } : {}),
+                            ...(hasRealPk ? { pk: samplePk } : {}),
                           });
                           const r = await fetch(`/api/storefront/skill.md?${qs.toString()}`);
                           if (!r.ok) throw new Error();
@@ -1450,6 +1596,83 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 })}
               </div>
             )}
+
+            {/* Bloque 3: Snippets listos para Cursor / Claude Code */}
+            {(() => {
+              const originUrl = normalizePublicIntegrationOrigin(
+                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com'
+              );
+              const mcpUrl = `${originUrl}/api/mcp`;
+              const activeSk = secretKeys.find((k) => k.active && sessionPlaintextKeys[k.id]);
+              const skPlaceholder = activeSk
+                ? sessionPlaintextKeys[activeSk.id]
+                : '<TU_LLAVE_SK_LIVE>';
+              const snippets: Record<'mcp_json' | 'claude_cli', string> = {
+                mcp_json: JSON.stringify(
+                  {
+                    mcpServers: {
+                      lidini: {
+                        type: 'http',
+                        url: mcpUrl,
+                        headers: {
+                          Authorization: `Bearer ${skPlaceholder}`,
+                        },
+                      },
+                    },
+                  },
+                  null,
+                  2
+                ),
+                claude_cli: `claude mcp add --transport http lidini "${mcpUrl}" --header "Authorization: Bearer ${skPlaceholder}"`,
+              };
+              const activeCode = snippets[mcpSnippetTab];
+              return (
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 text-[0.6875rem] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setMcpSnippetTab('mcp_json')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          mcpSnippetTab === 'mcp_json'
+                            ? 'bg-white text-[#164e43] shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Cursor / .mcp.json
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMcpSnippetTab('claude_cli')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          mcpSnippetTab === 'claude_cli'
+                            ? 'bg-white text-[#164e43] shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Claude Code CLI
+                      </button>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeCode);
+                        notifyAction('Configuración MCP copiada', 'success');
+                      }}
+                      className="h-7 rounded-lg text-[0.6875rem] text-slate-600 hover:text-[#164e43]"
+                    >
+                      <IoCopyOutline className="w-3.5 h-3.5" />
+                      <span>Copiar configuración</span>
+                    </Button>
+                  </div>
+                  <div className="rounded-xl bg-slate-900 text-emerald-300 p-2.5 text-[0.6875rem] font-mono whitespace-pre-wrap break-all">
+                    {activeCode}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">

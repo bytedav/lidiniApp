@@ -10,6 +10,7 @@ import {
   reorderCatalog,
   sanitizeProductImageUrl,
   syncCatalogProduct,
+  updateProductCatalogAttributes,
   updateProductStatusOrStock,
 } from './catalogService';
 import {
@@ -19,7 +20,13 @@ import {
 } from './catalogSchemas';
 import { createCatalogRouter, type CatalogRouterDeps } from './catalogRouter';
 
-export { createCatalogRouter, deletedProductIds, sanitizeProductImageUrl, type CatalogRouterDeps };
+export {
+  createCatalogRouter,
+  deletedProductIds,
+  sanitizeProductImageUrl,
+  updateProductCatalogAttributes,
+  type CatalogRouterDeps,
+};
 
 export const catalogModule: PlatformModule = {
   key: 'catalog',
@@ -39,6 +46,7 @@ export const catalogModule: PlatformModule = {
     renameCategory,
     listCatalogProducts,
     adjustCatalogPricesByPercent,
+    updateProductCatalogAttributes,
     updateProductStatusOrStock,
   },
   tools: [

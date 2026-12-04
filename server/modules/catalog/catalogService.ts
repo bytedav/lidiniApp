@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { domainEventBus } from '../../core';
+import { bumpStoreEtagVersion, domainEventBus } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   applyBulkProductPriceUpdatesInRepo,
@@ -1081,4 +1081,164 @@ export async function updateProductStatusOrStock(
   }
 
   return { product: updated, changed: true };
+}
+
+/**
+ * Actualiza stock, disponibilidad y/o precio de un producto individual dentro de la tienda
+ * (consumible por MCP IA), registrando historial de stock/precios, eventos y caché/ETag.
+ */
+export async function updateProductCatalogAttributes(
+  deps: Pick<CatalogServiceDeps, 'prisma' | 'invalidateStoreLookupCache'>,
+  params: {
+    storeId: string;
+    productId?: string;
+    productName?: string;
+    isAvailable?: boolean;
+    stockQuantity?: number;
+    price?: number;
+    previousPrice?: number | null;
+    actorLabel?: string;
+  }
+) {
+  const { prisma, invalidateStoreLookupCache } = deps;
+  const {
+    storeId,
+    productId,
+    productName,
+    isAvailable,
+    stockQuantity,
+    price,
+    previousPrice,
+    actorLabel = 'MCP (IA)',
+  } = params;
+
+  const prod = await findProductForStatusOrStockInRepo(prisma, storeId, productId, productName);
+  if (!prod) {
+    return null;
+  }
+
+  const updateData: Record<string, any> = {};
+  if (typeof isAvailable === 'boolean') {
+    updateData.isAvailable = isAvailable;
+  }
+  if (typeof stockQuantity === 'number' && Number.isFinite(stockQuantity) && stockQuantity >= 0) {
+    const cleanQty = Math.trunc(stockQuantity);
+    updateData.manageStock = true;
+    updateData.hasStock = cleanQty > 0;
+    updateData.stockQuantity = cleanQty;
+  }
+  if (typeof price === 'number' && Number.isFinite(price) && price >= 0) {
+    updateData.price = Number(price.toFixed(2));
+  }
+  if (previousPrice === null) {
+    updateData.previousPrice = null;
+  } else if (
+    typeof previousPrice === 'number' &&
+    Number.isFinite(previousPrice) &&
+    previousPrice >= 0
+  ) {
+    updateData.previousPrice = Number(previousPrice.toFixed(2));
+  }
+
+  if (Object.keys(updateData).length === 0) {
+    return {
+      product: {
+        id: prod.id,
+        name: prod.name,
+        price: Number(prod.price),
+        previousPrice: prod.previousPrice != null ? Number(prod.previousPrice) : null,
+        isAvailable: prod.isAvailable,
+        hasStock: prod.hasStock,
+        manageStock: prod.manageStock,
+        stockQuantity: prod.stockQuantity,
+      },
+      changed: false,
+    };
+  }
+
+  const updated = await updateProductStatusOrStockInRepo(prisma, prod.id, updateData);
+
+  invalidateStoreLookupCache(storeId);
+  bumpStoreEtagVersion(`products:${storeId}`);
+  publishStoreInvalidate(storeId, ['catalog'], prod.id);
+
+  if (updateData.stockQuantity !== undefined && prod.stockQuantity !== updated.stockQuantity) {
+    const oldStk = prod.stockQuantity ?? null;
+    const newStk = updated.stockQuantity ?? null;
+    const delta = oldStk !== null && newStk !== null ? newStk - oldStk : Number(newStk || 0);
+    void recordStockMovementsInRepo(prisma, [
+      {
+        storeId,
+        productId: prod.id,
+        delta,
+        previousQty: oldStk,
+        newQty: newStk,
+        movementType: 'agent_adjustment',
+        actorType: 'agent',
+        actorLabel,
+        notes: 'Ajuste vía MCP IA',
+      },
+    ]);
+    void domainEventBus.emit(
+      'product.stock_changed',
+      {
+        storeId,
+        productId: prod.id,
+        productName: prod.name,
+        oldStock: oldStk,
+        newStock: newStk,
+        delta: oldStk !== null && newStk !== null ? newStk - oldStk : null,
+        source: 'chatbot_agent',
+        actor: actorLabel,
+        changedAt: new Date().toISOString(),
+      },
+      'catalog'
+    );
+  }
+
+  const oldPrice = Number(prod.price);
+  const newPrice = Number((updated as any).price ?? prod.price);
+  if (updateData.price !== undefined && oldPrice !== newPrice) {
+    const nowIso = new Date().toISOString();
+    void recordProductPriceHistoryInRepo(prisma, [
+      {
+        storeId,
+        productId: prod.id,
+        oldPrice,
+        newPrice,
+        actorType: 'agent',
+        actorLabel,
+        reason: 'Actualización puntual vía MCP IA',
+      },
+    ]);
+    void domainEventBus.emit(
+      'product.price_changed',
+      {
+        storeId,
+        productId: prod.id,
+        productName: prod.name,
+        oldPrice,
+        newPrice,
+        reason: 'Actualización puntual vía MCP IA',
+        actor: actorLabel,
+        changedAt: nowIso,
+      },
+      'catalog'
+    );
+  }
+
+  return {
+    product: {
+      id: updated.id,
+      name: updated.name,
+      price: Number((updated as any).price ?? prod.price),
+      previousPrice:
+        (updated as any).previousPrice != null ? Number((updated as any).previousPrice) : null,
+      isAvailable: updated.isAvailable,
+      hasStock: updated.hasStock,
+      manageStock: updated.manageStock,
+      stockQuantity: updated.stockQuantity,
+    },
+    changed: true,
+  };
 }

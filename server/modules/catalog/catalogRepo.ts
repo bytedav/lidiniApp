@@ -974,6 +974,8 @@ export async function updateProductStatusOrStockInRepo(
     select: {
       id: true,
       name: true,
+      price: true,
+      previousPrice: true,
       isAvailable: true,
       hasStock: true,
       manageStock: true,

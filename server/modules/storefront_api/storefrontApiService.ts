@@ -7,7 +7,7 @@ import {
 } from '../../../lib/publicOrigin';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
-import { createFullOrder } from '../orders/ordersService';
+import { createFullOrder, previewPublicStorefrontOrder } from '../orders';
 import {
   fetchPublicStorefrontBySlug,
   normalizeAllowedOriginUrl,
@@ -1422,6 +1422,47 @@ export async function createServerAuthoritativeStorefrontOrder(
     body: sanitizedBody,
     req: params.req,
     baseUrl,
+  });
+}
+
+export async function previewStorefrontCheckout(
+  prisma: PrismaClient,
+  params: {
+    store: StorefrontStoreContext;
+    customerClaims?: StorefrontCustomerClaims;
+    body: {
+      items: Array<{ productId: string; quantity: number; variantOptionIds?: string[] }>;
+      deliveryMethod?: string;
+      shippingCarrier?: string;
+      couponCode?: string;
+      promotionId?: string;
+      customerPhone?: string;
+    };
+  }
+) {
+  let customerPhone = params.body.customerPhone;
+  if (params.customerClaims && !customerPhone) {
+    const profile = await getCustomerMe(prisma, params.customerClaims).catch(() => null);
+    if (profile?.phone) {
+      customerPhone = profile.phone;
+    }
+  }
+
+  return previewPublicStorefrontOrder(prisma, {
+    targetStore: {
+      id: params.store.id,
+      currency: params.store.currency,
+      moduleMayoristas: params.store.moduleMayoristas,
+    },
+    body: {
+      items: params.body.items,
+      deliveryMethod: params.body.deliveryMethod,
+      shippingCarrier: params.body.shippingCarrier,
+      couponCode: params.body.couponCode,
+      promotionId: params.body.promotionId,
+      customerId: params.customerClaims?.storeCustomerId || undefined,
+      customerPhone: customerPhone ? String(customerPhone).trim() : undefined,
+    },
   });
 }
 

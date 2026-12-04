@@ -23,6 +23,102 @@ export const mcpGetOrCreatePublishableKeyInputSchema = z.object({
 
 export const mcpGetApiContractsInputSchema = z.object({});
 
+export const mcpListOrdersInputSchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  status: z
+    .enum([
+      'Pendiente',
+      'Confirmado',
+      'Cobrado',
+      'Enviado',
+      'Entregado',
+      'Cancelado',
+      'Rechazado',
+    ])
+    .optional(),
+  workflowStage: z
+    .enum([
+      'en_validacion',
+      'en_preparacion',
+      'listo_para_envio',
+      'enviado',
+      'entregado',
+      'finalizado',
+      'rechazado',
+      'cancelado',
+    ])
+    .optional(),
+  onlyToday: z.boolean().optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+export const mcpUpdateOrderStatusInputSchema = z
+  .object({
+    orderIdOrNumber: z
+      .string()
+      .trim()
+      .min(1, 'Debes indicar el ID o número de pedido (#123).')
+      .max(80),
+    status: z
+      .enum([
+        'Pendiente',
+        'Confirmado',
+        'Cobrado',
+        'Enviado',
+        'Entregado',
+        'Cancelado',
+        'Rechazado',
+      ])
+      .optional(),
+    workflowStage: z
+      .enum([
+        'en_validacion',
+        'en_preparacion',
+        'listo_para_envio',
+        'enviado',
+        'entregado',
+        'finalizado',
+        'rechazado',
+        'cancelado',
+      ])
+      .optional(),
+    reason: z.string().trim().max(240).optional(),
+    comment: z.string().trim().max(400).optional(),
+  })
+  .refine((d) => Boolean(d.status || d.workflowStage), {
+    message: 'Debes indicar al menos un nuevo status o workflowStage.',
+  });
+
+export const mcpUpdateProductInputSchema = z
+  .object({
+    productId: z.string().trim().min(1).max(120).optional(),
+    productName: z.string().trim().min(1).max(160).optional(),
+    stockQuantity: z.number().int().min(0).max(1000000).optional(),
+    isAvailable: z.boolean().optional(),
+    price: z.number().min(0).max(10000000).optional(),
+    previousPrice: z.number().min(0).max(10000000).nullable().optional(),
+  })
+  .refine((d) => Boolean(d.productId || d.productName), {
+    message: 'Debes indicar productId o productName.',
+  })
+  .refine(
+    (d) =>
+      d.stockQuantity !== undefined ||
+      d.isAvailable !== undefined ||
+      d.price !== undefined ||
+      d.previousPrice !== undefined,
+    {
+      message:
+        'Indica al menos un campo a actualizar (stockQuantity, isAvailable, price o previousPrice).',
+    }
+  );
+
+export const mcpGetSalesSummaryInputSchema = z.object({
+  period: z.enum(['today', '7d', '30d', 'month', 'all']).optional(),
+  days: z.number().int().min(1).max(365).optional(),
+  includeTopProducts: z.boolean().optional(),
+});
+
 export const mcpOAuthRegisterSchema = z.object({
   client_name: z.string().trim().min(1).max(120).optional(),
   client_uri: z.string().trim().max(500).optional(),

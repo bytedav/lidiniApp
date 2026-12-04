@@ -2727,6 +2727,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <div>GET/PATCH /api/storefront/v1/me</div>
             <div>CRUD /api/storefront/v1/me/addresses</div>
             <div>GET /api/storefront/v1/my-orders</div>
+            <div>POST /api/storefront/v1/checkout/preview</div>
             <div>POST /api/storefront/v1/orders</div>
             <div className="text-slate-400 pt-1"># MCP Server (OAuth 2.1 o Bearer sk_live_...)</div>
             <div>POST /api/mcp</div>

@@ -88,7 +88,6 @@ import {
 import { uploadImageToR2 } from '../../services/r2Service';
 import { getCurrencySymbol } from '../orders/orderHelpers';
 import { notifyAction } from '../../components/ActionToast';
-import { IoSchoolOutline } from '../../components/Icons';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
 import { formatPriceNumber } from '../../utils/formatMoney';
 
@@ -1587,53 +1586,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           </Button>
         </div>
       )}
-
-      {/* Aprende en 3 minutos footer */}
-      <div className="pt-3 border-t border-slate-200/80 space-y-2.5">
-        <div>
-          <p className="inline-flex items-center gap-1.5 text-xs md:text-[0.65625rem] font-bold uppercase tracking-wider text-[#164e43]">
-            <IoSchoolOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
-            <span>APRENDE EN 3 MINUTOS</span>
-          </p>
-          <h3 className="text-base md:text-[0.96875rem] font-bold text-slate-900 mt-0.5">
-            Saca el máximo de tu vendedor
-          </h3>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-2.5">
-          {[
-            {
-              title: `Cómo responde ${sellerName} los envíos`,
-              desc: 'Sincroniza tus zonas y plazos para que nunca cotice tarifas desactualizadas.',
-              action: () => onNavigateSubTab('envios-plazos'),
-            },
-            {
-              title: 'Buenas prácticas de instrucciones',
-              desc: 'Redacta respuestas directas sobre garantía, devoluciones y tallas.',
-              action: () => {
-                if (canEdit) openAddModal();
-              },
-            },
-            {
-              title: 'Prueba tu flujo en vivo',
-              desc: 'Valida cómo responde tu vendedor en el simulador de chat.',
-              action: () => onNavigateSubTab('agente-flujos'),
-            },
-          ].map((card, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={card.action}
-              className="text-left rounded-2xl border border-slate-200/90 bg-white hover:border-[#164e43] p-3.5 transition-colors cursor-pointer space-y-1"
-            >
-              <span className="inline-flex px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] text-xs md:text-[0.65625rem] font-semibold">
-                Guía práctica
-              </span>
-              <p className="text-sm md:text-[0.8125rem] font-bold text-slate-900">{card.title}</p>
-              <p className="hidden md:block text-xs text-slate-500 leading-snug">{card.desc}</p>
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* Auto Shipping FAQ Inspect Modal */}
       <Dialog

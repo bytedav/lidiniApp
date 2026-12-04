@@ -2100,6 +2100,427 @@ export async function createFullOrder(
 }
 
 /**
+ * Cotiza un carrito de Storefront Headless de forma autoritativa sin crear pedido ni descontar stock.
+ * Aplica exactamente la misma lógica de precios base, opciones de variantes, escalas mayoristas,
+ * stock disponible, cupones/promociones y costo de envío que `createFullOrder`.
+ */
+export async function previewPublicStorefrontOrder(
+  prisma: PrismaClient,
+  params: {
+    targetStore: {
+      id: string;
+      currency?: string;
+      moduleMayoristas?: boolean;
+    };
+    body: {
+      items: Array<{ productId: string; quantity: number; variantOptionIds?: string[] }>;
+      deliveryMethod?: string;
+      shippingCarrier?: string;
+      couponCode?: string;
+      promotionId?: string;
+      customerId?: string;
+      customerPhone?: string;
+    };
+  }
+): Promise<
+  | { ok: false; httpStatus: number; error: string }
+  | {
+      ok: true;
+      preview: {
+        currency: string;
+        items: Array<{
+          productId: string;
+          name: string;
+          quantity: number;
+          unitPrice: number;
+          basePrice: number;
+          optionsDelta: number;
+          wholesaleApplied: boolean;
+          lineTotal: number;
+          imageUrl: string | null;
+          variantOptionIds: string[];
+        }>;
+        itemsCount: number;
+        itemsSubtotal: number;
+        discountAmount: number;
+        discountedSubtotal: number;
+        shippingCost: number;
+        freeShipping: boolean;
+        total: number;
+        shippingMethodMatched: string | null;
+        promotion: {
+          id: string;
+          name: string | null;
+          discountAmount: number;
+          freeShipping: boolean;
+          giftDescription: string | null;
+        } | null;
+        couponStatus: {
+          applied: boolean;
+          reason: string | null;
+        } | null;
+      };
+    }
+> {
+  const { targetStore, body } = params;
+  const targetStoreId = targetStore.id;
+  const items = Array.isArray(body.items) ? body.items : [];
+
+  const publicProductIds: string[] = Array.from(
+    new Set<string>(
+      items
+        .map((it) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
+        .filter(Boolean)
+    )
+  );
+
+  if (
+    publicProductIds.length === 0 ||
+    items.some((it) => !it?.productId || typeof it.productId !== 'string')
+  ) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: 'Cada producto del carrito debe incluir un productId válido de la tienda.',
+    };
+  }
+
+  const normalizeStr = (s: unknown) =>
+    String(s || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+  const normalizedDelivery = normalizeStr(body.deliveryMethod);
+  const normalizedCarrier = normalizeStr(body.shippingCarrier);
+  const isPickupSelected =
+    normalizedDelivery.includes('recojo') ||
+    normalizedDelivery.includes('retiro') ||
+    normalizedDelivery.includes('tienda');
+  const shouldLoadShippingZones =
+    !isPickupSelected &&
+    Boolean(
+      normalizedDelivery.includes('envio') ||
+        normalizedDelivery.includes('domicilio') ||
+        normalizedCarrier ||
+        normalizedDelivery
+    );
+
+  const [publicDbProducts, prefetchedActiveZones] = await Promise.all([
+    findPublicAvailableStoreProductsInRepo(prisma, targetStoreId, publicProductIds),
+    shouldLoadShippingZones
+      ? findActiveShippingZonesWithTypesInRepo(prisma, targetStoreId)
+      : Promise.resolve([]),
+  ]);
+
+  const productMap = new Map<string, (typeof publicDbProducts)[number]>();
+  for (const p of publicDbProducts) {
+    productMap.set(p.id, p);
+  }
+
+  const totalQtyByProduct = new Map<string, number>();
+  for (const it of items) {
+    const pid = String(it.productId).trim();
+    const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+  }
+
+  const isWholesaleEnabled = Boolean(targetStore.moduleMayoristas);
+  const requestedProductTotals = new Map<string, number>();
+  const requestedOptionTotals = new Map<string, { qty: number; productId: string }>();
+  const evaluableItems: Array<{
+    productId: string | null;
+    categoryId: string | null;
+    price: number;
+    quantity: number;
+  }> = [];
+  const previewItems: Array<{
+    productId: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    basePrice: number;
+    optionsDelta: number;
+    wholesaleApplied: boolean;
+    lineTotal: number;
+    imageUrl: string | null;
+    variantOptionIds: string[];
+  }> = [];
+
+  let itemsSubtotal = 0;
+  let itemsCount = 0;
+
+  for (const it of items) {
+    const pid = String(it.productId).trim();
+    const dbProduct = productMap.get(pid);
+    const disallowedType =
+      dbProduct &&
+      (dbProduct.productType === 'Oculto:' ||
+        dbProduct.productType === 'Sin stock:' ||
+        dbProduct.productType === 'A consultar:');
+    if (
+      !dbProduct ||
+      disallowedType ||
+      (!dbProduct.isAvailable && dbProduct.productType !== 'Variante:')
+    ) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: `El producto "${pid}" no está disponible en esta tienda.`,
+      };
+    }
+
+    const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
+
+    const effectiveWholesaleQty =
+      (dbProduct as any).wholesaleSumVariants !== false
+        ? totalQtyByProduct.get(pid) || qty
+        : qty;
+    const minWholesaleQty = Math.max(1, Number((dbProduct as any).wholesaleMinQuantity) || 1);
+    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+      const customMsg = String((dbProduct as any).wholesaleMinMessage || '').trim();
+      return {
+        ok: false,
+        httpStatus: 400,
+        error:
+          customMsg ||
+          `El pedido mínimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`,
+      };
+    }
+
+    const optionMap = new Map<
+      string,
+      {
+        price: number;
+        name: string;
+        hasStock: boolean;
+        stockQuantity: number | null;
+        imageUrl: string | null;
+      }
+    >();
+    for (const variant of dbProduct.variants || []) {
+      for (const opt of variant.options || []) {
+        if (opt.visible !== false) {
+          optionMap.set(opt.id, {
+            price: Number(opt.price) || 0,
+            name: opt.name,
+            hasStock: Boolean(opt.hasStock),
+            stockQuantity: typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null,
+            imageUrl: (opt as any).imageUrl || null,
+          });
+        }
+      }
+    }
+
+    const requestedOptionIds: string[] = Array.isArray(it.variantOptionIds)
+      ? Array.from(
+          new Set<string>(
+            it.variantOptionIds
+              .map((id) => String(id).trim())
+              .filter((id) => optionMap.has(id))
+          )
+        )
+      : [];
+    for (const optId of requestedOptionIds) {
+      const prev = requestedOptionTotals.get(optId);
+      requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
+    }
+
+    const optionsDelta = requestedOptionIds.reduce(
+      (sum, id) => sum + (optionMap.get(id)?.price || 0),
+      0
+    );
+    let baseProductPrice = Number(dbProduct.price) || 0;
+    let wholesaleApplied = false;
+    const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
+      ? (dbProduct as any).wholesaleTiers
+      : [];
+    if (isWholesaleEnabled && rawTiers.length > 0) {
+      let bestTierQty = 0;
+      for (const t of rawTiers) {
+        const tMin = Number(t?.minQuantity) || 0;
+        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+          bestTierQty = tMin;
+          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+          wholesaleApplied = true;
+        }
+      }
+    }
+
+    const unitPrice = Math.max(0, Number((baseProductPrice + optionsDelta).toFixed(2)));
+    const lineTotal = Number((unitPrice * qty).toFixed(2));
+    const optionImageUrl =
+      requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+
+    itemsSubtotal += lineTotal;
+    itemsCount += qty;
+    evaluableItems.push({
+      productId: dbProduct.id,
+      categoryId: dbProduct.categoryId ?? null,
+      price: unitPrice,
+      quantity: qty,
+    });
+    previewItems.push({
+      productId: dbProduct.id,
+      name: dbProduct.name,
+      quantity: qty,
+      unitPrice,
+      basePrice: Number(baseProductPrice.toFixed(2)),
+      optionsDelta: Number(optionsDelta.toFixed(2)),
+      wholesaleApplied,
+      lineTotal,
+      imageUrl:
+        optionImageUrl ||
+        (Array.isArray(dbProduct.images) && dbProduct.images.length > 0
+          ? dbProduct.images[0]
+          : null),
+      variantOptionIds: requestedOptionIds,
+    });
+  }
+
+  for (const [pid, reqQty] of requestedProductTotals.entries()) {
+    const dbProduct = productMap.get(pid);
+    if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === 'number') {
+      if (reqQty > dbProduct.stockQuantity) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error:
+            dbProduct.stockQuantity <= 0
+              ? `"${dbProduct.name}" ya no tiene stock disponible.`
+              : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`,
+        };
+      }
+    }
+  }
+  for (const [optId, info] of requestedOptionTotals.entries()) {
+    const dbProduct = productMap.get(info.productId);
+    const optObj = (dbProduct?.variants || [])
+      .flatMap((v) => v.options || [])
+      .find((o) => o.id === optId);
+    if (
+      optObj &&
+      ((optObj as any).manageStock ?? optObj.hasStock) &&
+      typeof optObj.stockQuantity === 'number'
+    ) {
+      if (info.qty > optObj.stockQuantity) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error:
+            optObj.stockQuantity <= 0
+              ? `"${dbProduct?.name || 'Producto'} (${optObj.name})" ya no tiene stock disponible.`
+              : `Stock insuficiente para "${dbProduct?.name || 'Producto'} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`,
+        };
+      }
+    }
+  }
+
+  const cleanCouponCode = typeof body.couponCode === 'string' ? body.couponCode.trim() : '';
+  const cleanPromoId = typeof body.promotionId === 'string' ? body.promotionId.trim() : '';
+
+  let discountAmount = 0;
+  let freeShippingFromPromo = false;
+  let evaluatedPromotionId: string | null = null;
+  let evaluatedPromotionName: string | null = null;
+  let evaluatedGiftDescription: string | null = null;
+  let couponStatus: { applied: boolean; reason: string | null } | null = null;
+
+  if (cleanCouponCode || cleanPromoId) {
+    const promoEval = await evaluatePromotionForOrder(prisma, {
+      storeId: targetStoreId,
+      couponCode: cleanCouponCode || null,
+      promotionId: cleanPromoId || null,
+      items: evaluableItems,
+      itemsSubtotal,
+      customerId: body.customerId || null,
+      customerPhone: body.customerPhone ? String(body.customerPhone).trim() : null,
+    });
+    if (promoEval.applied) {
+      discountAmount = Number((promoEval.discountAmount || 0).toFixed(2));
+      freeShippingFromPromo = Boolean(promoEval.freeShipping);
+      evaluatedPromotionId = promoEval.promotionId;
+      evaluatedPromotionName = promoEval.promotionName;
+      evaluatedGiftDescription = promoEval.giftDescription || null;
+      couponStatus = { applied: true, reason: null };
+    } else {
+      couponStatus = { applied: false, reason: promoEval.reason || 'PROMOTION_NOT_APPLIED' };
+    }
+  }
+
+  const roundedSubtotal = Number(itemsSubtotal.toFixed(2));
+  const discountedSubtotal = Math.max(0, Number((roundedSubtotal - discountAmount).toFixed(2)));
+
+  let shippingCost = 0;
+  let matchedDeliveryType: (typeof prefetchedActiveZones)[number]['deliveryTypes'][number] | undefined;
+  if (!freeShippingFromPromo && shouldLoadShippingZones) {
+    const allReadyTypes = prefetchedActiveZones.flatMap((z) => z.deliveryTypes || []);
+    matchedDeliveryType = allReadyTypes.find((dt) => {
+      const tplName = normalizeStr(dt.template);
+      const customName = normalizeStr(dt.customName);
+      return (
+        (normalizedCarrier &&
+          (tplName === normalizedCarrier ||
+            customName === normalizedCarrier ||
+            normalizedCarrier.includes(tplName))) ||
+        (normalizedDelivery &&
+          (tplName === normalizedDelivery ||
+            (customName &&
+              (normalizedDelivery === customName ||
+                normalizedDelivery.includes(customName)))))
+      );
+    });
+
+    if (matchedDeliveryType) {
+      if (matchedDeliveryType.costMode === 'gratis') {
+        shippingCost = 0;
+      } else if (matchedDeliveryType.costMode === 'fijo') {
+        const freeFrom = Number(matchedDeliveryType.freeShippingFrom || 0);
+        if (freeFrom > 0 && discountedSubtotal >= freeFrom) {
+          shippingCost = 0;
+        } else {
+          shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
+        }
+      }
+    }
+  }
+  const roundedShipping = Number(shippingCost.toFixed(2));
+  const total = Math.max(0, Number((discountedSubtotal + roundedShipping).toFixed(2)));
+
+  return {
+    ok: true,
+    preview: {
+      currency: targetStore.currency || 'PEN',
+      items: previewItems,
+      itemsCount,
+      itemsSubtotal: roundedSubtotal,
+      discountAmount,
+      discountedSubtotal,
+      shippingCost: roundedShipping,
+      freeShipping:
+        freeShippingFromPromo ||
+        Boolean(shouldLoadShippingZones && matchedDeliveryType && roundedShipping === 0),
+      total,
+      shippingMethodMatched: matchedDeliveryType
+        ? matchedDeliveryType.customName || matchedDeliveryType.template
+        : null,
+      promotion: evaluatedPromotionId
+        ? {
+            id: evaluatedPromotionId,
+            name: evaluatedPromotionName,
+            discountAmount,
+            freeShipping: freeShippingFromPromo,
+            giftDescription: evaluatedGiftDescription,
+          }
+        : null,
+      couponStatus,
+    },
+  };
+}
+
+/**
  * Consulta pedidos recientes o filtrados de una tienda para herramientas del agente IA.
  */
 export async function listStoreOrdersForAgent(

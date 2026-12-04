@@ -24,7 +24,8 @@ export type IntegrationsCategorySlug =
   | 'erp'
   | 'pagos'
   | 'marketing'
-  | 'canal';
+  | 'canal'
+  | 'ia';
 export type MiWebRail = 'diseno' | 'portada' | 'ajustes';
 export type MiWebDrill =
   | 'diseno-color'
@@ -207,11 +208,12 @@ export const INTEGRATIONS_CAT_LABEL_TO_SLUG: Record<string, IntegrationsCategory
   Pagos: 'pagos',
   Marketing: 'marketing',
   Canal: 'canal',
+  IA: 'ia',
 };
 
 export const INTEGRATIONS_SLUG_TO_CAT_LABEL: Record<
   IntegrationsCategorySlug,
-  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Marketing' | 'Canal'
+  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Marketing' | 'Canal' | 'IA'
 > = {
   todas: 'Todas',
   ecommerce: 'E-commerce',
@@ -219,6 +221,7 @@ export const INTEGRATIONS_SLUG_TO_CAT_LABEL: Record<
   pagos: 'Pagos',
   marketing: 'Marketing',
   canal: 'Canal',
+  ia: 'IA',
 };
 
 const VALID_INTEGRATIONS_SLUGS = new Set<IntegrationsCategorySlug>([
@@ -228,6 +231,7 @@ const VALID_INTEGRATIONS_SLUGS = new Set<IntegrationsCategorySlug>([
   'pagos',
   'marketing',
   'canal',
+  'ia',
 ]);
 
 const VALID_PROMO_FILTERS = new Set<PromotionsStatusTab>([

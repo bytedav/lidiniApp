@@ -113,6 +113,18 @@ export const storefrontCreateOrderSchema = z.object({
   additionalFieldValues: z.record(z.string(), z.any()).optional(),
 });
 
+export const storefrontCheckoutPreviewSchema = z.object({
+  items: z
+    .array(storefrontOrderItemSchema)
+    .min(1, 'El carrito debe contener al menos 1 producto.')
+    .max(100),
+  deliveryMethod: z.string().trim().max(80).optional(),
+  shippingCarrier: z.string().trim().max(80).optional(),
+  couponCode: z.string().trim().max(60).optional(),
+  promotionId: z.string().trim().max(80).optional(),
+  customerPhone: z.string().trim().max(30).optional(),
+});
+
 export const oauthPkceBaseSchema = z.object({
   client_id: z.string().trim().min(10).max(160),
   redirect_uri: z.string().trim().url('redirect_uri debe ser una URL válida.'),

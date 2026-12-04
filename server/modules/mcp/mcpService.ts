@@ -3,6 +3,10 @@ import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
+import { bumpStoreEtagVersion } from '../../core';
+import { updateProductCatalogAttributes } from '../catalog';
+import { listStoreOrdersForAgent, updateOrderStatusForAgent } from '../orders';
+import { getStoreSalesAndVisitsReport, getTopSellingProductsReport } from '../reports';
 import {
   getCachedStoreSummary,
   invalidateStoreLookupCache,
@@ -28,8 +32,12 @@ import {
 import {
   mcpGetApiContractsInputSchema,
   mcpGetOrCreatePublishableKeyInputSchema,
+  mcpGetSalesSummaryInputSchema,
   mcpGetStoreOverviewInputSchema,
+  mcpListOrdersInputSchema,
   mcpListProductsInputSchema,
+  mcpUpdateOrderStatusInputSchema,
+  mcpUpdateProductInputSchema,
 } from './mcpSchemas';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
@@ -113,7 +121,118 @@ export const MCP_TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'lidini_list_orders',
+    description:
+      'Lista y busca pedidos recientes de la tienda (por número #123, nombre o teléfono del cliente, estado, etapa o solo pedidos de hoy).',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        search: { type: 'string' as const, description: 'Número (#123), nombre o teléfono del cliente.' },
+        status: {
+          type: 'string' as const,
+          enum: ['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado', 'Cancelado', 'Rechazado'],
+          description: 'Estado legado del pedido.',
+        },
+        workflowStage: {
+          type: 'string' as const,
+          enum: [
+            'en_validacion',
+            'en_preparacion',
+            'listo_para_envio',
+            'enviado',
+            'entregado',
+            'finalizado',
+            'rechazado',
+            'cancelado',
+          ],
+          description: 'Etapa normalizada del flujo comercial.',
+        },
+        onlyToday: { type: 'boolean' as const, description: 'Si es true devuelve solo los pedidos de hoy.' },
+        limit: { type: 'number' as const, description: 'Máximo de pedidos a devolver (1 a 100, default 25).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lidini_update_order_status',
+    description:
+      'Actualiza el estado o etapa de flujo de un pedido de la tienda (por ID o número #123) y registra la auditoría en el historial.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        orderIdOrNumber: { type: 'string' as const, description: 'ID o número del pedido (ej. "177501" o "#177501").' },
+        status: {
+          type: 'string' as const,
+          enum: ['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado', 'Cancelado', 'Rechazado'],
+          description: 'Nuevo estado del pedido.',
+        },
+        workflowStage: {
+          type: 'string' as const,
+          enum: [
+            'en_validacion',
+            'en_preparacion',
+            'listo_para_envio',
+            'enviado',
+            'entregado',
+            'finalizado',
+            'rechazado',
+            'cancelado',
+          ],
+          description: 'Nueva etapa normalizada opcional.',
+        },
+        reason: { type: 'string' as const, description: 'Motivo en caso de cancelación o rechazo.' },
+        comment: { type: 'string' as const, description: 'Comentario adicional para el historial.' },
+      },
+      required: ['orderIdOrNumber'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lidini_update_product',
+    description:
+      'Actualiza stock, disponibilidad o precio de un producto de la tienda (por productId o productName) registrando movimientos e historial.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        productId: { type: 'string' as const, description: 'ID del producto.' },
+        productName: { type: 'string' as const, description: 'Nombre del producto si no se tiene el ID.' },
+        stockQuantity: { type: 'number' as const, description: 'Nuevo stock disponible (entero >= 0).' },
+        isAvailable: { type: 'boolean' as const, description: 'true para activar o false para desactivar el producto.' },
+        price: { type: 'number' as const, description: 'Nuevo precio unitario (>= 0).' },
+        previousPrice: { type: 'number' as const, description: 'Precio anterior opcional para mostrar descuento.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'lidini_get_sales_summary',
+    description:
+      'Obtiene métricas operativas de la tienda: ventas totales, cantidad de pedidos, ticket promedio, visitas, conversión, desglose por canal, clientes registrados y productos más vendidos.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        period: {
+          type: 'string' as const,
+          enum: ['today', '7d', '30d', 'month', 'all'],
+          description: 'Periodo del reporte (default: today).',
+        },
+        days: { type: 'number' as const, description: 'Número exacto de días hacia atrás (1 a 365).' },
+        includeTopProducts: {
+          type: 'boolean' as const,
+          description: 'Si es true incluye el top 10 de productos más vendidos (default: true).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
+
+const MUTATING_MCP_TOOLS = new Set([
+  'lidini_get_or_create_publishable_key',
+  'lidini_update_order_status',
+  'lidini_update_product',
+]);
 
 function extractSecretKeyCandidate(req: Request): string {
   const headerKey = String(req.headers['x-lidini-secret-key'] || req.headers['x-lidini-key'] || '').trim();
@@ -438,6 +557,7 @@ export async function executeMcpTool(
         { method: 'DELETE', path: '/api/storefront/v1/me/addresses/:id', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'GET', path: '/api/storefront/v1/my-orders', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'GET', path: '/api/storefront/v1/my-orders/:orderId', auth: 'pk_live_ + Bearer customerJwt' },
+        { method: 'POST', path: '/api/storefront/v1/checkout/preview', auth: 'pk_live_ (+ Bearer customerJwt opcional)' },
         { method: 'POST', path: '/api/storefront/v1/orders', auth: 'pk_live_ (+ Bearer customerJwt opcional)' },
         { method: 'GET', path: '/api/store/:slug', auth: 'público (resumen tienda por slug)' },
         { method: 'GET', path: '/api/public/store-by-host?host=...', auth: 'público (custom domain)' },
@@ -457,6 +577,123 @@ export async function executeMcpTool(
       ok: true,
       data: contracts,
       summaryText: JSON.stringify(contracts, null, 2),
+    };
+  }
+
+  if (toolName === 'lidini_list_orders') {
+    const parsed = mcpListOrdersInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || 'Argumentos inválidos.' };
+    }
+    const orders = await listStoreOrdersForAgent(prisma, store.id, {
+      search: parsed.data.search,
+      status: parsed.data.status,
+      workflowStage: parsed.data.workflowStage,
+      onlyToday: Boolean(parsed.data.onlyToday),
+      limit: parsed.data.limit,
+    });
+    const payload = { count: orders.length, orders };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2),
+    };
+  }
+
+  if (toolName === 'lidini_update_order_status') {
+    const parsed = mcpUpdateOrderStatusInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || 'Argumentos inválidos.' };
+    }
+    const res = await updateOrderStatusForAgent(
+      { prisma },
+      {
+        storeId: store.id,
+        orderIdentifier: parsed.data.orderIdOrNumber,
+        status: parsed.data.status,
+        workflowStage: parsed.data.workflowStage,
+        rejectionReason: parsed.data.reason,
+        rejectionComment: parsed.data.comment,
+        actorLabel: 'MCP (IA)',
+      }
+    );
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: res.httpStatus === 404 ? -32004 : -32602,
+        message: res.error,
+      };
+    }
+    bumpStoreEtagVersion(`orders:${store.id}`);
+    const payload = { updated: true, order: res.order };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2),
+    };
+  }
+
+  if (toolName === 'lidini_update_product') {
+    const parsed = mcpUpdateProductInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || 'Argumentos inválidos.' };
+    }
+    const res = await updateProductCatalogAttributes(
+      { prisma, invalidateStoreLookupCache },
+      {
+        storeId: store.id,
+        productId: parsed.data.productId,
+        productName: parsed.data.productName,
+        stockQuantity: parsed.data.stockQuantity,
+        isAvailable: parsed.data.isAvailable,
+        price: parsed.data.price,
+        previousPrice: parsed.data.previousPrice,
+        actorLabel: 'MCP (IA)',
+      }
+    );
+    if (!res) {
+      return { ok: false, code: -32004, message: 'No se encontró ningún producto coincidente en la tienda.' };
+    }
+    return {
+      ok: true,
+      data: res,
+      summaryText: JSON.stringify(res, null, 2),
+    };
+  }
+
+  if (toolName === 'lidini_get_sales_summary') {
+    const parsed = mcpGetSalesSummaryInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || 'Argumentos inválidos.' };
+    }
+    const period = parsed.data.period || 'today';
+    const includeTop = parsed.data.includeTopProducts !== false;
+    const topDays = parsed.data.days || (period === 'today' ? 1 : period === '7d' ? 7 : 30);
+
+    const [salesReport, topProductsReport, storeCustomersCount] = await Promise.all([
+      getStoreSalesAndVisitsReport(prisma, store.id, {
+        period,
+        days: parsed.data.days,
+      }),
+      includeTop
+        ? getTopSellingProductsReport(prisma, store.id, { days: topDays, limit: 10 })
+        : Promise.resolve(null),
+      prisma.storeCustomer.count({ where: { storeId: store.id } }).catch(() => 0),
+    ]);
+
+    if (!salesReport) {
+      return { ok: false, code: -32004, message: 'Tienda no encontrada.' };
+    }
+
+    const payload = {
+      ...salesReport,
+      totalStoreCustomers: storeCustomersCount,
+      ...(topProductsReport ? { topProducts: topProductsReport.topProducts } : {}),
+    };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2),
     };
   }
 
@@ -497,7 +734,7 @@ export async function handleMcpJsonRpc(
             version: '1.0.0',
           },
           instructions:
-            'Usa lidini_get_store_overview, lidini_list_products_and_categories, lidini_get_or_create_publishable_key y lidini_get_api_contracts para construir storefronts headless conectados a Lidini.',
+            'Usa las herramientas de lectura (lidini_get_store_overview, lidini_list_products_and_categories, lidini_get_api_contracts, lidini_list_orders, lidini_get_sales_summary) y operación (lidini_get_or_create_publishable_key, lidini_update_order_status, lidini_update_product) para construir storefronts headless y administrar la tienda conectada a Lidini.',
         },
       },
     };
@@ -540,7 +777,7 @@ export async function handleMcpJsonRpc(
       };
     }
 
-    if (toolName === 'lidini_get_or_create_publishable_key' && authScope) {
+    if (MUTATING_MCP_TOOLS.has(toolName) && authScope) {
       const scopes = authScope.split(/\s+/).filter(Boolean);
       if (!scopes.includes('mcp:write')) {
         return {
