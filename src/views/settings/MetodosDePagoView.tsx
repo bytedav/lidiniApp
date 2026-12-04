@@ -671,8 +671,12 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
     const validFiles: File[] = [];
     for (const file of Array.from(fileList).slice(0, remainingSlots)) {
-      if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type.toLowerCase())) {
-        notifyAction(`Formato no soportado (${file.name}). Usa PNG o JPG.`, 'error');
+      const mimeLower = (file.type || '').toLowerCase();
+      const isSupportedImage =
+        ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/avif'].includes(mimeLower) ||
+        (!mimeLower && /\.(png|jpe?g|webp|avif)$/i.test(file.name));
+      if (!isSupportedImage) {
+        notifyAction(`Formato no soportado (${file.name}). Usa PNG, JPG, WEBP o AVIF.`, 'error');
         continue;
       }
       if (file.size > 5 * 1024 * 1024) {
@@ -1318,7 +1322,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
                               {canEdit && methodQrImages.length < 5 && (
                                 <FileUpload
-                                  accept="image/png,image/jpeg,image/webp"
+                                  accept="image/png,image/jpeg,image/webp,image/avif,.avif"
                                   multiple
                                   maxFiles={Math.max(1, 5 - methodQrImages.length)}
                                   maxSize={5 * 1024 * 1024}
@@ -1329,7 +1333,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                                       ? 'Subiendo imágenes...'
                                       : 'Sube tus imágenes de referencia'
                                   }
-                                  description="PNG, JPG o WEBP · hasta 5 archivos de 5 MB"
+                                  description="PNG, JPG, WEBP o AVIF · hasta 5 archivos de 5 MB"
                                   browseLabel={
                                     isMethodUploadingQr ? 'Subiendo...' : 'Seleccionar imágenes'
                                   }

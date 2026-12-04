@@ -192,8 +192,8 @@ export async function deleteProductAndCleanupCategoriesInRepo(
     });
 
   if (resolvedStoreId && hasDatabaseUrl()) {
-    await prisma
-      .$executeRawUnsafe(
+    const deletedCats = await prisma
+      .$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
         `WITH lim AS (
            SELECT public.sync_store_product_limits($1::text) AS ok
          )
@@ -204,11 +204,16 @@ export async function deleteProductAndCleanupCategoriesInRepo(
              SELECT 1 FROM "products" p
              WHERE p."storeId" = $1
                AND p."categoryId" = c.id
-           )`,
+           )
+         RETURNING c."imageUrl"`,
         resolvedStoreId
       )
-      .catch(() => {});
+      .catch(() => []);
+    return (deletedCats || [])
+      .map((c) => (typeof c?.imageUrl === 'string' ? c.imageUrl.trim() : ''))
+      .filter(Boolean);
   }
+  return [];
 }
 
 export async function upsertSingleProductRowInRepo(
@@ -414,21 +419,29 @@ export async function syncProductPostOpsInRepo(
     } | null;
   }
 ) {
+  const deletedCategoryImages: string[] = [];
   const postSaveOps: Promise<any>[] = [
     prisma
       .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, params.storeId)
       .catch(() => {}),
     prisma
-      .$executeRawUnsafe(
+      .$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
         `DELETE FROM "categories" c
          WHERE c."storeId" = $1
            AND NOT EXISTS (
              SELECT 1 FROM "products" p
              WHERE p."storeId" = $1
                AND p."categoryId" = c.id
-           )`,
+           )
+         RETURNING c."imageUrl"`,
         params.storeId
       )
+      .then((rows) => {
+        for (const r of rows || []) {
+          const u = typeof r?.imageUrl === 'string' ? r.imageUrl.trim() : '';
+          if (u) deletedCategoryImages.push(u);
+        }
+      })
       .catch(() => {}),
   ];
 
@@ -569,6 +582,7 @@ export async function syncProductPostOpsInRepo(
   }
 
   await Promise.all(postSaveOps);
+  return deletedCategoryImages;
 }
 
 export async function findExistingProductsForBulkInRepo(prisma: PrismaClient, prodIds: string[]) {
@@ -758,8 +772,8 @@ export async function executeBulkProductSyncSqlInRepo(
     await Promise.all(dbOps);
   }
 
-  await prisma
-    .$executeRawUnsafe(
+  const deletedCats = await prisma
+    .$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
       `WITH lim AS (
          SELECT public.sync_store_product_limits($1::text) AS ok
        )
@@ -770,10 +784,14 @@ export async function executeBulkProductSyncSqlInRepo(
            SELECT 1 FROM "products" p
            WHERE p."storeId" = $1
              AND p."categoryId" = c.id
-         )`,
+         )
+       RETURNING c."imageUrl"`,
       storeId
     )
-    .catch(() => {});
+    .catch(() => []);
+  return (deletedCats || [])
+    .map((c) => (typeof c?.imageUrl === 'string' ? c.imageUrl.trim() : ''))
+    .filter(Boolean);
 }
 
 export async function reorderCatalogInRepo(
@@ -789,8 +807,8 @@ export async function reorderCatalogInRepo(
     keepCatLowerList: string[];
   }
 ) {
-  if (!hasDatabaseUrl()) return;
-  await prisma.$executeRawUnsafe(
+  if (!hasDatabaseUrl()) return [];
+  const deletedCats = await prisma.$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
     `WITH up_cats AS (
        INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
        SELECT v.id, $1, v.name, v.sort_ord
@@ -820,7 +838,8 @@ export async function reorderCatalogInRepo(
          WHERE p."storeId" = $1
            AND p."categoryId" = c.id
            AND (cardinality($5::text[]) = 0 OR p.id <> ALL($5::text[]))
-       )`,
+       )
+     RETURNING c."imageUrl"`,
     params.storeId,
     params.catSeedIds,
     params.finalCatNames,
@@ -830,6 +849,9 @@ export async function reorderCatalogInRepo(
     params.prodSortOrders,
     params.keepCatLowerList
   );
+  return (deletedCats || [])
+    .map((c) => (typeof c?.imageUrl === 'string' ? c.imageUrl.trim() : ''))
+    .filter(Boolean);
 }
 
 export async function createCategoryInRepo(
@@ -855,6 +877,165 @@ export async function renameCategoryInRepo(
     where: { storeId, name: oldName },
     data: { name: newName },
   });
+}
+
+export async function updateCategoryInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    categoryId?: string | null;
+    oldName: string;
+    newName?: string;
+    imageUrl?: string | null;
+    newSeedId: string;
+  }
+) {
+  const { storeId, categoryId, oldName, newName, imageUrl, newSeedId } = params;
+  const cleanOld = oldName.trim();
+  const cleanNew = newName ? newName.trim() : '';
+
+  if (!hasDatabaseUrl()) {
+    const fallbackCategory = {
+      id: categoryId || newSeedId,
+      storeId,
+      name: cleanNew || cleanOld,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: imageUrl === undefined ? null : imageUrl,
+    };
+    return {
+      category: fallbackCategory,
+      previousImageUrls: [] as string[],
+      categories: [fallbackCategory],
+    };
+  }
+
+  let existing = categoryId
+    ? await prisma.category.findFirst({
+        where: { id: categoryId, storeId },
+      })
+    : null;
+  if (!existing && cleanOld) {
+    existing = await prisma.category.findFirst({
+      where: {
+        storeId,
+        name: { equals: cleanOld, mode: 'insensitive' },
+      },
+    });
+  }
+
+  const targetByName =
+    cleanNew && (!existing || cleanNew.toLowerCase() !== existing.name.trim().toLowerCase())
+      ? await prisma.category.findFirst({
+          where: {
+            storeId,
+            name: { equals: cleanNew, mode: 'insensitive' },
+          },
+        })
+      : null;
+
+  const previousImageUrls: string[] = [];
+  let savedCategory: any;
+
+  if (existing && targetByName && targetByName.id !== existing.id) {
+    // Merge existing category into targetByName while preserving targetByName products/promos
+    if (existing.imageUrl && existing.imageUrl.trim()) {
+      previousImageUrls.push(existing.imageUrl.trim());
+    }
+    if (
+      imageUrl !== undefined &&
+      targetByName.imageUrl &&
+      targetByName.imageUrl.trim() &&
+      targetByName.imageUrl.trim() !== (imageUrl || '')
+    ) {
+      previousImageUrls.push(targetByName.imageUrl.trim());
+    }
+
+    savedCategory = await prisma.$transaction(async (tx) => {
+      await tx.product.updateMany({
+        where: { storeId, categoryId: existing!.id },
+        data: { categoryId: targetByName.id },
+      });
+
+      const oldPromoCats = await tx.promotionCategory.findMany({
+        where: { categoryId: existing!.id },
+        select: { id: true, promotionId: true },
+      });
+      if (oldPromoCats.length > 0) {
+        const existingTargetPromos = await tx.promotionCategory.findMany({
+          where: {
+            categoryId: targetByName.id,
+            promotionId: { in: oldPromoCats.map((pc) => pc.promotionId) },
+          },
+          select: { promotionId: true },
+        });
+        const conflictPromoIds = new Set(existingTargetPromos.map((p) => p.promotionId));
+        const toMove = oldPromoCats.filter((pc) => !conflictPromoIds.has(pc.promotionId));
+        if (toMove.length > 0) {
+          await tx.promotionCategory.updateMany({
+            where: { id: { in: toMove.map((pc) => pc.id) } },
+            data: { categoryId: targetByName.id },
+          });
+        }
+        await tx.promotionCategory.deleteMany({
+          where: { categoryId: existing!.id },
+        });
+      }
+
+      await tx.category.delete({
+        where: { id: existing!.id },
+      });
+
+      return tx.category.update({
+        where: { id: targetByName.id },
+        data: {
+          name: cleanNew,
+          ...(imageUrl !== undefined ? { imageUrl } : {}),
+        },
+      });
+    });
+  } else {
+    const targetRow = existing || targetByName;
+    if (targetRow) {
+      if (
+        imageUrl !== undefined &&
+        targetRow.imageUrl &&
+        targetRow.imageUrl.trim() &&
+        targetRow.imageUrl.trim() !== (imageUrl || '')
+      ) {
+        previousImageUrls.push(targetRow.imageUrl.trim());
+      }
+      savedCategory = await prisma.category.update({
+        where: { id: targetRow.id },
+        data: {
+          ...(cleanNew ? { name: cleanNew } : {}),
+          ...(imageUrl !== undefined ? { imageUrl } : {}),
+        },
+      });
+    } else {
+      savedCategory = await prisma.category.create({
+        data: {
+          id: categoryId || newSeedId,
+          storeId,
+          name: cleanNew || cleanOld,
+          sortOrder: 0,
+          isVisible: true,
+          imageUrl: imageUrl === undefined ? null : imageUrl,
+        },
+      });
+    }
+  }
+
+  const categories = await prisma.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: 'asc' },
+  });
+
+  return {
+    category: savedCategory,
+    previousImageUrls: Array.from(new Set(previousImageUrls)),
+    categories,
+  };
 }
 
 export async function findCatalogProductsInRepo(

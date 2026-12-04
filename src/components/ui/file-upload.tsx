@@ -80,7 +80,14 @@ function matchesAccept(file: File, accept?: string) {
 
     if (!token) return false
     if (token.startsWith(".")) return fileName.endsWith(token)
-    if (token.endsWith("/*")) return fileType.startsWith(token.slice(0, -1))
+    if (token.endsWith("/*")) {
+      const prefix = token.slice(0, -1)
+      if (fileType.startsWith(prefix)) return true
+      if (!fileType && token === "image/*") {
+        return /\.(png|jpe?g|webp|gif|avif)$/i.test(fileName)
+      }
+      return false
+    }
     return fileType === token
   })
 }

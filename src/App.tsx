@@ -18,6 +18,7 @@ import {
   OrderStatus,
   OrderWorkflowStage,
   StoreCustomer,
+  StoreCategoryItem,
   CajaOrderFieldsConfig,
   TeamModulesConfig,
   AccessibleBusinessSummary,
@@ -39,6 +40,7 @@ import {
   syncProductsBulkToSupabase,
   deleteProductFromSupabase,
   syncCategoryRenameToSupabase,
+  syncCategoryUpdateToSupabase,
   syncCatalogOrderToSupabase,
   addCategoryToSupabase,
   addBalanceTransactionToSupabase,
@@ -3001,6 +3003,28 @@ export default function App() {
       }
       return [...kept, ...added];
     });
+    setSettings((prev) => {
+      if (!Array.isArray(prev.categoriesFull)) return prev;
+      const keptFull = prev.categoriesFull.filter((c) =>
+        activeLower.has((c.name || '').trim().toLowerCase())
+      );
+      const keptLower = new Set(keptFull.map((c) => (c.name || '').trim().toLowerCase()));
+      const addedFull: StoreCategoryItem[] = [];
+      for (const p of nextProducts) {
+        const cat = (p.category || 'General').trim();
+        if (cat && !keptLower.has(cat.toLowerCase())) {
+          keptLower.add(cat.toLowerCase());
+          addedFull.push({
+            id: `cat_local_${keptFull.length + addedFull.length}`,
+            name: cat,
+            sortOrder: keptFull.length + addedFull.length,
+            isVisible: true,
+            imageUrl: null,
+          });
+        }
+      }
+      return { ...prev, categoriesFull: [...keptFull, ...addedFull] };
+    });
   };
 
   const handleUpdateProduct = async (updatedProd: Product) => {
@@ -3048,12 +3072,143 @@ export default function App() {
     }
   };
 
+  const handleUpdateCategory = async (params: {
+    categoryId?: string | null;
+    oldName: string;
+    newName: string;
+    imageUrl?: string | null;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede editar categorías.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const cleanOld = (params.oldName || '').trim();
+    const cleanNew = (params.newName || cleanOld).trim();
+    if (!cleanOld || !cleanNew) {
+      return { success: false, error: 'Nombre de categoría inválido.' };
+    }
+    const oldLower = cleanOld.toLowerCase();
+    const newLower = cleanNew.toLowerCase();
+    const prevProducts = products;
+    const prevCategories = categories;
+    const prevCategoriesFull = settingsRef.current.categoriesFull;
+
+    const targetIsMerge =
+      oldLower !== newLower &&
+      categories.some((c) => (c || '').trim().toLowerCase() === newLower);
+
+    setProducts((prev) =>
+      prev.map((p) => {
+        const prodCat = (p.category || 'General').trim();
+        return prodCat.toLowerCase() === oldLower ? { ...p, category: cleanNew } : p;
+      })
+    );
+    setCategories((prev) => {
+      if (targetIsMerge) {
+        return prev.filter((c) => (c || '').trim().toLowerCase() !== oldLower);
+      }
+      const next = prev.map((c) => ((c || '').trim().toLowerCase() === oldLower ? cleanNew : c));
+      if (!next.some((c) => (c || '').trim().toLowerCase() === newLower)) {
+        next.push(cleanNew);
+      }
+      return next;
+    });
+    setSettings((prev) => {
+      const currentFull = Array.isArray(prev.categoriesFull) ? prev.categoriesFull : [];
+      const existingIdx = currentFull.findIndex(
+        (c) =>
+          (params.categoryId && c.id === params.categoryId) ||
+          (c.name || '').trim().toLowerCase() === oldLower
+      );
+      let nextFull: StoreCategoryItem[];
+      if (targetIsMerge) {
+        const withoutOld = currentFull.filter(
+          (c) =>
+            !(
+              (params.categoryId && c.id === params.categoryId) ||
+              (c.name || '').trim().toLowerCase() === oldLower
+            )
+        );
+        nextFull = withoutOld.map((c) =>
+          (c.name || '').trim().toLowerCase() === newLower && params.imageUrl !== undefined
+            ? { ...c, name: cleanNew, imageUrl: params.imageUrl }
+            : c
+        );
+      } else if (existingIdx >= 0) {
+        nextFull = currentFull.map((c, idx) =>
+          idx === existingIdx
+            ? {
+                ...c,
+                name: cleanNew,
+                ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+              }
+            : c
+        );
+      } else {
+        nextFull = [
+          ...currentFull,
+          {
+            id: params.categoryId || `cat_${Date.now()}`,
+            name: cleanNew,
+            sortOrder: currentFull.length,
+            isVisible: true,
+            imageUrl: params.imageUrl ?? null,
+          },
+        ];
+      }
+      return { ...prev, categoriesFull: nextFull };
+    });
+
+    const targetSlug = settingsRef.current.username || getActiveSession()?.slug || '';
+    try {
+      const res = await trackWrite(
+        () =>
+          syncCategoryUpdateToSupabase({
+            storeSlug: targetSlug,
+            categoryId: params.categoryId,
+            oldName: cleanOld,
+            newName: cleanNew,
+            imageUrl: params.imageUrl,
+          }),
+        ['catalog']
+      );
+      if (!res?.success) {
+        setProducts(prevProducts);
+        setCategories(prevCategories);
+        setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+        return { success: false, error: res?.error || 'No se pudo actualizar la categoría.' };
+      }
+      if (Array.isArray(res.categories) && res.categories.length > 0) {
+        setCategories(res.categories.map((c) => c.name));
+        setSettings((prev) => ({ ...prev, categoriesFull: res.categories }));
+      }
+      return { success: true };
+    } catch (err: any) {
+      setProducts(prevProducts);
+      setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+      return { success: false, error: err?.message || 'Error al actualizar la categoría.' };
+    }
+  };
+
   const handleRenameCategory = (oldName: string, newName: string) => {
     if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
       notifyAction('Tu rol Usuario no puede renombrar categorías.', 'error');
       return;
     }
     setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
+    setSettings((prev) =>
+      Array.isArray(prev.categoriesFull)
+        ? {
+            ...prev,
+            categoriesFull: prev.categoriesFull.map((c) =>
+              (c.name || '').trim().toLowerCase() === oldName.trim().toLowerCase()
+                ? { ...c, name: newName }
+                : c
+            ),
+          }
+        : prev
+    );
     void trackWrite(() => syncCategoryRenameToSupabase(oldName, newName, settings.username), ['catalog']);
   };
 
@@ -3065,6 +3220,25 @@ export default function App() {
     const clean = catName.trim();
     if (!clean || categories.includes(clean)) return;
     setCategories((prev) => [...prev, clean]);
+    setSettings((prev) => {
+      const currentFull = Array.isArray(prev.categoriesFull) ? prev.categoriesFull : [];
+      if (currentFull.some((c) => (c.name || '').trim().toLowerCase() === clean.toLowerCase())) {
+        return prev;
+      }
+      return {
+        ...prev,
+        categoriesFull: [
+          ...currentFull,
+          {
+            id: `cat_local_${currentFull.length}`,
+            name: clean,
+            sortOrder: currentFull.length,
+            isVisible: true,
+            imageUrl: null,
+          },
+        ],
+      };
+    });
     void trackWrite(() => addCategoryToSupabase(clean, settings.username), ['catalog']);
   };
 
@@ -3079,6 +3253,25 @@ export default function App() {
     const filteredCats = orderedCategories.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
     setProducts(orderedProducts);
     setCategories(filteredCats);
+    setSettings((prev) => {
+      if (!Array.isArray(prev.categoriesFull)) return prev;
+      const byLower = new Map(
+        prev.categoriesFull.map((c) => [(c.name || '').trim().toLowerCase(), c])
+      );
+      const reorderedFull: StoreCategoryItem[] = filteredCats.map((catName, idx) => {
+        const existing = byLower.get(catName.trim().toLowerCase());
+        return existing
+          ? { ...existing, name: catName, sortOrder: idx }
+          : {
+              id: `cat_local_${idx}`,
+              name: catName,
+              sortOrder: idx,
+              isVisible: true,
+              imageUrl: null,
+            };
+      });
+      return { ...prev, categoriesFull: reorderedFull };
+    });
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     await trackWrite(() => syncCatalogOrderToSupabase(filteredCats, orderedProducts, targetSlug), ['catalog']);
   };
@@ -4038,6 +4231,7 @@ export default function App() {
                   products={products}
                   catalogReady={catalogReady}
                   categories={categories}
+                  categoriesFull={settings.categoriesFull}
                   subscription={subscription}
                   storeSlug={settings.username || getActiveSession()?.slug || ''}
                   accessRole={settings.currentUserAccessRole}
@@ -4055,6 +4249,7 @@ export default function App() {
                   onUpdateProduct={handleUpdateProduct}
                   onDeleteProduct={handleDeleteProduct}
                   onUpdateProducts={handleUpdateProducts}
+                  onUpdateCategory={handleUpdateCategory}
                   onRenameCategory={handleRenameCategory}
                   onAddCategory={handleAddCategory}
                   onSaveCatalogOrder={handleSaveCatalogOrder}

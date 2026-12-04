@@ -2016,7 +2016,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
     const mime = String(file.type || '').toLowerCase();
     let mediaType: 'image' | 'audio' | 'video' | 'document' = 'document';
-    if (mime.startsWith('image/')) mediaType = 'image';
+    if (mime.startsWith('image/') || (!mime && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name))) mediaType = 'image';
     else if (mime.startsWith('video/')) mediaType = 'video';
     else if (mime.startsWith('audio/')) mediaType = 'audio';
 

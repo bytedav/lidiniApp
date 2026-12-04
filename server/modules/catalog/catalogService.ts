@@ -19,6 +19,7 @@ import {
   reorderCatalogInRepo,
   sanitizeProductBadges,
   syncProductPostOpsInRepo,
+  updateCategoryInRepo,
   updateProductStatusOrStockInRepo,
   upsertBulkCategoriesInRepo,
   upsertSingleProductRowInRepo,
@@ -63,12 +64,19 @@ export async function deleteCatalogProduct(
 
   deletedProductIds.add(productId);
 
-  await deleteProductAndCleanupCategoriesInRepo(prisma, productId, resolvedStoreId);
+  const deletedCatImgs = await deleteProductAndCleanupCategoriesInRepo(
+    prisma,
+    productId,
+    resolvedStoreId
+  );
 
-  if (Array.isArray(existingImages) && existingImages.length > 0) {
-    const imgsToCleanup = [...existingImages];
+  const mediaToCleanup = [
+    ...(Array.isArray(existingImages) ? existingImages : []),
+    ...deletedCatImgs,
+  ].filter(Boolean);
+  if (mediaToCleanup.length > 0) {
     setImmediate(() => {
-      void deleteUnreferencedMediaUrls(imgsToCleanup).catch(() => {});
+      void deleteUnreferencedMediaUrls(mediaToCleanup).catch(() => {});
     });
   }
 
@@ -366,7 +374,7 @@ export async function syncCatalogProduct(
     };
   }
 
-  await syncProductPostOpsInRepo(prisma, {
+  const deletedCatImgs = await syncProductPostOpsInRepo(prisma, {
     storeId,
     productId: product.id,
     pruneMissingVariants: hasVariantsArray,
@@ -374,7 +382,7 @@ export async function syncCatalogProduct(
     wholesaleTiersPayload,
   });
 
-  const removedMediaUrls: string[] = [];
+  const removedMediaUrls: string[] = [...deletedCatImgs];
   if (existingProdOwner?.images?.length) {
     const keptImageSet = new Set(finalImgs.map((u: string) => u.trim()));
     for (const u of existingProdOwner.images) {
@@ -651,14 +659,14 @@ export async function bulkSyncCatalogProducts(
     const toUpdate = filtered.filter((p: any) => existingIdSet.has(String(p.id)));
     const toInsert = filtered.filter((p: any) => !existingIdSet.has(String(p.id)));
 
-    await executeBulkProductSyncSqlInRepo(
+    const deletedBulkCatImgs = await executeBulkProductSyncSqlInRepo(
       prisma,
       storeId,
       toUpdate.length > 0 ? buildBulkProductArrays(toUpdate, catIdByName) : null,
       toInsert.length > 0 ? buildBulkProductArrays(toInsert, catIdByName) : null
     );
 
-    const removedBulkImages: string[] = [];
+    const removedBulkImages: string[] = [...deletedBulkCatImgs];
     for (const p of toUpdate) {
       const oldImgs = existingImagesById.get(String(p.id)) || [];
       if (oldImgs.length === 0) continue;
@@ -771,14 +779,15 @@ export async function bulkSyncCatalogProducts(
  * Persiste orden de categorías y orden/categoría de productos.
  */
 export async function reorderCatalog(
-  deps: Pick<CatalogServiceDeps, 'prisma' | 'invalidateStoreLookupCache'>,
+  deps: Pick<CatalogServiceDeps, 'prisma' | 'invalidateStoreLookupCache'> &
+    Partial<Pick<CatalogServiceDeps, 'deleteUnreferencedMediaUrls'>>,
   params: {
     storeId: string;
     orderedCategories?: any[];
     orderedProducts?: any[];
   }
 ) {
-  const { prisma, invalidateStoreLookupCache } = deps;
+  const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
   const { storeId, orderedCategories, orderedProducts } = params;
 
   const prodList: Array<{ id: string; category: string; sortOrder: number }> = Array.isArray(
@@ -814,7 +823,7 @@ export async function reorderCatalog(
   }
 
   const nowTs = Date.now();
-  await reorderCatalogInRepo(prisma, {
+  const deletedCatImgs = await reorderCatalogInRepo(prisma, {
     storeId,
     catSeedIds: finalCatNames.map(
       (_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 5)}`
@@ -826,6 +835,12 @@ export async function reorderCatalog(
     prodSortOrders: prodList.map((p) => p.sortOrder),
     keepCatLowerList: finalCatNames.map((c) => c.toLowerCase()),
   });
+
+  if (deletedCatImgs.length > 0 && deleteUnreferencedMediaUrls) {
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(deletedCatImgs).catch(() => {});
+    });
+  }
 
   invalidateStoreLookupCache(storeId);
   publishStoreInvalidate(storeId, ['catalog']);
@@ -854,6 +869,68 @@ export async function renameCategory(
   await renameCategoryInRepo(prisma, storeId, oldName, newName);
   publishStoreInvalidate(storeId, ['catalog']);
   return { success: true };
+}
+
+/**
+ * Actualiza el nombre y/o la imagen de una categoría existente en la tienda,
+ * limpiando la imagen anterior en R2 si fue reemplazada o quitada.
+ */
+export async function updateCategory(
+  deps: CatalogServiceDeps,
+  params: {
+    storeId: string;
+    categoryId?: string | null;
+    oldName: string;
+    newName?: string;
+    imageUrl?: string | null;
+  }
+) {
+  const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
+  const { storeId, categoryId, oldName, newName, imageUrl } = params;
+
+  let normalizedImageUrl: string | null | undefined = undefined;
+  if (imageUrl !== undefined) {
+    if (imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error('URL de imagen de categoría inválida');
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+
+  const newSeedId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const res = await updateCategoryInRepo(prisma, {
+    storeId,
+    categoryId,
+    oldName,
+    newName,
+    imageUrl: normalizedImageUrl,
+    newSeedId,
+  });
+
+  if (res.previousImageUrls.length > 0) {
+    const urlsToClean = [...res.previousImageUrls];
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(urlsToClean).catch(() => {});
+    });
+  }
+
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
+
+  return {
+    success: true,
+    category: res.category,
+    categories: res.categories,
+  };
 }
 
 /**

@@ -175,10 +175,11 @@ function validateFaqMediaFile(file: File): { ok: true; mediaType: FaqMediaType }
   const ext = nameLower.includes('.') ? nameLower.split('.').pop() || '' : '';
 
   const isImage =
-    ['jpg', 'jpeg', 'png'].includes(ext) ||
+    ['jpg', 'jpeg', 'png', 'avif'].includes(ext) ||
     mimeLower === 'image/jpeg' ||
     mimeLower === 'image/png' ||
-    mimeLower === 'image/jpg';
+    mimeLower === 'image/jpg' ||
+    mimeLower === 'image/avif';
   const isVideo = ext === 'mp4' || mimeLower === 'video/mp4';
   const isAudio =
     ['mp3', 'm4a', 'ogg', 'aac', 'webm'].includes(ext) ||
@@ -190,7 +191,7 @@ function validateFaqMediaFile(file: File): { ok: true; mediaType: FaqMediaType }
   if (!isImage && !isVideo && !isAudio && !isPdf) {
     return {
       ok: false,
-      error: 'Formato no permitido. Usa JPG, PNG, MP4, MP3, M4A, OGG, AAC o PDF.',
+      error: 'Formato no permitido. Usa JPG, PNG, AVIF, MP4, MP3, M4A, OGG, AAC o PDF.',
     };
   }
 
@@ -2022,7 +2023,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
                 {/* FileUpload dropzone */}
                 <FileUpload
-                  accept=".jpg,.jpeg,.png,.mp4,.mp3,.m4a,.ogg,.aac,.pdf,image/jpeg,image/png,video/mp4,audio/mpeg,audio/mp4,audio/ogg,audio/aac,application/pdf"
+                  accept=".jpg,.jpeg,.png,.avif,.mp4,.mp3,.m4a,.ogg,.aac,.pdf,image/jpeg,image/png,image/avif,video/mp4,audio/mpeg,audio/mp4,audio/ogg,audio/aac,application/pdf"
                   multiple={false}
                   maxFiles={1}
                   maxSize={100 * 1024 * 1024}
@@ -2033,7 +2034,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                       ? 'Subiendo archivo...'
                       : 'Suelta tu imagen, video, audio o PDF aquí'
                   }
-                  description="JPG, PNG, MP4, MP3, M4A, OGG, AAC o PDF"
+                  description="JPG, PNG, AVIF, MP4, MP3, M4A, OGG, AAC o PDF"
                   browseLabel="Elegir archivo"
                   onFilesAccepted={(accepted) => {
                     const f = accepted[0];

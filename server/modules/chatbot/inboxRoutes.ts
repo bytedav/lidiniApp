@@ -990,7 +990,11 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           .toLowerCase();
 
         let storedMediaType: ChatbotMediaType = 'document';
-        if (requestedType === 'image' || mime.startsWith('image/')) {
+        if (
+          requestedType === 'image' ||
+          mime.startsWith('image/') ||
+          /\.avif$/i.test(String(file.originalname || '').trim())
+        ) {
           storedMediaType = 'image';
         } else if (requestedType === 'video' || mime.startsWith('video/')) {
           storedMediaType = 'video';

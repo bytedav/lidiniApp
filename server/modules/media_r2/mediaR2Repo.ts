@@ -4,7 +4,7 @@ export async function findReferencedMediaUrls(
   prisma: PrismaClient,
   uniqueUrls: string[]
 ): Promise<Set<string>> {
-  const [refStores, refProducts, refVariantOptions, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
+  const [refStores, refCategories, refProducts, refVariantOptions, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
     prisma.store.findMany({
       where: {
         OR: [
@@ -14,6 +14,10 @@ export async function findReferencedMediaUrls(
         ],
       },
       select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+    }),
+    prisma.category.findMany({
+      where: { imageUrl: { in: uniqueUrls } },
+      select: { imageUrl: true },
     }),
     prisma.product.findMany({
       where: { images: { hasSome: uniqueUrls } },
@@ -49,6 +53,9 @@ export async function findReferencedMediaUrls(
     if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
     if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
     if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+  }
+  for (const c of refCategories) {
+    if (c.imageUrl) stillReferenced.add(c.imageUrl.trim());
   }
   for (const p of refProducts) {
     for (const img of p.images || []) {
@@ -203,6 +210,11 @@ export async function checkAssetOwnedByOtherUserInDb(
       `SELECT 1 AS found FROM stores s
        WHERE ${notAuthorizedPredicate}
          AND (s."logoUrl" LIKE $2 OR s."bannerUrl" LIKE $2 OR s."mobileBannerUrl" LIKE $2)
+       UNION ALL
+       SELECT 1 AS found FROM categories c
+       JOIN stores s ON s.id = c."storeId"
+       WHERE ${notAuthorizedPredicate}
+         AND c."imageUrl" LIKE $2
        UNION ALL
        SELECT 1 AS found FROM products p
        JOIN stores s ON s.id = p."storeId"

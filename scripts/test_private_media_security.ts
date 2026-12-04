@@ -146,6 +146,35 @@ async function runTests() {
   assert.equal(validatedPng.mimeType, 'image/png');
   assert.equal(validatedPng.isPublic, true);
 
+  // AVIF (ftypavif and ftypmif1 with avif compatible brand) accepted in public & private image folders
+  const avifHeader = Buffer.from([
+    0x00, 0x00, 0x00, 0x1c, // box size 28
+    0x66, 0x74, 0x79, 0x70, // ftyp
+    0x61, 0x76, 0x69, 0x66, // avif
+    0x00, 0x00, 0x00, 0x00, // minor_version
+    0x61, 0x76, 0x69, 0x66, // avif
+    0x6d, 0x69, 0x66, 0x31, // mif1
+    0x6d, 0x69, 0x61, 0x66, // miaf
+  ]);
+  const validatedAvif = validateUploadAsset(avifHeader, 'products', 'image/avif', 'hero.avif');
+  assert.equal(validatedAvif.ext, '.avif');
+  assert.equal(validatedAvif.mimeType, 'image/avif');
+  assert.equal(validatedAvif.category, 'image');
+  assert.equal(validatedAvif.isPublic, true);
+
+  const avifMif1Header = Buffer.from([
+    0x00, 0x00, 0x00, 0x18, // box size 24
+    0x66, 0x74, 0x79, 0x70, // ftyp
+    0x6d, 0x69, 0x66, 0x31, // mif1
+    0x00, 0x00, 0x00, 0x00, // minor_version
+    0x6d, 0x69, 0x66, 0x31, // mif1
+    0x61, 0x76, 0x69, 0x66, // avif
+  ]);
+  const validatedAvifMif1 = validateUploadAsset(avifMif1Header, 'receipts', '', 'voucher.avif');
+  assert.equal(validatedAvifMif1.ext, '.avif');
+  assert.equal(validatedAvifMif1.mimeType, 'image/avif');
+  assert.equal(validatedAvifMif1.isPublic, false);
+
   // PDF disallowed in products, allowed in receipts & chatbot-media
   const pdfBuf = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF');
   assert.throws(

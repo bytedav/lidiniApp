@@ -290,6 +290,7 @@ export function inferChatbotMediaExtension(
   if (m === 'image/jpeg' || m === 'image/jpg') return '.jpg';
   if (m === 'image/png') return '.png';
   if (m === 'image/webp') return '.webp';
+  if (m === 'image/avif') return '.avif';
   if (m === 'image/gif') return '.gif';
   if (m === 'audio/ogg') return '.ogg';
   if (m === 'audio/webm') return '.webm';

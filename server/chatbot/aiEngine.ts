@@ -564,7 +564,7 @@ function extractNodeMediaItems(node: FlowNodeConfig): Array<{
     if (t === 'link' || t === 'enlace') return 'link';
     const clean = rawUrl.split('?')[0].toLowerCase();
     if (clean.endsWith('.pdf')) return 'pdf';
-    if (/\.(png|jpe?g|webp|gif)$/i.test(clean) || rawUrl.startsWith('data:image/')) return 'image';
+    if (/\.(png|jpe?g|webp|gif|avif)$/i.test(clean) || rawUrl.startsWith('data:image/')) return 'image';
     if (/\.(mp3|m4a|ogg|aac|wav|amr)$/i.test(clean) || rawUrl.startsWith('data:audio/')) return 'audio';
     if (/\.(mp4|mov|3gp|webm)$/i.test(clean) || rawUrl.startsWith('data:video/')) return 'video';
     return 'link';
@@ -4942,7 +4942,7 @@ async function runChatbotAiTurnCore(params: {
   const inferMediaTypeFromUrl = (rawUrl: string): 'pdf' | 'image' | 'audio' | 'video' | 'link' => {
     const clean = rawUrl.split('?')[0].toLowerCase();
     if (clean.endsWith('.pdf')) return 'pdf';
-    if (/\.(png|jpe?g|webp|gif)$/i.test(clean) || rawUrl.startsWith('data:image/')) return 'image';
+    if (/\.(png|jpe?g|webp|gif|avif)$/i.test(clean) || rawUrl.startsWith('data:image/')) return 'image';
     if (/\.(mp3|m4a|ogg|aac|wav|amr)$/i.test(clean) || rawUrl.startsWith('data:audio/')) return 'audio';
     if (/\.(mp4|mov|3gp|webm)$/i.test(clean) || rawUrl.startsWith('data:video/')) return 'video';
     return 'link';

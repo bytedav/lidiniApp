@@ -1,5 +1,5 @@
 // server.ts
-import express19 from "express";
+import express21 from "express";
 import http from "http";
 import compression from "compression";
 import path5 from "path";
@@ -2012,6 +2012,8 @@ async function updateProductStatusOrStockInRepo(prisma2, productId, updateData) 
     select: {
       id: true,
       name: true,
+      price: true,
+      previousPrice: true,
       isAvailable: true,
       hasStock: true,
       manageStock: true,
@@ -2947,6 +2949,136 @@ async function updateProductStatusOrStock(deps, params) {
   }
   return { product: updated, changed: true };
 }
+async function updateProductCatalogAttributes(deps, params) {
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2 } = deps;
+  const {
+    storeId,
+    productId,
+    productName,
+    isAvailable,
+    stockQuantity,
+    price,
+    previousPrice,
+    actorLabel = "MCP (IA)"
+  } = params;
+  const prod = await findProductForStatusOrStockInRepo(prisma2, storeId, productId, productName);
+  if (!prod) {
+    return null;
+  }
+  const updateData = {};
+  if (typeof isAvailable === "boolean") {
+    updateData.isAvailable = isAvailable;
+  }
+  if (typeof stockQuantity === "number" && Number.isFinite(stockQuantity) && stockQuantity >= 0) {
+    const cleanQty = Math.trunc(stockQuantity);
+    updateData.manageStock = true;
+    updateData.hasStock = cleanQty > 0;
+    updateData.stockQuantity = cleanQty;
+  }
+  if (typeof price === "number" && Number.isFinite(price) && price >= 0) {
+    updateData.price = Number(price.toFixed(2));
+  }
+  if (previousPrice === null) {
+    updateData.previousPrice = null;
+  } else if (typeof previousPrice === "number" && Number.isFinite(previousPrice) && previousPrice >= 0) {
+    updateData.previousPrice = Number(previousPrice.toFixed(2));
+  }
+  if (Object.keys(updateData).length === 0) {
+    return {
+      product: {
+        id: prod.id,
+        name: prod.name,
+        price: Number(prod.price),
+        previousPrice: prod.previousPrice != null ? Number(prod.previousPrice) : null,
+        isAvailable: prod.isAvailable,
+        hasStock: prod.hasStock,
+        manageStock: prod.manageStock,
+        stockQuantity: prod.stockQuantity
+      },
+      changed: false
+    };
+  }
+  const updated = await updateProductStatusOrStockInRepo(prisma2, prod.id, updateData);
+  invalidateStoreLookupCache2(storeId);
+  bumpStoreEtagVersion(`products:${storeId}`);
+  publishStoreInvalidate(storeId, ["catalog"], prod.id);
+  if (updateData.stockQuantity !== void 0 && prod.stockQuantity !== updated.stockQuantity) {
+    const oldStk = prod.stockQuantity ?? null;
+    const newStk = updated.stockQuantity ?? null;
+    const delta = oldStk !== null && newStk !== null ? newStk - oldStk : Number(newStk || 0);
+    void recordStockMovementsInRepo(prisma2, [
+      {
+        storeId,
+        productId: prod.id,
+        delta,
+        previousQty: oldStk,
+        newQty: newStk,
+        movementType: "agent_adjustment",
+        actorType: "agent",
+        actorLabel,
+        notes: "Ajuste v\xEDa MCP IA"
+      }
+    ]);
+    void domainEventBus.emit(
+      "product.stock_changed",
+      {
+        storeId,
+        productId: prod.id,
+        productName: prod.name,
+        oldStock: oldStk,
+        newStock: newStk,
+        delta: oldStk !== null && newStk !== null ? newStk - oldStk : null,
+        source: "chatbot_agent",
+        actor: actorLabel,
+        changedAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      "catalog"
+    );
+  }
+  const oldPrice = Number(prod.price);
+  const newPrice = Number(updated.price ?? prod.price);
+  if (updateData.price !== void 0 && oldPrice !== newPrice) {
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    void recordProductPriceHistoryInRepo(prisma2, [
+      {
+        storeId,
+        productId: prod.id,
+        oldPrice,
+        newPrice,
+        actorType: "agent",
+        actorLabel,
+        reason: "Actualizaci\xF3n puntual v\xEDa MCP IA"
+      }
+    ]);
+    void domainEventBus.emit(
+      "product.price_changed",
+      {
+        storeId,
+        productId: prod.id,
+        productName: prod.name,
+        oldPrice,
+        newPrice,
+        reason: "Actualizaci\xF3n puntual v\xEDa MCP IA",
+        actor: actorLabel,
+        changedAt: nowIso
+      },
+      "catalog"
+    );
+  }
+  return {
+    product: {
+      id: updated.id,
+      name: updated.name,
+      price: Number(updated.price ?? prod.price),
+      previousPrice: updated.previousPrice != null ? Number(updated.previousPrice) : null,
+      isAvailable: updated.isAvailable,
+      hasStock: updated.hasStock,
+      manageStock: updated.manageStock,
+      stockQuantity: updated.stockQuantity
+    },
+    changed: true
+  };
+}
 
 // server/modules/catalog/catalogSchemas.ts
 import { z } from "zod";
@@ -3386,6 +3518,7 @@ var catalogModule = {
     renameCategory,
     listCatalogProducts,
     adjustCatalogPricesByPercent,
+    updateProductCatalogAttributes,
     updateProductStatusOrStock
   },
   tools: [
@@ -3905,7 +4038,7 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
         where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
         select: { id: true }
       }) : [];
-      const badZoneIds = new Set(collidingZones.map((z19) => z19.id));
+      const badZoneIds = new Set(collidingZones.map((z21) => z21.id));
       const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
         where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
         select: { id: true }
@@ -3914,23 +4047,23 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
       await tx.shippingZone.deleteMany({ where: { storeId } });
       const zones = buildZones(badZoneIds, badDtIds);
       if (zones.length === 0) return zones;
-      const zoneRows = zones.map((z19) => ({
-        id: z19.id,
+      const zoneRows = zones.map((z21) => ({
+        id: z21.id,
         storeId,
-        name: z19.name,
-        isActive: z19.isActive,
-        regions: z19.regions,
-        sortOrder: z19.sortOrder
+        name: z21.name,
+        isActive: z21.isActive,
+        regions: z21.regions,
+        sortOrder: z21.sortOrder
       }));
       const dtRows = [];
       const spRows = [];
       const phRows = [];
       const slotRows = [];
-      for (const z19 of zones) {
-        for (const dt of z19.deliveryTypes) {
+      for (const z21 of zones) {
+        for (const dt of z21.deliveryTypes) {
           dtRows.push({
             id: dt.id,
-            zoneId: z19.id,
+            zoneId: z21.id,
             template: dt.template,
             customName: dt.customName,
             isReady: dt.isReady,
@@ -4363,11 +4496,11 @@ function normalizeShippingDeliveryTypeForRead(dt) {
 }
 function normalizeShippingZonesForRead(zones) {
   if (!Array.isArray(zones)) return [];
-  return zones.map((z19) => {
-    if (!z19 || typeof z19 !== "object") return z19;
+  return zones.map((z21) => {
+    if (!z21 || typeof z21 !== "object") return z21;
     return {
-      ...z19,
-      deliveryTypes: Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
+      ...z21,
+      deliveryTypes: Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
     };
   });
 }
@@ -4437,8 +4570,8 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     "personalizado"
   ]);
   const validCostModes = /* @__PURE__ */ new Set(["gratis", "fijo", "rango", "transportista"]);
-  const candidateZoneIds = rawZones.map((z19) => String(z19?.id || "").trim()).filter(Boolean);
-  const candidateDtIds = rawZones.flatMap((z19) => Array.isArray(z19?.deliveryTypes) ? z19.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
+  const candidateZoneIds = rawZones.map((z21) => String(z21?.id || "").trim()).filter(Boolean);
+  const candidateDtIds = rawZones.flatMap((z21) => Array.isArray(z21?.deliveryTypes) ? z21.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
   const savedZones = await replaceStoreShippingZonesInTx(
     prisma2,
     storeId,
@@ -4449,15 +4582,15 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
       const usedZoneIds = /* @__PURE__ */ new Set();
       const usedDtIds = /* @__PURE__ */ new Set();
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-        const z19 = rawZones[zIdx];
-        if (!z19) continue;
-        const rawZoneId = String(z19.id || "").trim();
+        const z21 = rawZones[zIdx];
+        if (!z21) continue;
+        const rawZoneId = String(z21.id || "").trim();
         let zoneId = rawZoneId && !badZoneIds.has(rawZoneId) && !usedZoneIds.has(rawZoneId) ? rawZoneId : globalThis.crypto.randomUUID();
         while (badZoneIds.has(zoneId) || usedZoneIds.has(zoneId)) {
           zoneId = globalThis.crypto.randomUUID();
         }
         usedZoneIds.add(zoneId);
-        const dts = Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : [];
+        const dts = Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
@@ -4533,9 +4666,9 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
         }
         normalizedZones.push({
           id: zoneId,
-          name: String(z19.name || "Zona").trim() || "Zona",
-          isActive: z19.isActive !== false,
-          regions: Array.isArray(z19.regions) ? z19.regions.map((r) => String(r)) : [],
+          name: String(z21.name || "Zona").trim() || "Zona",
+          isActive: z21.isActive !== false,
+          regions: Array.isArray(z21.regions) ? z21.regions.map((r) => String(r)) : [],
           sortOrder: zIdx,
           deliveryTypes: normalizedDts
         });
@@ -4544,12 +4677,12 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     }
   );
   return normalizeShippingZonesForRead(
-    savedZones.map((z19) => ({
-      id: z19.id,
-      name: z19.name,
-      isActive: z19.isActive,
-      regions: z19.regions,
-      deliveryTypes: z19.deliveryTypes.map((dt) => ({
+    savedZones.map((z21) => ({
+      id: z21.id,
+      name: z21.name,
+      isActive: z21.isActive,
+      regions: z21.regions,
+      deliveryTypes: z21.deliveryTypes.map((dt) => ({
         ...dt,
         deliverySchedules: dt.schedules.map((sp) => ({
           id: sp.id,
@@ -4635,12 +4768,12 @@ async function getShippingAndPaymentsSummaryForAgent(prisma2, storeId) {
         ranges: (d.ranges || []).map((r) => ({ open: r.open, close: r.close }))
       }))
     },
-    shippingZones: zones.map((z19) => ({
-      id: z19.id,
-      name: z19.name,
-      isActive: z19.isActive,
-      regions: z19.regions,
-      deliveryTypes: z19.deliveryTypes.map((dt) => {
+    shippingZones: zones.map((z21) => ({
+      id: z21.id,
+      name: z21.name,
+      isActive: z21.isActive,
+      regions: z21.regions,
+      deliveryTypes: z21.deliveryTypes.map((dt) => {
         const cleanCustomName = (dt.customName || "").trim();
         const fallbackName = DEFAULT_COURIER_CUSTOM_NAMES[dt.template] || (dt.template === "motorizado" ? "Motorizado" : dt.template === "recojo_tienda" ? "Recojo en tienda" : dt.template);
         return {
@@ -5166,11 +5299,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     recojo_tienda: "Recojo en tienda",
     personalizado: "Env\xEDo personalizado"
   };
-  const shippingZones = rawZones.filter((z19) => z19 && z19.isActive !== false).map((z19) => ({
-    id: String(z19.id || ""),
-    name: String(z19.name || "Zona").trim(),
-    regions: Array.isArray(z19.regions) ? z19.regions.map(String) : [],
-    deliveryTypes: (Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
+  const shippingZones = rawZones.filter((z21) => z21 && z21.isActive !== false).map((z21) => ({
+    id: String(z21.id || ""),
+    name: String(z21.name || "Zona").trim(),
+    regions: Array.isArray(z21.regions) ? z21.regions.map(String) : [],
+    deliveryTypes: (Array.isArray(z21.deliveryTypes) ? z21.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
       const tpl = String(dt.template || "personalizado");
       const isPickup = tpl === "recojo_tienda";
       const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
@@ -5216,7 +5349,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
         }))
       };
     })
-  })).filter((z19) => z19.deliveryTypes.length > 0);
+  })).filter((z21) => z21.deliveryTypes.length > 0);
   const rawPayCfg = fullStore?.paymentConfig;
   const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : []).filter((m) => m && m.isActive !== false && m.name).map((m) => ({
     id: String(m.id || m.methodKey || ""),
@@ -5302,11 +5435,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
 }
 function buildCompactStoreSummaryForPrompt(ctx) {
   const pickupPoints = [];
-  for (const z19 of ctx.shippingZones || []) {
-    for (const dt of z19.deliveryTypes || []) {
+  for (const z21 of ctx.shippingZones || []) {
+    for (const dt of z21.deliveryTypes || []) {
       if (dt.template === "recojo_tienda" || dt.pickupAddress || dt.pickupPointName) {
         pickupPoints.push({
-          name: dt.pickupPointName || dt.label || z19.name,
+          name: dt.pickupPointName || dt.label || z21.name,
           address: dt.pickupAddress || ctx.address || "",
           promise: dt.pickupPromiseText || "",
           hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.isOpen !== void 0 ? h.isOpen : h.enabled).length : 0
@@ -7032,19 +7165,6 @@ var DEFAULT_FLOW_EDGES = [
     isActive: true
   }
 ];
-function buildDefaultStoreVisualCatalogItem(storeSlug, primaryUrl) {
-  const cleanSlug = String(storeSlug || "").trim();
-  if (!cleanSlug || cleanSlug.toLowerCase() === "default") return null;
-  const publicUrl = String(primaryUrl || "").trim() || `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
-  return {
-    id: "vc-default-store-link",
-    title: publicUrl,
-    type: "link",
-    url: publicUrl,
-    category: "Cat\xE1logo",
-    description: "M\xEDralo aqu\xED"
-  };
-}
 function createDefaultAgentConfigBundle(storeName = "Tu Tienda", storeSlug) {
   const personality = {
     sellerName: "Asistente",
@@ -7109,10 +7229,9 @@ function createDefaultAgentConfigBundle(storeName = "Tu Tienda", storeSlug) {
     ]
   };
   const faqs = [];
-  const defaultStoreCatalogItem = buildDefaultStoreVisualCatalogItem(storeSlug);
   const visualCatalog = {
-    draftItems: defaultStoreCatalogItem ? [{ ...defaultStoreCatalogItem, status: "draft" }] : [],
-    publishedItems: defaultStoreCatalogItem ? [{ ...defaultStoreCatalogItem, status: "published" }] : [],
+    draftItems: [],
+    publishedItems: [],
     customized: false
   };
   const sellerOverview = {
@@ -7321,12 +7440,7 @@ function sanitizeAgentConfigBundle(raw, storeName = "Tu Tienda", storeSlug) {
   const explicitCatalogCustomized = typeof obj.visualCatalog?.customized === "boolean" ? obj.visualCatalog.customized : void 0;
   const hasAnyCatalogItems = rawDraftCatalog.length > 0 || rawPublishedCatalog.length > 0;
   const isCatalogCustomized = explicitCatalogCustomized ?? hasAnyCatalogItems;
-  const visualCatalog = !isCatalogCustomized && !hasAnyCatalogItems && def.visualCatalog.draftItems.length > 0 ? {
-    draftItems: def.visualCatalog.draftItems.map((it) => ({ ...it })),
-    publishedItems: def.visualCatalog.publishedItems.map((it) => ({ ...it })),
-    customized: false,
-    ...obj.visualCatalog?.lastPublishedAt ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) } : {}
-  } : {
+  const visualCatalog = {
     draftItems: rawDraftCatalog,
     publishedItems: rawPublishedCatalog,
     ...explicitCatalogCustomized !== void 0 ? { customized: explicitCatalogCustomized } : hasAnyCatalogItems ? { customized: true } : {},
@@ -9055,13 +9169,13 @@ function getCanonicalPaymentLabels(ctx, allowOnlineOverride) {
 }
 function getCanonicalDeliveryOptions(ctx) {
   const flat = [];
-  for (const z19 of ctx.shippingZones || []) {
-    for (const dt of z19.deliveryTypes || []) {
+  for (const z21 of ctx.shippingZones || []) {
+    for (const dt of z21.deliveryTypes || []) {
       flat.push({
         optionLabel: dt.label,
-        zoneId: z19.id,
-        zoneName: z19.name,
-        regions: Array.isArray(z19.regions) ? z19.regions : [],
+        zoneId: z21.id,
+        zoneName: z21.name,
+        regions: Array.isArray(z21.regions) ? z21.regions : [],
         dt
       });
     }
@@ -10035,8 +10149,8 @@ function collectAllowedContextUrls(ctx) {
       if (img) urls.push(img);
     }
   }
-  for (const z19 of ctx.shippingZones || []) {
-    for (const dt of z19.deliveryTypes || []) {
+  for (const z21 of ctx.shippingZones || []) {
+    for (const dt of z21.deliveryTypes || []) {
       if (dt.pickupMapsUrl) urls.push(dt.pickupMapsUrl);
     }
   }
@@ -10670,7 +10784,7 @@ ${otherNodes.map(formatNodeSummary).join("\n")}`
   const handoffIdHint = handoffNode?.id || "derivacion";
   const isAntiSpamEnabled = messagesCfg?.antiSpamEnabled !== false;
   const onlinePaymentAllowedForTurn = activeCheckoutVar ? Boolean(activeCheckoutVar.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
-  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z19) => z19.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
+  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z21) => z21.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
   const dynamicPayHint = [
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...onlinePaymentAllowedForTurn ? ["Mercado Pago"] : []
@@ -13756,9 +13870,9 @@ async function generateAiReminderMessage(params) {
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected ? ["Mercado Pago"] : []
   ];
-  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z19) => ({
-    zone: z19.name,
-    methods: z19.deliveryTypes.map((d) => ({
+  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z21) => ({
+    zone: z21.name,
+    methods: z21.deliveryTypes.map((d) => ({
       label: d.label,
       costMode: d.costMode,
       fixedCost: d.fixedCost,
@@ -18024,7 +18138,11 @@ var envBaseSchema = z4.object({
   CLOUDFLARE_API_TOKEN: optionalString(),
   CLOUDFLARE_ZONE_ID: optionalString(),
   CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? "origin.lidini.com"),
-  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com")
+  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com"),
+  // Storefront Headless & Customer Auth (opcionales)
+  CUSTOMER_JWT_SECRET: optionalString(),
+  RESEND_API_KEY: optionalString(),
+  RESEND_FROM_EMAIL: optionalString()
 });
 function validateEnv(rawEnv = process.env, options) {
   const isStrict = Boolean(options?.strict ?? rawEnv.NODE_ENV === "production");
@@ -24449,7 +24567,7 @@ var shippingPaymentsModule = {
             error: "STORE_NOT_FOUND"
           };
         }
-        const activeZones = data.shippingZones.filter((z19) => z19.isActive).length;
+        const activeZones = data.shippingZones.filter((z21) => z21.isActive).length;
         const activePayMethods = data.payments.manualMethods.filter((m) => m.isActive).length;
         return {
           success: true,
@@ -24625,6 +24743,63 @@ var shippingPaymentsModule = {
 };
 
 // server/modules/auth/authRepo.ts
+var COUNTRY_DEFAULT_CURRENCY_MAP = {
+  argentina: "ARS",
+  bolivia: "BOB",
+  brasil: "BRL",
+  chile: "CLP",
+  colombia: "COP",
+  "costa rica": "CRC",
+  ecuador: "USD",
+  espa\u00F1a: "EUR",
+  guatemala: "GTQ",
+  m\u00E9xico: "MXN",
+  mexico: "MXN",
+  panam\u00E1: "PAB",
+  panama: "PAB",
+  paraguay: "PYG",
+  per\u00FA: "PEN",
+  peru: "PEN",
+  uruguay: "UYU",
+  venezuela: "VES"
+};
+var COUNTRY_DEFAULT_TIMEZONE_MAP = {
+  argentina: "America/Argentina/Buenos_Aires",
+  bolivia: "America/La_Paz",
+  brasil: "America/Sao_Paulo",
+  chile: "America/Santiago",
+  colombia: "America/Bogota",
+  "costa rica": "America/Costa_Rica",
+  ecuador: "America/Guayaquil",
+  espa\u00F1a: "Europe/Madrid",
+  guatemala: "America/Guatemala",
+  m\u00E9xico: "America/Mexico_City",
+  mexico: "America/Mexico_City",
+  panam\u00E1: "America/Panama",
+  panama: "America/Panama",
+  paraguay: "America/Asuncion",
+  per\u00FA: "America/Lima",
+  peru: "America/Lima",
+  uruguay: "America/Montevideo",
+  venezuela: "America/Caracas"
+};
+function resolveDefaultCurrencyForCountry(country) {
+  const key = String(country || "").trim().toLowerCase();
+  return COUNTRY_DEFAULT_CURRENCY_MAP[key] || "PEN";
+}
+function resolveDefaultTimezoneForCountry(country) {
+  const key = String(country || "").trim().toLowerCase();
+  return COUNTRY_DEFAULT_TIMEZONE_MAP[key] || "America/Lima";
+}
+async function hasStoreIdConflict(prisma2, candidateId) {
+  const cleanId = String(candidateId || "").trim();
+  if (!cleanId) return false;
+  const existing = await prisma2.store.findUnique({
+    where: { id: cleanId },
+    select: { id: true }
+  }).catch(() => null);
+  return Boolean(existing);
+}
 var USER_PROFILE_SELECT = {
   id: true,
   email: true,
@@ -24856,7 +25031,7 @@ async function checkRegisterPreconditions(prisma2, cleanUsername, cleanEmail) {
              SELECT "id", "username", "email", "businessName", "description", "category", "whatsappNumber",
                     "personalPhone", "country", "balance", "primaryColor", "highlightMessage", "createdAt"
              FROM "stores"
-             WHERE "username" = $1 AND "deletedAt" IS NULL
+             WHERE "username" = $1
              LIMIT 1
            ) s) AS "existingStore",
            (SELECT row_to_json(s2) FROM (
@@ -24888,7 +25063,7 @@ async function checkRegisterPreconditions(prisma2, cleanUsername, cleanEmail) {
   }
   const normalizedEmail = cleanEmail.trim().toLowerCase();
   const [es, ese, epu, scfg, fp] = await Promise.all([
-    prisma2.store.findFirst({ where: { username: cleanUsername, deletedAt: null } }),
+    prisma2.store.findFirst({ where: { username: cleanUsername } }),
     normalizedEmail ? prisma2.store.findFirst({
       where: { emailNormalized: normalizedEmail, deletedAt: null }
     }) : Promise.resolve(null),
@@ -24983,7 +25158,8 @@ async function createStoreAtomicOnRegister(prisma2, params) {
     cleanBusinessName,
     cleanCategory,
     cleanCountry,
-    cleanCurrency = "PEN",
+    cleanCurrency,
+    cleanTimezone,
     cleanWhatsapp,
     cleanPhone,
     bonusAmount,
@@ -24996,6 +25172,8 @@ async function createStoreAtomicOnRegister(prisma2, params) {
     whatsappOnboardingOptIn = null
   } = params;
   const resolvedStoreId = (storeId || userId).trim();
+  const resolvedCurrency = (cleanCurrency || "").trim().toUpperCase() || resolveDefaultCurrencyForCountry(cleanCountry);
+  const resolvedTimezone = (cleanTimezone || "").trim() || resolveDefaultTimezoneForCountry(cleanCountry);
   if (process.env.DATABASE_URL) {
     const createdRows = await prisma2.$queryRawUnsafe(
       `WITH cfg AS (
@@ -25014,50 +25192,49 @@ async function createStoreAtomicOnRegister(prisma2, params) {
        s AS (
          INSERT INTO "stores" (
            "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
-           "country", "currency", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+           "country", "currency", "businessHoursTimezone", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
            "email", "emailNormalized", "highlightMessage", "primaryColor", "groupingMode", "layoutBlock",
            "moduleMayoristas", "targetAudience", "balance", "updatedAt"
          )
          SELECT
-           $15, u.id, $3, $4, $5, $6,
+           $15, u.id, $3, $4, '', $5,
            COALESCE(
-             NULLIF($17::text, ''),
-             (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1)
+             NULLIF($16::text, ''),
+             (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($5)) LIMIT 1)
            ),
-           $6,
-           $7, $16, $8, true, $9, true,
-           $2, LOWER(BTRIM($2)), '\xA1Bienvenido a nuestra tienda online!', '#1e5144',
-           $19::"GroupingMode", $20::"LayoutBlock",
-           $18::boolean, $21, $10::numeric(10,2), NOW()
+           $5,
+           $6, $7, $8, $9, (BTRIM($9) <> ''), $10, (BTRIM($10) <> ''),
+           $2, LOWER(BTRIM($2)), '', '#1e5144',
+           $18::"GroupingMode", $19::"LayoutBlock",
+           $17::boolean, $20, $11::numeric(10,2), NOW()
          FROM u
-         RETURNING "id", "username", "businessName", "description", "category", "businessCategoryId", "whatsappNumber", "personalPhone", "country", "currency", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock", "moduleMayoristas", "targetAudience"
+         RETURNING "id", "username", "businessName", "description", "category", "businessCategoryId", "whatsappNumber", "personalPhone", "country", "currency", "businessHoursTimezone", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock", "moduleMayoristas", "targetAudience"
        ),
        sub AS (
          INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-         SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
+         SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $12
          FROM s
          ON CONFLICT ("storeId") DO NOTHING
        ),
        tx AS (
          INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-         SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma.'
+         SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $11::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $13::timestamptz, 'Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma.'
          FROM s
-         WHERE $10::numeric > 0
+         WHERE $11::numeric > 0
          ON CONFLICT ("id") DO NOTHING
        ),
        sched AS (
          INSERT INTO "day_schedules" ("storeId", "day", "mode")
          SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
          FROM s
-         CROSS JOIN unnest($13::text[]) AS d(day)
+         CROSS JOIN unnest($14::text[]) AS d(day)
          ON CONFLICT ("storeId", "day") DO NOTHING
        ),
-       cat AS (
-         INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-         SELECT $14, s.id, $6, 0
+       dom AS (
+         INSERT INTO "store_domains" ("id", "storeId", "tipo", "hostname", "estado", "sslEstado", "verificadoEn", "updatedAt")
+         SELECT (gen_random_uuid())::text, s.id, 'subdominio'::"StoreDomainType", LOWER(s."username") || '.' || $22, 'activo'::"StoreDomainStatus", 'activo'::"StoreDomainSslStatus", NOW(), NOW()
          FROM s
-         WHERE $6 <> ''
-         ON CONFLICT ("storeId", "name") DO NOTHING
+         ON CONFLICT DO NOTHING
        ),
        owner_member AS (
          INSERT INTO "store_members" (
@@ -25069,7 +25246,7 @@ async function createStoreAtomicOnRegister(prisma2, params) {
            u.id,
            COALESCE(NULLIF(BTRIM((SELECT "fullName" FROM "users" WHERE id = u.id LIMIT 1)), ''), $4),
            LOWER(BTRIM($2)),
-           COALESCE(NULLIF(BTRIM($9), ''), ''),
+           COALESCE(NULLIF(BTRIM($10), ''), ''),
            'Admin',
            'active',
            true,
@@ -25092,12 +25269,12 @@ async function createStoreAtomicOnRegister(prisma2, params) {
            (gen_random_uuid())::text,
            $1,
            s.id,
-           COALESCE($22::boolean, true),
+           COALESCE($21::boolean, true),
            NOW()
          FROM s
          ON CONFLICT ("userId") DO UPDATE SET
            "storeId" = COALESCE("user_onboarding_profiles"."storeId", EXCLUDED."storeId"),
-           "whatsappOnboardingOptIn" = COALESCE($22::boolean, "user_onboarding_profiles"."whatsappOnboardingOptIn"),
+           "whatsappOnboardingOptIn" = COALESCE($21::boolean, "user_onboarding_profiles"."whatsappOnboardingOptIn"),
            "updatedAt" = NOW()
        )
        SELECT * FROM s`,
@@ -25105,24 +25282,24 @@ async function createStoreAtomicOnRegister(prisma2, params) {
       cleanEmail,
       cleanUsername,
       cleanBusinessName,
-      `Bienvenido a ${cleanBusinessName}. Explora nuestro cat\xE1logo y haz pedidos por WhatsApp.`,
       cleanCategory,
       cleanCountry,
+      resolvedCurrency,
+      resolvedTimezone,
       cleanWhatsapp,
       cleanPhone,
       bonusAmount,
       resolvedFreePlanId,
       (/* @__PURE__ */ new Date()).toISOString(),
       ALL_DB_DAYS,
-      `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       resolvedStoreId,
-      cleanCurrency,
       businessCategoryId || "",
       moduleMayoristas,
       groupingMode,
       layoutBlock,
       targetAudience,
-      whatsappOnboardingOptIn
+      whatsappOnboardingOptIn,
+      LIDINI_ROOT_DOMAIN
     );
     return createdRows?.[0];
   }
@@ -25145,19 +25322,20 @@ async function createStoreAtomicOnRegister(prisma2, params) {
         userId,
         username: cleanUsername,
         businessName: cleanBusinessName,
-        description: `Bienvenido a ${cleanBusinessName}. Explora nuestro cat\xE1logo y haz pedidos por WhatsApp.`,
+        description: "",
         category: cleanCategory,
         businessCategoryId: resolvedBizCategoryId,
         keywords: cleanCategory,
         country: cleanCountry,
-        currency: cleanCurrency,
+        currency: resolvedCurrency,
+        businessHoursTimezone: resolvedTimezone,
         whatsappNumber: cleanWhatsapp,
-        isWhatsappVerified: true,
+        isWhatsappVerified: Boolean(cleanWhatsapp.trim()),
         personalPhone: cleanPhone,
-        isPersonalPhoneVerified: true,
+        isPersonalPhoneVerified: Boolean(cleanPhone.trim()),
         email: cleanEmail,
         emailNormalized: cleanEmail.trim().toLowerCase(),
-        highlightMessage: "\xA1Bienvenido a nuestra tienda online!",
+        highlightMessage: "",
         primaryColor: "#1e5144",
         groupingMode,
         layoutBlock,
@@ -25210,18 +25388,6 @@ async function createStoreAtomicOnRegister(prisma2, params) {
             status: "completado",
             approvedAt: /* @__PURE__ */ new Date(),
             adminNotes: "Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma."
-          }
-        })
-      );
-    }
-    if (cleanCategory) {
-      postCreateOps.push(
-        txPrisma.category.create({
-          data: {
-            id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            storeId: store.id,
-            name: cleanCategory,
-            sortOrder: 0
           }
         })
       );
@@ -25282,17 +25448,23 @@ async function fetchPendingStoreAndSaasMetaForUser(prisma2, userId) {
 }
 async function createPendingStoreOnLogin(prisma2, params) {
   const {
+    storeId,
     userId,
     cleanEmail,
     pUsername,
     pBusiness,
     pCategory,
     pCountry,
+    pCurrency,
+    pTimezone,
     pWhatsapp,
     pPhone,
     bonusAmount,
     freePlanId
   } = params;
+  const resolvedStoreId = (storeId || userId).trim();
+  const resolvedCurrency = (pCurrency || "").trim().toUpperCase() || resolveDefaultCurrencyForCountry(pCountry);
+  const resolvedTimezone = (pTimezone || "").trim() || resolveDefaultTimezoneForCountry(pCountry);
   const createdRows = await prisma2.$queryRawUnsafe(
     `WITH cfg AS (
        SELECT set_config('app.allow_balance_update', 'true', true) AS ok
@@ -25300,60 +25472,86 @@ async function createPendingStoreOnLogin(prisma2, params) {
      s AS (
        INSERT INTO "stores" (
          "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
-         "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+         "country", "currency", "businessHoursTimezone", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
          "email", "emailNormalized", "highlightMessage", "primaryColor", "balance", "updatedAt"
        )
        SELECT
-         $1, $1, $3, $4, $5, $6,
-         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
-         $6,
-         $7, $8, true, $9, true,
-         $2, LOWER(BTRIM($2)), '\xA1Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+         $15, $1, $3, $4, '', $5,
+         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($5)) LIMIT 1),
+         $5,
+         $6, $7, $8, $9, (BTRIM($9) <> ''), $10, (BTRIM($10) <> ''),
+         $2, LOWER(BTRIM($2)), '', '#1e5144', $11::numeric(10,2), NOW()
        FROM cfg
        RETURNING "id", "username", "businessName"
      ),
      sub AS (
        INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
+       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $12
        FROM s
        ON CONFLICT ("storeId") DO NOTHING
      ),
      tx AS (
        INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma.'
+       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $11::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $13::timestamptz, 'Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma.'
        FROM s
-       WHERE $10::numeric > 0
+       WHERE $11::numeric > 0
        ON CONFLICT ("id") DO NOTHING
      ),
      sched AS (
        INSERT INTO "day_schedules" ("storeId", "day", "mode")
        SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
        FROM s
-       CROSS JOIN unnest($13::text[]) AS d(day)
+       CROSS JOIN unnest($14::text[]) AS d(day)
        ON CONFLICT ("storeId", "day") DO NOTHING
      ),
-     cat AS (
-       INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-       SELECT $14, s.id, $6, 0
+     dom AS (
+       INSERT INTO "store_domains" ("id", "storeId", "tipo", "hostname", "estado", "sslEstado", "verificadoEn", "updatedAt")
+       SELECT (gen_random_uuid())::text, s.id, 'subdominio'::"StoreDomainType", LOWER(s."username") || '.' || $16, 'activo'::"StoreDomainStatus", 'activo'::"StoreDomainSslStatus", NOW(), NOW()
        FROM s
-       WHERE $6 <> ''
-       ON CONFLICT ("storeId", "name") DO NOTHING
+       ON CONFLICT DO NOTHING
+     ),
+     owner_member AS (
+       INSERT INTO "store_members" (
+         "id", "storeId", "userId", "name", "email", "phone", "role", "status", "isOwner", "acceptedAt", "updatedAt"
+       )
+       SELECT
+         'mem_owner_' || s.id,
+         s.id,
+         $1,
+         COALESCE(NULLIF(BTRIM((SELECT "fullName" FROM "users" WHERE id = $1 LIMIT 1)), ''), $4),
+         LOWER(BTRIM($2)),
+         COALESCE(NULLIF(BTRIM($10), ''), ''),
+         'Admin',
+         'active',
+         true,
+         NOW(),
+         NOW()
+       FROM s
+       ON CONFLICT ("storeId", "email") DO UPDATE SET
+         "userId" = EXCLUDED."userId",
+         "role" = 'Admin',
+         "status" = 'active',
+         "isOwner" = true,
+         "acceptedAt" = COALESCE("store_members"."acceptedAt", NOW()),
+         "updatedAt" = NOW()
      )
      SELECT * FROM s`,
     userId,
     cleanEmail,
     pUsername,
     pBusiness,
-    `Bienvenido a ${pBusiness}. Explora nuestro cat\xE1logo y haz pedidos por WhatsApp.`,
     pCategory,
     pCountry,
+    resolvedCurrency,
+    resolvedTimezone,
     pWhatsapp,
     pPhone,
     bonusAmount,
     freePlanId,
     (/* @__PURE__ */ new Date()).toISOString(),
     ALL_DB_DAYS,
-    `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    resolvedStoreId,
+    LIDINI_ROOT_DOMAIN
   );
   return createdRows?.[0] || null;
 }
@@ -26125,7 +26323,23 @@ async function extractVerifiedUser(req, res) {
     (k) => k.startsWith("sb-") || k.includes("auth-token") || k.includes("supabase")
   );
   const authHeader = req.headers.authorization;
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
+  const rawBearer = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
+  let bearerToken = rawBearer;
+  if (bearerToken && (bearerToken.startsWith("pk_live_") || bearerToken.startsWith("sk_live_") || bearerToken.startsWith("ldn_live_"))) {
+    bearerToken = "";
+  } else if (bearerToken && bearerToken.split(".").length === 3) {
+    try {
+      const payloadJson = Buffer.from(
+        bearerToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
+        "base64"
+      ).toString("utf8");
+      const parsedPayload = JSON.parse(payloadJson);
+      if (parsedPayload?.aud === "lidini-storefront-customer") {
+        bearerToken = "";
+      }
+    } catch {
+    }
+  }
   if (!hasAuthCookie && !bearerToken) {
     return null;
   }
@@ -26184,7 +26398,7 @@ function createApiAuthContextMiddleware() {
       "Cache-Control",
       isCacheablePublicGet ? "public, max-age=15, stale-while-revalidate=30" : "no-store"
     );
-    if (p === "/auth/login" || p === "/auth/register" || p === "/auth/register-user" || p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/") {
+    if (p === "/auth/login" || p === "/auth/register" || p === "/auth/register-user" || p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/" || p.startsWith("/storefront/") || p === "/mcp" || p.startsWith("/mcp/")) {
       return next();
     }
     try {
@@ -26357,7 +26571,7 @@ var formatBasicStoreResponse = (s, fallbackEmail = "") => ({
   email: s.email || fallbackEmail,
   balance: Number(s.balance) || 0,
   primaryColor: s.primaryColor || "#1e5144",
-  highlightMessage: s.highlightMessage || "\xA1Bienvenido a nuestra tienda online!",
+  highlightMessage: s.highlightMessage || "",
   groupingMode: s.groupingMode || "fluida",
   layoutBlock: s.layoutBlock || "horizontal",
   moduleMayoristas: Boolean(s.moduleMayoristas),
@@ -26490,9 +26704,10 @@ async function completePendingStoreForUser(prisma2, auth, storeInput) {
         }
       };
     }
-    const bonusAmount = isAdditional ? 0 : saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15;
+    const bonusAmount = isAdditional ? 0 : saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 0;
     const resolvedFreePlanId = freePlanId || "plan_gratuito";
-    const newStoreId = existingUserStore ? crypto10.randomUUID() : auth.user.id;
+    const hasIdConflict = Boolean(existingUserStore) || await hasStoreIdConflict(prisma2, auth.user.id);
+    const newStoreId = hasIdConflict ? crypto10.randomUUID() : auth.user.id;
     const personalization = deriveStorePersonalization(cleanCategory, onboardingProfile);
     try {
       const newStore = await createStoreAtomicOnRegister(prisma2, {
@@ -26647,7 +26862,7 @@ async function registerUserAndStore(params) {
     email: s.email || cleanEmail,
     balance: Number(s.balance) || 0,
     primaryColor: s.primaryColor || "#1e5144",
-    highlightMessage: s.highlightMessage || "\xA1Bienvenido a nuestra tienda online!"
+    highlightMessage: s.highlightMessage || ""
   });
   const recoverExistingUserSessionAndStore = async () => {
     let signInData = null;
@@ -26865,17 +27080,20 @@ async function registerUserAndStore(params) {
       }
     }
   }
-  const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15;
+  const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 0;
   const resolvedFreePlanId = freePlanId || "plan_gratuito";
+  const resolvedStoreId = await hasStoreIdConflict(prisma2, userId) ? crypto10.randomUUID() : userId;
   let newStore;
   try {
     newStore = await createStoreAtomicOnRegister(prisma2, {
+      storeId: resolvedStoreId,
       userId,
       cleanEmail,
       cleanUsername,
       cleanBusinessName,
       cleanCategory,
       cleanCountry,
+      cleanCurrency: typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : void 0,
       cleanWhatsapp,
       cleanPhone,
       bonusAmount,
@@ -27185,15 +27403,18 @@ async function loginUserAndLoadStore(params) {
         const pWhatsapp = String(pendingStore.whatsapp || "").trim();
         const pPhone = String(pendingStore.phone || pWhatsapp).trim();
         const pCountry = String(pendingStore.country || "Per\xFA").trim();
-        const bonusAmount = metaRows?.[0]?.welcomeBonusPEN != null ? Math.max(0, Number(metaRows[0].welcomeBonusPEN) || 0) : 15;
+        const bonusAmount = metaRows?.[0]?.welcomeBonusPEN != null ? Math.max(0, Number(metaRows[0].welcomeBonusPEN) || 0) : 0;
         const freePlanId = metaRows?.[0]?.freePlanId || "plan_gratuito";
+        const pendingStoreId = await hasStoreIdConflict(prisma2, user.id) ? crypto10.randomUUID() : user.id;
         store = await createPendingStoreOnLogin(prisma2, {
+          storeId: pendingStoreId,
           userId: user.id,
           cleanEmail,
           pUsername,
           pBusiness,
           pCategory,
           pCountry,
+          pCurrency: String(pendingStore.currency || "").trim().toUpperCase() || void 0,
           pWhatsapp,
           pPhone,
           bonusAmount,
@@ -27275,7 +27496,7 @@ function buildLiteBootstrapStorePayload(rawStore, currentUserAccessRole = "Propi
   return redactStorePayloadForAccessRole(
     {
       ...rawStore,
-      balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
+      balance: rawStore.balance != null ? Number(rawStore.balance) : 0,
       minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
       minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
       minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,
@@ -27973,7 +28194,7 @@ function serializePublicStorefront(store) {
   } = store;
   const activePublicPromotions = Array.isArray(rawPromotions) ? rawPromotions.filter((p) => p && p.isActive !== false) : [];
   const activePublicZones = normalizeShippingZonesForRead(
-    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z19) => z19 && z19.isActive !== false) : []
+    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z21) => z21 && z21.isActive !== false) : []
   );
   const sanitizedPublicPaymentConfig = rawPaymentConfig ? {
     onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
@@ -28235,7 +28456,7 @@ async function getMiWebLiveContext(prisma2, storeId) {
   const outOfStockCount = visibleProds.filter((p) => p.productType === "Sin stock:").length;
   const consultCount = visibleProds.filter((p) => p.productType === "A consultar:").length;
   const deliveryTypesCount = shippingZonesList.reduce(
-    (sum, z19) => sum + (z19.deliveryTypes?.length || 0),
+    (sum, z21) => sum + (z21.deliveryTypes?.length || 0),
     0
   );
   const promoCodes = promotionsList.map((pr) => pr.code ? String(pr.code).trim().toUpperCase() : "").filter(Boolean);
@@ -29246,6 +29467,9 @@ var STORE_WORKSPACE_SQL = `
         'name', ak.name,
         'prefix', ak.prefix,
         'secretPreview', ak."secretPreview",
+        'keyType', ak."keyType"::text,
+        'publicKey', CASE WHEN ak."keyType" = 'publishable' THEN ak."publicKey" ELSE NULL END,
+        'allowedOrigins', CASE WHEN ak."keyType" = 'publishable' THEN COALESCE(ak."allowedOrigins", ARRAY[]::TEXT[]) ELSE ARRAY[]::TEXT[] END,
         'scope', ak.scope,
         'active', ak.active,
         'lastUsedAt', CASE WHEN ak."lastUsedAt" IS NOT NULL THEN to_char(ak."lastUsedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
@@ -29905,6 +30129,9 @@ async function findFullStoreBySlugPrismaFallback(prisma2, cleanSlug) {
           name: true,
           prefix: true,
           secretPreview: true,
+          keyType: true,
+          publicKey: true,
+          allowedOrigins: true,
           scope: true,
           active: true,
           lastUsedAt: true,
@@ -30048,6 +30275,9 @@ async function findStoreSectionsBySlugPrismaFallback(prisma2, cleanSlug, section
         name: true,
         prefix: true,
         secretPreview: true,
+        keyType: true,
+        publicKey: true,
+        allowedOrigins: true,
         scope: true,
         active: true,
         lastUsedAt: true,
@@ -30243,7 +30473,13 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
           }) : Promise.resolve([]),
           params.apiKeys !== void 0 ? tx.storeApiKey.findMany({
             where: { storeId: params.storeId },
-            select: { id: true, keyHash: true }
+            select: {
+              id: true,
+              keyHash: true,
+              keyType: true,
+              publicKey: true,
+              allowedOrigins: true
+            }
           }) : Promise.resolve([]),
           hasStorePatch ? tx.store.update({
             where: { id: params.storeId },
@@ -30364,12 +30600,16 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
           }
         }
         if (params.apiKeys !== void 0) {
-          const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
+          const existingById = new Map(existingKeys.map((k) => [k.id, k]));
           await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
           if (params.apiKeys.length > 0) {
             const toInsert = params.apiKeys.map((ak) => {
-              const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || "" : "");
+              const prev = ak.id ? existingById.get(ak.id) : void 0;
+              const resolvedHash = ak.keyHash || prev?.keyHash || "";
               if (!resolvedHash && !ak.secretPreview) return null;
+              const resolvedKeyType = ak.keyType === "publishable" || prev?.keyType === "publishable" || String(ak.prefix || "").startsWith("pk_live_") ? "publishable" : "secret";
+              const resolvedPublicKey = resolvedKeyType === "publishable" ? ak.publicKey ?? prev?.publicKey ?? null : null;
+              const resolvedAllowedOrigins = resolvedKeyType === "publishable" ? ak.allowedOrigins !== void 0 ? ak.allowedOrigins : prev?.allowedOrigins || [] : [];
               return {
                 ...ak.id ? { id: ak.id } : {},
                 storeId: params.storeId,
@@ -30377,6 +30617,9 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
                 prefix: ak.prefix,
                 secretPreview: ak.secretPreview,
                 keyHash: resolvedHash,
+                keyType: resolvedKeyType,
+                publicKey: resolvedPublicKey,
+                allowedOrigins: resolvedAllowedOrigins,
                 scope: ak.scope,
                 active: ak.active,
                 lastUsedAt: ak.lastUsedAt ?? null
@@ -30838,6 +31081,42 @@ function filterActiveStoreIntegrations(integrations) {
     return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
   });
 }
+function normalizeAllowedOriginUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s === "*" || s.includes("*")) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (u.protocol === "http:") {
+      const host = u.hostname.toLowerCase();
+      const isLocal = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+      if (!isLocal) return null;
+    }
+    return u.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+function normalizeAllowedOriginsList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  return Array.from(
+    new Set(
+      rawList.map((item) => normalizeAllowedOriginUrl(item)).filter((v) => Boolean(v))
+    )
+  ).slice(0, 30);
+}
+function sanitizeApiKeysForRead(rawKeys) {
+  if (!Array.isArray(rawKeys)) return [];
+  return rawKeys.map((ak) => {
+    const isPublishable = ak?.keyType === "publishable" || String(ak?.prefix || "").startsWith("pk_live_");
+    return {
+      ...ak,
+      keyType: isPublishable ? "publishable" : "secret",
+      publicKey: isPublishable ? ak?.publicKey || null : null,
+      allowedOrigins: isPublishable ? normalizeAllowedOriginsList(ak?.allowedOrigins) : []
+    };
+  });
+}
 var PLACEHOLDER_OWNER_EMAIL = "contacto@lidini.com";
 var GENERIC_OWNER_NAMES = /* @__PURE__ */ new Set(["mi tienda", "administrador", "propietario", ""]);
 function normalizeWorkspaceMembersForRead(rawMembers, storeInfo, ownerUser) {
@@ -31017,7 +31296,7 @@ function mapSqlRowToFullStore(r) {
     members: normalizeWorkspaceMembersForRead(r.members, r.store, r.ownerUser),
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
-    apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
+    apiKeys: sanitizeApiKeysForRead(r.apiKeys),
     integrations: filterActiveStoreIntegrations(r.integrations),
     domains: Array.isArray(r.domains) ? r.domains : []
   };
@@ -31088,6 +31367,7 @@ async function fetchFullStoreBySlug(prisma2, cleanSlug) {
           planKey: fallbackStore.subscription.planConfig?.planKey
         } : null,
         members: normalizeWorkspaceMembersForRead(fallbackStore.members, fallbackStore, ownerUser),
+        apiKeys: sanitizeApiKeysForRead(fallbackStore.apiKeys),
         integrations: filterActiveStoreIntegrations(fallbackStore.integrations)
       };
       primeFullStoreCache(result, key);
@@ -31187,7 +31467,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         );
         partial.mayaNumbers = Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [];
         partial.billingCards = Array.isArray(r.billingCards) ? r.billingCards : [];
-        partial.apiKeys = Array.isArray(r.apiKeys) ? r.apiKeys : [];
+        partial.apiKeys = sanitizeApiKeysForRead(r.apiKeys);
         partial.integrations = filterActiveStoreIntegrations(r.integrations);
       }
       storeSectionsCache.setSync(cacheKey, {
@@ -31276,7 +31556,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         partial.members = normalizeWorkspaceMembersForRead(safeFb.members, safeFb, ownerUser);
         partial.mayaNumbers = Array.isArray(safeFb.mayaNumbers) ? safeFb.mayaNumbers : [];
         partial.billingCards = Array.isArray(safeFb.billingCards) ? safeFb.billingCards : [];
-        partial.apiKeys = Array.isArray(safeFb.apiKeys) ? safeFb.apiKeys : [];
+        partial.apiKeys = sanitizeApiKeysForRead(safeFb.apiKeys);
         partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
       }
       storeSectionsCache.setSync(cacheKey, {
@@ -31836,18 +32116,29 @@ async function saveStoreWorkspaceSettings(params) {
   }).filter((bc) => bc.last4.length === 4 && Boolean(bc.expiry)) : void 0;
   const apiKeys = Array.isArray(payload.apiKeys) ? payload.apiKeys.map((ak) => {
     const rawSecret = String(ak?.rawKey || ak?.secret || ak?.key || "").trim();
-    const keyHash = rawSecret ? createHash("sha256").update(rawSecret).digest("hex") : "";
-    const derivedPrefix = rawSecret ? rawSecret.slice(0, 12) : String(ak?.prefix || ak?.keyPrefix || "sk_live_").trim().slice(0, 20);
-    const derivedPreview = rawSecret ? `${rawSecret.slice(0, 10)}...${rawSecret.slice(-4)}` : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
+    const candidatePub = typeof ak?.publicKey === "string" && ak.publicKey.trim().startsWith("pk_live_") ? ak.publicKey.trim() : "";
+    const isPublishable = ak?.keyType === "publishable" || rawSecret.startsWith("pk_live_") || String(ak?.prefix || ak?.keyPrefix || "").startsWith("pk_live_") || Boolean(candidatePub);
+    const keyType = isPublishable ? "publishable" : "secret";
+    const effectiveRawForHash = rawSecret || (isPublishable && candidatePub ? candidatePub : "");
+    const keyHash = effectiveRawForHash ? createHash("sha256").update(effectiveRawForHash).digest("hex") : "";
+    const derivedPrefix = effectiveRawForHash ? effectiveRawForHash.slice(0, 12) : String(ak?.prefix || ak?.keyPrefix || (isPublishable ? "pk_live_" : "sk_live_")).trim().slice(0, 20);
+    const derivedPreview = effectiveRawForHash ? `${effectiveRawForHash.slice(0, 10)}...${effectiveRawForHash.slice(-4)}` : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
+    const publicKey = keyType === "publishable" ? rawSecret.startsWith("pk_live_") ? rawSecret : candidatePub || void 0 : null;
+    const allowedOrigins = keyType === "publishable" ? ak?.allowedOrigins !== void 0 ? normalizeAllowedOriginsList(ak.allowedOrigins) : void 0 : [];
     const parsedLastUsed = ak?.lastUsedAt ? new Date(ak.lastUsedAt) : null;
     const validLastUsed = parsedLastUsed && !Number.isNaN(parsedLastUsed.getTime()) ? parsedLastUsed : null;
     return {
       id: typeof ak?.id === "string" && ak.id.trim() ? ak.id.trim() : void 0,
-      name: String(ak?.name || "API Key").trim().slice(0, 80),
-      prefix: derivedPrefix || "sk_live_",
+      name: String(ak?.name || (isPublishable ? "Storefront Headless" : "API Key")).trim().slice(0, 80),
+      prefix: derivedPrefix || (isPublishable ? "pk_live_" : "sk_live_"),
       secretPreview: derivedPreview,
       keyHash,
-      scope: String(ak?.scope || "Lectura y escritura").trim().slice(0, 60),
+      keyType,
+      ...publicKey !== void 0 ? { publicKey } : {},
+      ...allowedOrigins !== void 0 ? { allowedOrigins } : {},
+      scope: String(
+        ak?.scope || (isPublishable ? "Storefront p\xFAblico" : "Lectura y escritura")
+      ).trim().slice(0, 60),
       active: ak?.active !== void 0 ? Boolean(ak.active) : ak?.isActive !== false,
       lastUsedAt: validLastUsed
     };
@@ -36332,7 +36623,16 @@ async function findAdminStoresWithPlanCounts(prisma2, statusFilter) {
           }
         },
         _count: {
-          select: { products: true, orders: true }
+          select: {
+            products: true,
+            orders: {
+              where: {
+                isTestOrder: false,
+                status: { notIn: ["Cancelado", "Rechazado"] },
+                workflowStage: { notIn: ["cancelado", "rechazado"] }
+              }
+            }
+          }
         },
         user: {
           select: {
@@ -36389,7 +36689,12 @@ async function findStoreHistorySnapshot(prisma2, storeId) {
       }
     }),
     prisma2.order.aggregate({
-      where: { storeId, isTestOrder: false },
+      where: {
+        storeId,
+        isTestOrder: false,
+        status: { notIn: ["Cancelado", "Rechazado"] },
+        workflowStage: { notIn: ["cancelado", "rechazado"] }
+      },
       _count: { _all: true },
       _sum: { amount: true },
       _max: { createdAt: true }
@@ -36619,6 +36924,10 @@ async function hardDeleteStoreGraphInTransaction(prisma2, params) {
         `DELETE FROM public.order_items WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
         params.storeId
       );
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.order_history WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
+        params.storeId
+      );
       await tx.orderOnlinePayment.deleteMany({ where: { storeId: params.storeId } });
       await tx.order.deleteMany({ where: { storeId: params.storeId } });
       await tx.$executeRawUnsafe(
@@ -36641,6 +36950,8 @@ async function hardDeleteStoreGraphInTransaction(prisma2, params) {
         )`,
         params.storeId
       );
+      await tx.productPriceHistory.deleteMany({ where: { storeId: params.storeId } });
+      await tx.stockMovement.deleteMany({ where: { storeId: params.storeId } });
       await tx.product.deleteMany({ where: { storeId: params.storeId } });
       await tx.category.deleteMany({ where: { storeId: params.storeId } });
       await tx.$executeRawUnsafe(
@@ -36664,7 +36975,28 @@ async function hardDeleteStoreGraphInTransaction(prisma2, params) {
       await tx.storeBillingCard.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeDomain.deleteMany({ where: { storeId: params.storeId } });
       await tx.pushSubscription.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerOAuthCode.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerSession.deleteMany({ where: { storeId: params.storeId } });
+      await tx.customerOtpChallenge.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeCustomerEvent.deleteMany({ where: { storeId: params.storeId } });
+      await tx.contactSegment.deleteMany({ where: { storeId: params.storeId } });
+      await tx.contactCustomField.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeCustomer.deleteMany({ where: { storeId: params.storeId } });
+      await tx.aiActionLog.deleteMany({ where: { storeId: params.storeId } });
+      await tx.agentCopilotSession.deleteMany({ where: { storeId: params.storeId } });
+      await tx.agentFlowEdge.deleteMany({ where: { storeId: params.storeId } });
+      await tx.agentFlowNode.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotAgentConfigVersion.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotAgentConfig.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotChannelConfig.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotPauseRule.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotTag.deleteMany({ where: { storeId: params.storeId } });
+      await tx.userOnboardingProfile.updateMany({
+        where: { storeId: params.storeId },
+        data: { storeId: null }
+      });
       await tx.store.delete({ where: { id: params.storeId } });
       if (params.targetUserId && !params.isOwnerAdmin) {
         const remainingStores = await tx.store.count({
@@ -37139,15 +37471,15 @@ function invalidateNewsGlobalCache() {
 var DEFAULT_SAAS_CONFIG = {
   id: "default",
   welcomeBonusPEN: 15,
-  yapeHolderName: "Lidini Pagos S.A.C.",
-  yapePhone: "+51 987 654 321",
-  yapeEnabled: true,
-  bankName: "BCP",
-  bankAccountTitle: "Lidini Soles Oficial (BCP)",
-  bankAccountNumber: "193-94827102-0-44",
-  bankCci: "0021930094827102044",
+  yapeHolderName: "",
+  yapePhone: "",
+  yapeEnabled: false,
+  bankName: "",
+  bankAccountTitle: "",
+  bankAccountNumber: "",
+  bankCci: "",
   bankCurrencyLabel: "Soles",
-  transferEnabled: true,
+  transferEnabled: false,
   rechargeTiers: [
     { amount: 20, bonus: 0, label: "B\xE1sico", isPopular: false },
     { amount: 50, bonus: 3, label: "Popular", isPopular: true },
@@ -37168,15 +37500,15 @@ function serializeSaasConfig(row) {
   return {
     id: row.id || "default",
     welcomeBonusPEN: Number(row.welcomeBonusPEN ?? 15),
-    yapeHolderName: row.yapeHolderName ?? DEFAULT_SAAS_CONFIG.yapeHolderName,
-    yapePhone: row.yapePhone ?? DEFAULT_SAAS_CONFIG.yapePhone,
-    yapeEnabled: row.yapeEnabled ?? true,
-    bankName: row.bankName ?? DEFAULT_SAAS_CONFIG.bankName,
-    bankAccountTitle: row.bankAccountTitle ?? DEFAULT_SAAS_CONFIG.bankAccountTitle,
-    bankAccountNumber: row.bankAccountNumber ?? DEFAULT_SAAS_CONFIG.bankAccountNumber,
-    bankCci: row.bankCci ?? DEFAULT_SAAS_CONFIG.bankCci,
+    yapeHolderName: row.yapeHolderName ?? "",
+    yapePhone: row.yapePhone ?? "",
+    yapeEnabled: Boolean(row.yapeEnabled) && Boolean(String(row.yapePhone || "").trim()),
+    bankName: row.bankName ?? "",
+    bankAccountTitle: row.bankAccountTitle ?? "",
+    bankAccountNumber: row.bankAccountNumber ?? "",
+    bankCci: row.bankCci ?? "",
     bankCurrencyLabel: row.bankCurrencyLabel ?? DEFAULT_SAAS_CONFIG.bankCurrencyLabel,
-    transferEnabled: row.transferEnabled ?? true,
+    transferEnabled: Boolean(row.transferEnabled) && Boolean(String(row.bankAccountNumber || "").trim()),
     rechargeTiers: tiers,
     customTier50Bonus: Number(row.customTier50Bonus ?? 3),
     customTier100Pct: Number(row.customTier100Pct ?? 10),
@@ -37227,15 +37559,15 @@ async function updateAdminSaasConfig(prisma2, body, audit) {
   })).filter((t) => t.amount > 0) : DEFAULT_SAAS_CONFIG.rechargeTiers;
   const data = {
     welcomeBonusPEN: Math.max(0, Number(body?.welcomeBonusPEN ?? 15)),
-    yapeHolderName: String(body?.yapeHolderName ?? "").trim() || DEFAULT_SAAS_CONFIG.yapeHolderName,
+    yapeHolderName: String(body?.yapeHolderName ?? "").trim(),
     yapePhone: String(body?.yapePhone ?? "").trim(),
-    yapeEnabled: body?.yapeEnabled !== false,
-    bankName: String(body?.bankName ?? "").trim() || "BCP",
+    yapeEnabled: Boolean(body?.yapeEnabled),
+    bankName: String(body?.bankName ?? "").trim(),
     bankAccountTitle: String(body?.bankAccountTitle ?? "").trim(),
     bankAccountNumber: String(body?.bankAccountNumber ?? "").trim(),
     bankCci: String(body?.bankCci ?? "").trim(),
     bankCurrencyLabel: String(body?.bankCurrencyLabel ?? "").trim() || "Soles",
-    transferEnabled: body?.transferEnabled !== false,
+    transferEnabled: Boolean(body?.transferEnabled),
     rechargeTiers: cleanTiers,
     customTier50Bonus: Math.max(0, Number(body?.customTier50Bonus ?? 3)),
     customTier100Pct: Math.max(0, Math.min(100, Number(body?.customTier100Pct ?? 10))),
@@ -40011,6 +40343,13 @@ async function createFullOrder(prisma2, params) {
   const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, "") : "";
   const cleanCustPhone = rawCustDigits.length === 9 && rawCustDigits.startsWith("9") ? `51${rawCustDigits}` : rawCustDigits;
   const cleanCustEmail = customerEmail ? String(customerEmail).trim() : "";
+  if (!isOwnerOrAdminCaller && !cleanCustName && !cleanCustPhone && !cleanCustEmail) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Ingresa al menos el nombre, tel\xE9fono o correo del comprador para registrar el pedido."
+    };
+  }
   const isGenericCounterName = cleanCustName.toLowerCase() === "cliente mostrador";
   const canLookupCustomerByPhoneOrName = Boolean(
     cleanCustPhone.length >= 5 || cleanCustName && !isGenericCounterName
@@ -40217,7 +40556,7 @@ async function createFullOrder(prisma2, params) {
     const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
     let shippingCost = 0;
     if (!freeShippingFromPromo && shouldLoadShippingZones) {
-      const allReadyTypes = prefetchedActiveZones.flatMap((z19) => z19.deliveryTypes || []);
+      const allReadyTypes = prefetchedActiveZones.flatMap((z21) => z21.deliveryTypes || []);
       const matchedDeliveryType = allReadyTypes.find((dt) => {
         const tplName = normalizeStr(dt.template);
         const customName = normalizeStr(dt.customName);
@@ -40658,6 +40997,242 @@ async function createFullOrder(prisma2, params) {
     ok: true,
     order: serializeFullOrder(orderForResponse),
     ...deferBackgroundTasks ? { runBackgroundTasks } : {}
+  };
+}
+async function previewPublicStorefrontOrder(prisma2, params) {
+  const { targetStore, body } = params;
+  const targetStoreId = targetStore.id;
+  const items = Array.isArray(body.items) ? body.items : [];
+  const publicProductIds = Array.from(
+    new Set(
+      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+    )
+  );
+  if (publicProductIds.length === 0 || items.some((it) => !it?.productId || typeof it.productId !== "string")) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Cada producto del carrito debe incluir un productId v\xE1lido de la tienda."
+    };
+  }
+  const normalizeStr = (s) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const normalizedDelivery = normalizeStr(body.deliveryMethod);
+  const normalizedCarrier = normalizeStr(body.shippingCarrier);
+  const isPickupSelected = normalizedDelivery.includes("recojo") || normalizedDelivery.includes("retiro") || normalizedDelivery.includes("tienda");
+  const shouldLoadShippingZones = !isPickupSelected && Boolean(
+    normalizedDelivery.includes("envio") || normalizedDelivery.includes("domicilio") || normalizedCarrier || normalizedDelivery
+  );
+  const [publicDbProducts, prefetchedActiveZones] = await Promise.all([
+    findPublicAvailableStoreProductsInRepo(prisma2, targetStoreId, publicProductIds),
+    shouldLoadShippingZones ? findActiveShippingZonesWithTypesInRepo(prisma2, targetStoreId) : Promise.resolve([])
+  ]);
+  const productMap = /* @__PURE__ */ new Map();
+  for (const p of publicDbProducts) {
+    productMap.set(p.id, p);
+  }
+  const totalQtyByProduct = /* @__PURE__ */ new Map();
+  for (const it of items) {
+    const pid = String(it.productId).trim();
+    const qty = Math.min(1e3, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+  }
+  const isWholesaleEnabled = Boolean(targetStore.moduleMayoristas);
+  const requestedProductTotals = /* @__PURE__ */ new Map();
+  const requestedOptionTotals = /* @__PURE__ */ new Map();
+  const evaluableItems = [];
+  const previewItems = [];
+  let itemsSubtotal = 0;
+  let itemsCount = 0;
+  for (const it of items) {
+    const pid = String(it.productId).trim();
+    const dbProduct = productMap.get(pid);
+    const disallowedType = dbProduct && (dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:");
+    if (!dbProduct || disallowedType || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: `El producto "${pid}" no est\xE1 disponible en esta tienda.`
+      };
+    }
+    const qty = Math.min(1e3, Math.max(1, parseInt(String(it.quantity), 10) || 1));
+    requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
+    const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
+    const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
+    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+      const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
+      };
+    }
+    const optionMap = /* @__PURE__ */ new Map();
+    for (const variant of dbProduct.variants || []) {
+      for (const opt of variant.options || []) {
+        if (opt.visible !== false) {
+          optionMap.set(opt.id, {
+            price: Number(opt.price) || 0,
+            name: opt.name,
+            hasStock: Boolean(opt.hasStock),
+            stockQuantity: typeof opt.stockQuantity === "number" ? opt.stockQuantity : null,
+            imageUrl: opt.imageUrl || null
+          });
+        }
+      }
+    }
+    const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(
+      new Set(
+        it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))
+      )
+    ) : [];
+    for (const optId of requestedOptionIds) {
+      const prev = requestedOptionTotals.get(optId);
+      requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
+    }
+    const optionsDelta = requestedOptionIds.reduce(
+      (sum, id) => sum + (optionMap.get(id)?.price || 0),
+      0
+    );
+    let baseProductPrice = Number(dbProduct.price) || 0;
+    let wholesaleApplied = false;
+    const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
+    if (isWholesaleEnabled && rawTiers.length > 0) {
+      let bestTierQty = 0;
+      for (const t of rawTiers) {
+        const tMin = Number(t?.minQuantity) || 0;
+        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+          bestTierQty = tMin;
+          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+          wholesaleApplied = true;
+        }
+      }
+    }
+    const unitPrice = Math.max(0, Number((baseProductPrice + optionsDelta).toFixed(2)));
+    const lineTotal = Number((unitPrice * qty).toFixed(2));
+    const optionImageUrl = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+    itemsSubtotal += lineTotal;
+    itemsCount += qty;
+    evaluableItems.push({
+      productId: dbProduct.id,
+      categoryId: dbProduct.categoryId ?? null,
+      price: unitPrice,
+      quantity: qty
+    });
+    previewItems.push({
+      productId: dbProduct.id,
+      name: dbProduct.name,
+      quantity: qty,
+      unitPrice,
+      basePrice: Number(baseProductPrice.toFixed(2)),
+      optionsDelta: Number(optionsDelta.toFixed(2)),
+      wholesaleApplied,
+      lineTotal,
+      imageUrl: optionImageUrl || (Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null),
+      variantOptionIds: requestedOptionIds
+    });
+  }
+  for (const [pid, reqQty] of requestedProductTotals.entries()) {
+    const dbProduct = productMap.get(pid);
+    if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === "number") {
+      if (reqQty > dbProduct.stockQuantity) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: dbProduct.stockQuantity <= 0 ? `"${dbProduct.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`
+        };
+      }
+    }
+  }
+  for (const [optId, info] of requestedOptionTotals.entries()) {
+    const dbProduct = productMap.get(info.productId);
+    const optObj = (dbProduct?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
+    if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number") {
+      if (info.qty > optObj.stockQuantity) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: optObj.stockQuantity <= 0 ? `"${dbProduct?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
+        };
+      }
+    }
+  }
+  const cleanCouponCode = typeof body.couponCode === "string" ? body.couponCode.trim() : "";
+  const cleanPromoId = typeof body.promotionId === "string" ? body.promotionId.trim() : "";
+  let discountAmount = 0;
+  let freeShippingFromPromo = false;
+  let evaluatedPromotionId = null;
+  let evaluatedPromotionName = null;
+  let evaluatedGiftDescription = null;
+  let couponStatus = null;
+  if (cleanCouponCode || cleanPromoId) {
+    const promoEval = await evaluatePromotionForOrder(prisma2, {
+      storeId: targetStoreId,
+      couponCode: cleanCouponCode || null,
+      promotionId: cleanPromoId || null,
+      items: evaluableItems,
+      itemsSubtotal,
+      customerId: body.customerId || null,
+      customerPhone: body.customerPhone ? String(body.customerPhone).trim() : null
+    });
+    if (promoEval.applied) {
+      discountAmount = Number((promoEval.discountAmount || 0).toFixed(2));
+      freeShippingFromPromo = Boolean(promoEval.freeShipping);
+      evaluatedPromotionId = promoEval.promotionId;
+      evaluatedPromotionName = promoEval.promotionName;
+      evaluatedGiftDescription = promoEval.giftDescription || null;
+      couponStatus = { applied: true, reason: null };
+    } else {
+      couponStatus = { applied: false, reason: promoEval.reason || "PROMOTION_NOT_APPLIED" };
+    }
+  }
+  const roundedSubtotal = Number(itemsSubtotal.toFixed(2));
+  const discountedSubtotal = Math.max(0, Number((roundedSubtotal - discountAmount).toFixed(2)));
+  let shippingCost = 0;
+  let matchedDeliveryType;
+  if (!freeShippingFromPromo && shouldLoadShippingZones) {
+    const allReadyTypes = prefetchedActiveZones.flatMap((z21) => z21.deliveryTypes || []);
+    matchedDeliveryType = allReadyTypes.find((dt) => {
+      const tplName = normalizeStr(dt.template);
+      const customName = normalizeStr(dt.customName);
+      return normalizedCarrier && (tplName === normalizedCarrier || customName === normalizedCarrier || normalizedCarrier.includes(tplName)) || normalizedDelivery && (tplName === normalizedDelivery || customName && (normalizedDelivery === customName || normalizedDelivery.includes(customName)));
+    });
+    if (matchedDeliveryType) {
+      if (matchedDeliveryType.costMode === "gratis") {
+        shippingCost = 0;
+      } else if (matchedDeliveryType.costMode === "fijo") {
+        const freeFrom = Number(matchedDeliveryType.freeShippingFrom || 0);
+        if (freeFrom > 0 && discountedSubtotal >= freeFrom) {
+          shippingCost = 0;
+        } else {
+          shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
+        }
+      }
+    }
+  }
+  const roundedShipping = Number(shippingCost.toFixed(2));
+  const total = Math.max(0, Number((discountedSubtotal + roundedShipping).toFixed(2)));
+  return {
+    ok: true,
+    preview: {
+      currency: targetStore.currency || "PEN",
+      items: previewItems,
+      itemsCount,
+      itemsSubtotal: roundedSubtotal,
+      discountAmount,
+      discountedSubtotal,
+      shippingCost: roundedShipping,
+      freeShipping: freeShippingFromPromo || Boolean(shouldLoadShippingZones && matchedDeliveryType && roundedShipping === 0),
+      total,
+      shippingMethodMatched: matchedDeliveryType ? matchedDeliveryType.customName || matchedDeliveryType.template : null,
+      promotion: evaluatedPromotionId ? {
+        id: evaluatedPromotionId,
+        name: evaluatedPromotionName,
+        discountAmount,
+        freeShipping: freeShippingFromPromo,
+        giftDescription: evaluatedGiftDescription
+      } : null,
+      couponStatus
+    }
   };
 }
 async function listStoreOrdersForAgent(prisma2, storeId, options) {
@@ -41362,7 +41937,13 @@ function createOrdersRouter(deps) {
     }
     try {
       const parsedBody = createOrderRequestSchema.safeParse(req.body || {});
-      const bodyData = parsedBody.success ? parsedBody.data : req.body || {};
+      if (!parsedBody.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsedBody.error.issues[0]?.message || "Datos de pedido inv\xE1lidos."
+        });
+      }
+      const bodyData = parsedBody.data;
       const { storeSlug, storeId: providedStoreId, items } = bodyData;
       const hasAuthHints = Boolean(
         req.headers.authorization || Object.keys(req.cookies || {}).some((k) => k.startsWith("sb-"))
@@ -41410,7 +41991,7 @@ function createOrdersRouter(deps) {
       const result = await createFullOrder(prisma2, {
         targetStore,
         isOwnerOrAdminCaller,
-        body: req.body || {},
+        body: bodyData,
         req,
         deferBackgroundTasks: true
       });
@@ -41449,6 +42030,7 @@ var ordersModule = {
     applyOrderStatusTransition,
     bulkApplyOrdersStatusTransition,
     patchFullOrder,
+    previewPublicStorefrontOrder,
     createFullOrder,
     deleteAuthorizedOrder,
     trackOrderPublic,
@@ -53564,6 +54146,5863 @@ var mediaR2Module = {
   subscribesTo: {}
 };
 
+// server/modules/storefront_api/storefrontApiRouter.ts
+import express17 from "express";
+
+// lib/publicOrigin.ts
+function normalizePublicIntegrationOrigin(rawUrl) {
+  const clean = String(rawUrl || "").trim().replace(/\/+$/, "");
+  if (!clean) return "https://app.lidini.com";
+  try {
+    const parsed = new URL(clean);
+    if (parsed.hostname.startsWith("ais-dev-") && parsed.hostname.endsWith(".run.app")) {
+      parsed.hostname = `ais-pre-${parsed.hostname.slice("ais-dev-".length)}`;
+    }
+    return parsed.origin.replace(/\/+$/, "");
+  } catch {
+    return clean;
+  }
+}
+function getAiStudioOriginCounterpart(rawOrigin) {
+  const clean = String(rawOrigin || "").trim().replace(/\/+$/, "");
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (!parsed.hostname.endsWith(".run.app")) return null;
+    if (parsed.hostname.startsWith("ais-dev-")) {
+      parsed.hostname = `ais-pre-${parsed.hostname.slice("ais-dev-".length)}`;
+      return parsed.origin;
+    }
+    if (parsed.hostname.startsWith("ais-pre-")) {
+      parsed.hostname = `ais-dev-${parsed.hostname.slice("ais-pre-".length)}`;
+      return parsed.origin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// server/modules/storefront_api/storefrontApiSchemas.ts
+import { z as z17 } from "zod";
+var phoneField = z17.string().trim().min(7, "Ingresa un n\xFAmero de WhatsApp v\xE1lido.").max(25, "N\xFAmero de WhatsApp demasiado largo.");
+var passwordField = z17.string().min(8, "La contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga.");
+var otp5Field = z17.string().trim().regex(/^\d{5}$/, "El c\xF3digo debe tener exactamente 5 d\xEDgitos.");
+var storefrontCustomerLoginSchema = z17.object({
+  phone: phoneField,
+  password: z17.string().min(1, "Ingresa tu contrase\xF1a.").max(128)
+});
+var storefrontRegisterSendOtpSchema = z17.object({
+  fullName: z17.string().trim().min(2, "Ingresa tu nombre completo.").max(120, "El nombre es demasiado largo."),
+  phone: phoneField,
+  password: passwordField
+});
+var storefrontRegisterVerifySchema = z17.object({
+  phone: phoneField,
+  code: otp5Field
+});
+var storefrontPasswordResetSendOtpSchema = z17.object({
+  phone: phoneField
+});
+var storefrontPasswordResetVerifySchema = z17.object({
+  phone: phoneField,
+  code: otp5Field,
+  newPassword: passwordField
+});
+var storefrontRefreshSchema = z17.object({
+  refreshToken: z17.string().trim().min(20, "Refresh token requerido.").max(512)
+});
+var storefrontLogoutSchema = z17.object({
+  refreshToken: z17.string().trim().min(20).max(512).optional()
+});
+var storefrontPatchMeSchema = z17.object({
+  fullName: z17.string().trim().min(1, "El nombre no puede estar vac\xEDo.").max(120).optional(),
+  email: z17.string().trim().email("Correo electr\xF3nico inv\xE1lido.").max(160).optional(),
+  phone: z17.string().trim().min(6).max(30).optional(),
+  docType: z17.string().trim().max(20).optional(),
+  docNumber: z17.string().trim().max(30).optional()
+});
+var storefrontAddressCreateSchema = z17.object({
+  label: z17.string().trim().min(1).max(50).default("Casa"),
+  recipientName: z17.string().trim().max(120).default(""),
+  phone: z17.string().trim().max(30).default(""),
+  country: z17.string().trim().max(60).default("Per\xFA"),
+  department: z17.string().trim().max(80).default(""),
+  province: z17.string().trim().max(80).default(""),
+  district: z17.string().trim().max(80).default(""),
+  addressLine: z17.string().trim().min(3, "Ingresa la direcci\xF3n exacta.").max(240),
+  reference: z17.string().trim().max(240).default(""),
+  postalCode: z17.string().trim().max(20).default(""),
+  isDefault: z17.boolean().default(false)
+});
+var storefrontAddressPatchSchema = storefrontAddressCreateSchema.partial();
+var storefrontOrderItemSchema = z17.object({
+  productId: z17.string().trim().min(1, "Cada item requiere productId."),
+  quantity: z17.number().int().min(1).max(1e3),
+  variantOptionIds: z17.array(z17.string().trim().min(1)).max(30).optional()
+});
+var storefrontCreateOrderSchema = z17.object({
+  items: z17.array(storefrontOrderItemSchema).min(1, "El pedido debe contener al menos 1 producto.").max(100),
+  customerName: z17.string().trim().min(1, "Ingresa el nombre del comprador.").max(120).optional(),
+  customerPhone: z17.string().trim().max(30).optional(),
+  customerEmail: z17.string().trim().email("Correo inv\xE1lido.").max(160).optional(),
+  customerDocType: z17.string().trim().max(20).optional(),
+  customerDocNumber: z17.string().trim().max(30).optional(),
+  paymentMethod: z17.string().trim().max(80).optional(),
+  deliveryMethod: z17.string().trim().max(80).optional(),
+  shippingCarrier: z17.string().trim().max(80).optional(),
+  shippingAddress: z17.string().trim().max(240).optional(),
+  shippingDistrict: z17.string().trim().max(80).optional(),
+  shippingCity: z17.string().trim().max(80).optional(),
+  shippingRegion: z17.string().trim().max(80).optional(),
+  deliveryInstructions: z17.string().trim().max(300).optional(),
+  billingType: z17.string().trim().max(40).optional(),
+  billingCountry: z17.string().trim().max(60).optional(),
+  billingName: z17.string().trim().max(120).optional(),
+  billingDocType: z17.string().trim().max(20).optional(),
+  billingDocNumber: z17.string().trim().max(30).optional(),
+  couponCode: z17.string().trim().max(60).optional(),
+  promotionId: z17.string().trim().max(80).optional(),
+  notes: z17.string().trim().max(500).optional(),
+  additionalFieldValues: z17.record(z17.string(), z17.any()).optional()
+});
+var storefrontCheckoutPreviewSchema = z17.object({
+  items: z17.array(storefrontOrderItemSchema).min(1, "El carrito debe contener al menos 1 producto.").max(100),
+  deliveryMethod: z17.string().trim().max(80).optional(),
+  shippingCarrier: z17.string().trim().max(80).optional(),
+  couponCode: z17.string().trim().max(60).optional(),
+  promotionId: z17.string().trim().max(80).optional(),
+  customerPhone: z17.string().trim().max(30).optional()
+});
+var oauthPkceBaseSchema = z17.object({
+  client_id: z17.string().trim().min(10).max(160),
+  redirect_uri: z17.string().trim().url("redirect_uri debe ser una URL v\xE1lida."),
+  code_challenge: z17.string().trim().min(43, "code_challenge PKCE inv\xE1lido.").max(128).regex(/^[A-Za-z0-9_-]+$/, "code_challenge debe estar en formato base64url."),
+  code_challenge_method: z17.literal("S256").default("S256"),
+  state: z17.string().trim().max(256).optional(),
+  scope: z17.string().trim().max(160).default("profile addresses orders")
+});
+var oauthCustomerLoginSchema = oauthPkceBaseSchema.merge(storefrontCustomerLoginSchema);
+var oauthRegisterSendOtpSchema = oauthPkceBaseSchema.merge(storefrontRegisterSendOtpSchema);
+var oauthRegisterVerifySchema = oauthPkceBaseSchema.merge(storefrontRegisterVerifySchema);
+var oauthPasswordResetSendOtpSchema = oauthPkceBaseSchema.merge(
+  storefrontPasswordResetSendOtpSchema
+);
+var oauthPasswordResetVerifySchema = oauthPkceBaseSchema.merge(
+  storefrontPasswordResetVerifySchema
+);
+var oauthTokenExchangeSchema = z17.object({
+  grant_type: z17.literal("authorization_code"),
+  code: z17.string().trim().min(16).max(256),
+  code_verifier: z17.string().trim().min(43, "code_verifier PKCE inv\xE1lido.").max(128).regex(/^[A-Za-z0-9._~-]+$/, "code_verifier contiene caracteres inv\xE1lidos."),
+  client_id: z17.string().trim().min(10).max(160),
+  redirect_uri: z17.string().trim().url("redirect_uri debe ser una URL v\xE1lida.")
+});
+
+// server/modules/storefront_api/storefrontApiService.ts
+import crypto15 from "node:crypto";
+
+// server/modules/storefront_api/storefrontApiRepo.ts
+async function findPublishableApiKeyInRepo(prisma2, rawKey, keyHash) {
+  return measureDb(
+    "storefrontApiRepo.findPublishableApiKey",
+    () => prisma2.storeApiKey.findFirst({
+      where: {
+        keyType: "publishable",
+        active: true,
+        OR: [{ publicKey: rawKey }, { keyHash }]
+      },
+      select: {
+        id: true,
+        storeId: true,
+        name: true,
+        prefix: true,
+        publicKey: true,
+        allowedOrigins: true,
+        lastUsedAt: true,
+        store: {
+          select: {
+            id: true,
+            username: true,
+            userId: true,
+            businessName: true,
+            logoUrl: true,
+            currency: true,
+            country: true,
+            isDisabled: true,
+            deletedAt: true,
+            moduleMayoristas: true
+          }
+        }
+      }
+    })
+  );
+}
+async function touchApiKeyLastUsedInRepo(prisma2, keyId) {
+  await prisma2.storeApiKey.update({
+    where: { id: keyId },
+    data: { lastUsedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function findStoreChatbotInstanceInRepo(prisma2, storeId) {
+  return measureDb(
+    "storefrontApiRepo.findStoreChatbotInstance",
+    () => prisma2.chatbotConfig.findUnique({
+      where: { storeId },
+      select: {
+        evolutionInstanceName: true,
+        connectionStatus: true
+      }
+    })
+  );
+}
+async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
+  return measureDb("storefrontApiRepo.listProducts", async () => {
+    const cleanSearch = (opts.search || "").trim();
+    const cleanCategory = (opts.category || "").trim();
+    const products = await prisma2.product.findMany({
+      where: {
+        storeId,
+        isArchived: false,
+        productType: { not: "Oculto:" },
+        ...opts.featuredOnly ? { isFeatured: true } : {},
+        ...cleanCategory ? {
+          category: {
+            name: { equals: cleanCategory, mode: "insensitive" }
+          }
+        } : {},
+        ...cleanSearch ? {
+          OR: [
+            { name: { contains: cleanSearch, mode: "insensitive" } },
+            { description: { contains: cleanSearch, mode: "insensitive" } },
+            { sku: { contains: cleanSearch, mode: "insensitive" } }
+          ]
+        } : {}
+      },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        storeId: true,
+        categoryId: true,
+        name: true,
+        price: true,
+        previousPrice: true,
+        description: true,
+        images: true,
+        productType: true,
+        isAvailable: true,
+        hasStock: true,
+        stockQuantity: true,
+        manageStock: true,
+        isFeatured: true,
+        badges: true,
+        sku: true,
+        weight: true,
+        width: true,
+        height: true,
+        depth: true,
+        wholesaleMinQuantity: true,
+        wholesaleMinMessage: true,
+        wholesaleSumVariants: true,
+        sortOrder: true,
+        createdAt: true,
+        category: { select: { id: true, name: true, sortOrder: true } },
+        variants: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            title: true,
+            isRequired: true,
+            selectionType: true,
+            minSelections: true,
+            maxSelections: true,
+            sortOrder: true,
+            options: {
+              where: { visible: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                name: true,
+                price: true,
+                hasStock: true,
+                stockQuantity: true,
+                manageStock: true,
+                imageUrl: true,
+                sortOrder: true
+              }
+            }
+          }
+        },
+        wholesaleTiers: {
+          orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
+          select: {
+            id: true,
+            minQuantity: true,
+            unitPrice: true,
+            sortOrder: true
+          }
+        }
+      }
+    });
+    const categories = await prisma2.category.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: "asc" },
+      select: {
+        id: true,
+        name: true,
+        sortOrder: true,
+        isVisible: true,
+        imageUrl: true
+      }
+    });
+    return { products, categories };
+  });
+}
+async function findStorefrontProductByIdInRepo(prisma2, storeId, productId) {
+  return measureDb(
+    "storefrontApiRepo.findProductById",
+    () => prisma2.product.findFirst({
+      where: {
+        id: productId,
+        storeId,
+        isArchived: false,
+        productType: { not: "Oculto:" }
+      },
+      select: {
+        id: true,
+        storeId: true,
+        categoryId: true,
+        name: true,
+        price: true,
+        previousPrice: true,
+        description: true,
+        images: true,
+        productType: true,
+        isAvailable: true,
+        hasStock: true,
+        stockQuantity: true,
+        manageStock: true,
+        isFeatured: true,
+        badges: true,
+        sku: true,
+        weight: true,
+        width: true,
+        height: true,
+        depth: true,
+        wholesaleMinQuantity: true,
+        wholesaleMinMessage: true,
+        wholesaleSumVariants: true,
+        sortOrder: true,
+        createdAt: true,
+        category: { select: { id: true, name: true, sortOrder: true } },
+        variants: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            title: true,
+            isRequired: true,
+            selectionType: true,
+            minSelections: true,
+            maxSelections: true,
+            sortOrder: true,
+            options: {
+              where: { visible: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                name: true,
+                price: true,
+                hasStock: true,
+                stockQuantity: true,
+                manageStock: true,
+                imageUrl: true,
+                sortOrder: true
+              }
+            }
+          }
+        },
+        wholesaleTiers: {
+          orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
+          select: {
+            id: true,
+            minQuantity: true,
+            unitPrice: true,
+            sortOrder: true
+          }
+        }
+      }
+    })
+  );
+}
+async function findCustomerAccountByPhoneInRepo(prisma2, phone) {
+  return measureDb(
+    "storefrontApiRepo.findCustomerAccountByPhone",
+    () => prisma2.customerAccount.findUnique({
+      where: { phone }
+    })
+  );
+}
+async function createOtpChallengeInRepo(prisma2, data) {
+  return measureDb("storefrontApiRepo.createOtpChallenge", async () => {
+    await prisma2.customerOtpChallenge.updateMany({
+      where: {
+        storeId: data.storeId,
+        channel: "whatsapp",
+        purpose: data.purpose,
+        destination: data.destination,
+        consumedAt: null
+      },
+      data: { consumedAt: /* @__PURE__ */ new Date() }
+    });
+    return prisma2.customerOtpChallenge.create({
+      data: {
+        storeId: data.storeId,
+        channel: "whatsapp",
+        purpose: data.purpose,
+        destination: data.destination,
+        codeHash: data.codeHash,
+        pendingFullName: data.pendingFullName ?? null,
+        pendingPasswordHash: data.pendingPasswordHash ?? null,
+        maxAttempts: data.maxAttempts ?? 5,
+        expiresAt: data.expiresAt,
+        ipHash: data.ipHash ?? null
+      },
+      select: { id: true, expiresAt: true }
+    });
+  });
+}
+async function invalidateOtpChallengeInRepo(prisma2, challengeId) {
+  await prisma2.customerOtpChallenge.update({
+    where: { id: challengeId },
+    data: { consumedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.verifyAndConsumeOtpChallenge",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const latest = await tx.customerOtpChallenge.findFirst({
+        where: {
+          storeId: params.storeId,
+          channel: "whatsapp",
+          purpose: params.purpose,
+          destination: params.destination,
+          consumedAt: null
+        },
+        orderBy: { createdAt: "desc" }
+      });
+      if (!latest) return { status: "invalid" };
+      if (latest.expiresAt <= now) return { status: "expired" };
+      if (latest.attempts >= latest.maxAttempts) return { status: "exhausted" };
+      if (latest.codeHash === params.codeHash) {
+        const consumed = await tx.customerOtpChallenge.updateMany({
+          where: {
+            id: latest.id,
+            consumedAt: null,
+            expiresAt: { gt: now },
+            attempts: { lt: latest.maxAttempts }
+          },
+          data: { consumedAt: now }
+        });
+        if (consumed.count !== 1) return { status: "invalid" };
+        return {
+          status: "verified",
+          pendingFullName: latest.pendingFullName ?? null,
+          pendingPasswordHash: latest.pendingPasswordHash ?? null
+        };
+      }
+      const bumped = await tx.customerOtpChallenge.updateMany({
+        where: {
+          id: latest.id,
+          consumedAt: null,
+          attempts: { lt: latest.maxAttempts }
+        },
+        data: { attempts: { increment: 1 } }
+      });
+      if (bumped.count === 0 || latest.attempts + 1 >= latest.maxAttempts) {
+        await tx.customerOtpChallenge.updateMany({
+          where: { id: latest.id, consumedAt: null },
+          data: { consumedAt: now }
+        });
+        return { status: "exhausted" };
+      }
+      return { status: "invalid" };
+    })
+  );
+}
+async function upsertCustomerAccountWithPasswordInRepo(prisma2, input) {
+  return measureDb(
+    "storefrontApiRepo.upsertCustomerAccountWithPassword",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const existing = await tx.customerAccount.findUnique({
+        where: { phone: input.phone }
+      });
+      const cleanName = String(input.fullName || "").trim();
+      if (existing) {
+        return tx.customerAccount.update({
+          where: { id: existing.id },
+          data: {
+            passwordHash: input.passwordHash,
+            phoneVerifiedAt: input.markPhoneVerified ? existing.phoneVerifiedAt || now : existing.phoneVerifiedAt,
+            ...cleanName ? { fullName: cleanName } : {}
+          }
+        });
+      }
+      return tx.customerAccount.create({
+        data: {
+          phone: input.phone,
+          phoneVerifiedAt: input.markPhoneVerified ? now : null,
+          passwordHash: input.passwordHash,
+          fullName: cleanName
+        }
+      });
+    })
+  );
+}
+async function updateCustomerAccountPasswordInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.updateCustomerAccountPassword",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const existing = await tx.customerAccount.findUnique({
+        where: { id: params.customerAccountId }
+      });
+      if (!existing) return null;
+      const updated = await tx.customerAccount.update({
+        where: { id: existing.id },
+        data: {
+          passwordHash: params.passwordHash,
+          phoneVerifiedAt: existing.phoneVerifiedAt || now
+        }
+      });
+      if (params.revokeSessions) {
+        await tx.customerSession.updateMany({
+          where: {
+            customerAccountId: existing.id,
+            revokedAt: null
+          },
+          data: { revokedAt: now }
+        });
+      }
+      return updated;
+    })
+  );
+}
+async function ensureStoreCustomerLinkedInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.ensureStoreCustomerLinked",
+    () => prisma2.$transaction(async (tx) => {
+      const linked = await tx.storeCustomer.findUnique({
+        where: {
+          storeId_customerAccountId: {
+            storeId: params.storeId,
+            customerAccountId: params.customerAccountId
+          }
+        }
+      });
+      if (linked) {
+        const patch = { lastActivityAt: /* @__PURE__ */ new Date() };
+        const cleanExistingName = String(linked.name || "").trim();
+        if (params.name && (!cleanExistingName || cleanExistingName === "Cliente web")) {
+          patch.name = params.name.trim();
+        }
+        if (params.phone && !String(linked.phone || "").trim()) patch.phone = params.phone;
+        if (params.email && !String(linked.email || "").trim()) patch.email = params.email;
+        return tx.storeCustomer.update({
+          where: { id: linked.id },
+          data: patch
+        });
+      }
+      const phoneDigits = String(params.phone || "").replace(/\D/g, "");
+      const cleanEmail = String(params.email || "").trim().toLowerCase();
+      let candidate = null;
+      if (phoneDigits.length >= 7) {
+        candidate = await tx.storeCustomer.findFirst({
+          where: {
+            storeId: params.storeId,
+            customerAccountId: null,
+            OR: [
+              { phone: phoneDigits },
+              { phone: `+${phoneDigits}` },
+              ...phoneDigits.length > 8 ? [{ phone: { endsWith: phoneDigits.slice(-9) } }] : []
+            ]
+          },
+          orderBy: { createdAt: "asc" }
+        });
+      }
+      if (!candidate && cleanEmail) {
+        candidate = await tx.storeCustomer.findFirst({
+          where: {
+            storeId: params.storeId,
+            customerAccountId: null,
+            email: { equals: cleanEmail, mode: "insensitive" }
+          },
+          orderBy: { createdAt: "asc" }
+        });
+      }
+      if (candidate) {
+        return tx.storeCustomer.update({
+          where: { id: candidate.id },
+          data: {
+            customerAccountId: params.customerAccountId,
+            lastActivityAt: /* @__PURE__ */ new Date(),
+            ...params.name && !String(candidate.name || "").trim() ? { name: params.name.trim() } : {},
+            ...phoneDigits && !String(candidate.phone || "").trim() ? { phone: phoneDigits } : {},
+            ...cleanEmail && !String(candidate.email || "").trim() ? { email: cleanEmail } : {}
+          }
+        });
+      }
+      return tx.storeCustomer.create({
+        data: {
+          storeId: params.storeId,
+          customerAccountId: params.customerAccountId,
+          name: String(params.name || "").trim() || "Cliente web",
+          phone: phoneDigits || null,
+          email: cleanEmail || null,
+          channel: "whatsapp",
+          optInStatus: "sin_confirmar",
+          optInSource: "storefront_api",
+          lastActivityAt: /* @__PURE__ */ new Date()
+        }
+      });
+    })
+  );
+}
+async function createCustomerSessionInRepo(prisma2, data) {
+  return measureDb(
+    "storefrontApiRepo.createSession",
+    () => prisma2.customerSession.create({
+      data: {
+        tokenHash: data.tokenHash,
+        customerAccountId: data.customerAccountId,
+        storeId: data.storeId,
+        expiresAt: data.expiresAt,
+        userAgent: data.userAgent ?? null,
+        ipHash: data.ipHash ?? null
+      },
+      select: { id: true, expiresAt: true }
+    })
+  );
+}
+async function rotateCustomerSessionAtomicInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.rotateSession",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const existing = await tx.customerSession.findFirst({
+        where: {
+          tokenHash: params.oldTokenHash,
+          storeId: params.storeId
+        },
+        include: {
+          customerAccount: true
+        }
+      });
+      if (!existing || existing.revokedAt || existing.expiresAt <= now) {
+        return null;
+      }
+      const revoked = await tx.customerSession.updateMany({
+        where: {
+          id: existing.id,
+          revokedAt: null
+        },
+        data: { revokedAt: now }
+      });
+      if (revoked.count !== 1) return null;
+      await tx.customerSession.create({
+        data: {
+          tokenHash: params.newTokenHash,
+          customerAccountId: existing.customerAccountId,
+          storeId: params.storeId,
+          expiresAt: params.newExpiresAt,
+          userAgent: params.userAgent ?? null,
+          ipHash: params.ipHash ?? null
+        }
+      });
+      return existing.customerAccount;
+    })
+  );
+}
+async function revokeCustomerSessionByHashInRepo(prisma2, tokenHash, storeId) {
+  await prisma2.customerSession.updateMany({
+    where: {
+      tokenHash,
+      storeId,
+      revokedAt: null
+    },
+    data: { revokedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function findCustomerProfileInRepo(prisma2, customerAccountId, storeId) {
+  return measureDb("storefrontApiRepo.findCustomerProfile", async () => {
+    const [account, storeCustomer] = await Promise.all([
+      prisma2.customerAccount.findUnique({
+        where: { id: customerAccountId },
+        select: {
+          id: true,
+          phone: true,
+          phoneVerifiedAt: true,
+          emailNormalized: true,
+          emailVerifiedAt: true,
+          fullName: true,
+          avatarUrl: true,
+          createdAt: true
+        }
+      }),
+      prisma2.storeCustomer.findUnique({
+        where: {
+          storeId_customerAccountId: { storeId, customerAccountId }
+        },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          docType: true,
+          docNumber: true,
+          ordersCount: true,
+          totalSpent: true,
+          lastOrderAt: true
+        }
+      })
+    ]);
+    return { account, storeCustomer };
+  });
+}
+async function updateCustomerProfileInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.updateCustomerProfile",
+    () => prisma2.$transaction(async (tx) => {
+      const accountPatch = {};
+      if (params.fullName !== void 0) accountPatch.fullName = params.fullName;
+      if (Object.keys(accountPatch).length > 0) {
+        await tx.customerAccount.update({
+          where: { id: params.customerAccountId },
+          data: accountPatch
+        });
+      }
+      const scPatch = { lastActivityAt: /* @__PURE__ */ new Date() };
+      if (params.fullName !== void 0) scPatch.name = params.fullName;
+      if (params.email !== void 0) scPatch.email = params.email.toLowerCase();
+      if (params.phone !== void 0) scPatch.phone = params.phone;
+      if (params.docType !== void 0) scPatch.docType = params.docType;
+      if (params.docNumber !== void 0) scPatch.docNumber = params.docNumber;
+      await tx.storeCustomer.updateMany({
+        where: {
+          id: params.storeCustomerId,
+          storeId: params.storeId,
+          customerAccountId: params.customerAccountId
+        },
+        data: scPatch
+      });
+      return findCustomerProfileInRepo(prisma2, params.customerAccountId, params.storeId);
+    })
+  );
+}
+async function listCustomerAddressesInRepo(prisma2, customerAccountId) {
+  return measureDb(
+    "storefrontApiRepo.listAddresses",
+    () => prisma2.customerAddress.findMany({
+      where: { customerAccountId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }]
+    })
+  );
+}
+async function createCustomerAddressInRepo(prisma2, customerAccountId, data) {
+  return measureDb(
+    "storefrontApiRepo.createAddress",
+    () => prisma2.$transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx.customerAddress.updateMany({
+          where: { customerAccountId, isDefault: true },
+          data: { isDefault: false }
+        });
+      }
+      return tx.customerAddress.create({
+        data: {
+          customerAccountId,
+          ...data
+        }
+      });
+    })
+  );
+}
+async function updateCustomerAddressInRepo(prisma2, customerAccountId, addressId, data) {
+  return measureDb(
+    "storefrontApiRepo.updateAddress",
+    () => prisma2.$transaction(async (tx) => {
+      const existing = await tx.customerAddress.findFirst({
+        where: { id: addressId, customerAccountId }
+      });
+      if (!existing) return null;
+      if (data.isDefault === true) {
+        await tx.customerAddress.updateMany({
+          where: { customerAccountId, isDefault: true, id: { not: addressId } },
+          data: { isDefault: false }
+        });
+      }
+      return tx.customerAddress.update({
+        where: { id: addressId },
+        data
+      });
+    })
+  );
+}
+async function deleteCustomerAddressInRepo(prisma2, customerAccountId, addressId) {
+  return measureDb("storefrontApiRepo.deleteAddress", async () => {
+    const res = await prisma2.customerAddress.deleteMany({
+      where: { id: addressId, customerAccountId }
+    });
+    return res.count > 0;
+  });
+}
+async function listCustomerOrdersForStoreInRepo(prisma2, storeId, customerId, limit = 20, offset = 0) {
+  return measureDb(
+    "storefrontApiRepo.listCustomerOrders",
+    () => prisma2.order.findMany({
+      where: {
+        storeId,
+        customerId
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      select: {
+        id: true,
+        storeId: true,
+        orderNumber: true,
+        amount: true,
+        currency: true,
+        status: true,
+        workflowStage: true,
+        paymentCondition: true,
+        paidAmount: true,
+        pendingPaymentAmount: true,
+        paymentMethod: true,
+        deliveryMethod: true,
+        shippingCarrier: true,
+        shippingCost: true,
+        discountAmount: true,
+        promotionName: true,
+        trackingCode: true,
+        trackingStatus: true,
+        trackingUrl: true,
+        shippingAddress: true,
+        shippingDistrict: true,
+        shippingCity: true,
+        shippingRegion: true,
+        createdAt: true,
+        updatedAt: true,
+        items: {
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            quantity: true,
+            productId: true,
+            imageUrl: true,
+            variantOptionIds: true
+          }
+        },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 3,
+          select: {
+            id: true,
+            provider: true,
+            checkoutUrl: true,
+            status: true,
+            amount: true,
+            paidAt: true
+          }
+        }
+      }
+    })
+  );
+}
+async function findCustomerOrderByIdForStoreInRepo(prisma2, storeId, customerId, orderId) {
+  return measureDb(
+    "storefrontApiRepo.findCustomerOrderById",
+    () => prisma2.order.findFirst({
+      where: {
+        id: orderId,
+        storeId,
+        customerId
+      },
+      select: {
+        id: true,
+        storeId: true,
+        orderNumber: true,
+        amount: true,
+        currency: true,
+        status: true,
+        workflowStage: true,
+        paymentCondition: true,
+        paidAmount: true,
+        pendingPaymentAmount: true,
+        paymentMethod: true,
+        deliveryMethod: true,
+        shippingCarrier: true,
+        shippingCost: true,
+        discountAmount: true,
+        promotionName: true,
+        trackingCode: true,
+        trackingStatus: true,
+        trackingUrl: true,
+        shippingAddress: true,
+        shippingDistrict: true,
+        shippingCity: true,
+        shippingRegion: true,
+        deliveryInstructions: true,
+        notes: true,
+        createdAt: true,
+        updatedAt: true,
+        items: {
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            quantity: true,
+            productId: true,
+            imageUrl: true,
+            variantOptionIds: true
+          }
+        },
+        history: {
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            action: true,
+            toStage: true,
+            title: true,
+            details: true,
+            createdAt: true
+          }
+        },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            checkoutUrl: true,
+            status: true,
+            amount: true,
+            paidAt: true
+          }
+        }
+      }
+    })
+  );
+}
+async function createCustomerOAuthCodeInRepo(prisma2, data) {
+  return measureDb(
+    "storefrontApiRepo.createOAuthCode",
+    () => prisma2.customerOAuthCode.create({
+      data,
+      select: { id: true, expiresAt: true }
+    })
+  );
+}
+async function consumeCustomerOAuthCodeAtomicInRepo(prisma2, params) {
+  return measureDb(
+    "storefrontApiRepo.consumeOAuthCode",
+    () => prisma2.$transaction(async (tx) => {
+      const now = /* @__PURE__ */ new Date();
+      const row = await tx.customerOAuthCode.findUnique({
+        where: { codeHash: params.codeHash },
+        include: { customerAccount: true }
+      });
+      if (!row) return null;
+      if (row.storeId !== params.storeId) return null;
+      if (row.redirectUri !== params.redirectUri) return null;
+      if (row.usedAt || row.expiresAt <= now) return null;
+      const marked = await tx.customerOAuthCode.updateMany({
+        where: {
+          id: row.id,
+          usedAt: null,
+          expiresAt: { gt: now }
+        },
+        data: { usedAt: now }
+      });
+      if (marked.count !== 1) return null;
+      return row;
+    })
+  );
+}
+
+// server/modules/storefront_api/storefrontApiService.ts
+var CUSTOMER_JWT_AUDIENCE = "lidini-storefront-customer";
+var CUSTOMER_JWT_ISSUER = "lidini-storefront";
+var CUSTOMER_JWT_TTL_SECONDS = 30 * 60;
+var CUSTOMER_REFRESH_TTL_DAYS = 30;
+var OTP_TTL_MS = 10 * 60 * 1e3;
+var OAUTH_CODE_TTL_MS = 5 * 60 * 1e3;
+var EPHEMERAL_FALLBACK_SECRET = crypto15.randomBytes(32).toString("hex");
+function getCustomerJwtSecret() {
+  const explicit = String(process.env.CUSTOMER_JWT_SECRET || "").trim();
+  if (explicit.length >= 32) {
+    return crypto15.createHash("sha256").update(`lidini-cust-jwt-v1:${explicit}`).digest();
+  }
+  const baseSecret = String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
+  return crypto15.createHash("sha256").update(`lidini-cust-jwt-v1:${baseSecret}`).digest();
+}
+function getOtpPepper() {
+  const baseSecret = String(process.env.CUSTOMER_JWT_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
+  return crypto15.createHash("sha256").update(`lidini-cust-otp-v1:${baseSecret}`).digest("hex");
+}
+function hashTokenSha256(raw) {
+  return crypto15.createHash("sha256").update(raw).digest("hex");
+}
+function hashIpAddress(ip) {
+  return crypto15.createHmac("sha256", getOtpPepper()).update(ip).digest("hex").slice(0, 32);
+}
+function getClientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket?.remoteAddress || "unknown";
+}
+function base64UrlEncode(input) {
+  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function base64UrlDecode(str) {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+  return Buffer.from(padded, "base64");
+}
+function signCustomerJwt(claims) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: claims.customerAccountId,
+      cid: claims.storeCustomerId,
+      sid: claims.storeId,
+      aud: CUSTOMER_JWT_AUDIENCE,
+      iss: CUSTOMER_JWT_ISSUER,
+      iat: nowSec,
+      exp: nowSec + CUSTOMER_JWT_TTL_SECONDS
+    })
+  );
+  const signingInput = `${header}.${payload}`;
+  const sig = base64UrlEncode(
+    crypto15.createHmac("sha256", getCustomerJwtSecret()).update(signingInput).digest()
+  );
+  return {
+    accessToken: `${signingInput}.${sig}`,
+    expiresIn: CUSTOMER_JWT_TTL_SECONDS
+  };
+}
+function verifyCustomerJwt(token, expectedStoreId) {
+  try {
+    const parts = String(token || "").trim().split(".");
+    if (parts.length !== 3) return null;
+    const [headerB64, payloadB64, sigB64] = parts;
+    if (!headerB64 || !payloadB64 || !sigB64) return null;
+    const header = JSON.parse(base64UrlDecode(headerB64).toString("utf8"));
+    if (header?.alg !== "HS256" || header?.typ !== "JWT") return null;
+    const expectedSig = base64UrlEncode(
+      crypto15.createHmac("sha256", getCustomerJwtSecret()).update(`${headerB64}.${payloadB64}`).digest()
+    );
+    const a = Buffer.from(sigB64, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    if (a.length !== b.length || !crypto15.timingSafeEqual(a, b)) return null;
+    const payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
+    const nowSec = Math.floor(Date.now() / 1e3);
+    if (payload?.aud !== CUSTOMER_JWT_AUDIENCE) return null;
+    if (payload?.iss !== CUSTOMER_JWT_ISSUER) return null;
+    if (typeof payload?.exp !== "number" || payload.exp <= nowSec) return null;
+    if (!payload?.sub || !payload?.cid || !payload?.sid) return null;
+    if (expectedStoreId && String(payload.sid) !== expectedStoreId) return null;
+    return {
+      customerAccountId: String(payload.sub),
+      storeCustomerId: String(payload.cid),
+      storeId: String(payload.sid)
+    };
+  } catch {
+    return null;
+  }
+}
+function normalizePhoneE164(raw) {
+  const trimmed = String(raw || "").trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return null;
+  const normalizedDigits = !trimmed.startsWith("+") && digits.length === 9 && digits.startsWith("9") ? `51${digits}` : digits;
+  if (normalizedDigits.length < 8 || normalizedDigits.length > 15) return null;
+  return `+${normalizedDigits}`;
+}
+function hashCustomerPassword(password) {
+  const salt = crypto15.randomBytes(16).toString("hex");
+  const derived = crypto15.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+function verifyCustomerPassword(password, storedHash) {
+  try {
+    const parts = String(storedHash || "").split("$");
+    if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+    const [, salt, expectedHex] = parts;
+    if (!salt || !expectedHex) return false;
+    const expectedBuf = Buffer.from(expectedHex, "hex");
+    const actualBuf = crypto15.scryptSync(password, salt, expectedBuf.length);
+    return actualBuf.length === expectedBuf.length && crypto15.timingSafeEqual(actualBuf, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+function hashOtpCode(storeId, purpose, destination, code) {
+  return crypto15.createHmac("sha256", getOtpPepper()).update(`${storeId}:whatsapp:${purpose}:${destination}:${code}`).digest("hex");
+}
+function verifyPkceS256(codeVerifier, codeChallenge) {
+  const computed = base64UrlEncode(crypto15.createHash("sha256").update(codeVerifier).digest());
+  const a = Buffer.from(computed, "utf8");
+  const b = Buffer.from(codeChallenge, "utf8");
+  return a.length === b.length && crypto15.timingSafeEqual(a, b);
+}
+function isOriginAllowedForKey(req, requestOrigin, allowedOrigins) {
+  if (!requestOrigin) {
+    return { allowed: true, normalizedOrigin: null };
+  }
+  const normalized = normalizeAllowedOriginUrl(requestOrigin);
+  if (!normalized) {
+    return { allowed: false, normalizedOrigin: null };
+  }
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  if (host) {
+    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
+    const selfCounterpart = getAiStudioOriginCounterpart(selfOrigin);
+    if (selfOrigin && selfOrigin === normalized || selfCounterpart && selfCounterpart === normalized) {
+      return { allowed: true, normalizedOrigin: normalized };
+    }
+  }
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].flatMap((u) => {
+    const norm = normalizeAllowedOriginUrl(u);
+    const cp = getAiStudioOriginCounterpart(norm);
+    return [norm, cp];
+  }).filter((v) => Boolean(v));
+  if (appOrigins.includes(normalized)) {
+    return { allowed: true, normalizedOrigin: normalized };
+  }
+  const normalizedAllowList = allowedOrigins.flatMap((o) => {
+    const norm = normalizeAllowedOriginUrl(o);
+    const cp = getAiStudioOriginCounterpart(norm);
+    return [norm, cp];
+  }).filter((v) => Boolean(v));
+  if (normalizedAllowList.includes(normalized)) {
+    return { allowed: true, normalizedOrigin: normalized };
+  }
+  return { allowed: false, normalizedOrigin: normalized };
+}
+function applyDynamicCorsHeaders(res, origin) {
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, x-lidini-key, Accept"
+  );
+  res.setHeader("Access-Control-Max-Age", "600");
+}
+var lastUsedTouchCache = /* @__PURE__ */ new Map();
+function createRequirePublishableKeyMiddleware(prisma2) {
+  return async (req, res, next) => {
+    const rawKey = String(req.headers["x-lidini-key"] || "").trim();
+    const requestOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : void 0;
+    if (req.method === "OPTIONS" && !rawKey) {
+      const reqHeaders = String(req.headers["access-control-request-headers"] || "").toLowerCase();
+      if (requestOrigin && normalizeAllowedOriginUrl(requestOrigin) && reqHeaders.includes("x-lidini-key")) {
+        applyDynamicCorsHeaders(res, requestOrigin);
+        return res.status(204).end();
+      }
+      return res.status(403).json({ success: false, error: "Origen o headers no autorizados." });
+    }
+    if (!rawKey) {
+      return res.status(401).json({
+        success: false,
+        error: "Falta header x-lidini-key con tu llave p\xFAblica pk_live_..."
+      });
+    }
+    if (!rawKey.startsWith("pk_live_")) {
+      return res.status(403).json({
+        success: false,
+        error: "Este endpoint solo acepta llaves p\xFAblicas (pk_live_...). No expongas llaves secretas en el navegador."
+      });
+    }
+    const keyHash = hashTokenSha256(rawKey);
+    const keyRecord = await findPublishableApiKeyInRepo(prisma2, rawKey, keyHash);
+    if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
+      return res.status(401).json({
+        success: false,
+        error: "Llave p\xFAblica inv\xE1lida o revocada."
+      });
+    }
+    if (keyRecord.store.isDisabled) {
+      return res.status(403).json({
+        success: false,
+        error: "Esta tienda se encuentra deshabilitada temporalmente."
+      });
+    }
+    const originCheck = isOriginAllowedForKey(
+      req,
+      requestOrigin,
+      keyRecord.allowedOrigins || []
+    );
+    if (!originCheck.allowed) {
+      return res.status(403).json({
+        success: false,
+        error: "Origen no autorizado para esta llave p\xFAblica. Agr\xE9galo en Configuraci\xF3n \u2192 Claves API \u2192 Or\xEDgenes permitidos."
+      });
+    }
+    if (originCheck.normalizedOrigin && requestOrigin) {
+      applyDynamicCorsHeaders(res, requestOrigin);
+    }
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    req.storefrontKey = {
+      id: keyRecord.id,
+      publicKey: keyRecord.publicKey,
+      allowedOrigins: keyRecord.allowedOrigins || []
+    };
+    req.storefrontStore = {
+      id: keyRecord.store.id,
+      username: keyRecord.store.username,
+      userId: keyRecord.store.userId,
+      businessName: keyRecord.store.businessName,
+      logoUrl: keyRecord.store.logoUrl,
+      currency: keyRecord.store.currency,
+      country: keyRecord.store.country,
+      isDisabled: keyRecord.store.isDisabled,
+      moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
+    };
+    const nowMs = Date.now();
+    const prevTouched = lastUsedTouchCache.get(keyRecord.id) || 0;
+    if (nowMs - prevTouched > 6e4) {
+      lastUsedTouchCache.set(keyRecord.id, nowMs);
+      void touchApiKeyLastUsedInRepo(prisma2, keyRecord.id);
+    }
+    next();
+  };
+}
+function extractCustomerBearerToken(req) {
+  const auth = String(req.headers.authorization || "").trim();
+  if (!auth.toLowerCase().startsWith("bearer ")) return null;
+  return auth.slice(7).trim() || null;
+}
+function requireCustomerAuth(req, res, next) {
+  const token = extractCustomerBearerToken(req);
+  if (!token || !req.storefrontStore) {
+    return res.status(401).json({
+      success: false,
+      error: "Debes iniciar sesi\xF3n como comprador para acceder a este recurso."
+    });
+  }
+  const claims = verifyCustomerJwt(token, req.storefrontStore.id);
+  if (!claims) {
+    return res.status(401).json({
+      success: false,
+      error: "Sesi\xF3n de comprador inv\xE1lida o expirada. Usa auth/refresh o inicia sesi\xF3n nuevamente."
+    });
+  }
+  req.storefrontCustomer = claims;
+  next();
+}
+function optionalCustomerAuth(req, _res, next) {
+  const token = extractCustomerBearerToken(req);
+  if (token && req.storefrontStore) {
+    const claims = verifyCustomerJwt(token, req.storefrontStore.id);
+    if (claims) req.storefrontCustomer = claims;
+  }
+  next();
+}
+var otpIpLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 8 });
+var otpDestLimiter = new SlidingWindowRateLimiter({ windowMs: 5 * 6e4, maxHits: 3 });
+var otpStoreLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 60 });
+var storefrontAuthLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 30 });
+async function sendOtpViaWhatsApp(prisma2, storeId, storeName, phoneE164, code, purpose) {
+  const cfg = await findStoreChatbotInstanceInRepo(prisma2, storeId);
+  const storeInstance = cfg?.evolutionInstanceName && cfg.connectionStatus === "connected" ? cfg.evolutionInstanceName : "";
+  const systemInstance = String(process.env.EVOLUTION_SYSTEM_INSTANCE || "").trim();
+  if (!storeInstance && !systemInstance) {
+    return {
+      ok: false,
+      error: "Esta tienda a\xFAn no tiene WhatsApp conectado para enviar el c\xF3digo de verificaci\xF3n."
+    };
+  }
+  const msg = purpose === "password_reset" ? `Tu c\xF3digo para restablecer tu contrase\xF1a en *${storeName}* es: *${code}*
+
+V\xE1lido por 10 minutos. No compartas este c\xF3digo con nadie.` : `Tu c\xF3digo de verificaci\xF3n para crear tu cuenta en *${storeName}* es: *${code}*
+
+V\xE1lido por 10 minutos. No compartas este c\xF3digo con nadie.`;
+  let res = { ok: false };
+  if (storeInstance) {
+    res = await sendEvolutionTextMessage(storeInstance, phoneE164, msg);
+  }
+  if (!res.ok && systemInstance && systemInstance !== storeInstance) {
+    res = await sendEvolutionTextMessage(systemInstance, phoneE164, msg);
+  }
+  if (!res.ok) {
+    console.warn(
+      `[Storefront OTP] No se pudo enviar OTP (${purpose}) para store=${storeId} (storeInstance=${storeInstance || "none"}): ${res.error || "Error desconocido"}`
+    );
+    return {
+      ok: false,
+      error: "No se pudo enviar el c\xF3digo por WhatsApp en este momento. Intenta de nuevo en unos segundos."
+    };
+  }
+  return { ok: true };
+}
+async function issueCustomerSessionTokens(prisma2, params) {
+  const effectiveName = String(params.account.fullName || params.fullNameHint || "").trim();
+  const storeCustomer = await ensureStoreCustomerLinkedInRepo(prisma2, {
+    storeId: params.storeId,
+    customerAccountId: params.account.id,
+    name: effectiveName || void 0,
+    phone: params.account.phone || void 0,
+    email: params.account.emailNormalized || void 0
+  });
+  const refreshToken = `rt_ldn_${crypto15.randomBytes(32).toString("base64url")}`;
+  const refreshExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
+  await createCustomerSessionInRepo(prisma2, {
+    tokenHash: hashTokenSha256(refreshToken),
+    customerAccountId: params.account.id,
+    storeId: params.storeId,
+    expiresAt: refreshExpiresAt,
+    userAgent: String(params.req.headers["user-agent"] || "").slice(0, 240) || null,
+    ipHash: hashIpAddress(getClientIp(params.req))
+  });
+  const { accessToken, expiresIn } = signCustomerJwt({
+    customerAccountId: params.account.id,
+    storeCustomerId: storeCustomer.id,
+    storeId: params.storeId
+  });
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn,
+    tokenType: "Bearer",
+    customer: {
+      id: storeCustomer.id,
+      customerAccountId: params.account.id,
+      fullName: effectiveName || storeCustomer.name || "Cliente",
+      phone: params.account.phone || storeCustomer.phone || null,
+      email: params.account.emailNormalized || storeCustomer.email || null,
+      avatarUrl: params.account.avatarUrl || null
+    }
+  };
+}
+async function loginStorefrontCustomerWithPassword(prisma2, params) {
+  const ip = getClientIp(params.req);
+  const ipCheck = storefrontAuthLimiter.check(`login:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Demasiados intentos. Espera ${ipCheck.retryAfterSeconds}s antes de intentar de nuevo.`
+      }
+    };
+  }
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Ingresa un n\xFAmero de WhatsApp v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)."
+      }
+    };
+  }
+  const account = await findCustomerAccountByPhoneInRepo(prisma2, normalizedPhone);
+  if (!account) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: "N\xFAmero de WhatsApp o contrase\xF1a incorrectos."
+      }
+    };
+  }
+  if (!account.passwordHash) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        code: "PASSWORD_NOT_SET",
+        error: 'Esta cuenta a\xFAn no tiene contrase\xF1a configurada. Usa "\xBFOlvidaste tu contrase\xF1a?" para crear una.'
+      }
+    };
+  }
+  if (!verifyCustomerPassword(params.password, account.passwordHash)) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: "N\xFAmero de WhatsApp o contrase\xF1a incorrectos."
+      }
+    };
+  }
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account,
+    storeId: params.store.id,
+    req: params.req
+  });
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload
+    }
+  };
+}
+async function sendStorefrontRegisterOtp(prisma2, params) {
+  const ip = getClientIp(params.req);
+  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Demasiadas solicitudes. Espera ${ipCheck.retryAfterSeconds}s antes de pedir otro c\xF3digo.`
+      }
+    };
+  }
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Ingresa un n\xFAmero de WhatsApp v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)."
+      }
+    };
+  }
+  const cleanFullName = String(params.fullName || "").trim();
+  if (cleanFullName.length < 2) {
+    return {
+      status: 400,
+      body: { success: false, error: "Ingresa tu nombre completo." }
+    };
+  }
+  const existingAccount = await findCustomerAccountByPhoneInRepo(prisma2, normalizedPhone);
+  if (existingAccount && existingAccount.passwordHash) {
+    return {
+      status: 409,
+      body: {
+        success: false,
+        code: "ACCOUNT_ALREADY_EXISTS",
+        error: "Ya existe una cuenta registrada con este n\xFAmero de WhatsApp. Inicia sesi\xF3n o recupera tu contrase\xF1a."
+      }
+    };
+  }
+  const destCheck = otpDestLimiter.check(
+    `otp:dest:${params.store.id}:register:${normalizedPhone}`
+  );
+  if (!destCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Ya enviamos un c\xF3digo reciente a este WhatsApp. Espera ${destCheck.retryAfterSeconds}s.`
+      }
+    };
+  }
+  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
+  if (!storeCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "L\xEDmite temporal de env\xEDos alcanzado en esta tienda." }
+    };
+  }
+  const code = String(crypto15.randomInt(1e4, 1e5));
+  const codeHash = hashOtpCode(params.store.id, "register", normalizedPhone, code);
+  const pendingPasswordHash = hashCustomerPassword(params.password);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+  const challenge = await createOtpChallengeInRepo(prisma2, {
+    storeId: params.store.id,
+    purpose: "register",
+    destination: normalizedPhone,
+    codeHash,
+    pendingFullName: cleanFullName,
+    pendingPasswordHash,
+    expiresAt,
+    maxAttempts: 5,
+    ipHash: hashIpAddress(ip)
+  });
+  const sent = await sendOtpViaWhatsApp(
+    prisma2,
+    params.store.id,
+    params.store.businessName,
+    normalizedPhone,
+    code,
+    "register"
+  );
+  if (!sent.ok) {
+    await invalidateOtpChallengeInRepo(prisma2, challenge.id);
+    return {
+      status: 503,
+      body: { success: false, error: sent.error || "Error enviando c\xF3digo por WhatsApp." }
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      success: true,
+      destination: normalizedPhone,
+      codeLength: 5,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1e3)
+    }
+  };
+}
+async function verifyStorefrontRegisterOtp(prisma2, params) {
+  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
+    };
+  }
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return { status: 400, body: { success: false, error: "N\xFAmero de WhatsApp inv\xE1lido." } };
+  }
+  const codeHash = hashOtpCode(params.store.id, "register", normalizedPhone, params.code);
+  const check = await verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, {
+    storeId: params.store.id,
+    purpose: "register",
+    destination: normalizedPhone,
+    codeHash
+  });
+  if (check.status !== "verified") {
+    const message = check.status === "expired" ? "El c\xF3digo expir\xF3. Solicita uno nuevo." : check.status === "exhausted" ? "Superaste el m\xE1ximo de intentos. Solicita un nuevo c\xF3digo." : "C\xF3digo incorrecto o inv\xE1lido.";
+    return { status: 401, body: { success: false, error: message } };
+  }
+  if (!check.pendingPasswordHash) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "La solicitud de registro ya no es v\xE1lida. Intenta registrarte nuevamente."
+      }
+    };
+  }
+  const account = await upsertCustomerAccountWithPasswordInRepo(prisma2, {
+    phone: normalizedPhone,
+    fullName: check.pendingFullName,
+    passwordHash: check.pendingPasswordHash,
+    markPhoneVerified: true
+  });
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account,
+    storeId: params.store.id,
+    fullNameHint: check.pendingFullName,
+    req: params.req
+  });
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload
+    }
+  };
+}
+async function sendStorefrontPasswordResetOtp(prisma2, params) {
+  const ip = getClientIp(params.req);
+  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Demasiadas solicitudes. Espera ${ipCheck.retryAfterSeconds}s antes de pedir otro c\xF3digo.`
+      }
+    };
+  }
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Ingresa un n\xFAmero de WhatsApp v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)."
+      }
+    };
+  }
+  const account = await findCustomerAccountByPhoneInRepo(prisma2, normalizedPhone);
+  if (!account) {
+    return {
+      status: 404,
+      body: {
+        success: false,
+        error: "No encontramos ninguna cuenta registrada con ese n\xFAmero de WhatsApp."
+      }
+    };
+  }
+  const destCheck = otpDestLimiter.check(
+    `otp:dest:${params.store.id}:reset:${normalizedPhone}`
+  );
+  if (!destCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Ya enviamos un c\xF3digo reciente a este WhatsApp. Espera ${destCheck.retryAfterSeconds}s.`
+      }
+    };
+  }
+  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
+  if (!storeCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "L\xEDmite temporal de env\xEDos alcanzado en esta tienda." }
+    };
+  }
+  const code = String(crypto15.randomInt(1e4, 1e5));
+  const codeHash = hashOtpCode(params.store.id, "password_reset", normalizedPhone, code);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+  const challenge = await createOtpChallengeInRepo(prisma2, {
+    storeId: params.store.id,
+    purpose: "password_reset",
+    destination: normalizedPhone,
+    codeHash,
+    expiresAt,
+    maxAttempts: 5,
+    ipHash: hashIpAddress(ip)
+  });
+  const sent = await sendOtpViaWhatsApp(
+    prisma2,
+    params.store.id,
+    params.store.businessName,
+    normalizedPhone,
+    code,
+    "password_reset"
+  );
+  if (!sent.ok) {
+    await invalidateOtpChallengeInRepo(prisma2, challenge.id);
+    return {
+      status: 503,
+      body: { success: false, error: sent.error || "Error enviando c\xF3digo por WhatsApp." }
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      success: true,
+      destination: normalizedPhone,
+      codeLength: 5,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1e3)
+    }
+  };
+}
+async function verifyStorefrontPasswordResetOtp(prisma2, params) {
+  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
+    };
+  }
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return { status: 400, body: { success: false, error: "N\xFAmero de WhatsApp inv\xE1lido." } };
+  }
+  const codeHash = hashOtpCode(params.store.id, "password_reset", normalizedPhone, params.code);
+  const check = await verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, {
+    storeId: params.store.id,
+    purpose: "password_reset",
+    destination: normalizedPhone,
+    codeHash
+  });
+  if (check.status !== "verified") {
+    const message = check.status === "expired" ? "El c\xF3digo expir\xF3. Solicita uno nuevo." : check.status === "exhausted" ? "Superaste el m\xE1ximo de intentos. Solicita un nuevo c\xF3digo." : "C\xF3digo incorrecto o inv\xE1lido.";
+    return { status: 401, body: { success: false, error: message } };
+  }
+  const account = await findCustomerAccountByPhoneInRepo(prisma2, normalizedPhone);
+  if (!account) {
+    return { status: 404, body: { success: false, error: "Cuenta no encontrada." } };
+  }
+  const updated = await updateCustomerAccountPasswordInRepo(prisma2, {
+    customerAccountId: account.id,
+    passwordHash: hashCustomerPassword(params.newPassword),
+    revokeSessions: true
+  });
+  if (!updated) {
+    return { status: 404, body: { success: false, error: "Cuenta no encontrada." } };
+  }
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account: updated,
+    storeId: params.store.id,
+    req: params.req
+  });
+  return {
+    status: 200,
+    account: updated,
+    body: {
+      success: true,
+      ...sessionPayload
+    }
+  };
+}
+async function refreshCustomerSession(prisma2, params) {
+  const newRefreshToken = `rt_ldn_${crypto15.randomBytes(32).toString("base64url")}`;
+  const newExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
+  const account = await rotateCustomerSessionAtomicInRepo(prisma2, {
+    oldTokenHash: hashTokenSha256(params.refreshToken),
+    storeId: params.store.id,
+    newTokenHash: hashTokenSha256(newRefreshToken),
+    newExpiresAt,
+    userAgent: String(params.req.headers["user-agent"] || "").slice(0, 240) || null,
+    ipHash: hashIpAddress(getClientIp(params.req))
+  });
+  if (!account) {
+    return {
+      status: 401,
+      body: { success: false, error: "Refresh token inv\xE1lido, revocado o expirado." }
+    };
+  }
+  const storeCustomer = await ensureStoreCustomerLinkedInRepo(prisma2, {
+    storeId: params.store.id,
+    customerAccountId: account.id,
+    name: account.fullName || void 0,
+    phone: account.phone || void 0,
+    email: account.emailNormalized || void 0
+  });
+  const { accessToken, expiresIn } = signCustomerJwt({
+    customerAccountId: account.id,
+    storeCustomerId: storeCustomer.id,
+    storeId: params.store.id
+  });
+  return {
+    status: 200,
+    body: {
+      success: true,
+      accessToken,
+      refreshToken: newRefreshToken,
+      expiresIn,
+      tokenType: "Bearer",
+      customer: {
+        id: storeCustomer.id,
+        customerAccountId: account.id,
+        fullName: account.fullName || storeCustomer.name || "Cliente",
+        phone: account.phone || storeCustomer.phone || null,
+        email: account.emailNormalized || storeCustomer.email || null,
+        avatarUrl: account.avatarUrl || null
+      }
+    }
+  };
+}
+async function logoutCustomerSession(prisma2, storeId, refreshToken) {
+  if (refreshToken) {
+    await revokeCustomerSessionByHashInRepo(prisma2, hashTokenSha256(refreshToken), storeId);
+  }
+  return { status: 200, body: { success: true } };
+}
+async function getPublicStoreOverviewForStorefront(prisma2, store) {
+  const pub = await fetchPublicStorefrontBySlug(prisma2, store.username || store.id);
+  if (!pub) {
+    return null;
+  }
+  return {
+    id: pub.id,
+    username: pub.username,
+    businessName: pub.businessName,
+    description: pub.description || "",
+    category: pub.category || "",
+    logoUrl: pub.logoUrl || null,
+    bannerUrl: pub.bannerUrl || null,
+    primaryColor: pub.primaryColor || "#164e43",
+    currency: pub.currency || "PEN",
+    country: pub.country || "Per\xFA",
+    hideDecimals: Boolean(pub.hideDecimals),
+    whatsappNumber: pub.whatsappNumber || null,
+    address: pub.address || null,
+    hasBusinessHours: Boolean(pub.hasBusinessHours),
+    businessHoursTimezone: pub.businessHoursTimezone || "America/Lima",
+    schedules: pub.schedules || [],
+    shippingZones: pub.shippingZones || [],
+    paymentConfig: pub.paymentConfig || null,
+    promotions: pub.promotions || [],
+    minOrder: {
+      general: Number(pub.minOrderGeneral || 0),
+      pickup: Boolean(pub.minOrderPickup),
+      delivery: Boolean(pub.minOrderDelivery)
+    },
+    moduleMayoristas: Boolean(pub.moduleMayoristas)
+  };
+}
+async function getStorefrontCatalog(prisma2, storeId, opts) {
+  const { products, categories } = await listStorefrontProductsInRepo(prisma2, storeId, opts);
+  return {
+    categories,
+    products: products.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      price: Number(p.price),
+      previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+      categoryId: p.categoryId,
+      categoryName: p.category?.name || "General",
+      images: p.images || [],
+      productType: p.productType,
+      isAvailable: p.isAvailable,
+      hasStock: p.hasStock,
+      stockQuantity: p.stockQuantity,
+      manageStock: p.manageStock,
+      isFeatured: p.isFeatured,
+      badges: p.badges || [],
+      sku: p.sku,
+      wholesaleMinQuantity: p.wholesaleMinQuantity,
+      wholesaleMinMessage: p.wholesaleMinMessage,
+      wholesaleSumVariants: p.wholesaleSumVariants,
+      wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+        id: t.id,
+        minQuantity: t.minQuantity,
+        unitPrice: Number(t.unitPrice)
+      })),
+      variants: (p.variants || []).map((v) => ({
+        id: v.id,
+        title: v.title,
+        isRequired: v.isRequired,
+        selectionType: v.selectionType,
+        minSelections: v.minSelections,
+        maxSelections: v.maxSelections,
+        options: (v.options || []).map((o) => ({
+          id: o.id,
+          name: o.name,
+          priceDelta: Number(o.price),
+          hasStock: o.hasStock,
+          stockQuantity: o.stockQuantity,
+          imageUrl: o.imageUrl
+        }))
+      }))
+    }))
+  };
+}
+async function getStorefrontProductDetail(prisma2, storeId, productId) {
+  const p = await findStorefrontProductByIdInRepo(prisma2, storeId, productId);
+  if (!p) return null;
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    price: Number(p.price),
+    previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+    categoryId: p.categoryId,
+    categoryName: p.category?.name || "General",
+    images: p.images || [],
+    productType: p.productType,
+    isAvailable: p.isAvailable,
+    hasStock: p.hasStock,
+    stockQuantity: p.stockQuantity,
+    manageStock: p.manageStock,
+    isFeatured: p.isFeatured,
+    badges: p.badges || [],
+    sku: p.sku,
+    wholesaleMinQuantity: p.wholesaleMinQuantity,
+    wholesaleMinMessage: p.wholesaleMinMessage,
+    wholesaleSumVariants: p.wholesaleSumVariants,
+    wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+      id: t.id,
+      minQuantity: t.minQuantity,
+      unitPrice: Number(t.unitPrice)
+    })),
+    variants: (p.variants || []).map((v) => ({
+      id: v.id,
+      title: v.title,
+      isRequired: v.isRequired,
+      selectionType: v.selectionType,
+      minSelections: v.minSelections,
+      maxSelections: v.maxSelections,
+      options: (v.options || []).map((o) => ({
+        id: o.id,
+        name: o.name,
+        priceDelta: Number(o.price),
+        hasStock: o.hasStock,
+        stockQuantity: o.stockQuantity,
+        imageUrl: o.imageUrl
+      }))
+    }))
+  };
+}
+async function getCustomerMe(prisma2, claims) {
+  const { account, storeCustomer } = await findCustomerProfileInRepo(
+    prisma2,
+    claims.customerAccountId,
+    claims.storeId
+  );
+  if (!account || !storeCustomer) return null;
+  return {
+    id: storeCustomer.id,
+    customerAccountId: account.id,
+    fullName: account.fullName || storeCustomer.name || "",
+    phone: account.phone || storeCustomer.phone || null,
+    phoneVerifiedAt: account.phoneVerifiedAt,
+    email: account.emailNormalized || storeCustomer.email || null,
+    emailVerifiedAt: account.emailVerifiedAt,
+    avatarUrl: account.avatarUrl,
+    docType: storeCustomer.docType || null,
+    docNumber: storeCustomer.docNumber || null,
+    ordersCount: storeCustomer.ordersCount,
+    totalSpent: Number(storeCustomer.totalSpent || 0),
+    lastOrderAt: storeCustomer.lastOrderAt
+  };
+}
+async function patchCustomerMe(prisma2, claims, patch) {
+  await updateCustomerProfileInRepo(prisma2, {
+    customerAccountId: claims.customerAccountId,
+    storeId: claims.storeId,
+    storeCustomerId: claims.storeCustomerId,
+    ...patch
+  });
+  return getCustomerMe(prisma2, claims);
+}
+async function listMyStoreOrders(prisma2, claims, limit, offset) {
+  const orders = await listCustomerOrdersForStoreInRepo(
+    prisma2,
+    claims.storeId,
+    claims.storeCustomerId,
+    limit,
+    offset
+  );
+  return orders.map((o) => ({
+    ...o,
+    amount: Number(o.amount || 0),
+    shippingCost: Number(o.shippingCost || 0),
+    discountAmount: Number(o.discountAmount || 0),
+    paidAmount: o.paidAmount != null ? Number(o.paidAmount) : null,
+    pendingPaymentAmount: o.pendingPaymentAmount != null ? Number(o.pendingPaymentAmount) : null,
+    items: (o.items || []).map((it) => ({ ...it, price: Number(it.price || 0) })),
+    onlinePayments: (o.onlinePayments || []).map((op) => ({
+      ...op,
+      amount: Number(op.amount || 0)
+    }))
+  }));
+}
+async function getMyStoreOrderDetail(prisma2, claims, orderId) {
+  const o = await findCustomerOrderByIdForStoreInRepo(
+    prisma2,
+    claims.storeId,
+    claims.storeCustomerId,
+    orderId
+  );
+  if (!o) return null;
+  return {
+    ...o,
+    amount: Number(o.amount || 0),
+    shippingCost: Number(o.shippingCost || 0),
+    discountAmount: Number(o.discountAmount || 0),
+    paidAmount: o.paidAmount != null ? Number(o.paidAmount) : null,
+    pendingPaymentAmount: o.pendingPaymentAmount != null ? Number(o.pendingPaymentAmount) : null,
+    items: (o.items || []).map((it) => ({ ...it, price: Number(it.price || 0) })),
+    onlinePayments: (o.onlinePayments || []).map((op) => ({
+      ...op,
+      amount: Number(op.amount || 0)
+    }))
+  };
+}
+async function createServerAuthoritativeStorefrontOrder(prisma2, params) {
+  let customerName = params.body.customerName;
+  let customerPhone = params.body.customerPhone;
+  let customerEmail = params.body.customerEmail;
+  if (params.customerClaims) {
+    const profile = await getCustomerMe(prisma2, params.customerClaims);
+    if (profile) {
+      if (!customerName) customerName = profile.fullName || "Cliente";
+      if (!customerPhone && profile.phone) customerPhone = profile.phone;
+      if (!customerEmail && profile.email) customerEmail = profile.email;
+    }
+  }
+  if (!customerName || !String(customerName).trim()) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Ingresa el nombre del comprador para registrar el pedido."
+    };
+  }
+  const sanitizedBody = {
+    items: params.body.items,
+    customerId: params.customerClaims?.storeCustomerId || void 0,
+    customerName: String(customerName).trim(),
+    customerPhone: customerPhone ? String(customerPhone).trim() : void 0,
+    customerEmail: customerEmail ? String(customerEmail).trim() : void 0,
+    customerDocType: params.body.customerDocType,
+    customerDocNumber: params.body.customerDocNumber,
+    paymentMethod: params.body.paymentMethod,
+    deliveryMethod: params.body.deliveryMethod,
+    shippingCarrier: params.body.shippingCarrier,
+    shippingAddress: params.body.shippingAddress,
+    shippingDistrict: params.body.shippingDistrict,
+    shippingCity: params.body.shippingCity,
+    shippingRegion: params.body.shippingRegion,
+    deliveryInstructions: params.body.deliveryInstructions,
+    billingType: params.body.billingType,
+    billingCountry: params.body.billingCountry,
+    billingName: params.body.billingName,
+    billingDocType: params.body.billingDocType,
+    billingDocNumber: params.body.billingDocNumber,
+    couponCode: params.body.couponCode,
+    promotionId: params.body.promotionId,
+    notes: params.body.notes,
+    additionalFieldValues: params.body.additionalFieldValues
+  };
+  const rawHost = String(params.req.headers["x-forwarded-host"] || params.req.get("host") || "").split(",")[0].trim();
+  const proto = params.req.headers["x-forwarded-proto"] ? String(params.req.headers["x-forwarded-proto"]).split(",")[0].trim() : params.req.protocol || "https";
+  const baseUrl = normalizePublicIntegrationOrigin(
+    rawHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost) ? `${proto}://${rawHost}` : process.env.APP_URL || process.env.PUBLIC_APP_URL || `${proto}://${rawHost || "app.lidini.com"}`
+  );
+  return createFullOrder(prisma2, {
+    targetStore: {
+      id: params.store.id,
+      userId: params.store.userId,
+      isDisabled: params.store.isDisabled,
+      username: params.store.username,
+      businessName: params.store.businessName,
+      currency: params.store.currency,
+      moduleMayoristas: params.store.moduleMayoristas
+    },
+    isOwnerOrAdminCaller: false,
+    body: sanitizedBody,
+    req: params.req,
+    baseUrl
+  });
+}
+async function previewStorefrontCheckout(prisma2, params) {
+  let customerPhone = params.body.customerPhone;
+  if (params.customerClaims && !customerPhone) {
+    const profile = await getCustomerMe(prisma2, params.customerClaims).catch(() => null);
+    if (profile?.phone) {
+      customerPhone = profile.phone;
+    }
+  }
+  return previewPublicStorefrontOrder(prisma2, {
+    targetStore: {
+      id: params.store.id,
+      currency: params.store.currency,
+      moduleMayoristas: params.store.moduleMayoristas
+    },
+    body: {
+      items: params.body.items,
+      deliveryMethod: params.body.deliveryMethod,
+      shippingCarrier: params.body.shippingCarrier,
+      couponCode: params.body.couponCode,
+      promotionId: params.body.promotionId,
+      customerId: params.customerClaims?.storeCustomerId || void 0,
+      customerPhone: customerPhone ? String(customerPhone).trim() : void 0
+    }
+  });
+}
+async function validateOAuthClientAndRedirectUri(prisma2, clientId, redirectUri) {
+  if (!clientId.startsWith("pk_live_")) {
+    return { ok: false, status: 400, error: "client_id debe ser una llave p\xFAblica pk_live_ v\xE1lido." };
+  }
+  const keyRecord = await findPublishableApiKeyInRepo(prisma2, clientId, hashTokenSha256(clientId));
+  if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt || keyRecord.store.isDisabled) {
+    return { ok: false, status: 404, error: "Tienda o client_id no encontrado o deshabilitado." };
+  }
+  const normalizedRedirectOrigin = normalizeAllowedOriginUrl(redirectUri);
+  if (!normalizedRedirectOrigin) {
+    return { ok: false, status: 400, error: "redirect_uri debe usar https:// (o http://localhost en desarrollo)." };
+  }
+  const allowedList = (keyRecord.allowedOrigins || []).flatMap((o) => {
+    const norm = normalizeAllowedOriginUrl(o);
+    const cp = getAiStudioOriginCounterpart(norm);
+    return [norm, cp];
+  }).filter((v) => Boolean(v));
+  if (!allowedList.includes(normalizedRedirectOrigin)) {
+    return {
+      ok: false,
+      status: 403,
+      error: `El origen ${normalizedRedirectOrigin} no est\xE1 autorizado en la llave p\xFAblica pk_live_ de esta tienda.`
+    };
+  }
+  return {
+    ok: true,
+    store: {
+      id: keyRecord.store.id,
+      username: keyRecord.store.username,
+      userId: keyRecord.store.userId,
+      businessName: keyRecord.store.businessName,
+      logoUrl: keyRecord.store.logoUrl,
+      currency: keyRecord.store.currency,
+      country: keyRecord.store.country,
+      isDisabled: keyRecord.store.isDisabled,
+      moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
+    },
+    allowedOrigins: allowedList,
+    redirectOrigin: normalizedRedirectOrigin
+  };
+}
+async function issueCustomerOAuthAuthorizationCode(prisma2, params) {
+  const rawCode = `ldn_ac_${crypto15.randomBytes(28).toString("base64url")}`;
+  await createCustomerOAuthCodeInRepo(prisma2, {
+    codeHash: hashTokenSha256(rawCode),
+    storeId: params.storeId,
+    customerAccountId: params.customerAccountId,
+    redirectUri: params.redirectUri,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: params.codeChallengeMethod || "S256",
+    scope: params.scope || "profile addresses orders",
+    expiresAt: new Date(Date.now() + OAUTH_CODE_TTL_MS)
+  });
+  const target = new URL(params.redirectUri);
+  target.searchParams.set("code", rawCode);
+  if (params.state) {
+    target.searchParams.set("state", params.state);
+  }
+  return { code: rawCode, redirectTo: target.toString() };
+}
+async function exchangeCustomerOAuthCode(prisma2, params) {
+  const clientRes = await validateOAuthClientAndRedirectUri(
+    prisma2,
+    params.clientId,
+    params.redirectUri
+  );
+  if (!clientRes.ok) {
+    return { status: clientRes.status, body: { success: false, error: clientRes.error } };
+  }
+  const codeRow = await consumeCustomerOAuthCodeAtomicInRepo(prisma2, {
+    codeHash: hashTokenSha256(params.code),
+    storeId: clientRes.store.id,
+    redirectUri: params.redirectUri
+  });
+  if (!codeRow) {
+    return {
+      status: 400,
+      body: { success: false, error: "C\xF3digo de autorizaci\xF3n inv\xE1lido, expirado o ya utilizado." }
+    };
+  }
+  if (codeRow.codeChallengeMethod !== "S256" || !verifyPkceS256(params.codeVerifier, codeRow.codeChallenge)) {
+    return {
+      status: 401,
+      body: { success: false, error: "Verificaci\xF3n PKCE (code_verifier) fallida." }
+    };
+  }
+  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
+    account: codeRow.customerAccount,
+    storeId: clientRes.store.id,
+    req: params.req
+  });
+  return {
+    status: 200,
+    body: {
+      success: true,
+      ...sessionPayload,
+      scope: codeRow.scope
+    }
+  };
+}
+
+// server/modules/storefront_api/storefrontSkillTemplate.ts
+function buildStorefrontSdkSource(defaultBaseUrl = "https://app.lidini.com") {
+  const safeBaseUrl = normalizePublicIntegrationOrigin(defaultBaseUrl);
+  return `// lib/lidiniClient.ts \u2014 SDK oficial para Storefronts Headless en Lidini
+export interface LidiniClientOptions {
+  baseUrl?: string;
+  publishableKey: string;
+  getTokens?: () => { accessToken?: string | null; refreshToken?: string | null } | null;
+  setTokens?: (tokens: { accessToken: string; refreshToken: string } | null) => void;
+}
+
+export interface LidiniCustomerAddress {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  country: string;
+  department: string;
+  province: string;
+  district: string;
+  addressLine: string;
+  reference: string;
+  postalCode: string;
+  isDefault: boolean;
+}
+
+export interface LidiniCreateOrderPayload {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    variantOptionIds?: string[];
+  }>;
+  /** Requerido en modo invitado; si hay sesi\xF3n Bearer se autocompleta desde el perfil */
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  customerDocType?: string;
+  customerDocNumber?: string;
+  paymentMethod?: string;
+  deliveryMethod?: string;
+  shippingCarrier?: string;
+  shippingAddress?: string;
+  shippingDistrict?: string;
+  shippingCity?: string;
+  shippingRegion?: string;
+  deliveryInstructions?: string;
+  billingType?: string;
+  billingCountry?: string;
+  billingName?: string;
+  billingDocType?: string;
+  billingDocNumber?: string;
+  couponCode?: string;
+  promotionId?: string;
+  notes?: string;
+  additionalFieldValues?: Record<string, any>;
+}
+
+export interface LidiniCheckoutPreviewPayload {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    variantOptionIds?: string[];
+  }>;
+  deliveryMethod?: string;
+  shippingCarrier?: string;
+  couponCode?: string;
+  promotionId?: string;
+  customerPhone?: string;
+}
+
+export function createLidiniClient(opts: LidiniClientOptions) {
+  const baseUrl = (opts.baseUrl || '${safeBaseUrl}').replace(/\\/+$/, '');
+  const publishableKey = opts.publishableKey;
+  let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
+  let refreshInFlight: Promise<boolean> | null = null;
+
+  const readTokens = () => (opts.getTokens ? opts.getTokens() : memoryTokens) || {};
+  const writeTokens = (tokens: { accessToken: string; refreshToken: string } | null) => {
+    memoryTokens = tokens || {};
+    if (opts.setTokens) opts.setTokens(tokens);
+  };
+
+  async function refreshSessionTokens(): Promise<boolean> {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      const { refreshToken } = readTokens();
+      if (!refreshToken) return false;
+      try {
+        const res = await fetch(\`\${baseUrl}/api/storefront/v1/auth/refresh\`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-lidini-key': publishableKey,
+          },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!res.ok) {
+          writeTokens(null);
+          return false;
+        }
+        const data = await res.json().catch(() => null);
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+          });
+          return true;
+        }
+        writeTokens(null);
+        return false;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+    return refreshInFlight;
+  }
+
+  async function request<T = any>(
+    path: string,
+    init: RequestInit & { auth?: boolean; retryOn401?: boolean } = {}
+  ): Promise<T> {
+    const { auth = false, retryOn401 = true, ...fetchInit } = init;
+    const headers = new Headers(fetchInit.headers || {});
+    headers.set('x-lidini-key', publishableKey);
+    if (fetchInit.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (auth) {
+      const { accessToken } = readTokens();
+      if (accessToken) {
+        headers.set('Authorization', \`Bearer \${accessToken}\`);
+      }
+    }
+
+    const res = await fetch(\`\${baseUrl}/api/storefront/v1\${path}\`, {
+      ...fetchInit,
+      headers,
+    });
+
+    if (res.status === 401 && auth && retryOn401) {
+      const renewed = await refreshSessionTokens();
+      if (renewed) {
+        return request<T>(path, { ...init, retryOn401: false });
+      }
+    }
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json?.error || \`HTTP \${res.status}\`);
+    }
+    return json as T;
+  }
+
+  return {
+    baseUrl,
+    publishableKey,
+    catalog: {
+      getStore: () => request('/store'),
+      listProducts: (params?: { category?: string; search?: string; featured?: boolean }) => {
+        const qs = new URLSearchParams();
+        if (params?.category) qs.set('category', params.category);
+        if (params?.search) qs.set('search', params.search);
+        if (params?.featured) qs.set('featured', 'true');
+        const q = qs.toString();
+        return request(\`/products\${q ? \`?\${q}\` : ''}\`);
+      },
+      getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
+    },
+    auth: {
+      isAuthenticated: () => Boolean(readTokens().accessToken || readTokens().refreshToken),
+      refresh: () => refreshSessionTokens(),
+      login: async (phone: string, password: string) => {
+        const data = await request('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ phone, password }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      registerSendOtp: (payload: { fullName: string; phone: string; password: string }) =>
+        request('/auth/register/send-otp', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      registerVerify: async (phone: string, code: string) => {
+        const data = await request('/auth/register/verify', {
+          method: 'POST',
+          body: JSON.stringify({ phone, code }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      passwordResetSendOtp: (phone: string) =>
+        request('/auth/password-reset/send-otp', {
+          method: 'POST',
+          body: JSON.stringify({ phone }),
+        }),
+      passwordResetVerify: async (phone: string, code: string, newPassword: string) => {
+        const data = await request('/auth/password-reset/verify', {
+          method: 'POST',
+          body: JSON.stringify({ phone, code, newPassword }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      exchangeOAuthCode: async (params: {
+        code: string;
+        codeVerifier: string;
+        redirectUri: string;
+      }) => {
+        const data = await request('/oauth/token', {
+          method: 'POST',
+          body: JSON.stringify({
+            grant_type: 'authorization_code',
+            code: params.code,
+            code_verifier: params.codeVerifier,
+            client_id: publishableKey,
+            redirect_uri: params.redirectUri,
+          }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      buildContinueWithLidiniUrl: async (redirectUri: string, state?: string) => {
+        const bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        const toBase64Url = (buf: Uint8Array) =>
+          btoa(String.fromCharCode(...buf)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+        const codeVerifier = toBase64Url(bytes);
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier));
+        const codeChallenge = toBase64Url(new Uint8Array(digest));
+        const qs = new URLSearchParams({
+          client_id: publishableKey,
+          redirect_uri: redirectUri,
+          response_type: 'code',
+          code_challenge: codeChallenge,
+          code_challenge_method: 'S256',
+          ...(state ? { state } : {}),
+        });
+        return {
+          authorizeUrl: \`\${baseUrl}/oauth/authorize?\${qs.toString()}\`,
+          codeVerifier,
+        };
+      },
+      logout: async () => {
+        const { refreshToken } = readTokens();
+        try {
+          await request('/auth/logout', {
+            method: 'POST',
+            body: JSON.stringify({ refreshToken }),
+          });
+        } finally {
+          writeTokens(null);
+        }
+      },
+    },
+    account: {
+      getProfile: () => request('/me', { auth: true }),
+      updateProfile: (patch: {
+        fullName?: string;
+        email?: string;
+        phone?: string;
+        docType?: string;
+        docNumber?: string;
+      }) =>
+        request('/me', {
+          method: 'PATCH',
+          auth: true,
+          body: JSON.stringify(patch),
+        }),
+      listAddresses: () => request<{ addresses: LidiniCustomerAddress[] }>('/me/addresses', { auth: true }),
+      createAddress: (payload: Omit<LidiniCustomerAddress, 'id'>) =>
+        request('/me/addresses', {
+          method: 'POST',
+          auth: true,
+          body: JSON.stringify(payload),
+        }),
+      updateAddress: (id: string, payload: Partial<LidiniCustomerAddress>) =>
+        request(\`/me/addresses/\${encodeURIComponent(id)}\`, {
+          method: 'PATCH',
+          auth: true,
+          body: JSON.stringify(payload),
+        }),
+      deleteAddress: (id: string) =>
+        request(\`/me/addresses/\${encodeURIComponent(id)}\`, {
+          method: 'DELETE',
+          auth: true,
+        }),
+      listMyOrders: (params?: { limit?: number; offset?: number }) => {
+        const qs = new URLSearchParams();
+        if (params?.limit) qs.set('limit', String(params.limit));
+        if (params?.offset) qs.set('offset', String(params.offset));
+        const q = qs.toString();
+        return request(\`/my-orders\${q ? \`?\${q}\` : ''}\`, { auth: true });
+      },
+      getMyOrder: (orderId: string) =>
+        request(\`/my-orders/\${encodeURIComponent(orderId)}\`, { auth: true }),
+    },
+    orders: {
+      previewCheckout: (payload: LidiniCheckoutPreviewPayload) =>
+        request('/checkout/preview', {
+          method: 'POST',
+          auth: Boolean(readTokens().accessToken),
+          body: JSON.stringify(payload),
+        }),
+      createOrder: (payload: LidiniCreateOrderPayload) =>
+        request('/orders', {
+          method: 'POST',
+          auth: Boolean(readTokens().accessToken),
+          body: JSON.stringify(payload),
+        }),
+      trackPublic: async (orderIdOrNumber: string) => {
+        const res = await fetch(\`\${baseUrl}/api/orders/track/\${encodeURIComponent(orderIdOrNumber)}\`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error || \`HTTP \${res.status}\`);
+        return json;
+      },
+    },
+  };
+}
+`;
+}
+function buildStorefrontSkillMarkdown(ctx) {
+  const baseUrl = normalizePublicIntegrationOrigin(ctx.baseUrl || "https://app.lidini.com");
+  const storeSlug = ctx.storeSlug || "mi-tienda";
+  const storeName = ctx.storeName || storeSlug;
+  const currency = ctx.currency || "PEN";
+  const pk = ctx.publishableKey || "pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA";
+  const includeSdk = ctx.includeSdk !== false;
+  const sdkSection = includeSdk ? `
+## 5. Mini-SDK (\`lib/lidiniClient.ts\`)
+
+\`\`\`ts
+${buildStorefrontSdkSource(baseUrl)}\`\`\`
+` : "";
+  return `---
+name: lidini-headless-storefront
+description: Contrato oficial para conectar un storefront headless a Lidini (${storeName}).
+---
+
+# Storefront Headless de Lidini \u2014 ${storeName}
+
+Tienda: \`${storeSlug}\` \xB7 Moneda: \`${currency}\` \xB7 Base URL p\xFAblica: \`${baseUrl}\`
+
+## 1. Reglas de Seguridad y CORS
+
+1. Usa \xFAnicamente la llave p\xFAblica \`pk_live_...\` en el header \`x-lidini-key\` desde el frontend (nunca \`sk_live_...\`).
+2. **CORS obligatorio**: registra el origen exacto de tu storefront externo (ej. \`https://mitienda.com\`, \`http://localhost:3000\` o \`https://ais-pre-...run.app\`) en **Configuraci\xF3n \u2192 Claves API \u2192 Or\xEDgenes permitidos (CORS)** de la llave \`pk_live_...\`.
+3. En \`POST /api/storefront/v1/orders\`, env\xEDa solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, variantes, escala mayorista, descuentos, env\xEDo y totales desde PostgreSQL.
+4. La rotaci\xF3n de \`refreshToken\` es at\xF3mica (un solo uso): ante \`401\`, ejecuta un \xFAnico \`POST /api/storefront/v1/auth/refresh\` compartido para peticiones concurrentes y consulta pedidos v\xEDa \`GET /api/storefront/v1/my-orders\`.
+
+## 2. Variables de Entorno
+
+\`\`\`env
+VITE_LIDINI_API_URL=${baseUrl}
+VITE_LIDINI_PUBLISHABLE_KEY=${pk}
+
+NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
+NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
+\`\`\`
+
+## 3. Endpoints Storefront v1 (\`${baseUrl}/api/storefront/v1/*\`)
+
+Header obligatorio: \`x-lidini-key: ${pk}\`
+
+### Cat\xE1logo y Configuraci\xF3n de Tienda
+- \`GET /api/storefront/v1/store\` \u2192 \`{ success: true, store }\` con \`businessName\`, \`currency\`, \`hideDecimals\`, \`minOrder: { general, pickup, delivery }\`, \`schedules\`, \`shippingZones\`, \`paymentConfig\` (Mercado Pago + m\xE9todos manuales), \`promotions\` y \`moduleMayoristas\`.
+- \`GET /api/storefront/v1/products?category=&search=&featured=\` \u2192 \`{ success: true, categories, products }\`.
+  - Precio unitario: \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`) + suma de \`variants[].options[].priceDelta\` seleccionados en \`variantOptionIds\`.
+- \`GET /api/storefront/v1/products/:id\` \u2192 \`{ success: true, product }\`.
+
+### Autenticaci\xF3n del Comprador (WhatsApp + Contrase\xF1a)
+- \`POST /api/storefront/v1/auth/login\` \u2192 \`{ phone, password }\` \u2192 \`{ accessToken, refreshToken, expiresIn, customer }\`
+- \`POST /api/storefront/v1/auth/register/send-otp\` \u2192 \`{ fullName, phone, password }\` *(env\xEDa c\xF3digo de 5 d\xEDgitos v\xEDa WhatsApp de la tienda)*
+- \`POST /api/storefront/v1/auth/register/verify\` \u2192 \`{ phone, code }\` \u2192 \`{ accessToken, refreshToken, expiresIn, customer }\`
+- \`POST /api/storefront/v1/auth/password-reset/send-otp\` \u2192 \`{ phone }\` *(env\xEDa c\xF3digo de 5 d\xEDgitos v\xEDa WhatsApp de la tienda)*
+- \`POST /api/storefront/v1/auth/password-reset/verify\` \u2192 \`{ phone, code, newPassword }\` \u2192 \`{ accessToken, refreshToken, expiresIn, customer }\`
+- \`POST /api/storefront/v1/auth/refresh\` \u2192 \`{ refreshToken }\` *(rota y revoca el refreshToken anterior)*
+- \`POST /api/storefront/v1/auth/logout\` \u2192 \`{ refreshToken? }\`
+- OAuth 2.0 PKCE ("Continuar con Lidini"): redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
+
+### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
+- \`GET | PATCH /api/storefront/v1/me\`
+- \`GET | POST /api/storefront/v1/me/addresses\` \xB7 \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
+- \`GET /api/storefront/v1/my-orders?limit=20&offset=0\` \xB7 \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/checkout/preview\` *(cotiza precios exactos, escalas mayoristas, stock, cup\xF3n y costo de env\xEDo sin crear pedido)*
+- \`POST /api/storefront/v1/orders\` *(acepta modo invitado si incluye \`customerName\`, o \`Bearer <accessToken>\`; devuelve \`{ success: true, order }\` incluyendo \`order.onlinePaymentUrl\` si corresponde a pago online)*.
+
+## 4. Rutas P\xFAblicas Complementarias (sin \`x-lidini-key\`)
+- \`GET ${baseUrl}/api/store/:slug\` \u2192 resumen p\xFAblico por slug (\xFAtil para diagn\xF3sticos o SSR).
+- \`GET ${baseUrl}/api/public/store-by-host?host=:hostname\` \u2192 resoluci\xF3n de tienda por dominio personalizado o subdominio \`*.lidini.com\`.
+- \`GET ${baseUrl}/api/orders/track/:orderId\` \u2192 seguimiento p\xFAblico de estado de pedido por ID o \`orderNumber\`.
+${sdkSection}`;
+}
+
+// server/modules/storefront_api/storefrontApiRouter.ts
+function resolveRequestBaseUrl(req) {
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (rawHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+    return normalizePublicIntegrationOrigin(`${proto}://${rawHost}`);
+  }
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (envUrl) return normalizePublicIntegrationOrigin(envUrl);
+  if (rawHost) return `${proto}://${rawHost}`;
+  return "https://app.lidini.com";
+}
+function isSelfPlatformOrigin(req, requestOrigin) {
+  const normalized = normalizeAllowedOriginUrl(requestOrigin);
+  if (!normalized) return false;
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  if (host) {
+    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
+    const counterpart = getAiStudioOriginCounterpart(selfOrigin);
+    if (selfOrigin && selfOrigin === normalized || counterpart && counterpart === normalized) {
+      return true;
+    }
+  }
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].flatMap((u) => {
+    const norm = normalizeAllowedOriginUrl(u);
+    const cp = getAiStudioOriginCounterpart(norm);
+    return [norm, cp];
+  }).filter((v) => Boolean(v));
+  return appOrigins.includes(normalized);
+}
+function applyOAuthCors(res, origin) {
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-lidini-key, Accept");
+  res.setHeader("Access-Control-Max-Age", "600");
+}
+function createStorefrontApiRouter(deps) {
+  const { prisma: prisma2 } = deps;
+  const router = express17.Router();
+  router.get("/api/storefront/skill.md", async (req, res) => {
+    try {
+      const storeQuery = String(req.query.store || "").trim().toLowerCase();
+      const pkQuery = String(req.query.pk || "").trim();
+      let storeInfo = null;
+      let resolvedPk = pkQuery.startsWith("pk_live_") ? pkQuery : "";
+      if (storeQuery) {
+        storeInfo = await prisma2.store.findFirst({
+          where: {
+            deletedAt: null,
+            OR: [{ username: storeQuery }, { id: storeQuery }]
+          },
+          select: {
+            businessName: true,
+            username: true,
+            currency: true
+          }
+        });
+      }
+      const md = buildStorefrontSkillMarkdown({
+        baseUrl: resolveRequestBaseUrl(req),
+        storeSlug: storeInfo?.username || storeQuery || null,
+        storeName: storeInfo?.businessName || null,
+        currency: storeInfo?.currency || "PEN",
+        publishableKey: resolvedPk || null
+      });
+      res.setHeader("Cache-Control", "no-store");
+      return res.type("text/markdown; charset=utf-8").send(md);
+    } catch (err) {
+      console.error("Error generando SKILL.md:", err);
+      return res.status(500).json({ success: false, error: "Error generando SKILL.md" });
+    }
+  });
+  router.options("/api/storefront/v1/oauth/token", (req, res) => {
+    const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+    if (origin && normalizeAllowedOriginUrl(origin)) {
+      applyOAuthCors(res, origin);
+      return res.status(204).end();
+    }
+    return res.status(403).json({ success: false, error: "Origen inv\xE1lido para OAuth token." });
+  });
+  router.get("/api/storefront/v1/oauth/client-info", async (req, res) => {
+    try {
+      const parsed = oauthPkceBaseSchema.safeParse({
+        client_id: req.query.client_id,
+        redirect_uri: req.query.redirect_uri,
+        code_challenge: req.query.code_challenge,
+        code_challenge_method: req.query.code_challenge_method || "S256",
+        state: typeof req.query.state === "string" ? req.query.state : void 0,
+        scope: typeof req.query.scope === "string" ? req.query.scope : "profile addresses orders"
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth PKCE inv\xE1lidos."
+        });
+      }
+      const check = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!check.ok) {
+        return res.status(check.status).json({ success: false, error: check.error });
+      }
+      return res.json({
+        success: true,
+        store: {
+          id: check.store.id,
+          username: check.store.username,
+          businessName: check.store.businessName,
+          logoUrl: check.store.logoUrl,
+          currency: check.store.currency
+        },
+        redirectOrigin: check.redirectOrigin,
+        scope: parsed.data.scope
+      });
+    } catch (err) {
+      console.error("Error en OAuth client-info:", err);
+      return res.status(500).json({ success: false, error: "Error validando aplicaci\xF3n OAuth." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/login", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthCustomerLoginSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const loginRes = await loginStorefrontCustomerWithPassword(prisma2, {
+        store: clientCheck.store,
+        rawPhone: parsed.data.phone,
+        password: parsed.data.password,
+        req
+      });
+      if (loginRes.status !== 200 || !loginRes.account) {
+        return res.status(loginRes.status).json(loginRes.body);
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: loginRes.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo
+      });
+    } catch (err) {
+      console.error("Error en OAuth login:", err);
+      return res.status(500).json({ success: false, error: "Error iniciando sesi\xF3n." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/register-send", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthRegisterSendOtpSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const result = await sendStorefrontRegisterOtp(prisma2, {
+        store: clientCheck.store,
+        rawPhone: parsed.data.phone,
+        password: parsed.data.password,
+        fullName: parsed.data.fullName,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en OAuth register-send:", err);
+      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/register-verify", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthRegisterVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const verifyRes = await verifyStorefrontRegisterOtp(prisma2, {
+        store: clientCheck.store,
+        rawPhone: parsed.data.phone,
+        code: parsed.data.code,
+        req
+      });
+      if (verifyRes.status !== 200 || !verifyRes.account) {
+        return res.status(verifyRes.status).json(verifyRes.body);
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: verifyRes.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo
+      });
+    } catch (err) {
+      console.error("Error en OAuth register-verify:", err);
+      return res.status(500).json({ success: false, error: "Error completando el registro." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/password-reset-send", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthPasswordResetSendOtpSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const result = await sendStorefrontPasswordResetOtp(prisma2, {
+        store: clientCheck.store,
+        rawPhone: parsed.data.phone,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en OAuth password-reset-send:", err);
+      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/authorize/password-reset-verify", async (req, res) => {
+    try {
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin && !isSelfPlatformOrigin(req, origin)) {
+        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
+      }
+      const parsed = oauthPasswordResetVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const resetRes = await verifyStorefrontPasswordResetOtp(prisma2, {
+        store: clientCheck.store,
+        rawPhone: parsed.data.phone,
+        code: parsed.data.code,
+        newPassword: parsed.data.newPassword,
+        req
+      });
+      if (resetRes.status !== 200 || !resetRes.account) {
+        return res.status(resetRes.status).json(resetRes.body);
+      }
+      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
+        storeId: clientCheck.store.id,
+        customerAccountId: resetRes.account.id,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        codeChallengeMethod: parsed.data.code_challenge_method,
+        scope: parsed.data.scope,
+        state: parsed.data.state
+      });
+      return res.json({
+        success: true,
+        code: issued.code,
+        state: parsed.data.state || null,
+        redirectTo: issued.redirectTo
+      });
+    } catch (err) {
+      console.error("Error en OAuth password-reset-verify:", err);
+      return res.status(500).json({ success: false, error: "Error restableciendo la contrase\xF1a." });
+    }
+  });
+  router.post("/api/storefront/v1/oauth/token", async (req, res) => {
+    try {
+      const parsed = oauthTokenExchangeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Payload de token OAuth inv\xE1lido."
+        });
+      }
+      const clientCheck = await validateOAuthClientAndRedirectUri(
+        prisma2,
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
+      }
+      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+      if (origin) {
+        const normalizedOrigin = normalizeAllowedOriginUrl(origin);
+        const counterpartOrigin = getAiStudioOriginCounterpart(normalizedOrigin);
+        if (!normalizedOrigin || !isSelfPlatformOrigin(req, origin) && !clientCheck.allowedOrigins.includes(normalizedOrigin) && !(counterpartOrigin && clientCheck.allowedOrigins.includes(counterpartOrigin))) {
+          return res.status(403).json({
+            success: false,
+            error: "Origen no autorizado para intercambiar este c\xF3digo OAuth."
+          });
+        }
+        applyOAuthCors(res, origin);
+      }
+      const exchanged = await exchangeCustomerOAuthCode(prisma2, {
+        clientId: parsed.data.client_id,
+        redirectUri: parsed.data.redirect_uri,
+        code: parsed.data.code,
+        codeVerifier: parsed.data.code_verifier,
+        req
+      });
+      return res.status(exchanged.status).json(exchanged.body);
+    } catch (err) {
+      console.error("Error en OAuth token exchange:", err);
+      return res.status(500).json({ success: false, error: "Error intercambiando c\xF3digo OAuth." });
+    }
+  });
+  const v1 = express17.Router();
+  v1.use(createRequirePublishableKeyMiddleware(prisma2));
+  v1.get("/store", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const store = await getPublicStoreOverviewForStorefront(prisma2, req.storefrontStore);
+      if (!store) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      return res.json({ success: true, store });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/store:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo configuraci\xF3n de tienda." });
+    }
+  });
+  v1.get("/products", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const category = typeof req.query.category === "string" ? req.query.category : void 0;
+      const search = typeof req.query.search === "string" ? req.query.search : void 0;
+      const featuredOnly = req.query.featured === "true" || req.query.featured === "1";
+      const data = await getStorefrontCatalog(prisma2, req.storefrontStore.id, {
+        category,
+        search,
+        featuredOnly
+      });
+      return res.json({ success: true, ...data });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/products:", err);
+      return res.status(500).json({ success: false, error: "Error listando productos." });
+    }
+  });
+  v1.get("/products/:id", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const product = await getStorefrontProductDetail(
+        prisma2,
+        req.storefrontStore.id,
+        String(req.params.id || "")
+      );
+      if (!product) {
+        return res.status(404).json({ success: false, error: "Producto no encontrado." });
+      }
+      return res.json({ success: true, product });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/products/:id:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo producto." });
+    }
+  });
+  v1.post("/auth/login", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontCustomerLoginSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Credenciales inv\xE1lidas."
+        });
+      }
+      const result = await loginStorefrontCustomerWithPassword(prisma2, {
+        store: req.storefrontStore,
+        rawPhone: parsed.data.phone,
+        password: parsed.data.password,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/login:", err);
+      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
+    }
+  });
+  v1.post("/auth/register/send-otp", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontRegisterSendOtpSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
+        });
+      }
+      const result = await sendStorefrontRegisterOtp(prisma2, {
+        store: req.storefrontStore,
+        rawPhone: parsed.data.phone,
+        password: parsed.data.password,
+        fullName: parsed.data.fullName,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/register/send-otp:", err);
+      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
+    }
+  });
+  v1.post("/auth/register/verify", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontRegisterVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "C\xF3digo o n\xFAmero inv\xE1lido."
+        });
+      }
+      const result = await verifyStorefrontRegisterOtp(prisma2, {
+        store: req.storefrontStore,
+        rawPhone: parsed.data.phone,
+        code: parsed.data.code,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/register/verify:", err);
+      return res.status(500).json({ success: false, error: "No se pudo verificar el c\xF3digo." });
+    }
+  });
+  v1.post("/auth/password-reset/send-otp", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontPasswordResetSendOtpSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "N\xFAmero inv\xE1lido."
+        });
+      }
+      const result = await sendStorefrontPasswordResetOtp(prisma2, {
+        store: req.storefrontStore,
+        rawPhone: parsed.data.phone,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/password-reset/send-otp:", err);
+      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
+    }
+  });
+  v1.post("/auth/password-reset/verify", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontPasswordResetVerifySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
+        });
+      }
+      const result = await verifyStorefrontPasswordResetOtp(prisma2, {
+        store: req.storefrontStore,
+        rawPhone: parsed.data.phone,
+        code: parsed.data.code,
+        newPassword: parsed.data.newPassword,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/password-reset/verify:", err);
+      return res.status(500).json({ success: false, error: "No se pudo restablecer la contrase\xF1a." });
+    }
+  });
+  v1.post("/auth/refresh", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontRefreshSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Refresh token requerido."
+        });
+      }
+      const result = await refreshCustomerSession(prisma2, {
+        store: req.storefrontStore,
+        refreshToken: parsed.data.refreshToken,
+        req
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/refresh:", err);
+      return res.status(500).json({ success: false, error: "No se pudo renovar la sesi\xF3n." });
+    }
+  });
+  v1.post("/auth/logout", async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontLogoutSchema.safeParse(req.body || {});
+      const refreshToken = parsed.success ? parsed.data.refreshToken : void 0;
+      const result = await logoutCustomerSession(prisma2, req.storefrontStore.id, refreshToken);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/auth/logout:", err);
+      return res.status(500).json({ success: false, error: "Error cerrando sesi\xF3n." });
+    }
+  });
+  v1.get("/me", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const customer = await getCustomerMe(prisma2, req.storefrontCustomer);
+      if (!customer) {
+        return res.status(404).json({ success: false, error: "Perfil de comprador no encontrado." });
+      }
+      return res.json({ success: true, customer });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/me:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo perfil." });
+    }
+  });
+  v1.patch("/me", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontPatchMeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de perfil inv\xE1lidos."
+        });
+      }
+      const customer = await patchCustomerMe(prisma2, req.storefrontCustomer, parsed.data);
+      return res.json({ success: true, customer });
+    } catch (err) {
+      console.error("Error en PATCH /storefront/v1/me:", err);
+      return res.status(500).json({ success: false, error: "Error actualizando perfil." });
+    }
+  });
+  v1.get("/me/addresses", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const addresses = await listCustomerAddressesInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId
+      );
+      return res.json({ success: true, addresses });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/me/addresses:", err);
+      return res.status(500).json({ success: false, error: "Error listando direcciones." });
+    }
+  });
+  v1.post("/me/addresses", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontAddressCreateSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Direcci\xF3n inv\xE1lida."
+        });
+      }
+      const address = await createCustomerAddressInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        parsed.data
+      );
+      return res.status(201).json({ success: true, address });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/me/addresses:", err);
+      return res.status(500).json({ success: false, error: "Error guardando direcci\xF3n." });
+    }
+  });
+  v1.patch("/me/addresses/:id", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const parsed = storefrontAddressPatchSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
+        });
+      }
+      const updated = await updateCustomerAddressInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        String(req.params.id || ""),
+        parsed.data
+      );
+      if (!updated) {
+        return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
+      }
+      return res.json({ success: true, address: updated });
+    } catch (err) {
+      console.error("Error en PATCH /storefront/v1/me/addresses/:id:", err);
+      return res.status(500).json({ success: false, error: "Error actualizando direcci\xF3n." });
+    }
+  });
+  v1.delete("/me/addresses/:id", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const deleted = await deleteCustomerAddressInRepo(
+        prisma2,
+        req.storefrontCustomer.customerAccountId,
+        String(req.params.id || "")
+      );
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("Error en DELETE /storefront/v1/me/addresses/:id:", err);
+      return res.status(500).json({ success: false, error: "Error eliminando direcci\xF3n." });
+    }
+  });
+  v1.get("/my-orders", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const rawLimit = Number(req.query.limit);
+      const rawOffset = Number(req.query.offset);
+      const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
+      const orders = await listMyStoreOrders(prisma2, req.storefrontCustomer, limit, offset);
+      return res.json({ success: true, orders });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/my-orders:", err);
+      return res.status(500).json({ success: false, error: "Error consultando tus pedidos." });
+    }
+  });
+  v1.get("/my-orders/:orderId", requireCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontCustomer) {
+        return res.status(401).json({ success: false, error: "No autenticado." });
+      }
+      const order = await getMyStoreOrderDetail(
+        prisma2,
+        req.storefrontCustomer,
+        String(req.params.orderId || "")
+      );
+      if (!order) {
+        return res.status(404).json({ success: false, error: "Pedido no encontrado." });
+      }
+      return res.json({ success: true, order });
+    } catch (err) {
+      console.error("Error en GET /storefront/v1/my-orders/:orderId:", err);
+      return res.status(500).json({ success: false, error: "Error obteniendo detalle de pedido." });
+    }
+  });
+  v1.post("/checkout/preview", optionalCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontCheckoutPreviewSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de carrito inv\xE1lidos."
+        });
+      }
+      const result = await previewStorefrontCheckout(prisma2, {
+        store: req.storefrontStore,
+        customerClaims: req.storefrontCustomer,
+        body: parsed.data
+      });
+      if (!result.ok) {
+        return res.status(result.httpStatus).json({ success: false, error: result.error });
+      }
+      return res.json({
+        success: true,
+        preview: result.preview
+      });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/checkout/preview:", err);
+      return res.status(500).json({ success: false, error: "Error cotizando carrito." });
+    }
+  });
+  v1.post("/orders", optionalCustomerAuth, async (req, res) => {
+    try {
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
+      }
+      const parsed = storefrontCreateOrderSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de pedido inv\xE1lidos."
+        });
+      }
+      const result = await createServerAuthoritativeStorefrontOrder(prisma2, {
+        store: req.storefrontStore,
+        customerClaims: req.storefrontCustomer,
+        body: parsed.data,
+        req
+      });
+      if (!result.ok) {
+        return res.status(result.httpStatus).json({ success: false, error: result.error });
+      }
+      bumpStoreEtagVersion(`orders:${req.storefrontStore.id}`);
+      return res.status(201).json({
+        success: true,
+        order: result.order
+      });
+    } catch (err) {
+      console.error("Error en POST /storefront/v1/orders:", err);
+      return res.status(500).json({ success: false, error: "Error creando pedido." });
+    }
+  });
+  router.use("/api/storefront/v1", v1);
+  return router;
+}
+
+// server/modules/storefront_api/index.ts
+var storefrontApiModule = {
+  key: "storefront_api",
+  name: "Storefront Headless API v1 y Customer Auth",
+  description: "Expone cat\xE1logo p\xFAblico, checkout server-authoritative, OTP WhatsApp/Email, Google Sign-In, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.",
+  version: "1.0.0",
+  requiresPlan: null,
+  defaultEnabled: true,
+  permissions: ["store:read", "catalog:read", "orders:write", "crm:read"],
+  services: {
+    signCustomerJwt,
+    verifyCustomerJwt,
+    buildStorefrontSdkSource,
+    buildStorefrontSkillMarkdown
+  },
+  tools: [],
+  emits: [],
+  subscribesTo: {}
+};
+
+// server/modules/mcp/mcpRouter.ts
+import express18 from "express";
+
+// server/modules/mcp/mcpSchemas.ts
+import { z as z18 } from "zod";
+var mcpJsonRpcRequestSchema = z18.object({
+  jsonrpc: z18.literal("2.0").default("2.0"),
+  id: z18.union([z18.string(), z18.number(), z18.null()]).optional(),
+  method: z18.string().trim().min(1),
+  params: z18.record(z18.string(), z18.any()).optional()
+});
+var mcpGetStoreOverviewInputSchema = z18.object({});
+var mcpListProductsInputSchema = z18.object({
+  search: z18.string().trim().max(120).optional(),
+  category: z18.string().trim().max(120).optional(),
+  includeUnavailable: z18.boolean().optional(),
+  limit: z18.number().int().min(1).max(200).optional()
+});
+var mcpGetOrCreatePublishableKeyInputSchema = z18.object({
+  name: z18.string().trim().min(1).max(80).optional(),
+  allowedOrigins: z18.array(z18.string().trim().min(1).max(240)).max(30).optional()
+});
+var mcpGetApiContractsInputSchema = z18.object({});
+var mcpListOrdersInputSchema = z18.object({
+  search: z18.string().trim().max(120).optional(),
+  status: z18.enum([
+    "Pendiente",
+    "Confirmado",
+    "Cobrado",
+    "Enviado",
+    "Entregado",
+    "Cancelado",
+    "Rechazado"
+  ]).optional(),
+  workflowStage: z18.enum([
+    "en_validacion",
+    "en_preparacion",
+    "listo_para_envio",
+    "enviado",
+    "entregado",
+    "finalizado",
+    "rechazado",
+    "cancelado"
+  ]).optional(),
+  onlyToday: z18.boolean().optional(),
+  limit: z18.number().int().min(1).max(100).optional()
+});
+var mcpUpdateOrderStatusInputSchema = z18.object({
+  orderIdOrNumber: z18.string().trim().min(1, "Debes indicar el ID o n\xFAmero de pedido (#123).").max(80),
+  status: z18.enum([
+    "Pendiente",
+    "Confirmado",
+    "Cobrado",
+    "Enviado",
+    "Entregado",
+    "Cancelado",
+    "Rechazado"
+  ]).optional(),
+  workflowStage: z18.enum([
+    "en_validacion",
+    "en_preparacion",
+    "listo_para_envio",
+    "enviado",
+    "entregado",
+    "finalizado",
+    "rechazado",
+    "cancelado"
+  ]).optional(),
+  reason: z18.string().trim().max(240).optional(),
+  comment: z18.string().trim().max(400).optional()
+}).refine((d) => Boolean(d.status || d.workflowStage), {
+  message: "Debes indicar al menos un nuevo status o workflowStage."
+});
+var mcpUpdateProductInputSchema = z18.object({
+  productId: z18.string().trim().min(1).max(120).optional(),
+  productName: z18.string().trim().min(1).max(160).optional(),
+  stockQuantity: z18.number().int().min(0).max(1e6).optional(),
+  isAvailable: z18.boolean().optional(),
+  price: z18.number().min(0).max(1e7).optional(),
+  previousPrice: z18.number().min(0).max(1e7).nullable().optional()
+}).refine((d) => Boolean(d.productId || d.productName), {
+  message: "Debes indicar productId o productName."
+}).refine(
+  (d) => d.stockQuantity !== void 0 || d.isAvailable !== void 0 || d.price !== void 0 || d.previousPrice !== void 0,
+  {
+    message: "Indica al menos un campo a actualizar (stockQuantity, isAvailable, price o previousPrice)."
+  }
+);
+var mcpGetSalesSummaryInputSchema = z18.object({
+  period: z18.enum(["today", "7d", "30d", "month", "all"]).optional(),
+  days: z18.number().int().min(1).max(365).optional(),
+  includeTopProducts: z18.boolean().optional()
+});
+var mcpOAuthRegisterSchema = z18.object({
+  client_name: z18.string().trim().min(1).max(120).optional(),
+  client_uri: z18.string().trim().max(500).optional(),
+  redirect_uris: z18.array(z18.string().trim().min(1).max(1e3)).min(1).max(10),
+  grant_types: z18.array(z18.string().trim().min(1).max(60)).max(10).optional(),
+  response_types: z18.array(z18.string().trim().min(1).max(40)).max(10).optional(),
+  token_endpoint_auth_method: z18.enum(["none", "client_secret_post", "client_secret_basic"]).optional().default("none"),
+  scope: z18.string().trim().max(240).optional()
+});
+var mcpOAuthAuthorizeQuerySchema = z18.object({
+  client_id: z18.string().trim().min(10).max(4e3),
+  redirect_uri: z18.string().trim().min(8).max(1e3),
+  response_type: z18.literal("code"),
+  code_challenge: z18.string().trim().min(43).max(128).regex(/^[A-Za-z0-9_-]+$/, "code_challenge debe usar codificaci\xF3n base64url v\xE1lida."),
+  code_challenge_method: z18.literal("S256"),
+  state: z18.string().trim().max(512).optional(),
+  scope: z18.string().trim().max(240).optional(),
+  resource: z18.string().trim().max(1e3).optional()
+});
+var mcpOAuthDecisionSchema = mcpOAuthAuthorizeQuerySchema.extend({
+  action: z18.enum(["approve", "deny"]),
+  storeId: z18.string().trim().min(1).max(120).optional()
+});
+var mcpOAuthTokenSchema = z18.object({
+  grant_type: z18.enum(["authorization_code", "refresh_token"]),
+  code: z18.string().trim().max(4e3).optional(),
+  code_verifier: z18.string().trim().max(256).optional(),
+  redirect_uri: z18.string().trim().max(1e3).optional(),
+  client_id: z18.string().trim().max(4e3).optional(),
+  client_secret: z18.string().trim().max(512).optional(),
+  refresh_token: z18.string().trim().max(4e3).optional(),
+  resource: z18.string().trim().max(1e3).optional()
+});
+var mcpOAuthRevokeSchema = z18.object({
+  token: z18.string().trim().min(1).max(4e3),
+  token_type_hint: z18.enum(["access_token", "refresh_token"]).optional(),
+  client_id: z18.string().trim().max(4e3).optional()
+});
+
+// server/modules/mcp/mcpService.ts
+import crypto18 from "node:crypto";
+
+// server/modules/mcp/mcpRepo.ts
+import crypto16 from "node:crypto";
+async function findSecretApiKeyInRepo(prisma2, keyHash) {
+  return measureDb(
+    "mcpRepo.findSecretApiKey",
+    () => prisma2.storeApiKey.findFirst({
+      where: {
+        keyType: "secret",
+        active: true,
+        keyHash
+      },
+      select: {
+        id: true,
+        storeId: true,
+        name: true,
+        prefix: true,
+        lastUsedAt: true,
+        store: {
+          select: {
+            id: true,
+            username: true,
+            userId: true,
+            businessName: true,
+            currency: true,
+            country: true,
+            isDisabled: true,
+            deletedAt: true,
+            suspensionReason: true,
+            moduleMayoristas: true
+          }
+        }
+      }
+    })
+  );
+}
+async function touchSecretApiKeyLastUsedInRepo(prisma2, keyId) {
+  await prisma2.storeApiKey.update({
+    where: { id: keyId },
+    data: { lastUsedAt: /* @__PURE__ */ new Date() }
+  }).catch(() => {
+  });
+}
+async function getStoreOverviewForMcpInRepo(prisma2, storeId) {
+  return measureDb(
+    "mcpRepo.getStoreOverview",
+    () => prisma2.store.findUnique({
+      where: { id: storeId },
+      select: {
+        id: true,
+        username: true,
+        businessName: true,
+        description: true,
+        category: true,
+        country: true,
+        currency: true,
+        hideDecimals: true,
+        whatsappNumber: true,
+        address: true,
+        primaryColor: true,
+        isDarkMode: true,
+        hasBusinessHours: true,
+        businessHoursTimezone: true,
+        minOrderGeneral: true,
+        minOrderPickup: true,
+        minOrderDelivery: true,
+        moduleMayoristas: true,
+        shippingZones: {
+          where: { isActive: true },
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            name: true,
+            regions: true,
+            deliveryTypes: {
+              where: { isReady: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                template: true,
+                customName: true,
+                costMode: true,
+                fixedCost: true,
+                minCost: true,
+                maxCost: true,
+                freeShippingFrom: true,
+                carrierReference: true,
+                pickupPointName: true,
+                pickupAddress: true
+              }
+            }
+          }
+        },
+        paymentConfig: {
+          select: {
+            onlinePaymentEnabled: true,
+            mercadoPagoConnected: true,
+            paymentTiming: true,
+            qrAttachmentEnabled: true,
+            manualMethods: {
+              where: { isActive: true },
+              orderBy: { sortOrder: "asc" },
+              select: {
+                id: true,
+                name: true,
+                category: true,
+                instructions: true,
+                qrAttachmentEnabled: true
+              }
+            }
+          }
+        },
+        domains: {
+          orderBy: { creadoEn: "asc" },
+          select: {
+            id: true,
+            tipo: true,
+            hostname: true,
+            estado: true,
+            sslEstado: true,
+            canonicalRedirect: true
+          }
+        }
+      }
+    })
+  );
+}
+async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
+  return measureDb("mcpRepo.listProductsAndCategories", async () => {
+    const cleanSearch = (opts.search || "").trim();
+    const cleanCategory = (opts.category || "").trim();
+    const limit = Math.min(200, Math.max(1, opts.limit || 100));
+    const [categories, products] = await Promise.all([
+      prisma2.category.findMany({
+        where: { storeId },
+        orderBy: { sortOrder: "asc" },
+        select: {
+          id: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true
+        }
+      }),
+      prisma2.product.findMany({
+        where: {
+          storeId,
+          isArchived: false,
+          productType: { not: "Oculto:" },
+          ...opts.includeUnavailable ? {} : { isAvailable: true },
+          ...cleanCategory ? { category: { name: { equals: cleanCategory, mode: "insensitive" } } } : {},
+          ...cleanSearch ? {
+            OR: [
+              { name: { contains: cleanSearch, mode: "insensitive" } },
+              { description: { contains: cleanSearch, mode: "insensitive" } },
+              { sku: { contains: cleanSearch, mode: "insensitive" } }
+            ]
+          } : {}
+        },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        take: limit,
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          price: true,
+          previousPrice: true,
+          sku: true,
+          productType: true,
+          isAvailable: true,
+          isFeatured: true,
+          manageStock: true,
+          stockQuantity: true,
+          hasStock: true,
+          images: true,
+          wholesaleMinQuantity: true,
+          wholesaleSumVariants: true,
+          category: { select: { id: true, name: true } },
+          variants: {
+            orderBy: { sortOrder: "asc" },
+            select: {
+              id: true,
+              title: true,
+              isRequired: true,
+              selectionType: true,
+              minSelections: true,
+              maxSelections: true,
+              options: {
+                where: { visible: true },
+                orderBy: { sortOrder: "asc" },
+                select: {
+                  id: true,
+                  name: true,
+                  price: true,
+                  hasStock: true,
+                  stockQuantity: true,
+                  manageStock: true
+                }
+              }
+            }
+          },
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
+            select: {
+              id: true,
+              minQuantity: true,
+              unitPrice: true
+            }
+          }
+        }
+      })
+    ]);
+    return { categories, products };
+  });
+}
+async function getOrCreatePublishableKeyInRepo(prisma2, storeId, params) {
+  return measureDb(
+    "mcpRepo.getOrCreatePublishableKey",
+    () => prisma2.$transaction(async (tx) => {
+      const existing = await tx.storeApiKey.findFirst({
+        where: {
+          storeId,
+          keyType: "publishable",
+          active: true
+        },
+        orderBy: { createdAt: "asc" }
+      });
+      if (existing) {
+        const mergedOrigins = Array.from(
+          /* @__PURE__ */ new Set([...existing.allowedOrigins || [], ...params.normalizedOrigins])
+        ).slice(0, 30);
+        let updated = existing;
+        let rawKey2 = existing.publicKey || "";
+        const needsNewRaw = !rawKey2.startsWith("pk_live_");
+        const originsChanged = mergedOrigins.length !== (existing.allowedOrigins || []).length || mergedOrigins.some((o, idx) => o !== (existing.allowedOrigins || [])[idx]);
+        if (needsNewRaw || originsChanged) {
+          if (needsNewRaw) {
+            rawKey2 = `pk_live_${crypto16.randomBytes(18).toString("hex")}`;
+          }
+          const keyHash2 = crypto16.createHash("sha256").update(rawKey2).digest("hex");
+          updated = await tx.storeApiKey.update({
+            where: { id: existing.id },
+            data: {
+              ...needsNewRaw ? {
+                publicKey: rawKey2,
+                keyHash: keyHash2,
+                secretPreview: `${rawKey2.slice(0, 12)}...${rawKey2.slice(-4)}`,
+                prefix: "pk_live_"
+              } : {},
+              allowedOrigins: mergedOrigins
+            }
+          });
+        }
+        return {
+          created: false,
+          mutated: needsNewRaw || originsChanged,
+          key: {
+            id: updated.id,
+            name: updated.name,
+            publishableKey: updated.publicKey || rawKey2,
+            allowedOrigins: updated.allowedOrigins || [],
+            scope: updated.scope,
+            createdAt: updated.createdAt
+          }
+        };
+      }
+      const rawKey = `pk_live_${crypto16.randomBytes(18).toString("hex")}`;
+      const keyHash = crypto16.createHash("sha256").update(rawKey).digest("hex");
+      const created = await tx.storeApiKey.create({
+        data: {
+          storeId,
+          keyType: "publishable",
+          name: params.name?.trim() || "Storefront Web (MCP)",
+          prefix: "pk_live_",
+          secretPreview: `${rawKey.slice(0, 12)}...${rawKey.slice(-4)}`,
+          publicKey: rawKey,
+          keyHash,
+          allowedOrigins: params.normalizedOrigins.slice(0, 30),
+          scope: "Storefront p\xFAblico",
+          active: true
+        }
+      });
+      return {
+        created: true,
+        mutated: true,
+        key: {
+          id: created.id,
+          name: created.name,
+          publishableKey: created.publicKey || rawKey,
+          allowedOrigins: created.allowedOrigins || [],
+          scope: created.scope,
+          createdAt: created.createdAt
+        }
+      };
+    })
+  );
+}
+async function listManageableStoresForUserInRepo(prisma2, params) {
+  return measureDb("mcpRepo.listManageableStoresForUser", async () => {
+    const userIds = Array.from(
+      new Set([params.userId, params.dbUserId || ""].map((v) => v.trim()).filter(Boolean))
+    );
+    const cleanEmail = params.cleanEmail.trim().toLowerCase();
+    const ownerOr = userIds.map((id) => ({ userId: id }));
+    if (cleanEmail) {
+      ownerOr.push({ emailNormalized: cleanEmail });
+      ownerOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+    }
+    const memberOr = userIds.map((id) => ({ userId: id }));
+    if (cleanEmail) {
+      memberOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+    }
+    const [ownedStores, memberRows] = await Promise.all([
+      ownerOr.length > 0 ? prisma2.store.findMany({
+        where: {
+          deletedAt: null,
+          isDisabled: false,
+          OR: ownerOr
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          category: true,
+          logoUrl: true,
+          currency: true
+        }
+      }) : Promise.resolve([]),
+      memberOr.length > 0 ? prisma2.storeMember.findMany({
+        where: {
+          status: { equals: "active", mode: "insensitive" },
+          role: { equals: "Admin", mode: "insensitive" },
+          store: { deletedAt: null, isDisabled: false },
+          OR: memberOr
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          store: {
+            select: {
+              id: true,
+              username: true,
+              businessName: true,
+              category: true,
+              logoUrl: true,
+              currency: true
+            }
+          }
+        }
+      }) : Promise.resolve([])
+    ]);
+    const byId = /* @__PURE__ */ new Map();
+    for (const s of ownedStores) {
+      byId.set(s.id, {
+        id: s.id,
+        username: s.username,
+        businessName: s.businessName,
+        category: s.category,
+        logoUrl: s.logoUrl,
+        currency: s.currency,
+        accessRole: "Propietario"
+      });
+    }
+    for (const row of memberRows) {
+      const s = row.store;
+      if (s && !byId.has(s.id)) {
+        byId.set(s.id, {
+          id: s.id,
+          username: s.username,
+          businessName: s.businessName,
+          category: s.category,
+          logoUrl: s.logoUrl,
+          currency: s.currency,
+          accessRole: "Admin"
+        });
+      }
+    }
+    if (byId.size === 0 && params.isAdmin) {
+      const adminFallback = await prisma2.store.findMany({
+        where: { deletedAt: null, isDisabled: false },
+        orderBy: { createdAt: "asc" },
+        take: 25,
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          category: true,
+          logoUrl: true,
+          currency: true
+        }
+      });
+      for (const s of adminFallback) {
+        byId.set(s.id, {
+          id: s.id,
+          username: s.username,
+          businessName: s.businessName,
+          category: s.category,
+          logoUrl: s.logoUrl,
+          currency: s.currency,
+          accessRole: "Superadmin"
+        });
+      }
+    }
+    return Array.from(byId.values());
+  });
+}
+async function verifyUserStoreAccessForMcpTokenInRepo(prisma2, params) {
+  return measureDb("mcpRepo.verifyUserStoreAccessForMcpToken", async () => {
+    const [user, store] = await Promise.all([
+      prisma2.user.findUnique({
+        where: { id: params.userId },
+        select: { id: true, email: true, role: true, isActive: true }
+      }),
+      prisma2.store.findUnique({
+        where: { id: params.storeId },
+        select: {
+          id: true,
+          username: true,
+          userId: true,
+          email: true,
+          emailNormalized: true,
+          businessName: true,
+          currency: true,
+          country: true,
+          isDisabled: true,
+          deletedAt: true,
+          moduleMayoristas: true
+        }
+      })
+    ]);
+    if (!user || !user.isActive) {
+      return { ok: false, status: 401, error: "La cuenta de usuario ya no est\xE1 activa." };
+    }
+    if (!store || store.deletedAt) {
+      return { ok: false, status: 404, error: "Tienda no encontrada o eliminada." };
+    }
+    if (store.isDisabled) {
+      return { ok: false, status: 403, error: "La tienda se encuentra suspendida." };
+    }
+    const isPlatformAdmin = user.role === "admin" || user.role === "superadmin";
+    const cleanEmail = String(user.email || "").trim().toLowerCase();
+    const isOwner = store.userId === user.id || cleanEmail && (String(store.emailNormalized || "").toLowerCase() === cleanEmail || String(store.email || "").toLowerCase() === cleanEmail);
+    let isAdminMember = false;
+    if (!isPlatformAdmin && !isOwner) {
+      const memberOr = [{ userId: user.id }];
+      if (cleanEmail) {
+        memberOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
+      }
+      const member = await prisma2.storeMember.findFirst({
+        where: {
+          storeId: store.id,
+          status: { equals: "active", mode: "insensitive" },
+          role: { equals: "Admin", mode: "insensitive" },
+          OR: memberOr
+        },
+        select: { id: true }
+      });
+      isAdminMember = Boolean(member);
+    }
+    if (!isPlatformAdmin && !isOwner && !isAdminMember) {
+      return {
+        ok: false,
+        status: 403,
+        error: "El usuario ya no tiene permisos de administraci\xF3n sobre esta tienda."
+      };
+    }
+    return {
+      ok: true,
+      store: {
+        id: store.id,
+        username: store.username,
+        businessName: store.businessName,
+        currency: store.currency,
+        country: store.country,
+        moduleMayoristas: Boolean(store.moduleMayoristas)
+      }
+    };
+  });
+}
+
+// server/modules/mcp/mcpOAuthService.ts
+import crypto17 from "node:crypto";
+var EPHEMERAL_FALLBACK_SECRET2 = crypto17.randomBytes(32).toString("hex");
+var MCP_CLIENT_PREFIX = "ldn_mcp_cli_";
+var MCP_CLIENT_SECRET_PREFIX = "ldn_mcp_sec_";
+var MCP_AUTH_CODE_PREFIX = "ldn_mcp_ac_";
+var MCP_ACCESS_TOKEN_PREFIX = "ldn_mcp_at_";
+var MCP_REFRESH_TOKEN_PREFIX = "ldn_mcp_rt_";
+var MCP_ACCESS_TTL_SECONDS = 60 * 60;
+var MCP_REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+var MCP_AUTH_CODE_TTL_SECONDS = 5 * 60;
+var MCP_SUPPORTED_SCOPES = ["mcp:read", "mcp:write"];
+var consumedAuthCodesCache = createDistributedCache({
+  namespace: "mcp_oauth_used_codes",
+  max: 1e4,
+  ttlMs: 10 * 6e4
+});
+var revokedMcpTokensCache = createDistributedCache({
+  namespace: "mcp_oauth_revoked",
+  max: 1e4,
+  ttlMs: 31 * 24 * 60 * 6e4
+});
+function getMcpSigningSecret() {
+  return String(process.env.MCP_OAUTH_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || String(process.env.CUSTOMER_JWT_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET2;
+}
+function base64UrlEncode2(input) {
+  return Buffer.from(input).toString("base64url");
+}
+function signEnvelope(purpose, payload) {
+  const encoded = base64UrlEncode2(JSON.stringify(payload));
+  const sig = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+function verifyEnvelope(purpose, prefix, rawToken) {
+  if (!rawToken || !rawToken.startsWith(prefix)) return null;
+  const body = rawToken.slice(prefix.length);
+  const dotIdx = body.indexOf(".");
+  if (dotIdx <= 0 || dotIdx >= body.length - 1) return null;
+  const encoded = body.slice(0, dotIdx);
+  const providedSig = body.slice(dotIdx + 1);
+  const expectedSig = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
+  const a = Buffer.from(providedSig, "utf8");
+  const b = Buffer.from(expectedSig, "utf8");
+  if (a.length !== b.length || !crypto17.timingSafeEqual(a, b)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function verifyPkceS2562(codeVerifier, codeChallenge) {
+  if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
+  const computed = crypto17.createHash("sha256").update(codeVerifier).digest("base64url");
+  const a = Buffer.from(computed, "utf8");
+  const b = Buffer.from(codeChallenge, "utf8");
+  return a.length === b.length && crypto17.timingSafeEqual(a, b);
+}
+function isPrivateOrReservedNonLoopbackIp(hostname) {
+  const h = hostname.toLowerCase();
+  if (h === "0.0.0.0" || h === "169.254.169.254") return true;
+  if (/^10\./.test(h)) return true;
+  if (/^192\.168\./.test(h)) return true;
+  if (/^169\.254\./.test(h)) return true;
+  const m172 = h.match(/^172\.(\d+)\./);
+  if (m172) {
+    const second = Number(m172[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+function validateMcpRedirectUri(rawUri) {
+  try {
+    const url = new URL(rawUri.trim());
+    if (url.hash) {
+      return { ok: false, error: "redirect_uri no puede contener fragmentos (#)." };
+    }
+    if (url.username || url.password) {
+      return { ok: false, error: "redirect_uri no puede incluir credenciales embebidas." };
+    }
+    const host = url.hostname.toLowerCase();
+    const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+    if (url.protocol === "https:") {
+      if (isPrivateOrReservedNonLoopbackIp(host)) {
+        return { ok: false, error: "redirect_uri apunta a una direcci\xF3n privada no permitida." };
+      }
+      return { ok: true, normalized: url.toString(), origin: url.origin };
+    }
+    if (url.protocol === "http:" && isLoopback) {
+      return { ok: true, normalized: url.toString(), origin: url.origin };
+    }
+    return {
+      ok: false,
+      error: "redirect_uri debe usar HTTPS (o http://localhost / http://127.0.0.1 para clientes locales)."
+    };
+  } catch {
+    return { ok: false, error: "redirect_uri no es una URL v\xE1lida." };
+  }
+}
+function resolveMcpOrigin(req) {
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  const isValidHost = /^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:\d{1,5})?$/.test(rawHost);
+  if (rawHost && isValidHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+    const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+    const proto = rawProto === "http" || rawProto === "https" ? rawProto : req.protocol === "http" || req.protocol === "https" ? req.protocol : "https";
+    return normalizePublicIntegrationOrigin(`${proto}://${rawHost}`);
+  }
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (envUrl) return normalizePublicIntegrationOrigin(envUrl);
+  if (rawHost && isValidHost) {
+    return `http://${rawHost}`.replace(/\/+$/, "");
+  }
+  return "https://app.lidini.com";
+}
+function normalizeMcpScopes(rawScope) {
+  const requested = String(rawScope || "").split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  const allowed = requested.filter(
+    (s) => MCP_SUPPORTED_SCOPES.includes(s)
+  );
+  if (allowed.length === 0) {
+    return "mcp:read mcp:write";
+  }
+  return Array.from(new Set(allowed)).join(" ");
+}
+function deriveClientSecret(clientId) {
+  const mac = crypto17.createHmac("sha256", getMcpSigningSecret()).update(`mcp_client_secret:${clientId}`).digest("base64url");
+  return `${MCP_CLIENT_SECRET_PREFIX}${mac}`;
+}
+function registerMcpOAuthClient(input) {
+  const normalizedUris = [];
+  for (const rawUri of input.redirect_uris) {
+    const check = validateMcpRedirectUri(rawUri);
+    if (!check.ok || !check.normalized) {
+      return {
+        ok: false,
+        errorCode: "invalid_redirect_uri",
+        error: check.error || "redirect_uri inv\xE1lida."
+      };
+    }
+    normalizedUris.push(check.normalized);
+  }
+  const uniqueUris = Array.from(new Set(normalizedUris));
+  const grantTypes = input.grant_types?.length ? input.grant_types : ["authorization_code", "refresh_token"];
+  if (!grantTypes.includes("authorization_code")) {
+    return {
+      ok: false,
+      errorCode: "invalid_client_metadata",
+      error: "grant_types debe incluir authorization_code."
+    };
+  }
+  const responseTypes = input.response_types?.length ? input.response_types : ["code"];
+  if (!responseTypes.includes("code")) {
+    return {
+      ok: false,
+      errorCode: "invalid_client_metadata",
+      error: "response_types debe incluir code."
+    };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const authMethod = input.token_endpoint_auth_method || "none";
+  const clientName = (input.client_name || "Cliente MCP").trim().slice(0, 120);
+  const scope = normalizeMcpScopes(input.scope);
+  const payload = {
+    v: 1,
+    jti: crypto17.randomBytes(12).toString("base64url"),
+    name: clientName,
+    uris: uniqueUris,
+    authMethod,
+    scope,
+    iat: nowSec
+  };
+  const clientId = `${MCP_CLIENT_PREFIX}${signEnvelope("mcp_client", payload)}`;
+  const registration = {
+    client_id: clientId,
+    client_id_issued_at: nowSec,
+    client_name: clientName,
+    redirect_uris: uniqueUris,
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: authMethod,
+    scope
+  };
+  if (authMethod !== "none") {
+    registration.client_secret = deriveClientSecret(clientId);
+    registration.client_secret_expires_at = 0;
+  }
+  return { ok: true, registration };
+}
+function verifyRegisteredMcpClient(clientId, redirectUri) {
+  const payload = verifyEnvelope(
+    "mcp_client",
+    MCP_CLIENT_PREFIX,
+    clientId.trim()
+  );
+  if (!payload || payload.v !== 1 || !Array.isArray(payload.uris) || payload.uris.length === 0) {
+    return { ok: false, error: "client_id MCP inv\xE1lido o no reconocido." };
+  }
+  let redirectOrigin;
+  if (redirectUri !== void 0) {
+    const check = validateMcpRedirectUri(redirectUri);
+    if (!check.ok || !check.normalized) {
+      return { ok: false, error: check.error || "redirect_uri inv\xE1lida." };
+    }
+    const matched = payload.uris.includes(check.normalized);
+    if (!matched) {
+      return {
+        ok: false,
+        error: "redirect_uri no coincide con las URLs registradas para este cliente."
+      };
+    }
+    redirectOrigin = check.origin;
+  }
+  return {
+    ok: true,
+    client: {
+      ...payload,
+      clientId: clientId.trim(),
+      redirectOrigin
+    }
+  };
+}
+function parseClientBasicAuthHeader(req) {
+  const auth = String(req.headers.authorization || "").trim();
+  if (!auth.toLowerCase().startsWith("basic ")) return {};
+  try {
+    const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8");
+    const sep = decoded.indexOf(":");
+    if (sep === -1) return {};
+    return {
+      clientId: decodeURIComponent(decoded.slice(0, sep)),
+      clientSecret: decodeURIComponent(decoded.slice(sep + 1))
+    };
+  } catch {
+    return {};
+  }
+}
+function verifyMcpClientAuthentication(client, providedSecret) {
+  if (client.authMethod === "none") {
+    return !providedSecret;
+  }
+  if (!providedSecret) return false;
+  const expected = deriveClientSecret(client.clientId);
+  const a = Buffer.from(providedSecret, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && crypto17.timingSafeEqual(a, b);
+}
+function issueMcpAuthorizationCode(params) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const payload = {
+    v: 1,
+    jti: crypto17.randomBytes(16).toString("base64url"),
+    uid: params.userId,
+    sid: params.storeId,
+    cid: params.clientId,
+    ru: params.redirectUri,
+    cc: params.codeChallenge,
+    ccm: "S256",
+    sc: normalizeMcpScopes(params.scope),
+    ...params.resource ? { res: params.resource } : {},
+    iat: nowSec,
+    exp: nowSec + MCP_AUTH_CODE_TTL_SECONDS
+  };
+  const code = `${MCP_AUTH_CODE_PREFIX}${signEnvelope("mcp_code", payload)}`;
+  return { code, redirectTo: "" };
+}
+async function consumeAndVerifyMcpAuthorizationCode(params) {
+  const payload = verifyEnvelope(
+    "mcp_code",
+    MCP_AUTH_CODE_PREFIX,
+    params.code.trim()
+  );
+  if (!payload || payload.v !== 1) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "C\xF3digo de autorizaci\xF3n inv\xE1lido."
+    };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "El c\xF3digo de autorizaci\xF3n ha expirado."
+    };
+  }
+  if (payload.cid !== params.clientId.trim()) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "client_id no coincide con el c\xF3digo emitido."
+    };
+  }
+  const ruCheck = validateMcpRedirectUri(params.redirectUri);
+  if (!ruCheck.ok || ruCheck.normalized !== payload.ru) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "redirect_uri no coincide con la solicitud de autorizaci\xF3n."
+    };
+  }
+  if (payload.ccm !== "S256" || !verifyPkceS2562(params.codeVerifier.trim(), payload.cc)) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "Verificaci\xF3n PKCE (code_verifier) fallida."
+    };
+  }
+  const alreadyUsed = await consumedAuthCodesCache.get(payload.jti);
+  if (alreadyUsed) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "El c\xF3digo de autorizaci\xF3n ya fue utilizado."
+    };
+  }
+  await consumedAuthCodesCache.set(payload.jti, { usedAt: Date.now() });
+  return {
+    ok: true,
+    userId: payload.uid,
+    storeId: payload.sid,
+    clientId: payload.cid,
+    scope: payload.sc,
+    resource: payload.res
+  };
+}
+function issueMcpTokens(params) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const scope = normalizeMcpScopes(params.scope);
+  const familyId = params.familyId || crypto17.randomBytes(12).toString("base64url");
+  const accessPayload = {
+    v: 1,
+    typ: "access",
+    aud: "lidini-mcp",
+    jti: crypto17.randomBytes(16).toString("base64url"),
+    fam: familyId,
+    uid: params.userId,
+    sid: params.storeId,
+    cid: params.clientId,
+    sc: scope,
+    ...params.resource ? { res: params.resource } : {},
+    iat: nowSec,
+    exp: nowSec + MCP_ACCESS_TTL_SECONDS
+  };
+  const refreshPayload = {
+    v: 1,
+    typ: "refresh",
+    aud: "lidini-mcp",
+    jti: crypto17.randomBytes(16).toString("base64url"),
+    fam: familyId,
+    uid: params.userId,
+    sid: params.storeId,
+    cid: params.clientId,
+    sc: scope,
+    ...params.resource ? { res: params.resource } : {},
+    iat: nowSec,
+    exp: nowSec + MCP_REFRESH_TTL_SECONDS
+  };
+  const accessToken = `${MCP_ACCESS_TOKEN_PREFIX}${signEnvelope("mcp_at", accessPayload)}`;
+  const refreshToken = `${MCP_REFRESH_TOKEN_PREFIX}${signEnvelope("mcp_rt", refreshPayload)}`;
+  return {
+    access_token: accessToken,
+    token_type: "Bearer",
+    expires_in: MCP_ACCESS_TTL_SECONDS,
+    refresh_token: refreshToken,
+    scope
+  };
+}
+async function verifyMcpAccessToken(rawToken) {
+  const payload = verifyEnvelope(
+    "mcp_at",
+    MCP_ACCESS_TOKEN_PREFIX,
+    rawToken.trim()
+  );
+  if (!payload || payload.v !== 1 || payload.typ !== "access" || payload.aud !== "lidini-mcp") {
+    return { ok: false, error: "Token OAuth MCP inv\xE1lido." };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
+    return { ok: false, error: "Token OAuth MCP expirado." };
+  }
+  const [jtiRevoked, famRevoked] = await Promise.all([
+    revokedMcpTokensCache.get(payload.jti),
+    revokedMcpTokensCache.get(`fam:${payload.fam}`)
+  ]);
+  if (jtiRevoked || famRevoked) {
+    return { ok: false, error: "Token OAuth MCP revocado." };
+  }
+  return { ok: true, payload };
+}
+async function verifyAndRotateMcpRefreshToken(rawToken, expectedClientId) {
+  const payload = verifyEnvelope(
+    "mcp_rt",
+    MCP_REFRESH_TOKEN_PREFIX,
+    rawToken.trim()
+  );
+  if (!payload || payload.v !== 1 || payload.typ !== "refresh" || payload.aud !== "lidini-mcp") {
+    return { ok: false, errorCode: "invalid_grant", error: "refresh_token inv\xE1lido." };
+  }
+  const nowSec = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
+    return { ok: false, errorCode: "invalid_grant", error: "refresh_token expirado." };
+  }
+  if (expectedClientId && payload.cid !== expectedClientId.trim()) {
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "refresh_token no pertenece a este client_id."
+    };
+  }
+  const [jtiRevoked, famRevoked, alreadyRotated] = await Promise.all([
+    revokedMcpTokensCache.get(payload.jti),
+    revokedMcpTokensCache.get(`fam:${payload.fam}`),
+    revokedMcpTokensCache.get(`rot:${payload.jti}`)
+  ]);
+  if (alreadyRotated) {
+    if (payload.fam) {
+      await revokedMcpTokensCache.set(`fam:${payload.fam}`, { revokedAt: Date.now() });
+    }
+    return {
+      ok: false,
+      errorCode: "invalid_grant",
+      error: "refresh_token reutilizado; sesi\xF3n revocada por seguridad."
+    };
+  }
+  if (jtiRevoked || famRevoked) {
+    return { ok: false, errorCode: "invalid_grant", error: "refresh_token revocado." };
+  }
+  await revokedMcpTokensCache.set(`rot:${payload.jti}`, { revokedAt: Date.now() });
+  return { ok: true, payload };
+}
+async function revokeMcpToken(rawToken) {
+  const clean = rawToken.trim();
+  const accessPayload = verifyEnvelope(
+    "mcp_at",
+    MCP_ACCESS_TOKEN_PREFIX,
+    clean
+  );
+  if (accessPayload?.jti) {
+    await revokedMcpTokensCache.set(accessPayload.jti, { revokedAt: Date.now() });
+    return;
+  }
+  const refreshPayload = verifyEnvelope(
+    "mcp_rt",
+    MCP_REFRESH_TOKEN_PREFIX,
+    clean
+  );
+  if (refreshPayload?.jti) {
+    await revokedMcpTokensCache.set(refreshPayload.jti, { revokedAt: Date.now() });
+    if (refreshPayload.fam) {
+      await revokedMcpTokensCache.set(`fam:${refreshPayload.fam}`, { revokedAt: Date.now() });
+    }
+  }
+}
+
+// server/modules/mcp/mcpService.ts
+var MCP_PROTOCOL_VERSION = "2025-03-26";
+var SUPPORTED_MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+var secretLastUsedCache = /* @__PURE__ */ new Map();
+var MCP_TOOL_DEFINITIONS = [
+  {
+    name: "lidini_get_store_overview",
+    description: "Obtiene la configuraci\xF3n general de la tienda en Lidini: moneda, m\xE9todos de pago activos, zonas/tarifas de env\xEDo, dominios y datos p\xFAblicos del negocio.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_list_products_and_categories",
+    description: "Lista categor\xEDas, productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para dise\xF1ar el storefront con datos reales.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
+        category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
+        includeUnavailable: {
+          type: "boolean",
+          description: "Si es true incluye productos temporalmente no disponibles."
+        },
+        limit: {
+          type: "number",
+          description: "M\xE1ximo de productos a devolver (1 a 200, por defecto 100)."
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_get_or_create_publishable_key",
+    description: "Obtiene la llave p\xFAblica pk_live_ activa de la tienda o crea una autom\xE1ticamente, agregando los or\xEDgenes CORS permitidos (ej. http://localhost:3000, https://mitienda.com).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Nombre descriptivo si se crea una nueva llave." },
+        allowedOrigins: {
+          type: "array",
+          items: { type: "string", description: "Origen permitido https://... o http://localhost:puerto" },
+          description: "Or\xEDgenes CORS a habilitar (https://... o http://localhost:puerto). Se agregan sin borrar or\xEDgenes existentes."
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_get_api_contracts",
+    description: "Devuelve el contrato actualizado de endpoints /api/storefront/v1/*, reglas de seguridad, el SKILL.md completo y el mini-SDK TypeScript (lib/lidiniClient.ts).",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_list_orders",
+    description: "Lista y busca pedidos recientes de la tienda (por n\xFAmero #123, nombre o tel\xE9fono del cliente, estado, etapa o solo pedidos de hoy).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        search: { type: "string", description: "N\xFAmero (#123), nombre o tel\xE9fono del cliente." },
+        status: {
+          type: "string",
+          enum: ["Pendiente", "Confirmado", "Cobrado", "Enviado", "Entregado", "Cancelado", "Rechazado"],
+          description: "Estado legado del pedido."
+        },
+        workflowStage: {
+          type: "string",
+          enum: [
+            "en_validacion",
+            "en_preparacion",
+            "listo_para_envio",
+            "enviado",
+            "entregado",
+            "finalizado",
+            "rechazado",
+            "cancelado"
+          ],
+          description: "Etapa normalizada del flujo comercial."
+        },
+        onlyToday: { type: "boolean", description: "Si es true devuelve solo los pedidos de hoy." },
+        limit: { type: "number", description: "M\xE1ximo de pedidos a devolver (1 a 100, default 25)." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_update_order_status",
+    description: "Actualiza el estado o etapa de flujo de un pedido de la tienda (por ID o n\xFAmero #123) y registra la auditor\xEDa en el historial.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        orderIdOrNumber: { type: "string", description: 'ID o n\xFAmero del pedido (ej. "177501" o "#177501").' },
+        status: {
+          type: "string",
+          enum: ["Pendiente", "Confirmado", "Cobrado", "Enviado", "Entregado", "Cancelado", "Rechazado"],
+          description: "Nuevo estado del pedido."
+        },
+        workflowStage: {
+          type: "string",
+          enum: [
+            "en_validacion",
+            "en_preparacion",
+            "listo_para_envio",
+            "enviado",
+            "entregado",
+            "finalizado",
+            "rechazado",
+            "cancelado"
+          ],
+          description: "Nueva etapa normalizada opcional."
+        },
+        reason: { type: "string", description: "Motivo en caso de cancelaci\xF3n o rechazo." },
+        comment: { type: "string", description: "Comentario adicional para el historial." }
+      },
+      required: ["orderIdOrNumber"],
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_update_product",
+    description: "Actualiza stock, disponibilidad o precio de un producto de la tienda (por productId o productName) registrando movimientos e historial.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        productId: { type: "string", description: "ID del producto." },
+        productName: { type: "string", description: "Nombre del producto si no se tiene el ID." },
+        stockQuantity: { type: "number", description: "Nuevo stock disponible (entero >= 0)." },
+        isAvailable: { type: "boolean", description: "true para activar o false para desactivar el producto." },
+        price: { type: "number", description: "Nuevo precio unitario (>= 0)." },
+        previousPrice: { type: "number", description: "Precio anterior opcional para mostrar descuento." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lidini_get_sales_summary",
+    description: "Obtiene m\xE9tricas operativas de la tienda: ventas totales, cantidad de pedidos, ticket promedio, visitas, conversi\xF3n, desglose por canal, clientes registrados y productos m\xE1s vendidos.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        period: {
+          type: "string",
+          enum: ["today", "7d", "30d", "month", "all"],
+          description: "Periodo del reporte (default: today)."
+        },
+        days: { type: "number", description: "N\xFAmero exacto de d\xEDas hacia atr\xE1s (1 a 365)." },
+        includeTopProducts: {
+          type: "boolean",
+          description: "Si es true incluye el top 10 de productos m\xE1s vendidos (default: true)."
+        }
+      },
+      additionalProperties: false
+    }
+  }
+];
+var MUTATING_MCP_TOOLS = /* @__PURE__ */ new Set([
+  "lidini_get_or_create_publishable_key",
+  "lidini_update_order_status",
+  "lidini_update_product"
+]);
+function extractSecretKeyCandidate(req) {
+  const headerKey = String(req.headers["x-lidini-secret-key"] || req.headers["x-lidini-key"] || "").trim();
+  if (headerKey) return headerKey;
+  const auth = String(req.headers.authorization || "").trim();
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  return "";
+}
+async function authenticateMcpRequest(deps, req, res) {
+  const { prisma: prisma2 } = deps;
+  const candidate = extractSecretKeyCandidate(req);
+  if (candidate.startsWith("pk_live_")) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Las llaves p\xFAblicas (pk_live_) no pueden usarse para conectar al servidor MCP. Usa OAuth 2.1 o una llave secreta (sk_live_)."
+    };
+  }
+  if (candidate && verifyCustomerJwt(candidate)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Los tokens de comprador no tienen acceso al servidor MCP."
+    };
+  }
+  if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
+    const tokenCheck = await verifyMcpAccessToken(candidate);
+    if (!tokenCheck.ok) {
+      return { ok: false, status: 401, error: tokenCheck.error };
+    }
+    const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma2, {
+      userId: tokenCheck.payload.uid,
+      storeId: tokenCheck.payload.sid
+    });
+    if (!accessCheck.ok) {
+      return { ok: false, status: accessCheck.status, error: accessCheck.error };
+    }
+    return {
+      ok: true,
+      authMode: "oauth_token",
+      scope: tokenCheck.payload.sc,
+      store: accessCheck.store
+    };
+  }
+  if (candidate.startsWith("sk_live_") || candidate.startsWith("ldn_live_")) {
+    const keyHash = crypto18.createHash("sha256").update(candidate).digest("hex");
+    const keyRecord = await findSecretApiKeyInRepo(prisma2, keyHash);
+    if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
+      return { ok: false, status: 401, error: "Llave secreta inv\xE1lida o revocada." };
+    }
+    if (keyRecord.store.isDisabled) {
+      return { ok: false, status: 403, error: "La tienda asociada se encuentra suspendida." };
+    }
+    const nowMs = Date.now();
+    const prev = secretLastUsedCache.get(keyRecord.id) || 0;
+    if (nowMs - prev > 6e4) {
+      secretLastUsedCache.set(keyRecord.id, nowMs);
+      void touchSecretApiKeyLastUsedInRepo(prisma2, keyRecord.id);
+    }
+    return {
+      ok: true,
+      authMode: "secret_key",
+      scope: "mcp:read mcp:write",
+      store: {
+        id: keyRecord.store.id,
+        username: keyRecord.store.username,
+        businessName: keyRecord.store.businessName,
+        currency: keyRecord.store.currency,
+        country: keyRecord.store.country,
+        moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
+      }
+    };
+  }
+  if (deps.getVerifiedAuth && deps.isStoreManagerOrAdmin) {
+    const auth = await deps.getVerifiedAuth(req, res);
+    if (auth?.authenticated && auth.user) {
+      const storeKey = String(
+        req.headers["x-lidini-store"] || req.query.store || ""
+      ).trim().toLowerCase();
+      if (!storeKey) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Indica tu tienda con el header x-lidini-store o autent\xEDcate con tu llave sk_live_."
+        };
+      }
+      const summary = await getCachedStoreSummary(prisma2, storeKey);
+      if (!summary) {
+        return { ok: false, status: 404, error: "Tienda no encontrada." };
+      }
+      if (!deps.isStoreManagerOrAdmin(auth, summary.userId, summary.id)) {
+        return { ok: false, status: 403, error: "No tienes permisos para administrar esta tienda." };
+      }
+      if (!auth.isAdmin && deps.isStoreAdminSuspended?.(summary)) {
+        return { ok: false, status: 403, error: "La tienda se encuentra suspendida." };
+      }
+      const overview = await getStoreOverviewForMcpInRepo(prisma2, summary.id);
+      if (!overview) {
+        return { ok: false, status: 404, error: "Tienda no encontrada." };
+      }
+      return {
+        ok: true,
+        authMode: "merchant_session",
+        store: {
+          id: overview.id,
+          username: overview.username,
+          businessName: overview.businessName,
+          currency: overview.currency,
+          country: overview.country,
+          moduleMayoristas: Boolean(overview.moduleMayoristas)
+        }
+      };
+    }
+  }
+  return {
+    ok: false,
+    status: 401,
+    error: "Autenticaci\xF3n requerida. Usa OAuth 2.1 o env\xEDa Authorization: Bearer sk_live_... (o header x-lidini-secret-key)."
+  };
+}
+function resolveBaseUrlForMcp(req) {
+  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (rawHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+    return normalizePublicIntegrationOrigin(`${proto}://${rawHost}`);
+  }
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
+  if (envUrl) return normalizePublicIntegrationOrigin(envUrl);
+  if (rawHost) return `${proto}://${rawHost}`;
+  return "https://app.lidini.com";
+}
+async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
+  if (toolName === "lidini_get_store_overview") {
+    const parsed = mcpGetStoreOverviewInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const overview = await getStoreOverviewForMcpInRepo(prisma2, store.id);
+    if (!overview) {
+      return { ok: false, code: -32004, message: "Tienda no encontrada." };
+    }
+    const serialized = {
+      ...overview,
+      minOrderGeneral: Number(overview.minOrderGeneral || 0)
+    };
+    return {
+      ok: true,
+      data: serialized,
+      summaryText: JSON.stringify(serialized, null, 2)
+    };
+  }
+  if (toolName === "lidini_list_products_and_categories") {
+    const parsed = mcpListProductsInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const raw = await listProductsAndCategoriesForMcpInRepo(prisma2, store.id, parsed.data);
+    const data = {
+      currency: store.currency,
+      moduleMayoristas: store.moduleMayoristas,
+      categories: raw.categories,
+      products: raw.products.map((p) => ({
+        ...p,
+        price: Number(p.price),
+        previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+        categoryName: p.category?.name || "General",
+        variants: (p.variants || []).map((v) => ({
+          ...v,
+          options: (v.options || []).map((o) => ({
+            id: o.id,
+            name: o.name,
+            priceDelta: Number(o.price),
+            hasStock: o.hasStock,
+            stockQuantity: o.stockQuantity,
+            manageStock: o.manageStock
+          }))
+        })),
+        wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+          ...t,
+          unitPrice: Number(t.unitPrice)
+        }))
+      }))
+    };
+    return {
+      ok: true,
+      data,
+      summaryText: JSON.stringify(data, null, 2)
+    };
+  }
+  if (toolName === "lidini_get_or_create_publishable_key") {
+    const parsed = mcpGetOrCreatePublishableKeyInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const rawOrigins = parsed.data.allowedOrigins || [];
+    const normalizedOrigins = [];
+    const rejectedOrigins = [];
+    for (const orig of rawOrigins) {
+      const clean = normalizeAllowedOriginUrl(orig);
+      if (clean) normalizedOrigins.push(clean);
+      else rejectedOrigins.push(orig);
+    }
+    const res = await getOrCreatePublishableKeyInRepo(prisma2, store.id, {
+      name: parsed.data.name,
+      normalizedOrigins: Array.from(new Set(normalizedOrigins))
+    });
+    if (res.mutated) {
+      invalidateStoreLookupCache(store.id);
+      invalidateStoreLookupCache(store.username);
+      publishStoreInvalidate(store.id, ["workspace", "settings", "core"]);
+    }
+    const payload = {
+      created: res.created,
+      key: res.key,
+      rejectedOrigins,
+      envSnippet: {
+        VITE_LIDINI_API_URL: baseUrl,
+        VITE_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
+        NEXT_PUBLIC_LIDINI_API_URL: baseUrl,
+        NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey
+      }
+    };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2)
+    };
+  }
+  if (toolName === "lidini_get_api_contracts") {
+    const parsed = mcpGetApiContractsInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: "Argumentos inv\xE1lidos." };
+    }
+    const keyRes = await prisma2.storeApiKey.findFirst({
+      where: { storeId: store.id, keyType: "publishable", active: true },
+      orderBy: { createdAt: "asc" },
+      select: { publicKey: true, allowedOrigins: true }
+    });
+    const pk = keyRes?.publicKey || null;
+    const contracts = {
+      baseUrl,
+      storefrontApiBase: `${baseUrl}/api/storefront/v1`,
+      oauthAuthorizeUrl: `${baseUrl}/oauth/authorize`,
+      publishableKey: pk,
+      allowedOrigins: keyRes?.allowedOrigins || [],
+      requiredHeaders: {
+        "x-lidini-key": pk || "pk_live_...",
+        Authorization: "Bearer <customerJwt> (solo en rutas autenticadas del comprador)"
+      },
+      securityRules: [
+        "Nunca exponer sk_live_ ni credenciales de administrador en c\xF3digo navegador.",
+        "Todos los totales y descuentos en POST /api/storefront/v1/orders los calcula el servidor desde PostgreSQL.",
+        "Los pedidos del comprador deben consultarse \xFAnicamente mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT."
+      ],
+      endpoints: [
+        { method: "GET", path: "/api/storefront/v1/store", auth: "pk_live_" },
+        { method: "GET", path: "/api/storefront/v1/products", auth: "pk_live_", query: ["category", "search", "featured"] },
+        { method: "GET", path: "/api/storefront/v1/products/:id", auth: "pk_live_" },
+        { method: "POST", path: "/api/storefront/v1/auth/login", auth: "pk_live_", body: { phone: "string", password: "string" } },
+        { method: "POST", path: "/api/storefront/v1/auth/register/send-otp", auth: "pk_live_", body: { fullName: "string", phone: "string", password: "string (min 8)" } },
+        { method: "POST", path: "/api/storefront/v1/auth/register/verify", auth: "pk_live_", body: { phone: "string", code: "5 digits" } },
+        { method: "POST", path: "/api/storefront/v1/auth/password-reset/send-otp", auth: "pk_live_", body: { phone: "string" } },
+        { method: "POST", path: "/api/storefront/v1/auth/password-reset/verify", auth: "pk_live_", body: { phone: "string", code: "5 digits", newPassword: "string (min 8)" } },
+        { method: "POST", path: "/api/storefront/v1/auth/refresh", auth: "pk_live_", body: { refreshToken: "string" } },
+        { method: "POST", path: "/api/storefront/v1/auth/logout", auth: "pk_live_", body: { refreshToken: "string?" } },
+        { method: "POST", path: "/api/storefront/v1/oauth/token", auth: "PKCE", body: { grant_type: "authorization_code", code: "string", code_verifier: "string", client_id: "pk_live_...", redirect_uri: "url" } },
+        { method: "GET", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "PATCH", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "GET", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "POST", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "PATCH", path: "/api/storefront/v1/me/addresses/:id", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "DELETE", path: "/api/storefront/v1/me/addresses/:id", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "GET", path: "/api/storefront/v1/my-orders", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "GET", path: "/api/storefront/v1/my-orders/:orderId", auth: "pk_live_ + Bearer customerJwt" },
+        { method: "POST", path: "/api/storefront/v1/checkout/preview", auth: "pk_live_ (+ Bearer customerJwt opcional)" },
+        { method: "POST", path: "/api/storefront/v1/orders", auth: "pk_live_ (+ Bearer customerJwt opcional)" },
+        { method: "GET", path: "/api/store/:slug", auth: "p\xFAblico (resumen tienda por slug)" },
+        { method: "GET", path: "/api/public/store-by-host?host=...", auth: "p\xFAblico (custom domain)" },
+        { method: "GET", path: "/api/orders/track/:orderId", auth: "p\xFAblico (seguimiento de pedido)" }
+      ],
+      sdkSource: buildStorefrontSdkSource(baseUrl),
+      skillMarkdown: buildStorefrontSkillMarkdown({
+        baseUrl,
+        storeSlug: store.username,
+        storeName: store.businessName,
+        currency: store.currency,
+        publishableKey: pk,
+        includeSdk: false
+      })
+    };
+    return {
+      ok: true,
+      data: contracts,
+      summaryText: JSON.stringify(contracts, null, 2)
+    };
+  }
+  if (toolName === "lidini_list_orders") {
+    const parsed = mcpListOrdersInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const orders = await listStoreOrdersForAgent(prisma2, store.id, {
+      search: parsed.data.search,
+      status: parsed.data.status,
+      workflowStage: parsed.data.workflowStage,
+      onlyToday: Boolean(parsed.data.onlyToday),
+      limit: parsed.data.limit
+    });
+    const payload = { count: orders.length, orders };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2)
+    };
+  }
+  if (toolName === "lidini_update_order_status") {
+    const parsed = mcpUpdateOrderStatusInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const res = await updateOrderStatusForAgent(
+      { prisma: prisma2 },
+      {
+        storeId: store.id,
+        orderIdentifier: parsed.data.orderIdOrNumber,
+        status: parsed.data.status,
+        workflowStage: parsed.data.workflowStage,
+        rejectionReason: parsed.data.reason,
+        rejectionComment: parsed.data.comment,
+        actorLabel: "MCP (IA)"
+      }
+    );
+    if (!res.ok) {
+      return {
+        ok: false,
+        code: res.httpStatus === 404 ? -32004 : -32602,
+        message: res.error
+      };
+    }
+    bumpStoreEtagVersion(`orders:${store.id}`);
+    const payload = { updated: true, order: res.order };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2)
+    };
+  }
+  if (toolName === "lidini_update_product") {
+    const parsed = mcpUpdateProductInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const res = await updateProductCatalogAttributes(
+      { prisma: prisma2, invalidateStoreLookupCache },
+      {
+        storeId: store.id,
+        productId: parsed.data.productId,
+        productName: parsed.data.productName,
+        stockQuantity: parsed.data.stockQuantity,
+        isAvailable: parsed.data.isAvailable,
+        price: parsed.data.price,
+        previousPrice: parsed.data.previousPrice,
+        actorLabel: "MCP (IA)"
+      }
+    );
+    if (!res) {
+      return { ok: false, code: -32004, message: "No se encontr\xF3 ning\xFAn producto coincidente en la tienda." };
+    }
+    return {
+      ok: true,
+      data: res,
+      summaryText: JSON.stringify(res, null, 2)
+    };
+  }
+  if (toolName === "lidini_get_sales_summary") {
+    const parsed = mcpGetSalesSummaryInputSchema.safeParse(rawArgs || {});
+    if (!parsed.success) {
+      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
+    }
+    const period = parsed.data.period || "today";
+    const includeTop = parsed.data.includeTopProducts !== false;
+    const topDays = parsed.data.days || (period === "today" ? 1 : period === "7d" ? 7 : 30);
+    const [salesReport, topProductsReport, storeCustomersCount] = await Promise.all([
+      getStoreSalesAndVisitsReport(prisma2, store.id, {
+        period,
+        days: parsed.data.days
+      }),
+      includeTop ? getTopSellingProductsReport(prisma2, store.id, { days: topDays, limit: 10 }) : Promise.resolve(null),
+      prisma2.storeCustomer.count({ where: { storeId: store.id } }).catch(() => 0)
+    ]);
+    if (!salesReport) {
+      return { ok: false, code: -32004, message: "Tienda no encontrada." };
+    }
+    const payload = {
+      ...salesReport,
+      totalStoreCustomers: storeCustomersCount,
+      ...topProductsReport ? { topProducts: topProductsReport.topProducts } : {}
+    };
+    return {
+      ok: true,
+      data: payload,
+      summaryText: JSON.stringify(payload, null, 2)
+    };
+  }
+  return { ok: false, code: -32601, message: `Herramienta MCP desconocida: ${toolName}` };
+}
+async function handleMcpJsonRpc(prisma2, store, rpc, req, authScope) {
+  const id = rpc.id ?? null;
+  const method = rpc.method;
+  if (method === "notifications/initialized" || method.startsWith("notifications/")) {
+    return { status: 202 };
+  }
+  if (method === "initialize") {
+    const requestedVersion = String(rpc.params?.protocolVersion || "").trim();
+    const protocolVersion = SUPPORTED_MCP_PROTOCOL_VERSIONS.includes(requestedVersion) ? requestedVersion : MCP_PROTOCOL_VERSION;
+    return {
+      status: 200,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion,
+          capabilities: {
+            tools: { listChanged: false }
+          },
+          serverInfo: {
+            name: "lidini-mcp-server",
+            version: "1.0.0"
+          },
+          instructions: "Usa las herramientas de lectura (lidini_get_store_overview, lidini_list_products_and_categories, lidini_get_api_contracts, lidini_list_orders, lidini_get_sales_summary) y operaci\xF3n (lidini_get_or_create_publishable_key, lidini_update_order_status, lidini_update_product) para construir storefronts headless y administrar la tienda conectada a Lidini."
+        }
+      }
+    };
+  }
+  if (method === "ping") {
+    return {
+      status: 200,
+      body: { jsonrpc: "2.0", id, result: {} }
+    };
+  }
+  if (method === "tools/list") {
+    return {
+      status: 200,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: MCP_TOOL_DEFINITIONS
+        }
+      }
+    };
+  }
+  if (method === "tools/call") {
+    const toolName = String(rpc.params?.name || "").trim();
+    const args = rpc.params?.arguments && typeof rpc.params.arguments === "object" ? rpc.params.arguments : {};
+    if (!toolName) {
+      return {
+        status: 200,
+        body: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Falta params.name en tools/call." }
+        }
+      };
+    }
+    if (MUTATING_MCP_TOOLS.has(toolName) && authScope) {
+      const scopes = authScope.split(/\s+/).filter(Boolean);
+      if (!scopes.includes("mcp:write")) {
+        return {
+          status: 200,
+          body: {
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32003,
+              message: "Esta herramienta requiere el permiso mcp:write."
+            }
+          }
+        };
+      }
+    }
+    const baseUrl = resolveBaseUrlForMcp(req);
+    const exec = await executeMcpTool(prisma2, store, toolName, args, baseUrl);
+    if (!exec.ok) {
+      return {
+        status: 200,
+        body: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: exec.code, message: exec.message }
+        }
+      };
+    }
+    return {
+      status: 200,
+      body: {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: exec.summaryText }],
+          structuredContent: exec.data,
+          isError: false
+        }
+      }
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32601, message: `M\xE9todo MCP no soportado: ${method}` }
+    }
+  };
+}
+
+// server/modules/mcp/mcpRouter.ts
+var mcpOAuthRegisterRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 20
+});
+var mcpOAuthTokenRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 6e4,
+  maxHits: 60
+});
+function getClientIp2(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket?.remoteAddress || "unknown";
+}
+function setDiscoveryCorsHeaders(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Accept, MCP-Protocol-Version, Mcp-Session-Id"
+  );
+  res.setHeader("Access-Control-Max-Age", "600");
+}
+function setMcpEndpointCorsHeaders(req, res) {
+  const origin = req.headers.origin;
+  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  if (origin) {
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version, x-lidini-secret-key, x-lidini-key, x-lidini-store"
+  );
+  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
+}
+function setWwwAuthenticateHeader(req, res) {
+  const origin = resolveMcpOrigin(req);
+  res.setHeader(
+    "WWW-Authenticate",
+    `Bearer realm="lidini-mcp", resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp", scope="${MCP_SUPPORTED_SCOPES.join(" ")}"`
+  );
+}
+function isSameOriginConsentRequest(req) {
+  const origin = String(req.headers.origin || "").trim();
+  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (origin) {
+    if (!host) return false;
+    try {
+      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+    return true;
+  }
+  const hasCsrfHeader = String(req.headers["x-requested-with"] || "").toLowerCase() === "xmlhttprequest";
+  return hasCsrfHeader;
+}
+function createMcpRouter(deps) {
+  const router = express18.Router();
+  const protectedResourcePaths = [
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/api/mcp"
+  ];
+  router.options(protectedResourcePaths, (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.get(protectedResourcePaths, (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    const origin = resolveMcpOrigin(req);
+    return res.json({
+      resource: `${origin}/api/mcp`,
+      authorization_servers: [origin],
+      scopes_supported: [...MCP_SUPPORTED_SCOPES],
+      bearer_methods_supported: ["header"],
+      resource_name: "Lidini MCP Server"
+    });
+  });
+  const authServerMetadataPaths = [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-authorization-server/api/mcp",
+    "/.well-known/openid-configuration"
+  ];
+  router.options(authServerMetadataPaths, (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.get(authServerMetadataPaths, (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    const origin = resolveMcpOrigin(req);
+    return res.json({
+      issuer: origin,
+      authorization_endpoint: `${origin}/mcp/oauth/authorize`,
+      token_endpoint: `${origin}/api/mcp/oauth/token`,
+      registration_endpoint: `${origin}/api/mcp/oauth/register`,
+      revocation_endpoint: `${origin}/api/mcp/oauth/revoke`,
+      scopes_supported: [...MCP_SUPPORTED_SCOPES],
+      response_types_supported: ["code"],
+      response_modes_supported: ["query"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+      code_challenge_methods_supported: ["S256"],
+      service_documentation: `${origin}/api/mcp`
+    });
+  });
+  router.options("/api/mcp/oauth/register", (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.post("/api/mcp/oauth/register", (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    const rl = mcpOAuthRegisterRateLimiter.check(`mcp-dcr:${getClientIp2(req)}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({
+        error: "too_many_requests",
+        error_description: "Demasiados registros de clientes MCP. Intenta nuevamente en un minuto."
+      });
+    }
+    const parsed = mcpOAuthRegisterSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "invalid_client_metadata",
+        error_description: parsed.error.issues[0]?.message || "Metadatos de cliente inv\xE1lidos."
+      });
+    }
+    const registered = registerMcpOAuthClient(parsed.data);
+    if (!registered.ok) {
+      return res.status(400).json({
+        error: registered.errorCode,
+        error_description: registered.error
+      });
+    }
+    return res.status(201).json(registered.registration);
+  });
+  router.get("/api/mcp/oauth/authorize/context", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const parsed = mcpOAuthAuthorizeQuerySchema.safeParse({
+        client_id: req.query.client_id,
+        redirect_uri: req.query.redirect_uri,
+        response_type: req.query.response_type || "code",
+        code_challenge: req.query.code_challenge,
+        code_challenge_method: req.query.code_challenge_method || "S256",
+        state: typeof req.query.state === "string" ? req.query.state : void 0,
+        scope: typeof req.query.scope === "string" ? req.query.scope : void 0,
+        resource: typeof req.query.resource === "string" ? req.query.resource : void 0
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth PKCE inv\xE1lidos."
+        });
+      }
+      const clientCheck = verifyRegisteredMcpClient(
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(400).json({ success: false, error: clientCheck.error });
+      }
+      const clientSummary = {
+        clientId: clientCheck.client.clientId,
+        clientName: clientCheck.client.name,
+        redirectOrigin: clientCheck.client.redirectOrigin || "",
+        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope)
+      };
+      if (!deps.getVerifiedAuth) {
+        return res.status(503).json({
+          success: false,
+          error: "Servicio de autenticaci\xF3n no disponible."
+        });
+      }
+      const auth = await deps.getVerifiedAuth(req, res);
+      if (!auth?.authenticated || !auth.user) {
+        return res.json({
+          success: true,
+          authenticated: false,
+          client: clientSummary,
+          stores: []
+        });
+      }
+      const cleanEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
+      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
+        userId: auth.user.id,
+        dbUserId: auth.dbUser?.id || null,
+        cleanEmail,
+        isAdmin: Boolean(auth.isAdmin)
+      });
+      return res.json({
+        success: true,
+        authenticated: true,
+        user: {
+          email: cleanEmail,
+          fullName: String(auth.dbUser?.fullName || "").trim() || cleanEmail
+        },
+        client: clientSummary,
+        stores
+      });
+    } catch (err) {
+      console.error("Error en GET /api/mcp/oauth/authorize/context:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Error al verificar la solicitud de autorizaci\xF3n MCP."
+      });
+    }
+  });
+  router.post("/api/mcp/oauth/authorize/decision", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      if (!isSameOriginConsentRequest(req)) {
+        return res.status(403).json({
+          success: false,
+          error: "Solicitud de autorizaci\xF3n rechazada por pol\xEDtica de origen."
+        });
+      }
+      if (!deps.getVerifiedAuth) {
+        return res.status(503).json({
+          success: false,
+          error: "Servicio de autenticaci\xF3n no disponible."
+        });
+      }
+      const auth = await deps.getVerifiedAuth(req, res);
+      if (!auth?.authenticated || !auth.user) {
+        return res.status(401).json({
+          success: false,
+          error: "Inicia sesi\xF3n en Lidini para autorizar este conector."
+        });
+      }
+      const parsed = mcpOAuthDecisionSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos de autorizaci\xF3n inv\xE1lidos."
+        });
+      }
+      const clientCheck = verifyRegisteredMcpClient(
+        parsed.data.client_id,
+        parsed.data.redirect_uri
+      );
+      if (!clientCheck.ok) {
+        return res.status(400).json({ success: false, error: clientCheck.error });
+      }
+      const target = new URL(parsed.data.redirect_uri);
+      if (parsed.data.action === "deny") {
+        target.searchParams.set("error", "access_denied");
+        target.searchParams.set("error_description", "El usuario deneg\xF3 el acceso.");
+        if (parsed.data.state) {
+          target.searchParams.set("state", parsed.data.state);
+        }
+        return res.json({ success: true, redirectTo: target.toString() });
+      }
+      const cleanEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
+      const stores = await listManageableStoresForUserInRepo(deps.prisma, {
+        userId: auth.user.id,
+        dbUserId: auth.dbUser?.id || null,
+        cleanEmail,
+        isAdmin: Boolean(auth.isAdmin)
+      });
+      if (stores.length === 0) {
+        return res.status(403).json({
+          success: false,
+          error: "No tienes ninguna tienda activa donde seas propietario o administrador."
+        });
+      }
+      const chosenStore = parsed.data.storeId ? stores.find((s) => s.id === parsed.data.storeId) : stores.length === 1 ? stores[0] : void 0;
+      if (!chosenStore) {
+        return res.status(403).json({
+          success: false,
+          error: "Selecciona una tienda v\xE1lida sobre la que tengas permisos de administraci\xF3n."
+        });
+      }
+      const ownerOrDbUserId = String(auth.dbUser?.id || auth.user.id);
+      const issued = issueMcpAuthorizationCode({
+        userId: ownerOrDbUserId,
+        storeId: chosenStore.id,
+        clientId: clientCheck.client.clientId,
+        redirectUri: parsed.data.redirect_uri,
+        codeChallenge: parsed.data.code_challenge,
+        scope: normalizeMcpScopes(parsed.data.scope || clientCheck.client.scope),
+        resource: parsed.data.resource
+      });
+      target.searchParams.set("code", issued.code);
+      if (parsed.data.state) {
+        target.searchParams.set("state", parsed.data.state);
+      }
+      return res.json({
+        success: true,
+        redirectTo: target.toString(),
+        store: chosenStore
+      });
+    } catch (err) {
+      console.error("Error en POST /api/mcp/oauth/authorize/decision:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Error al procesar la autorizaci\xF3n MCP."
+      });
+    }
+  });
+  router.options(["/api/mcp/oauth/token", "/api/mcp/oauth/revoke"], (_req, res) => {
+    setDiscoveryCorsHeaders(res);
+    return res.status(204).end();
+  });
+  router.post("/api/mcp/oauth/token", async (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Pragma", "no-cache");
+    const rl = mcpOAuthTokenRateLimiter.check(`mcp-token:${getClientIp2(req)}`);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
+      return res.status(429).json({
+        error: "too_many_requests",
+        error_description: "Demasiadas solicitudes de token. Intenta en un minuto."
+      });
+    }
+    try {
+      const basicAuth = parseClientBasicAuthHeader(req);
+      const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+      if (basicAuth.clientId && typeof rawBody.client_id === "string" && rawBody.client_id.trim() && basicAuth.clientId !== rawBody.client_id.trim()) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "client_id en Authorization Basic no coincide con el cuerpo."
+        });
+      }
+      const parsed = mcpOAuthTokenSchema.safeParse({
+        ...rawBody,
+        client_id: rawBody.client_id || basicAuth.clientId,
+        client_secret: rawBody.client_secret || basicAuth.clientSecret
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: parsed.error.issues[0]?.message || "Par\xE1metros de token OAuth inv\xE1lidos."
+        });
+      }
+      const data = parsed.data;
+      if (!data.client_id) {
+        return res.status(400).json({
+          error: "invalid_client",
+          error_description: "Falta client_id."
+        });
+      }
+      const clientCheck = verifyRegisteredMcpClient(data.client_id);
+      if (!clientCheck.ok) {
+        return res.status(401).json({
+          error: "invalid_client",
+          error_description: clientCheck.error
+        });
+      }
+      if (!verifyMcpClientAuthentication(clientCheck.client, data.client_secret)) {
+        return res.status(401).json({
+          error: "invalid_client",
+          error_description: "Autenticaci\xF3n de cliente inv\xE1lida."
+        });
+      }
+      if (data.grant_type === "authorization_code") {
+        if (!data.code || !data.code_verifier || !data.redirect_uri) {
+          return res.status(400).json({
+            error: "invalid_request",
+            error_description: "authorization_code requiere code, code_verifier y redirect_uri."
+          });
+        }
+        const codeCheck = await consumeAndVerifyMcpAuthorizationCode({
+          code: data.code,
+          clientId: clientCheck.client.clientId,
+          redirectUri: data.redirect_uri,
+          codeVerifier: data.code_verifier
+        });
+        if (!codeCheck.ok) {
+          return res.status(400).json({
+            error: codeCheck.errorCode,
+            error_description: codeCheck.error
+          });
+        }
+        const accessCheck2 = await verifyUserStoreAccessForMcpTokenInRepo(deps.prisma, {
+          userId: codeCheck.userId,
+          storeId: codeCheck.storeId
+        });
+        if (!accessCheck2.ok) {
+          return res.status(403).json({
+            error: "access_denied",
+            error_description: accessCheck2.error
+          });
+        }
+        const tokens2 = issueMcpTokens({
+          userId: codeCheck.userId,
+          storeId: codeCheck.storeId,
+          clientId: codeCheck.clientId,
+          scope: codeCheck.scope,
+          resource: data.resource || codeCheck.resource
+        });
+        return res.status(200).json(tokens2);
+      }
+      if (!data.refresh_token) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "Falta refresh_token."
+        });
+      }
+      const rtCheck = await verifyAndRotateMcpRefreshToken(
+        data.refresh_token,
+        clientCheck.client.clientId
+      );
+      if (!rtCheck.ok) {
+        return res.status(400).json({
+          error: rtCheck.errorCode,
+          error_description: rtCheck.error
+        });
+      }
+      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(deps.prisma, {
+        userId: rtCheck.payload.uid,
+        storeId: rtCheck.payload.sid
+      });
+      if (!accessCheck.ok) {
+        return res.status(403).json({
+          error: "access_denied",
+          error_description: accessCheck.error
+        });
+      }
+      const tokens = issueMcpTokens({
+        userId: rtCheck.payload.uid,
+        storeId: rtCheck.payload.sid,
+        clientId: rtCheck.payload.cid,
+        scope: rtCheck.payload.sc,
+        resource: data.resource || rtCheck.payload.res,
+        familyId: rtCheck.payload.fam
+      });
+      return res.status(200).json(tokens);
+    } catch (err) {
+      console.error("Error en POST /api/mcp/oauth/token:", err);
+      return res.status(500).json({
+        error: "server_error",
+        error_description: "Error interno emitiendo tokens OAuth MCP."
+      });
+    }
+  });
+  router.post("/api/mcp/oauth/revoke", async (req, res) => {
+    setDiscoveryCorsHeaders(res);
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const parsed = mcpOAuthRevokeSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: "invalid_request",
+          error_description: "Par\xE1metros de revocaci\xF3n inv\xE1lidos."
+        });
+      }
+      await revokeMcpToken(parsed.data.token);
+      return res.status(200).json({ success: true });
+    } catch {
+      return res.status(200).json({ success: true });
+    }
+  });
+  router.options("/api/mcp", (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    return res.status(204).end();
+  });
+  router.get("/api/mcp", async (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    res.setHeader("Cache-Control", "no-store");
+    const accept = String(req.headers.accept || "").toLowerCase();
+    const hasAuthHeader = Boolean(
+      req.headers.authorization || req.headers["x-lidini-secret-key"] || req.headers["x-lidini-key"]
+    );
+    if (hasAuthHeader || accept.includes("text/event-stream")) {
+      const auth = await authenticateMcpRequest(deps, req, res);
+      if (!auth.ok) {
+        if (auth.status === 401) {
+          setWwwAuthenticateHeader(req, res);
+        }
+        return res.status(auth.status).json({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32001, message: auth.error }
+        });
+      }
+      if (accept.includes("text/event-stream") && !accept.includes("application/json")) {
+        return res.status(405).json({
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: -32e3,
+            message: "Usa POST /api/mcp para solicitudes Streamable HTTP."
+          }
+        });
+      }
+    }
+    const origin = resolveMcpOrigin(req);
+    return res.json({
+      name: "lidini-mcp-server",
+      version: "1.0.0",
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      transport: "streamable-http",
+      endpoint: "/api/mcp",
+      authentication: ["OAuth 2.1 (PKCE + DCR)", "Authorization: Bearer sk_live_..."],
+      oauth: {
+        protectedResourceMetadata: `${origin}/.well-known/oauth-protected-resource/api/mcp`,
+        authorizationServerMetadata: `${origin}/.well-known/oauth-authorization-server`
+      },
+      tools: MCP_TOOL_DEFINITIONS.map((t) => ({ name: t.name, description: t.description }))
+    });
+  });
+  router.delete("/api/mcp", (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    return res.status(204).end();
+  });
+  router.post("/api/mcp", async (req, res) => {
+    setMcpEndpointCorsHeaders(req, res);
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const auth = await authenticateMcpRequest(deps, req, res);
+      if (!auth.ok) {
+        if (auth.status === 401) {
+          setWwwAuthenticateHeader(req, res);
+        }
+        return res.status(auth.status).json({
+          jsonrpc: "2.0",
+          id: req.body?.id ?? null,
+          error: {
+            code: -32001,
+            message: auth.error
+          }
+        });
+      }
+      const parsed = mcpJsonRpcRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          jsonrpc: "2.0",
+          id: req.body?.id ?? null,
+          error: {
+            code: -32600,
+            message: parsed.error.issues[0]?.message || "Solicitud JSON-RPC 2.0 inv\xE1lida."
+          }
+        });
+      }
+      const out = await handleMcpJsonRpc(
+        deps.prisma,
+        auth.store,
+        parsed.data,
+        req,
+        auth.scope
+      );
+      if (!out.body) {
+        return res.status(out.status).end();
+      }
+      return res.status(out.status).json(out.body);
+    } catch (err) {
+      console.error("Error en POST /api/mcp:", err);
+      return res.status(500).json({
+        jsonrpc: "2.0",
+        id: req.body?.id ?? null,
+        error: {
+          code: -32603,
+          message: "Error interno ejecutando solicitud MCP."
+        }
+      });
+    }
+  });
+  return router;
+}
+
+// server/modules/mcp/index.ts
+var mcpModule = {
+  key: "mcp",
+  name: "Servidor MCP Remoto para IA Builders",
+  description: "Expone /api/mcp (JSON-RPC 2.0) autenticado con OAuth 2.1 (PKCE + DCR para Claude.ai) o sk_live_ para inspeccionar cat\xE1logo, tienda, contratos API y gestionar llaves pk_live_.",
+  version: "1.0.0",
+  requiresPlan: null,
+  defaultEnabled: true,
+  permissions: ["store:read", "catalog:read", "store:write"],
+  services: {
+    authenticateMcpRequest,
+    executeMcpTool,
+    handleMcpJsonRpc
+  },
+  tools: [
+    {
+      name: "lidini_get_store_overview",
+      description: MCP_TOOL_DEFINITIONS[0].description,
+      parameters: { type: "object", properties: {} },
+      inputSchema: mcpGetStoreOverviewInputSchema,
+      requiredPermissions: ["store:read"],
+      isMutating: false,
+      execute: async (ctx) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_get_store_overview",
+          {},
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Resumen de tienda obtenido." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    },
+    {
+      name: "lidini_list_products_and_categories",
+      description: MCP_TOOL_DEFINITIONS[1].description,
+      parameters: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
+          category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
+          includeUnavailable: {
+            type: "boolean",
+            description: "Si es true incluye productos temporalmente no disponibles."
+          },
+          limit: {
+            type: "number",
+            description: "M\xE1ximo de productos a devolver (1 a 200, por defecto 100)."
+          }
+        }
+      },
+      inputSchema: mcpListProductsInputSchema,
+      requiredPermissions: ["catalog:read"],
+      isMutating: false,
+      execute: async (ctx, args) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_list_products_and_categories",
+          args,
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Cat\xE1logo listado." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    },
+    {
+      name: "lidini_get_or_create_publishable_key",
+      description: MCP_TOOL_DEFINITIONS[2].description,
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Nombre descriptivo si se crea una nueva llave." },
+          allowedOrigins: {
+            type: "array",
+            items: {
+              type: "string",
+              description: "Origen permitido https://... o http://localhost:puerto"
+            },
+            description: "Or\xEDgenes CORS a habilitar (https://... o http://localhost:puerto). Se agregan sin borrar or\xEDgenes existentes."
+          }
+        }
+      },
+      inputSchema: mcpGetOrCreatePublishableKeyInputSchema,
+      requiredPermissions: ["store:write"],
+      isMutating: true,
+      requiresConfirmation: false,
+      execute: async (ctx, args) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_get_or_create_publishable_key",
+          args,
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Llave p\xFAblica pk_live_ lista." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    },
+    {
+      name: "lidini_get_api_contracts",
+      description: MCP_TOOL_DEFINITIONS[3].description,
+      parameters: { type: "object", properties: {} },
+      inputSchema: mcpGetApiContractsInputSchema,
+      requiredPermissions: ["store:read"],
+      isMutating: false,
+      execute: async (ctx) => {
+        const res = await executeMcpTool(
+          ctx.prisma,
+          {
+            id: ctx.storeId,
+            username: "",
+            businessName: "",
+            currency: "PEN",
+            country: "Per\xFA",
+            moduleMayoristas: false
+          },
+          "lidini_get_api_contracts",
+          {},
+          process.env.APP_URL || "https://app.lidini.com"
+        );
+        return res.ok ? { success: true, data: res.data, summary: "Contratos API y SKILL.md generados." } : { success: false, summary: res.message, error: "MCP_ERROR" };
+      }
+    }
+  ],
+  emits: [],
+  subscribesTo: {}
+};
+
 // server/modules/index.ts
 var initialized = false;
 function registerAllPlatformModules() {
@@ -53582,6 +60021,8 @@ function registerAllPlatformModules() {
     moduleRegistry.register(adminSaasModule);
     moduleRegistry.register(mediaR2Module);
     moduleRegistry.register(storeSettingsModule);
+    moduleRegistry.register(storefrontApiModule);
+    moduleRegistry.register(mcpModule);
     domainEventBus.subscribe("order.created", (p) => {
       publishStoreInvalidate(p.storeId, ["orders", "contacts"], p.orderId);
     }, "sse_order_created");
@@ -53790,7 +60231,7 @@ async function searchPlatformHelp(params) {
 }
 
 // server/agent/confirmationStore.ts
-import crypto15 from "node:crypto";
+import crypto19 from "node:crypto";
 var CONFIRMATION_TTL_MS = 15 * 60 * 1e3;
 var pendingConfirmations = /* @__PURE__ */ new Map();
 var pendingConfirmationsCache = createDistributedCache({
@@ -53832,7 +60273,7 @@ function resolveActorRoleForMode(mode) {
 }
 async function recordAiActionLog(prisma2, input) {
   const record = {
-    id: input.id || crypto15.randomUUID(),
+    id: input.id || crypto19.randomUUID(),
     storeId: input.storeId,
     userId: input.userId || null,
     actorRole: input.actorRole,
@@ -54085,7 +60526,7 @@ async function buildToolImpactPreview(params) {
       const data = spRes.data || null;
       if (toolName === "shipping_toggle_zone") {
         const zone = (data?.shippingZones || []).find(
-          (z19) => z19.id === args.zoneIdentifier || String(z19.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
+          (z21) => z21.id === args.zoneIdentifier || String(z21.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
         );
         const beforeJson2 = zone ? {
           kind: "shipping_zone",
@@ -54223,7 +60664,7 @@ async function createPendingConfirmation(params) {
   const preview = await buildToolImpactPreview(params);
   const createdAt = /* @__PURE__ */ new Date();
   const expiresAtMs = createdAt.getTime() + CONFIRMATION_TTL_MS;
-  const confirmationId = crypto15.randomUUID();
+  const confirmationId = crypto19.randomUUID();
   const publicEntry = {
     confirmationId,
     storeId: params.storeId,
@@ -55300,23 +61741,23 @@ ${sanitized.cleanText}` : sanitized.cleanText;
 }
 
 // server/agent/agentRouter.ts
-import express17 from "express";
-import { z as z17 } from "zod";
-var agentChatBodySchema = z17.object({
-  mode: z17.enum(["ventas", "administracion"]).default("administracion"),
-  message: z17.string().trim().min(1).max(4e3),
-  storeId: z17.string().trim().optional(),
-  history: z17.array(
-    z17.object({
-      role: z17.enum(["user", "assistant"]),
-      text: z17.string()
+import express19 from "express";
+import { z as z19 } from "zod";
+var agentChatBodySchema = z19.object({
+  mode: z19.enum(["ventas", "administracion"]).default("administracion"),
+  message: z19.string().trim().min(1).max(4e3),
+  storeId: z19.string().trim().optional(),
+  history: z19.array(
+    z19.object({
+      role: z19.enum(["user", "assistant"]),
+      text: z19.string()
     })
   ).max(20).optional()
 });
-var agentConfirmBodySchema = z17.object({
-  confirmationId: z17.string().trim().min(1),
-  approve: z17.boolean().default(true),
-  storeId: z17.string().trim().optional()
+var agentConfirmBodySchema = z19.object({
+  confirmationId: z19.string().trim().min(1),
+  approve: z19.boolean().default(true),
+  storeId: z19.string().trim().optional()
 });
 var OWNER_PERMISSIONS = [
   "store:read",
@@ -55358,7 +61799,7 @@ var STAFF_READONLY_PERMISSIONS = [
   "auth:read"
 ];
 function createAgentRouter(deps) {
-  const router = express17.Router();
+  const router = express19.Router();
   const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
   async function resolveOwnerStore(req, res, requestedStoreId, options = {}) {
     const cleanRequestedId = String(
@@ -55585,30 +62026,30 @@ function createAgentRouter(deps) {
 }
 
 // server/push/pushRouter.ts
-import express18 from "express";
-import { z as z18 } from "zod";
-var subscribeBodySchema = z18.object({
-  storeId: z18.string().trim().min(1).optional(),
-  storeSlug: z18.string().trim().min(1).optional(),
-  deviceLabel: z18.string().trim().max(120).optional(),
-  subscription: z18.object({
-    endpoint: z18.string().trim().url().max(2e3),
-    expirationTime: z18.number().nullable().optional(),
-    keys: z18.object({
-      p256dh: z18.string().trim().min(8).max(512),
-      auth: z18.string().trim().min(4).max(256)
+import express20 from "express";
+import { z as z20 } from "zod";
+var subscribeBodySchema = z20.object({
+  storeId: z20.string().trim().min(1).optional(),
+  storeSlug: z20.string().trim().min(1).optional(),
+  deviceLabel: z20.string().trim().max(120).optional(),
+  subscription: z20.object({
+    endpoint: z20.string().trim().url().max(2e3),
+    expirationTime: z20.number().nullable().optional(),
+    keys: z20.object({
+      p256dh: z20.string().trim().min(8).max(512),
+      auth: z20.string().trim().min(4).max(256)
     })
   })
 });
-var unsubscribeBodySchema = z18.object({
-  storeId: z18.string().trim().min(1).optional(),
-  storeSlug: z18.string().trim().min(1).optional(),
-  endpoint: z18.string().trim().url().max(2e3).optional()
+var unsubscribeBodySchema = z20.object({
+  storeId: z20.string().trim().min(1).optional(),
+  storeSlug: z20.string().trim().min(1).optional(),
+  endpoint: z20.string().trim().url().max(2e3).optional()
 });
-var testPushBodySchema = z18.object({
-  storeId: z18.string().trim().min(1).optional(),
-  storeSlug: z18.string().trim().min(1).optional(),
-  endpoint: z18.string().trim().url().max(2e3).optional()
+var testPushBodySchema = z20.object({
+  storeId: z20.string().trim().min(1).optional(),
+  storeSlug: z20.string().trim().min(1).optional(),
+  endpoint: z20.string().trim().url().max(2e3).optional()
 });
 async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   const cleanTarget = String(storeIdOrSlug || "").trim();
@@ -55657,7 +62098,7 @@ async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   });
 }
 function createPushRouter(deps) {
-  const router = express18.Router();
+  const router = express20.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3, getCachedStoreSummary: getCachedStoreSummary3, isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2 } = deps;
   router.get("/api/push/vapid-public-key", async (req, res) => {
     try {
@@ -55962,12 +62403,15 @@ if (!normalizedDatabaseUrl) {
     prisma = createMockPrisma();
   }
 }
-var app = express19();
+var app = express21();
 app.set("etag", "weak");
 var portArgIdx = process.argv.indexOf("--port");
 var cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
 var port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3e3;
 app.use((req, res, next) => {
+  if (req.path.startsWith("/api/storefront/v1") || req.path === "/api/mcp" || req.path.startsWith("/api/mcp/") || req.path.startsWith("/.well-known/oauth-") || req.path === "/.well-known/openid-configuration") {
+    return next();
+  }
   const origin = req.headers.origin;
   if (origin) {
     res.setHeader("Access-Control-Allow-Origin", origin);
@@ -56004,11 +62448,11 @@ var chatbotModule2 = createChatbotModule({
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(prisma, cutoffDate)
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule2.invalidateStoreCache?.(keyOrId));
-var webhookJsonParser = express19.json({ limit: "30mb" });
+var webhookJsonParser = express21.json({ limit: "30mb" });
 app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
 app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
-app.use("/api/r2/upload", express19.json({ limit: "25mb" }));
-var mpWebhookJsonParser = express19.json({ limit: "1mb" });
+app.use("/api/r2/upload", express21.json({ limit: "25mb" }));
+var mpWebhookJsonParser = express21.json({ limit: "1mb" });
 app.post(
   "/api/webhooks/mercadopago",
   mpWebhookJsonParser,
@@ -56018,8 +62462,8 @@ app.post(
     notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
   })
 );
-app.use(express19.json({ limit: "1mb" }));
-app.use(express19.urlencoded({ extended: true, limit: "1mb" }));
+app.use(express21.json({ limit: "1mb" }));
+app.use(express21.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(createHostResolutionMiddleware({ prisma }));
 app.use("/api", createRouteTimingMiddleware(200));
@@ -56102,12 +62546,12 @@ function getAppVersionInfo() {
   };
 }
 app.use("/api", createApiAuthContextMiddleware());
-function getClientIp(req) {
+function getClientIp3(req) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   return forwarded || req.socket?.remoteAddress || "unknown";
 }
 function enforceIpRateLimit(limiter, req, res, prefix, errorMessage) {
-  const clientIp = getClientIp(req);
+  const clientIp = getClientIp3(req);
   const check = limiter.check(`${prefix}:${clientIp}`);
   if (!check.allowed) {
     res.setHeader("Retry-After", String(check.retryAfterSeconds));
@@ -56346,6 +62790,15 @@ app.use(
     fetchPublicStorefrontBySlug
   })
 );
+app.use(createStorefrontApiRouter({ prisma }));
+app.use(
+  createMcpRouter({
+    prisma,
+    getVerifiedAuth: getVerifiedAuth2,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended
+  })
+);
 app.all("/api/{*splat}", (_req, res) => {
   res.status(404).json({ success: false, error: "Ruta API no encontrada" });
 });
@@ -56431,7 +62884,7 @@ async function startServer() {
       "version.json"
     ]);
     app.use(
-      express19.static(distDir, {
+      express21.static(distDir, {
         setHeaders(res, filePath) {
           const base = path5.basename(filePath);
           if (NO_CACHE_FILES.has(base) || /^workbox-.*\.js$/i.test(base)) {

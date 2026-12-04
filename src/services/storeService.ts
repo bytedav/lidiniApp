@@ -20,6 +20,7 @@ import {
   OrderOnlinePaymentSummary,
   StoreVisit,
   StoreCustomer,
+  StoreCategoryItem,
   CajaOrderFieldsConfig,
   TeamModulesConfig,
   AccessibleBusinessSummary,
@@ -3261,6 +3262,70 @@ export async function syncCategoryRenameToSupabase(oldName: string, newName: str
     await supabase.from('categories').update({ name: cleanNew }).eq('storeId', store.id).eq('name', cleanOld);
   } catch (err) {
     console.warn('Error renombrando categoría en Supabase:', err);
+  }
+}
+
+export interface CategoryUpdateResult {
+  success: boolean;
+  category?: StoreCategoryItem | null;
+  categories?: StoreCategoryItem[];
+  error?: string;
+}
+
+export async function syncCategoryUpdateToSupabase(params: {
+  storeSlug: string;
+  categoryId?: string | null;
+  oldName: string;
+  newName?: string;
+  imageUrl?: string | null;
+}): Promise<CategoryUpdateResult> {
+  const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
+  const cleanOld = (params.oldName || '').trim();
+  const cleanNew = typeof params.newName === 'string' ? params.newName.trim() : undefined;
+  if (!cleanSlug || !cleanOld) {
+    return { success: false, error: 'Datos de categoría inválidos.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/categories/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        ...(params.categoryId ? { categoryId: params.categoryId } : {}),
+        oldName: cleanOld,
+        ...(cleanNew !== undefined ? { newName: cleanNew } : {}),
+        ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        category: json.category || null,
+        categories: Array.isArray(json.categories)
+          ? json.categories.map((c: any, idx: number) => ({
+              id: String(c?.id || ''),
+              name: String(c?.name || ''),
+              sortOrder: typeof c?.sortOrder === 'number' ? c.sortOrder : idx,
+              isVisible: c?.isVisible !== false,
+              imageUrl:
+                typeof c?.imageUrl === 'string' && c.imageUrl.trim() ? c.imageUrl.trim() : null,
+            }))
+          : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al actualizar la categoría.`,
+    };
+  } catch (err: any) {
+    console.warn('Error actualizando categoría en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al actualizar la categoría.',
+    };
   }
 }
 

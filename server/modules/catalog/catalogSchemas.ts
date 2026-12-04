@@ -40,6 +40,14 @@ export const renameCategoryRequestSchema = z.object({
   newName: z.string().trim().min(1),
 });
 
+export const updateCategoryRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1),
+  categoryId: z.string().trim().optional().nullable(),
+  oldName: z.string().trim().min(1),
+  newName: z.string().trim().min(1).max(120).optional(),
+  imageUrl: z.string().trim().max(1000).optional().nullable(),
+});
+
 export const catalogListProductsToolArgsSchema = z.object({
   search: z.string().optional(),
   categoryName: z.string().optional(),

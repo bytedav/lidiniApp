@@ -20,6 +20,7 @@ import {
   renameCategoryRequestSchema,
   reorderCatalogRequestSchema,
   syncProductRequestSchema,
+  updateCategoryRequestSchema,
 } from './catalogSchemas';
 import {
   bulkSyncCatalogProducts,
@@ -29,6 +30,7 @@ import {
   renameCategory,
   reorderCatalog,
   syncCatalogProduct,
+  updateCategory,
 } from './catalogService';
 
 export interface CatalogRouterDeps {
@@ -489,6 +491,51 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       return res
         .status(500)
         .json({ success: false, error: err?.message || 'Error al renombrar categoría' });
+    }
+  });
+
+  router.post('/api/categories/update', async (req, res) => {
+    try {
+      const parsed = updateCategoryRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden editar categorías',
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res
+          .status(403)
+          .json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const result = await updateCategory(serviceDeps, {
+        storeId: store.id,
+        categoryId: parsed.data.categoryId,
+        oldName: parsed.data.oldName,
+        newName: parsed.data.newName,
+        imageUrl: parsed.data.imageUrl,
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err: any) {
+      console.error('Error in POST /api/categories/update:', err);
+      return res
+        .status(400)
+        .json({ success: false, error: err?.message || 'Error al actualizar categoría' });
     }
   });
 

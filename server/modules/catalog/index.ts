@@ -10,6 +10,7 @@ import {
   reorderCatalog,
   sanitizeProductImageUrl,
   syncCatalogProduct,
+  updateCategory,
   updateProductCatalogAttributes,
   updateProductStatusOrStock,
 } from './catalogService';
@@ -44,6 +45,7 @@ export const catalogModule: PlatformModule = {
     reorderCatalog,
     createCategory,
     renameCategory,
+    updateCategory,
     listCatalogProducts,
     adjustCatalogPricesByPercent,
     updateProductCatalogAttributes,

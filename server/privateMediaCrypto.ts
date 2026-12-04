@@ -556,7 +556,23 @@ export function detectFileSignature(
 
   // ISO Base Media File Format: [4B size]['ftyp'][4B majorBrand]
   if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const boxSize = buffer.readUInt32BE(0);
     const majorBrand = buffer.subarray(8, 12).toString('ascii');
+    const compatibleBrands: string[] = [];
+    if (boxSize >= 16) {
+      const scanEnd = Math.min(buffer.length, boxSize, 512);
+      for (let off = 16; off + 4 <= scanEnd; off += 4) {
+        compatibleBrands.push(buffer.subarray(off, off + 4).toString('ascii'));
+      }
+    }
+    if (
+      majorBrand === 'avif' ||
+      majorBrand === 'avis' ||
+      ((majorBrand === 'mif1' || majorBrand === 'msf1') &&
+        (compatibleBrands.includes('avif') || compatibleBrands.includes('avis')))
+    ) {
+      return { mimeType: 'image/avif', ext: '.avif', category: 'image' };
+    }
     if (majorBrand === 'qt  ') {
       return { mimeType: 'video/quicktime', ext: '.mov', category: 'video' };
     }
@@ -670,21 +686,21 @@ export function validateUploadAsset(
     if (detected.category !== 'image') {
       throw new StorageValidationError(
         400,
-        `La carpeta ${folder} solo acepta imágenes reales (JPG, PNG, WebP o GIF).`
+        `La carpeta ${folder} solo acepta imágenes reales (JPG, PNG, WebP, AVIF o GIF).`
       );
     }
   } else if (folder === 'catalog') {
     if (detected.category !== 'image' && detected.category !== 'pdf') {
       throw new StorageValidationError(
         400,
-        'La carpeta catalog solo acepta imágenes (JPG, PNG, WebP, GIF) o PDF.'
+        'La carpeta catalog solo acepta imágenes (JPG, PNG, WebP, AVIF, GIF) o PDF.'
       );
     }
   } else if (folder === 'receipts') {
     if (detected.category !== 'image' && detected.category !== 'pdf') {
       throw new StorageValidationError(
         400,
-        'La carpeta receipts solo acepta imágenes (JPG, PNG, WebP, GIF) o PDF.'
+        'La carpeta receipts solo acepta imágenes (JPG, PNG, WebP, AVIF, GIF) o PDF.'
       );
     }
   } else if (folder === 'faq-media') {

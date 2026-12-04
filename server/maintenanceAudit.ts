@@ -305,6 +305,7 @@ async function checkExternalUrlBroken(url: string): Promise<boolean> {
 export interface BrokenDbMediaRef {
   table:
     | 'stores'
+    | 'categories'
     | 'products'
     | 'balance_transactions'
     | 'chatbot_messages'
@@ -429,10 +430,14 @@ export async function runR2AndMediaAudit(
   }
 
   // 1. Collect all DB media references
-  const [stores, products, variantOptions, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] =
+  const [stores, categories, products, variantOptions, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] =
     await Promise.all([
       deps.prisma.store.findMany({
         select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+      }),
+      deps.prisma.category.findMany({
+        where: { imageUrl: { not: null } },
+        select: { id: true, imageUrl: true },
       }),
       deps.prisma.product.findMany({
         select: { id: true, images: true },
@@ -523,6 +528,10 @@ export async function runR2AndMediaAudit(
     if (s.logoUrl) registerUrl('stores', s.id, 'logoUrl', s.logoUrl);
     if (s.bannerUrl) registerUrl('stores', s.id, 'bannerUrl', s.bannerUrl);
     if (s.mobileBannerUrl) registerUrl('stores', s.id, 'mobileBannerUrl', s.mobileBannerUrl);
+  }
+
+  for (const cat of categories) {
+    if (cat.imageUrl) registerUrl('categories', cat.id, 'imageUrl', cat.imageUrl);
   }
 
   for (const p of products) {
@@ -944,6 +953,18 @@ export async function runR2AndMediaAudit(
         await deps.prisma.store.update({ where: { id: s.id }, data });
         report.summary.dbRecordsCleaned += 1;
         report.summary.dbMediaEntriesRemoved += removed;
+        touchedStores = true;
+      }
+    }
+
+    for (const cat of categories) {
+      if (cat.imageUrl && brokenDbUrlSetByRecord.has(`categories:${cat.id}:imageUrl`)) {
+        await deps.prisma.category.update({
+          where: { id: cat.id },
+          data: { imageUrl: null },
+        });
+        report.summary.dbRecordsCleaned += 1;
+        report.summary.dbMediaEntriesRemoved += 1;
         touchedStores = true;
       }
     }
@@ -2102,7 +2123,7 @@ export async function runDatabaseOrphansAudit(
 
   // 5. Cleanup storage media belonging to deleted orphan rows (only if not referenced by any remaining row)
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptProducts, keptVarOpts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] =
+    const [keptStores, keptCategories, keptProducts, keptVarOpts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] =
       await Promise.all([
         deps.prisma.store.findMany({
           where: {
@@ -2113,6 +2134,10 @@ export async function runDatabaseOrphansAudit(
             ],
           },
           select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+        }),
+        deps.prisma.category.findMany({
+          where: { imageUrl: { in: candidateMediaUrls } },
+          select: { imageUrl: true },
         }),
         deps.prisma.product.findMany({
           where: { images: { hasSome: candidateMediaUrls } },
@@ -2145,6 +2170,9 @@ export async function runDatabaseOrphansAudit(
       if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
       if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
       if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+    }
+    for (const cat of keptCategories) {
+      if (cat.imageUrl) stillReferenced.add(cat.imageUrl.trim());
     }
     for (const p of keptProducts) {
       for (const img of p.images || []) if (img) stillReferenced.add(img.trim());

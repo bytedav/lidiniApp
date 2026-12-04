@@ -200,9 +200,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           fileSizeLabel: formatBytes(file.size),
         });
       } else {
-        const isImg = file.type.startsWith('image/');
+        const isImg =
+          file.type.startsWith('image/') ||
+          (!file.type && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name));
         if (!isImg) {
-          notifyAction(`"${file.name}" no es una imagen JPG, PNG o WEBP.`, 'error');
+          notifyAction(`"${file.name}" no es una imagen JPG, PNG, WEBP o AVIF.`, 'error');
           continue;
         }
         if (file.size > 5 * 1024 * 1024) {
@@ -564,13 +566,13 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
 
                   {activeAddTab === 'image' && (
                     <FileUpload
-                      accept="image/png,image/jpeg,image/webp,image/*"
+                      accept="image/png,image/jpeg,image/webp,image/avif,.avif,image/*"
                       multiple
                       maxFiles={15}
                       maxSize={5 * 1024 * 1024}
                       value={[]}
                       title="Arrastra una o más imágenes"
-                      description="Imágenes JPG, PNG o WEBP de hasta 5 MB cada una."
+                      description="Imágenes JPG, PNG, WEBP o AVIF de hasta 5 MB cada una."
                       browseLabel="Elegir imágenes"
                       onFilesAccepted={(accepted) => void handleFilesAdded(accepted, 'image')}
                     />

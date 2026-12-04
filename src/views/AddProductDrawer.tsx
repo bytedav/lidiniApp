@@ -534,7 +534,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     e.stopPropagation();
     setIsDraggingPhoto(false);
     if (readOnly) return;
-    const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('image/'));
+    const files = Array.from(e.dataTransfer.files || []).filter(
+      (f) => f.type.startsWith('image/') || (!f.type && /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name))
+    );
     for (const file of files) {
       if (file.size > 25 * 1024 * 1024) {
         notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
@@ -1103,7 +1105,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <input
                   type="file"
                   ref={fileInputRef}
-                  accept="image/*"
+                  accept="image/*,.avif"
                   multiple
                   onChange={handleImageFileChange}
                   className="hidden"
@@ -1111,7 +1113,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <input
                   type="file"
                   ref={variantPhotoInputRef}
-                  accept="image/*"
+                  accept="image/*,.avif"
                   onChange={handleVariantPhotoFileChange}
                   className="hidden"
                 />

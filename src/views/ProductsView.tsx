@@ -2,11 +2,12 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { flexRender, useTable } from '@tanstack/react-table';
 import { useVirtualizer, useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { Product, ProductWholesaleTier } from '../types';
+import { Product, ProductWholesaleTier, StoreCategoryItem } from '../types';
 import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
 import { buildStorePublicChildUrl } from '@/lib/reserved';
 import { getActiveSession } from '../services/storeService';
+import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePrimaryStoreLink } from '../services/domainService';
 import { notifyAction } from '../components/ActionToast';
 import { ProductsTableSkeleton } from '../components/Skeleton';
@@ -126,7 +127,8 @@ import {
   IoStar,
   IoRemoveOutline,
   IoPricetagOutline,
-  IoTableRowsOutline
+  IoTableRowsOutline,
+  IoImageOutline
 } from '../components/Icons';
 
 // Custom icons matching pixel-perfect toolbar specification (image_dee2ad36.png)
@@ -238,11 +240,18 @@ const matchesProductSearch = (product: Product, rawQuery: string): boolean => {
 interface ProductsViewProps {
   products: Product[];
   categories?: string[];
+  categoriesFull?: StoreCategoryItem[];
   storeSlug?: string;
   onAddProduct: (product: Product) => Promise<any> | void;
   onUpdateProduct?: (product: Product) => Promise<any> | void;
   onDeleteProduct: (id: string) => void | Promise<any>;
   onUpdateProducts?: (products: Product[]) => Promise<any> | void;
+  onUpdateCategory?: (params: {
+    categoryId?: string | null;
+    oldName: string;
+    newName: string;
+    imageUrl?: string | null;
+  }) => Promise<{ success: boolean; error?: string } | void>;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
   onSaveCatalogOrder?: (categories: string[], products: Product[]) => Promise<void> | void;
@@ -257,11 +266,13 @@ interface ProductsViewProps {
 export const ProductsView: React.FC<ProductsViewProps> = ({
   products,
   categories: categoriesProp,
+  categoriesFull,
   storeSlug,
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
   onUpdateProducts,
+  onUpdateCategory,
   onRenameCategory: _onRenameCategory,
   onAddCategory,
   onSaveCatalogOrder,
@@ -330,6 +341,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCategoryImageUrl, setEditingCategoryImageUrl] = useState<string | null>(null);
+  const [isUploadingCategoryImage, setIsUploadingCategoryImage] = useState(false);
+  const [isSavingCategoryEdit, setIsSavingCategoryEdit] = useState(false);
+  const [categoryImageError, setCategoryImageError] = useState<string | null>(null);
+  const categoryImageInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCategoryUploadedUrlsRef = useRef<string[]>([]);
   const [showEditCategoriesModal, setShowEditCategoriesModal] = useState(false);
   const [editCategoriesSearch, setEditCategoriesSearch] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -494,6 +511,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     .filter((p) => p.productType !== 'A consultar:')
     .map((p) => p.id);
   const priceSelectedProductIdSet = new Set(priceSelectedProductIds);
+
+  const categoryMetaByLower = useMemo(() => {
+    const map = new Map<string, StoreCategoryItem>();
+    for (const item of categoriesFull || []) {
+      const key = (item?.name || '').trim().toLowerCase();
+      if (key && !map.has(key)) {
+        map.set(key, item);
+      }
+    }
+    return map;
+  }, [categoriesFull]);
 
   // Filtered categories for edit categories modal
   const normalizedCatQuery = normalizeSearchText(editCategoriesSearch);
@@ -1444,16 +1472,147 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
   };
 
-  // Handle Category Rename
-  const handleConfirmCategoryRename = async () => {
-    if (!canManageCatalog || !renameCategoryTarget || !newCategoryName.trim() || !onUpdateProducts) return;
-    const cleanNewName = newCategoryName.trim();
-    const targetLower = renameCategoryTarget.trim().toLowerCase();
-    if (cleanNewName === renameCategoryTarget.trim()) {
-      setRenameCategoryTarget(null);
-      setNewCategoryName('');
+  const openEditCategoryModal = (catName: string) => {
+    const meta = categoryMetaByLower.get(catName.trim().toLowerCase());
+    setRenameCategoryTarget(catName);
+    setNewCategoryName(catName);
+    setEditingCategoryImageUrl(meta?.imageUrl || null);
+    setCategoryImageError(null);
+    pendingCategoryUploadedUrlsRef.current = [];
+  };
+
+  const handleCloseEditCategoryModal = () => {
+    if (isSavingCategoryEdit || isUploadingCategoryImage) return;
+    const toCleanup = pendingCategoryUploadedUrlsRef.current.filter(Boolean);
+    pendingCategoryUploadedUrlsRef.current = [];
+    for (const url of toCleanup) {
+      void deleteImageFromR2(url);
+    }
+    setRenameCategoryTarget(null);
+    setNewCategoryName('');
+    setEditingCategoryImageUrl(null);
+    setCategoryImageError(null);
+  };
+
+  const handleCategoryImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const lowerName = (file.name || '').toLowerCase();
+    const hasAllowedExt = /\.(png|jpe?g|webp|avif)$/i.test(lowerName);
+    const hasAllowedMime = /^image\/(png|jpe?g|webp|avif)$/i.test(file.type || '');
+    if (!hasAllowedMime && !hasAllowedExt) {
+      setCategoryImageError('Formato no soportado. Usa PNG, JPG, WEBP o AVIF.');
       return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      setCategoryImageError('La imagen no puede superar los 5 MB.');
+      return;
+    }
+
+    setCategoryImageError(null);
+    setIsUploadingCategoryImage(true);
+    try {
+      const res = await uploadImageToR2(file, 'catalog');
+      if (!res.success || !res.url) {
+        setCategoryImageError(res.error || 'No se pudo subir la imagen de la categoría.');
+        return;
+      }
+      const prevPending = editingCategoryImageUrl;
+      if (
+        prevPending &&
+        prevPending !== res.url &&
+        pendingCategoryUploadedUrlsRef.current.includes(prevPending)
+      ) {
+        pendingCategoryUploadedUrlsRef.current = pendingCategoryUploadedUrlsRef.current.filter(
+          (u) => u !== prevPending
+        );
+        void deleteImageFromR2(prevPending);
+      }
+      pendingCategoryUploadedUrlsRef.current.push(res.url);
+      setEditingCategoryImageUrl(res.url);
+    } catch (err: any) {
+      setCategoryImageError(err?.message || 'Error al subir la imagen.');
+    } finally {
+      setIsUploadingCategoryImage(false);
+    }
+  };
+
+  const handleRemoveEditingCategoryImage = () => {
+    if (isUploadingCategoryImage || isSavingCategoryEdit) return;
+    const currentUrl = editingCategoryImageUrl;
+    if (currentUrl && pendingCategoryUploadedUrlsRef.current.includes(currentUrl)) {
+      pendingCategoryUploadedUrlsRef.current = pendingCategoryUploadedUrlsRef.current.filter(
+        (u) => u !== currentUrl
+      );
+      void deleteImageFromR2(currentUrl);
+    }
+    setEditingCategoryImageUrl(null);
+    setCategoryImageError(null);
+  };
+
+  // Handle Category Rename / Image Update
+  const handleConfirmCategoryRename = async () => {
+    if (!canManageCatalog || !renameCategoryTarget || !newCategoryName.trim()) return;
+    if (isUploadingCategoryImage || isSavingCategoryEdit) return;
+
+    const cleanOldName = renameCategoryTarget.trim();
+    const cleanNewName = newCategoryName.trim();
+    const targetLower = cleanOldName.toLowerCase();
+    const existingMeta = categoryMetaByLower.get(targetLower);
+    const savedImageUrl = existingMeta?.imageUrl || null;
+    const nextImageUrl = editingCategoryImageUrl || null;
+
+    if (cleanNewName === cleanOldName && nextImageUrl === savedImageUrl) {
+      pendingCategoryUploadedUrlsRef.current = [];
+      setRenameCategoryTarget(null);
+      setNewCategoryName('');
+      setEditingCategoryImageUrl(null);
+      setCategoryImageError(null);
+      return;
+    }
+
+    if (onUpdateCategory) {
+      setIsSavingCategoryEdit(true);
+      setCategoryImageError(null);
+      try {
+        const res = await onUpdateCategory({
+          categoryId: existingMeta?.id || null,
+          oldName: cleanOldName,
+          newName: cleanNewName,
+          imageUrl: nextImageUrl,
+        });
+        if (res && res.success === false) {
+          setCategoryImageError(res.error || 'No se pudo actualizar la categoría.');
+          return;
+        }
+        const leftoverUrls = pendingCategoryUploadedUrlsRef.current.filter(
+          (url) => url && url !== nextImageUrl
+        );
+        pendingCategoryUploadedUrlsRef.current = [];
+        for (const url of leftoverUrls) {
+          void deleteImageFromR2(url);
+        }
+        if (cleanNewName !== cleanOldName) {
+          setSelectedFilterCategories((prev) =>
+            prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c))
+          );
+          if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
+            setSelectedCategoryFilter(cleanNewName);
+          }
+        }
+        setRenameCategoryTarget(null);
+        setNewCategoryName('');
+        setEditingCategoryImageUrl(null);
+        setCategoryImageError(null);
+        notifyAction('Categoría actualizada', 'success');
+      } finally {
+        setIsSavingCategoryEdit(false);
+      }
+      return;
+    }
+
     let matchedAny = false;
     const updated = products.map((p) => {
       const productCat = (p.category || 'General').trim();
@@ -1471,7 +1630,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
     setRenameCategoryTarget(null);
     setNewCategoryName('');
-    if (matchedAny) {
+    setEditingCategoryImageUrl(null);
+    setCategoryImageError(null);
+    if (matchedAny && onUpdateProducts) {
       await Promise.resolve(onUpdateProducts(updated));
     } else if (_onRenameCategory) {
       _onRenameCategory(renameCategoryTarget, cleanNewName);
@@ -2796,7 +2957,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const editCategoriesVirtualizer = useVirtualizer({
     count: shouldVirtualizeEditCategories ? filteredEditCategories.length : 0,
     getScrollElement: () => editCategoriesScrollRef.current,
-    estimateSize: () => 56,
+    estimateSize: () => 68,
     gap: 8,
     overscan: 6,
     getItemKey: (idx) => filteredEditCategories[idx] ?? idx,
@@ -5376,20 +5537,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               Editar categorías
             </DialogTitle>
             <DialogDescription className="hidden md:block text-xs text-slate-500">
-              Elige una categoría para cambiar su nombre o copiar su enlace público.
+              Elige una categoría para editar su nombre, imagen o copiar su enlace público.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="relative shrink-0">
-            <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
+          <InputGroup className="h-11 md:h-9 rounded-lg border-slate-200 bg-white shrink-0">
+            <InputGroupAddon align="inline-start" className="text-slate-400">
+              <IoSearchOutline className="w-4 h-4" />
+            </InputGroupAddon>
+            <InputGroupInput
               type="text"
               placeholder="Buscar categoría..."
               value={editCategoriesSearch}
               onChange={(e) => setEditCategoriesSearch(e.target.value)}
-              className="pl-9 pr-3 h-11 md:h-9 text-base md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
+              className="text-base md:text-sm text-slate-800 placeholder:text-slate-400"
             />
-          </div>
+            {editCategoriesSearch && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  onClick={() => setEditCategoriesSearch('')}
+                  aria-label="Limpiar búsqueda"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
 
           <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0 tabular-nums">
             {filteredEditCategories.length}{' '}
@@ -5414,6 +5588,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 {editCategoriesVirtualItems.map((vi) => {
                   const cat = filteredEditCategories[vi.index];
                   if (!cat) return null;
+                  const catMeta = categoryMetaByLower.get(cat.trim().toLowerCase());
+                  const catImageUrl = catMeta?.imageUrl || null;
                   const catCount = products.filter(
                     (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
                   ).length;
@@ -5433,17 +5609,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <Card className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setRenameCategoryTarget(cat);
-                            setNewCategoryName(cat);
-                          }}
-                          className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
-                          title="Cambiar nombre de categoría"
+                          onClick={() => openEditCategoryModal(cat)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                          title="Editar categoría"
                         >
-                          <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
-                          <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
-                            {catCount}
-                          </Badge>
+                          <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                            {catImageUrl ? (
+                              <img
+                                src={catImageUrl}
+                                alt={cat}
+                                className="w-full h-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <IoImageOutline className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
+                            <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
+                              {catCount}
+                            </Badge>
+                          </div>
                         </button>
 
                         <div className="flex items-center gap-1 shrink-0">
@@ -5462,13 +5649,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setRenameCategoryTarget(cat);
-                              setNewCategoryName(cat);
-                            }}
+                            onClick={() => openEditCategoryModal(cat)}
                             className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
-                            title="Cambiar nombre de categoría"
-                            aria-label={`Cambiar nombre de ${cat}`}
+                            title="Editar categoría"
+                            aria-label={`Editar categoría ${cat}`}
                           >
                             <SquarePenIcon className="w-4 h-4" />
                           </button>
@@ -5481,6 +5665,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             ) : (
               <div className="space-y-2">
                 {filteredEditCategories.map((cat) => {
+                  const catMeta = categoryMetaByLower.get(cat.trim().toLowerCase());
+                  const catImageUrl = catMeta?.imageUrl || null;
                   const catCount = products.filter(
                     (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
                   ).length;
@@ -5491,17 +5677,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     >
                       <button
                         type="button"
-                        onClick={() => {
-                          setRenameCategoryTarget(cat);
-                          setNewCategoryName(cat);
-                        }}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
-                        title="Cambiar nombre de categoría"
+                        onClick={() => openEditCategoryModal(cat)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                        title="Editar categoría"
                       >
-                        <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
-                        <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
-                          {catCount}
-                        </Badge>
+                        <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                          {catImageUrl ? (
+                            <img
+                              src={catImageUrl}
+                              alt={cat}
+                              className="w-full h-full object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <IoImageOutline className="w-4 h-4 text-slate-400" />
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
+                          <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
+                            {catCount}
+                          </Badge>
+                        </div>
                       </button>
 
                       <div className="flex items-center gap-1 shrink-0">
@@ -5520,13 +5717,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setRenameCategoryTarget(cat);
-                            setNewCategoryName(cat);
-                          }}
+                          onClick={() => openEditCategoryModal(cat)}
                           className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
-                          title="Cambiar nombre de categoría"
-                          aria-label={`Cambiar nombre de ${cat}`}
+                          title="Editar categoría"
+                          aria-label={`Editar categoría ${cat}`}
                         >
                           <SquarePenIcon className="w-4 h-4" />
                         </button>
@@ -5552,36 +5746,110 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       </Dialog>
 
       {/* ========================================================
-          MODAL 5: CAMBIAR NOMBRE DE CATEGORÍA
+          MODAL 5: EDITAR CATEGORÍA (NOMBRE E IMAGEN)
           ======================================================== */}
       <Dialog
         open={Boolean(renameCategoryTarget)}
         onOpenChange={(open) => {
-          if (!open) setRenameCategoryTarget(null);
+          if (!open) handleCloseEditCategoryModal();
         }}
       >
-        <DialogContent className="md:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
+        <DialogContent className="md:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3.5">
           <DialogHeader className="text-left pr-8">
             <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
-              Cambiar nombre de categoría
+              Editar categoría
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600">
-              Este cambio se aplicará a todos los productos asignados actualmente a{' '}
-              <strong className="text-slate-900">{renameCategoryTarget}</strong>.
+              Actualiza la imagen o el nombre de{' '}
+              <strong className="text-slate-900">{renameCategoryTarget}</strong>. Los productos asociados mantendrán su vínculo.
             </DialogDescription>
           </DialogHeader>
 
+          <div className="space-y-2">
+            <Label className="block text-xs font-bold text-slate-700">
+              Imagen de categoría
+            </Label>
+            <input
+              ref={categoryImageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/jpg,image/webp,image/avif,.avif,.webp,.png,.jpg,.jpeg"
+              onChange={handleCategoryImageFileChange}
+              className="hidden"
+            />
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                {editingCategoryImageUrl ? (
+                  <img
+                    src={editingCategoryImageUrl}
+                    alt={newCategoryName || renameCategoryTarget || 'Categoría'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <IoImageOutline className="w-6 h-6 text-slate-400" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploadingCategoryImage || isSavingCategoryEdit}
+                    onClick={() => categoryImageInputRef.current?.click()}
+                    className="h-8 rounded-lg text-xs font-semibold bg-white"
+                  >
+                    {isUploadingCategoryImage ? (
+                      <>
+                        <Spinner className="w-3.5 h-3.5" />
+                        Subiendo...
+                      </>
+                    ) : editingCategoryImageUrl ? (
+                      'Cambiar imagen'
+                    ) : (
+                      'Subir imagen'
+                    )}
+                  </Button>
+                  {editingCategoryImageUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isUploadingCategoryImage || isSavingCategoryEdit}
+                      onClick={handleRemoveEditingCategoryImage}
+                      className="h-8 px-2.5 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                    >
+                      <IoTrashOutline className="w-3.5 h-3.5" />
+                      Quitar
+                    </Button>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 leading-tight">
+                  PNG, JPG, WEBP o AVIF · Máx. 5 MB
+                </p>
+              </div>
+            </div>
+            {categoryImageError && (
+              <p className="text-xs text-rose-600 font-medium">{categoryImageError}</p>
+            )}
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="rename-category-input" className="block text-xs font-bold text-slate-700">
-              Nuevo nombre de la categoría <span className="text-rose-500">*</span>
+              Nombre de la categoría <span className="text-rose-500">*</span>
             </Label>
             <Input
               id="rename-category-input"
               type="text"
               value={newCategoryName}
+              disabled={isSavingCategoryEdit}
               onChange={(e) => setNewCategoryName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && newCategoryName.trim()) {
+                if (
+                  e.key === 'Enter' &&
+                  newCategoryName.trim() &&
+                  !isUploadingCategoryImage &&
+                  !isSavingCategoryEdit
+                ) {
                   e.preventDefault();
                   void handleConfirmCategoryRename();
                 }
@@ -5595,18 +5863,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setRenameCategoryTarget(null)}
+              disabled={isUploadingCategoryImage || isSavingCategoryEdit}
+              onClick={handleCloseEditCategoryModal}
               className="rounded-xl text-xs font-bold"
             >
               Cancelar
             </Button>
             <Button
               type="button"
-              disabled={!newCategoryName.trim()}
-              onClick={handleConfirmCategoryRename}
+              disabled={!newCategoryName.trim() || isUploadingCategoryImage || isSavingCategoryEdit}
+              onClick={() => void handleConfirmCategoryRename()}
               className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
-              Confirmar cambio
+              {isSavingCategoryEdit ? (
+                <>
+                  <Spinner className="w-3.5 h-3.5" />
+                  Guardando...
+                </>
+              ) : (
+                'Guardar cambios'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
