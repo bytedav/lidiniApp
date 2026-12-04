@@ -61,8 +61,8 @@ import {
 import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
 import { Avatar, AvatarFallback } from '../../components/ui/avatar';
 import { Button } from '../../components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../../components/ui/empty';
-import { Field, FieldDescription, FieldLabel } from '../../components/ui/field';
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '../../components/ui/empty';
+import { Field, FieldLabel } from '../../components/ui/field';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Badge } from '../../components/ui/badge';
@@ -164,6 +164,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   collapseSignal = 0,
 }) => {
   const [dangerZoneOpen, setDangerZoneOpen] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [pendingInvitesOpen, setPendingInvitesOpen] = useState(false);
+  const [corsOpenByKeyId, setCorsOpenByKeyId] = useState<Record<string, boolean>>({});
+  const [headlessToolsOpen, setHeadlessToolsOpen] = useState(false);
   const [internalActiveTab, setInternalActiveTab] = useState<BusinessConfigTabId>(
     controlledActiveTab ?? initialTab
   );
@@ -180,6 +184,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   useEffect(() => {
     if (!collapseSignal) return;
     setDangerZoneOpen(false);
+    setSessionsOpen(false);
+    setPendingInvitesOpen(false);
+    setCorsOpenByKeyId({});
+    setHeadlessToolsOpen(false);
   }, [collapseSignal]);
 
   const activeSession = getActiveSession();
@@ -630,6 +638,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     });
     setOriginDraftByKeyId((prev) => ({ ...prev, [keyId]: '' }));
     setOriginFormKeyId(null);
+    setCorsOpenByKeyId((prev) => ({ ...prev, [keyId]: true }));
     notifyAction(`Origen ${normalized} autorizado`, 'success');
   };
 
@@ -763,9 +772,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 onChange={(e) => setBusinessName(e.target.value)}
                 className="h-11 md:h-9 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-base md:text-[0.8125rem] text-slate-900 disabled:opacity-65"
               />
-              <FieldDescription className="text-xs md:text-[0.71875rem] text-slate-400">
-                Este nombre aparece en tus comprobantes de pedido y etiquetas de envío. El nombre que ven tus clientes en WhatsApp se gestiona con Meta.
-              </FieldDescription>
             </Field>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -872,13 +878,13 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 type="button"
                 className="group w-full min-h-11 p-3.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
               >
-                <div>
+                <div className="flex items-center gap-2 min-w-0">
                   <h3 className="text-base md:text-sm font-bold text-slate-900">Zona de peligro</h3>
-                  <p className="hidden md:block text-xs text-slate-500 mt-0.5">
-                    {isAccountDisabled
-                      ? 'Tu tienda web se encuentra pausada y no es visible para tus clientes.'
-                      : 'Pausa temporalmente tu catálogo público o solicita la baja permanente.'}
-                  </p>
+                  {isAccountDisabled && (
+                    <Badge variant="secondary" size="xs" className="rounded-full bg-amber-100 text-amber-800">
+                      Tienda pausada
+                    </Badge>
+                  )}
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 shrink-0">
                   <span className="hidden sm:inline">Opciones</span>
@@ -914,22 +920,30 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           </Collapsible>
 
           {/* Sesiones de tu cuenta */}
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-3.5 space-y-2.5">
-            <div>
-              <h3 className="text-base md:text-sm font-bold text-slate-900">Sesiones de tu cuenta</h3>
-              <p className="hidden md:block text-xs text-slate-500 mt-0.5">
-                Cierra las sesiones de tu cuenta en todos tus dispositivos y negocios.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setLogoutEverywhereModalOpen(true)}
-              className="h-11 md:h-9 rounded-xl text-sm md:text-xs font-semibold select-none active:scale-[0.98]"
-            >
-              Cerrar sesión en todos los dispositivos
-            </Button>
-          </div>
+          <Collapsible open={sessionsOpen} onOpenChange={setSessionsOpen} className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden">
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="group w-full min-h-11 p-3.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
+              >
+                <h3 className="text-base md:text-sm font-bold text-slate-900">Sesiones de tu cuenta</h3>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 shrink-0">
+                  <span className="hidden sm:inline">Gestionar</span>
+                  <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
+                </span>
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setLogoutEverywhereModalOpen(true)}
+                className="h-11 md:h-9 rounded-xl text-sm md:text-xs font-semibold select-none active:scale-[0.98]"
+              >
+                Cerrar sesión en todos los dispositivos
+              </Button>
+            </CollapsibleContent>
+          </Collapsible>
         </div>
       )}
 
@@ -1023,9 +1037,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </div>
               </div>
             )}
-            <p className="hidden md:block text-xs text-slate-400">
-              Puedes invitar a {Math.max(0, 15 - totalTeamCount)} personas más. Tu plan permite 15 en total.
-            </p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200/85 p-3.5 space-y-2.5">
@@ -1111,86 +1122,103 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-3.5 space-y-2.5">
-            <h2 className="text-base md:text-sm font-bold text-slate-900">Invitaciones pendientes</h2>
-            {biz.pendingInvites.length === 0 ? (
-              <p className="hidden md:block text-xs text-slate-500 leading-normal">
-                Cuando invites a alguien, aparecerá aquí con su enlace único para copiar o enviar por WhatsApp.
-              </p>
-            ) : (
-              <div className="space-y-2 md:space-y-1.5">
-                {biz.pendingInvites.map((inv) => {
-                  const isCopied = copiedInviteId === inv.id;
-                  const isRevoking = revokingInviteId === inv.id;
-                  const hasToken = Boolean(inv.inviteToken);
-                  return (
-                    <div
-                      key={inv.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 md:p-2.5 rounded-xl bg-slate-50 border border-slate-200/70"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm md:text-[0.78125rem] font-semibold text-slate-900 truncate">{inv.email}</p>
-                        <p className="text-xs md:text-[0.6875rem] text-slate-500 leading-normal">
-                          Rol: {inv.role} · Enviada el {inv.sentAt}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                        {hasToken && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void handleCopyInviteLink(inv)}
-                              className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl md:rounded-lg border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm md:text-xs font-medium gap-1.5 select-none active:scale-[0.98]"
-                            >
-                              {isCopied ? (
-                                <>
-                                  <IoCheckmarkOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-emerald-600" />
-                                  <span>Copiado</span>
-                                </>
-                              ) : (
-                                <>
-                                  <IoCopyOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-500" />
-                                  <span>Copiar enlace</span>
-                                </>
-                              )}
-                            </Button>
-                            <Button
-                              asChild
-                              size="sm"
-                              className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl md:rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-xs font-semibold gap-1.5 select-none active:scale-[0.98]"
-                            >
-                              <a
-                                href={buildWhatsappInviteHref(inv)}
-                                target="_blank"
-                                rel="noopener noreferrer"
+          <Collapsible
+            open={pendingInvitesOpen}
+            onOpenChange={setPendingInvitesOpen}
+            className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden"
+          >
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="group w-full min-h-11 p-3.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/70 transition-colors cursor-pointer select-none"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-base md:text-sm font-bold text-slate-900">Invitaciones pendientes</h2>
+                  <Badge variant="secondary" size="xs" className="rounded-full">
+                    {biz.pendingInvites.length}
+                  </Badge>
+                </div>
+                <IoChevronDownOutline className="w-4 h-4 text-slate-500 shrink-0 transition-transform group-data-[state=open]:rotate-180" />
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-100">
+              {biz.pendingInvites.length === 0 ? (
+                <p className="text-xs text-slate-500">Sin invitaciones pendientes.</p>
+              ) : (
+                <div className="space-y-2 md:space-y-1.5">
+                  {biz.pendingInvites.map((inv) => {
+                    const isCopied = copiedInviteId === inv.id;
+                    const isRevoking = revokingInviteId === inv.id;
+                    const hasToken = Boolean(inv.inviteToken);
+                    return (
+                      <div
+                        key={inv.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 md:p-2.5 rounded-xl bg-slate-50 border border-slate-200/70"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm md:text-[0.78125rem] font-semibold text-slate-900 truncate">{inv.email}</p>
+                          <p className="text-xs md:text-[0.6875rem] text-slate-500 leading-normal">
+                            Rol: {inv.role} · Enviada el {inv.sentAt}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                          {hasToken && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleCopyInviteLink(inv)}
+                                className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl md:rounded-lg border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm md:text-xs font-medium gap-1.5 select-none active:scale-[0.98]"
                               >
-                                <IoLogoWhatsapp className="w-4 h-4 md:w-3.5 md:h-3.5" />
-                                <span>Enviar por WhatsApp</span>
-                              </a>
-                            </Button>
-                          </>
-                        )}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={isReadOnlyMember || isRevoking}
-                          aria-label="Eliminar invitación"
-                          title="Eliminar invitación"
-                          onClick={() => void handleRevokePendingInvite(inv)}
-                          className="h-11 w-11 md:h-8 md:w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40"
-                        >
-                          <IoTrashOutline className="w-4 h-4" />
-                        </Button>
+                                {isCopied ? (
+                                  <>
+                                    <IoCheckmarkOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-emerald-600" />
+                                    <span>Copiado</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <IoCopyOutline className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-500" />
+                                    <span>Copiar enlace</span>
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                asChild
+                                size="sm"
+                                className="h-11 md:h-8 px-3 md:px-2.5 rounded-xl md:rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-xs font-semibold gap-1.5 select-none active:scale-[0.98]"
+                              >
+                                <a
+                                  href={buildWhatsappInviteHref(inv)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <IoLogoWhatsapp className="w-4 h-4 md:w-3.5 md:h-3.5" />
+                                  <span>Enviar por WhatsApp</span>
+                                </a>
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={isReadOnlyMember || isRevoking}
+                            aria-label="Eliminar invitación"
+                            title="Eliminar invitación"
+                            onClick={() => void handleRevokePendingInvite(inv)}
+                            className="h-11 w-11 md:h-8 md:w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                          >
+                            <IoTrashOutline className="w-4 h-4" />
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CollapsibleContent>
+          </Collapsible>
         </div>
       )}
 
@@ -1214,9 +1242,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <IoCubeOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
                   <div className="space-y-0.5">
                     <h3 className="text-base md:text-sm font-bold text-slate-900">Mayoristas</h3>
-                    <p className="hidden md:block text-[0.78125rem] text-slate-500">
-                      Define precios por cantidad y pedidos mínimos.
-                    </p>
                     <Button
                       type="button"
                       variant="link"
@@ -1226,11 +1251,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     >
                       Ver cómo funciona
                     </Button>
-                    {!biz.modules.mayoristas && (
-                      <p className="hidden md:block text-[0.71875rem] text-slate-400 pt-1">
-                        Al desactivar, tus productos conservan los precios ya configurados.
-                      </p>
-                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
@@ -1253,7 +1273,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
 
               {biz.modules.mayoristas && onNavigateToProducts && perms.canManageCatalog && (
-                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
+                <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
                   <Button
                     type="button"
                     variant="link"
@@ -1272,9 +1292,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 <IoPeopleOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <h3 className="text-base md:text-sm font-bold text-slate-900">Asesores</h3>
-                  <p className="hidden md:block text-xs text-slate-500">
-                    Organiza equipos para atender tus conversaciones.
-                  </p>
                   <Button
                     type="button"
                     variant="link"
@@ -1310,13 +1327,8 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
       {/* TAB 4: Maya */}
       {activeTab === 'maya' && (
         <div className="bg-white rounded-2xl border border-slate-200/85 py-3 px-3 sm:px-3.5 space-y-2.5 animate-fade-in">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900">Números con acceso a Maya</h2>
-              <p className="hidden md:block text-xs text-slate-500 mt-0.5">
-                Desde estos números de WhatsApp se puede configurar y administrar tu negocio a través de Maya.
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900">Números con acceso a Maya</h2>
             {perms.canEditStoreSettings && (
               <Button
                 type="button"
@@ -1338,7 +1350,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
           <div className="space-y-2">
             {biz.mayaNumbers.length === 0 ? (
-              <Empty className="py-5 border border-dashed border-slate-200 rounded-xl">
+              <Empty className="py-4 border border-dashed border-slate-200 rounded-xl">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <IoPhonePortraitOutline className="size-5 text-slate-400" />
@@ -1346,9 +1358,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <EmptyTitle className="text-sm font-semibold text-slate-700">
                     Sin números autorizados
                   </EmptyTitle>
-                  <EmptyDescription className="text-xs text-slate-500">
-                    Añade un número de WhatsApp para administrar tu tienda a través de Maya.
-                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
@@ -1399,16 +1408,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <h2 className="text-base md:text-[0.90625rem] font-bold text-slate-900">Alertas de sonido y navegador</h2>
 
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <IoVolumeHighOutline className="w-5 h-5 md:w-4.5 md:h-4.5 text-[#164e43] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
-                    Sonido de nuevos pedidos y mensajes
-                  </p>
-                  <p className="hidden md:block text-xs text-slate-500">
-                    Reproduce un aviso sonoro cuando ingrese un nuevo pedido o conversación.
-                  </p>
-                </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <IoVolumeHighOutline className="w-5 h-5 md:w-4.5 md:h-4.5 text-[#164e43] shrink-0" />
+                <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
+                  Sonido de nuevos pedidos y mensajes
+                </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Button
@@ -1433,9 +1437,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 <div>
                   <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">
                     Notificaciones push de nuevos pedidos
-                  </p>
-                  <p className="hidden md:block text-xs text-slate-500">
-                    Recibe alertas en tiempo real en este dispositivo incluso con el navegador en segundo plano.
                   </p>
                   {pushBlockedByIframe ? (
                     <p className="text-xs md:text-[0.71875rem] font-medium text-amber-600 mt-1">
@@ -1576,24 +1577,18 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               {
                 key: 'emailNewOrder' as const,
                 title: 'Nuevo pedido confirmado',
-                desc: 'Recibe un correo inmediato cada vez que un cliente complete un pedido.',
               },
               {
                 key: 'emailLowStock' as const,
                 title: 'Alertas de stock bajo',
-                desc: 'Te avisamos cuando un producto o variante quede con pocas unidades.',
               },
               {
                 key: 'emailDailySummary' as const,
                 title: 'Resumen diario de ventas',
-                desc: 'Reporte automático al cierre del día con monto vendido y pedidos pendientes.',
               },
             ].map((row) => (
               <div key={row.key} className="flex items-center justify-between gap-3 py-1 md:py-0.5">
-                <div>
-                  <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">{row.title}</p>
-                  <p className="hidden md:block text-xs text-slate-500">{row.desc}</p>
-                </div>
+                <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-900">{row.title}</p>
                 <Switch
                   checked={biz.notifications[row.key]}
                   disabled={!perms.canEditStoreSettings}
@@ -1690,9 +1685,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         <div className="space-y-3 animate-fade-in">
           <div>
             <h2 className="text-base md:text-[0.9375rem] font-bold text-slate-900">Métodos de pago</h2>
-            <p className="hidden md:block text-xs text-slate-500 mt-0.5">
-              Administra las tarjetas con las que te cobramos el plan y las recargas de saldo.
-            </p>
           </div>
 
           {!perms.canManageBilling ? (
@@ -1702,7 +1694,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           ) : (
             <>
               {biz.billingCards.length === 0 ? (
-                <Empty className="bg-white rounded-2xl border border-dashed border-slate-300 py-5">
+                <Empty className="bg-white rounded-2xl border border-dashed border-slate-300 py-4">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <IoCardOutline className="size-5 text-slate-400" />
@@ -1710,9 +1702,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     <EmptyTitle className="text-sm md:text-[0.84375rem] font-bold text-slate-900">
                       No tienes ninguna tarjeta guardada
                     </EmptyTitle>
-                    <EmptyDescription className="text-xs text-slate-500">
-                      Agrega una para pagar tu plan y recargar saldo sin salir de aquí.
-                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : (
@@ -1938,99 +1927,130 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         </div>
 
                         {isPub && (
-                          <div className="rounded-xl bg-slate-50 border border-slate-200/75 p-2.5 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[0.71875rem] font-semibold text-slate-700">
-                                  Orígenes permitidos (CORS)
-                                </span>
-                                {origins.length === 0 && (
-                                  <span className="text-[0.6875rem] font-medium text-amber-700">
-                                    Sin orígenes autorizados
+                          <Collapsible
+                            open={Boolean(corsOpenByKeyId[k.id] || originFormKeyId === k.id)}
+                            onOpenChange={(open) =>
+                              setCorsOpenByKeyId((prev) => ({ ...prev, [k.id]: open }))
+                            }
+                            className="rounded-xl bg-slate-50 border border-slate-200/75 overflow-hidden"
+                          >
+                            <CollapsibleTrigger asChild>
+                              <button
+                                type="button"
+                                className="group w-full min-h-9 px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-slate-100/70 transition-colors cursor-pointer select-none"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="text-[0.71875rem] font-semibold text-slate-700">
+                                    Orígenes CORS
+                                  </span>
+                                  <Badge
+                                    variant={origins.length > 0 ? 'secondary' : 'outline'}
+                                    size="xs"
+                                    className={`rounded-full text-[0.6875rem] ${
+                                      origins.length > 0
+                                        ? 'bg-white text-slate-700'
+                                        : 'border-amber-300 bg-amber-50 text-amber-700'
+                                    }`}
+                                  >
+                                    {origins.length > 0
+                                      ? `${origins.length} ${origins.length === 1 ? 'autorizado' : 'autorizados'}`
+                                      : 'Sin orígenes'}
+                                  </Badge>
+                                </div>
+                                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform group-data-[state=open]:rotate-180" />
+                              </button>
+                            </CollapsibleTrigger>
+
+                            <CollapsibleContent className="px-2.5 pb-2.5 pt-2 border-t border-slate-200/70 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                {origins.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {origins.map((orig) => (
+                                      <span
+                                        key={orig}
+                                        className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[0.71875rem] font-mono text-slate-700"
+                                      >
+                                        {orig}
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveOriginFromKey(k.id, orig)}
+                                          className="text-slate-400 hover:text-rose-600 ml-0.5"
+                                          aria-label={`Quitar ${orig}`}
+                                        >
+                                          <IoCloseOutline className="w-3.5 h-3.5" />
+                                        </button>
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[0.6875rem] text-slate-500">
+                                    Sin dominios configurados
                                   </span>
                                 )}
-                              </div>
-                              {originFormKeyId !== k.id && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="xs"
-                                  onClick={() => setOriginFormKeyId(k.id)}
-                                  className="h-7 rounded-lg bg-white text-[0.6875rem] font-semibold"
-                                >
-                                  <IoAddOutline className="w-3.5 h-3.5" />
-                                  <span>Agregar origen</span>
-                                </Button>
-                              )}
-                            </div>
-
-                            {origins.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {origins.map((orig) => (
-                                  <span
-                                    key={orig}
-                                    className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[0.71875rem] font-mono text-slate-700"
+                                {originFormKeyId !== k.id && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    onClick={() => {
+                                      setCorsOpenByKeyId((prev) => ({ ...prev, [k.id]: true }));
+                                      setOriginFormKeyId(k.id);
+                                    }}
+                                    className="h-7 rounded-lg bg-white text-[0.6875rem] font-semibold shrink-0"
                                   >
-                                    {orig}
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveOriginFromKey(k.id, orig)}
-                                      className="text-slate-400 hover:text-rose-600 ml-0.5"
-                                      aria-label={`Quitar ${orig}`}
-                                    >
-                                      <IoCloseOutline className="w-3.5 h-3.5" />
-                                    </button>
-                                  </span>
-                                ))}
+                                    <IoAddOutline className="w-3.5 h-3.5" />
+                                    <span>Agregar origen</span>
+                                  </Button>
+                                )}
                               </div>
-                            )}
 
-                            {originFormKeyId === k.id && (
-                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                <Input
-                                  type="text"
-                                  data-dirty-ignore
-                                  autoFocus
-                                  value={originDraftByKeyId[k.id] || ''}
-                                  onChange={(e) =>
-                                    setOriginDraftByKeyId((prev) => ({
-                                      ...prev,
-                                      [k.id]: e.target.value,
-                                    }))
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
-                                    } else if (e.key === 'Escape') {
-                                      setOriginFormKeyId(null);
+                              {originFormKeyId === k.id && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  <Input
+                                    type="text"
+                                    data-dirty-ignore
+                                    autoFocus
+                                    value={originDraftByKeyId[k.id] || ''}
+                                    onChange={(e) =>
+                                      setOriginDraftByKeyId((prev) => ({
+                                        ...prev,
+                                        [k.id]: e.target.value,
+                                      }))
                                     }
-                                  }}
-                                  placeholder="https://mitienda.com o http://localhost:3000"
-                                  className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white border-slate-200 text-xs font-mono"
-                                />
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() =>
-                                    handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
-                                  }
-                                  className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
-                                >
-                                  Guardar
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setOriginFormKeyId(null)}
-                                  className="h-8 rounded-lg text-xs text-slate-500"
-                                >
-                                  Cancelar
-                                </Button>
-                              </div>
-                            )}
-                          </div>
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
+                                      } else if (e.key === 'Escape') {
+                                        setOriginFormKeyId(null);
+                                      }
+                                    }}
+                                    placeholder="https://mitienda.com o http://localhost:3000"
+                                    className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white border-slate-200 text-xs font-mono"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() =>
+                                      handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
+                                    }
+                                    className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                                  >
+                                    Guardar
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setOriginFormKeyId(null)}
+                                    className="h-8 rounded-lg text-xs text-slate-500"
+                                  >
+                                    Cancelar
+                                  </Button>
+                                </div>
+                              )}
+                            </CollapsibleContent>
+                          </Collapsible>
                         )}
                       </div>
                     );
@@ -2052,22 +2072,45 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 const snippet = `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePubKey}' }\n});`;
 
                 return (
-                  <div className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-3.5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-1.5">
-                        <IoSparklesOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                        <h3 className="text-sm md:text-[0.84375rem] font-bold text-[#164e43]">
-                          Storefront Headless, MCP y Skill (IA)
-                        </h3>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <Collapsible
+                    open={headlessToolsOpen}
+                    onOpenChange={setHeadlessToolsOpen}
+                    className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between gap-2 p-3 sm:px-3.5">
+                      <CollapsibleTrigger asChild>
+                        <button
+                          type="button"
+                          className="group flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer select-none"
+                        >
+                          <IoSparklesOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                          <h3 className="text-sm md:text-[0.84375rem] font-bold text-[#164e43] truncate">
+                            Storefront Headless, MCP y Skill (IA)
+                          </h3>
+                          <IoChevronDownOutline className="w-4 h-4 text-[#164e43]/80 shrink-0 transition-transform group-data-[state=open]:rotate-180" />
+                        </button>
+                      </CollapsibleTrigger>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setApiDocsModalOpen(true)}
+                        className="h-7 px-2.5 rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50 shrink-0"
+                      >
+                        <span>Contratos API</span>
+                        <IoOpenOutline className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+
+                    <CollapsibleContent className="px-3 pb-3 pt-2.5 border-t border-[#bbf7d0]/80 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="xs"
                           disabled={skillDownloading}
                           onClick={handleCopySkillMd}
-                          className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
+                          className="h-7 px-2.5 rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
                         >
                           <IoCopyOutline className="w-3.5 h-3.5" />
                           <span>Copiar SKILL.md</span>
@@ -2075,64 +2118,50 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="xs"
                           disabled={skillDownloading}
                           onClick={handleDownloadSkillMd}
-                          className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
+                          className="h-7 px-2.5 rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
                         >
                           <IoDownloadOutline className="w-3.5 h-3.5" />
                           <span>Descargar SKILL.md</span>
                         </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setApiDocsModalOpen(true)}
-                          className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
-                        >
-                          <span>Contratos API</span>
-                          <IoOpenOutline className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      <div className="rounded-xl bg-white/90 border border-[#bbf7d0] p-2.5 space-y-1 min-w-0">
-                        <div className="text-[0.71875rem] font-bold text-[#164e43]">
-                          Endpoint MCP (OAuth 2.1 / JSON-RPC)
-                        </div>
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                          <code
-                            title={mcpEndpoint}
-                            className="text-[0.71875rem] font-mono text-slate-800 truncate flex-1 min-w-0"
-                          >
-                            {mcpEndpoint}
-                          </code>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            className="shrink-0"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(mcpEndpoint);
-                              notifyAction('URL MCP copiada', 'success');
-                            }}
-                            title="Copiar URL MCP"
-                          >
-                            <IoCopyOutline className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                        <p className="text-[0.6875rem] text-slate-500">
-                          Compatible con <strong>OAuth 2.1 (Claude.ai)</strong> o{' '}
-                          <code>Bearer sk_live_...</code>
-                        </p>
                       </div>
 
-                      <div className="rounded-xl bg-slate-900 text-emerald-300 p-2.5 text-[0.6875rem] font-mono whitespace-pre-wrap break-all min-w-0">
-                        {snippet}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        <div className="rounded-xl bg-white/90 border border-[#bbf7d0] p-2.5 space-y-1 min-w-0">
+                          <div className="text-[0.71875rem] font-bold text-[#164e43]">
+                            Endpoint MCP
+                          </div>
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <code
+                              title={mcpEndpoint}
+                              className="text-[0.71875rem] font-mono text-slate-800 truncate flex-1 min-w-0"
+                            >
+                              {mcpEndpoint}
+                            </code>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              className="shrink-0"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(mcpEndpoint);
+                                notifyAction('URL MCP copiada', 'success');
+                              }}
+                              title="Copiar URL MCP"
+                            >
+                              <IoCopyOutline className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-slate-900 text-emerald-300 p-2.5 text-[0.6875rem] font-mono whitespace-pre-wrap break-all min-w-0">
+                          {snippet}
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 );
               })()}
             </>
