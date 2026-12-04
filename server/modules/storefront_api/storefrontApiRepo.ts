@@ -55,7 +55,7 @@ export async function findStoreChatbotInstanceInRepo(prisma: PrismaClient, store
       where: { storeId },
       select: {
         evolutionInstanceName: true,
-        channelStatus: true,
+        connectionStatus: true,
       },
     })
   );

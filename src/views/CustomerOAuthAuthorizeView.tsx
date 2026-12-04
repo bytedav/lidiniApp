@@ -426,7 +426,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
           aria-label="Código de país"
           value={countryCode}
           onChange={(e) => setCountryCode(e.target.value)}
-          className="h-10 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#164e43]/25 focus:border-[#164e43] shrink-0"
+          className="h-10 rounded-xl md:rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#164e43]/15 focus:border-[#164e43] shrink-0"
         >
           {COUNTRY_CODES.map((c) => (
             <option key={c.code} value={c.code}>
@@ -446,7 +446,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
             value={nationalPhone}
             onChange={(e) => setNationalPhone(e.target.value.replace(/[^\d+\s-]/g, ''))}
             required
-            className="h-10 text-sm pl-9"
+            className="h-10 md:h-10 text-sm md:text-sm pl-10 md:pl-10"
           />
         </div>
       </div>
@@ -624,7 +624,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
-                        className="h-10 text-sm pr-10"
+                        className="h-10 md:h-10 text-sm md:text-sm pr-10 md:pr-10"
                       />
                       <button
                         type="button"
@@ -667,7 +667,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
-                      className="h-10 text-sm"
+                      className="h-10 md:h-10 text-sm md:text-sm"
                     />
                   </div>
 
@@ -688,7 +688,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                         onChange={(e) => setPassword(e.target.value)}
                         required
                         minLength={8}
-                        className="h-10 text-sm pr-10"
+                        className="h-10 md:h-10 text-sm md:text-sm pr-10 md:pr-10"
                       />
                       <button
                         type="button"
@@ -744,7 +744,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
                       required
                       autoFocus
-                      className="h-11 text-center text-lg font-mono tracking-[0.4em]"
+                      className="h-11 md:h-11 text-center text-lg font-mono tracking-[0.4em]"
                     />
                   </div>
 
@@ -825,7 +825,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
                       required
                       autoFocus
-                      className="h-11 text-center text-lg font-mono tracking-[0.4em]"
+                      className="h-11 md:h-11 text-center text-lg font-mono tracking-[0.4em]"
                     />
                   </div>
 
@@ -844,7 +844,7 @@ export const CustomerOAuthAuthorizeView: React.FC = () => {
                         onChange={(e) => setNewPassword(e.target.value)}
                         required
                         minLength={8}
-                        className="h-10 text-sm pr-10"
+                        className="h-10 md:h-10 text-sm md:text-sm pr-10 md:pr-10"
                       />
                       <button
                         type="button"

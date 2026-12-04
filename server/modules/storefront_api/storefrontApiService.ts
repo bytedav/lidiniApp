@@ -256,7 +256,9 @@ function isOriginAllowedForKey(
   }
 
   // Permitir llamadas desde la misma plataforma Lidini (ej. /oauth/authorize)
-  const host = req.get('host');
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
@@ -451,7 +453,9 @@ async function sendOtpViaWhatsApp(
 ): Promise<{ ok: boolean; error?: string }> {
   const cfg = await findStoreChatbotInstanceInRepo(prisma, storeId);
   const storeInstance =
-    cfg?.evolutionInstanceName && cfg.channelStatus === 'open' ? cfg.evolutionInstanceName : '';
+    cfg?.evolutionInstanceName && cfg.connectionStatus === 'connected'
+      ? cfg.evolutionInstanceName
+      : '';
   const systemInstance = String(process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
 
   if (!storeInstance && !systemInstance) {
@@ -478,6 +482,9 @@ async function sendOtpViaWhatsApp(
   }
 
   if (!res.ok) {
+    console.warn(
+      `[Storefront OTP] No se pudo enviar OTP (${purpose}) para store=${storeId} (storeInstance=${storeInstance || 'none'}): ${res.error || 'Error desconocido'}`
+    );
     return {
       ok: false,
       error:

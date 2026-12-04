@@ -81,7 +81,9 @@ function resolveRequestBaseUrl(req: express.Request): string {
 function isSelfPlatformOrigin(req: express.Request, requestOrigin: string): boolean {
   const normalized = normalizeAllowedOriginUrl(requestOrigin);
   if (!normalized) return false;
-  const host = req.get('host');
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
