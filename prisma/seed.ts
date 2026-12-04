@@ -1,4 +1,4 @@
-import { PrismaClient, NewsBadge } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -90,39 +90,6 @@ async function main() {
       where: { id: plan.id },
       update: plan,
       create: plan,
-    });
-  }
-
-  // 1. Novedades (News)
-  const newsItems = [
-    {
-      id: 'news_1',
-      badge: NewsBadge.NUEVO,
-      title: 'Ordená las variantes de tus productos',
-      description: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
-      targetAudience: 'todos' as const,
-    },
-    {
-      id: 'news_2',
-      badge: NewsBadge.MEJORA,
-      title: 'Borrá tu búsqueda con un solo toque',
-      description: 'Ahora el buscador de productos de tu tienda tiene una X a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva, sin tener que borrar letra por letra. Además, el buscador ahora ocupa todo el ancho de la barra en cualquier pantalla.',
-      targetAudience: 'todos' as const,
-    },
-    {
-      id: 'news_3',
-      badge: NewsBadge.NUEVO,
-      title: 'Nuevas banderitas para tus productos',
-      description: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
-      targetAudience: 'todos' as const,
-    },
-  ];
-
-  for (const n of newsItems) {
-    await prisma.newsItem.upsert({
-      where: { id: n.id },
-      update: n,
-      create: n,
     });
   }
 
