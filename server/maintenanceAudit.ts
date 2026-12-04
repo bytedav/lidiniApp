@@ -1832,6 +1832,15 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
       rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_categories pc
+         WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = pc."productId")
+            OR NOT EXISTS (SELECT 1 FROM public.categories c WHERE c.id = pc."categoryId")
+            OR EXISTS (
+              SELECT 1 FROM public.products p WHERE p.id = pc."productId" AND ${remainingStoreCheck('p')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.products p WHERE ${remainingStoreCheck('p')}`,
         ...paramArr
       );
@@ -2097,6 +2106,12 @@ export async function runDatabaseOrphansAudit(
         `UPDATE public.admin_audit_logs a
          SET "adminUserId" = NULL
          WHERE a."adminUserId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = a."adminUserId")`
+      );
+      fkPointersRepaired += await tx.$executeRawUnsafe(
+        `UPDATE public.categories c
+         SET "parentId" = NULL
+         WHERE c."parentId" IS NOT NULL
+           AND (c."parentId" = c.id OR NOT EXISTS (SELECT 1 FROM public.categories p WHERE p.id = c."parentId" AND p."storeId" = c."storeId"))`
       );
 
       // Clean orphan auth.users

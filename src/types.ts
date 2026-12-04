@@ -124,6 +124,9 @@ export interface Product {
   name: string;
   price: number;
   category: string;
+  categoryId?: string | null;
+  categoryIds?: string[];
+  categories?: string[];
   description?: string;
   imageUrl?: string;
   images?: string[];
@@ -344,6 +347,7 @@ export interface StoreCategoryItem {
   sortOrder: number;
   isVisible: boolean;
   imageUrl?: string | null;
+  parentId?: string | null;
 }
 
 export type MiWebBlockType =

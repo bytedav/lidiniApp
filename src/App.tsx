@@ -41,6 +41,8 @@ import {
   deleteProductFromSupabase,
   syncCategoryRenameToSupabase,
   syncCategoryUpdateToSupabase,
+  createCategoryWithMetaToSupabase,
+  deleteCategoryFromSupabase,
   syncCatalogOrderToSupabase,
   addCategoryToSupabase,
   addBalanceTransactionToSupabase,
@@ -2954,12 +2956,32 @@ export default function App() {
     return res;
   };
 
+  const collectProductCategoryNames = (prod: Product): string[] => {
+    const raw = [
+      (prod.category || 'General').trim() || 'General',
+      ...(Array.isArray(prod.categories) ? prod.categories : []),
+    ];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of raw) {
+      const clean = (item || '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        out.push(clean);
+      }
+    }
+    return out;
+  };
+
   const handleAddProduct = async (newProd: Product) => {
     if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
       notifyAction('Tu rol Usuario no puede agregar productos al catálogo.', 'error');
       return { success: false, error: 'Permisos insuficientes' } as any;
     }
     const cleanCat = (newProd.category || 'General').trim() || 'General';
+    const nextCatsList = collectProductCategoryNames({ ...newProd, category: cleanCat });
     const nextSortOrder =
       typeof newProd.sortOrder === 'number' && Number.isFinite(newProd.sortOrder)
         ? newProd.sortOrder
@@ -2967,63 +2989,73 @@ export default function App() {
     const finalProd: Product = {
       ...newProd,
       category: cleanCat,
+      categories: nextCatsList,
       sortOrder: nextSortOrder,
     };
-    const isNewCategory = !categories.some((c) => c.trim().toLowerCase() === cleanCat.toLowerCase());
+    const prevCategories = categories;
+    const prevCategoriesFull = settingsRef.current.categoriesFull;
     setProducts((prev) => [...prev, finalProd]);
-    if (isNewCategory) {
-      setCategories((prev) => [...prev, cleanCat]);
-    }
+    syncLocalCategoriesFromProducts([...products, finalProd]);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
       return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug), ['catalog']);
     } catch (err) {
       setProducts((prev) => prev.filter((p) => p.id !== finalProd.id));
-      if (isNewCategory) {
-        setCategories((prev) => prev.filter((c) => c.trim().toLowerCase() !== cleanCat.toLowerCase()));
-      }
+      setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
       throw err;
     }
   };
 
   const syncLocalCategoriesFromProducts = (nextProducts: Product[]) => {
-    const activeLower = new Set(
-      nextProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
-    );
+    const productCatNames: string[] = [];
+    const seenInputLower = new Set<string>();
+    for (const p of nextProducts) {
+      for (const cat of collectProductCategoryNames(p)) {
+        const low = cat.toLowerCase();
+        if (!seenInputLower.has(low)) {
+          seenInputLower.add(low);
+          productCatNames.push(cat);
+        }
+      }
+    }
+
     setCategories((prev) => {
-      const kept = prev.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
-      const keptLower = new Set(kept.map((c) => (c || '').trim().toLowerCase()));
+      const kept = [...prev];
+      const keptLower = new Set(kept.map((c) => (c || '').trim().toLowerCase()).filter(Boolean));
       const added: string[] = [];
-      for (const p of nextProducts) {
-        const cat = (p.category || 'General').trim();
-        if (cat && !keptLower.has(cat.toLowerCase())) {
-          keptLower.add(cat.toLowerCase());
+      for (const cat of productCatNames) {
+        const low = cat.toLowerCase();
+        if (!keptLower.has(low)) {
+          keptLower.add(low);
           added.push(cat);
         }
       }
-      return [...kept, ...added];
+      return added.length > 0 ? [...kept, ...added] : prev;
     });
+
     setSettings((prev) => {
       if (!Array.isArray(prev.categoriesFull)) return prev;
-      const keptFull = prev.categoriesFull.filter((c) =>
-        activeLower.has((c.name || '').trim().toLowerCase())
+      const keptFull = [...prev.categoriesFull];
+      const keptLower = new Set(
+        keptFull.map((c) => (c.name || '').trim().toLowerCase()).filter(Boolean)
       );
-      const keptLower = new Set(keptFull.map((c) => (c.name || '').trim().toLowerCase()));
       const addedFull: StoreCategoryItem[] = [];
-      for (const p of nextProducts) {
-        const cat = (p.category || 'General').trim();
-        if (cat && !keptLower.has(cat.toLowerCase())) {
-          keptLower.add(cat.toLowerCase());
+      for (const cat of productCatNames) {
+        const low = cat.toLowerCase();
+        if (!keptLower.has(low)) {
+          keptLower.add(low);
           addedFull.push({
             id: `cat_local_${keptFull.length + addedFull.length}`,
             name: cat,
             sortOrder: keptFull.length + addedFull.length,
             isVisible: true,
             imageUrl: null,
+            parentId: null,
           });
         }
       }
-      return { ...prev, categoriesFull: [...keptFull, ...addedFull] };
+      return addedFull.length > 0 ? { ...prev, categoriesFull: [...keptFull, ...addedFull] } : prev;
     });
   };
 
@@ -3072,11 +3104,56 @@ export default function App() {
     }
   };
 
+  const handleCreateCategory = async (params: {
+    name: string;
+    parentId?: string | null;
+    imageUrl?: string | null;
+  }): Promise<{ success: boolean; category?: StoreCategoryItem | null; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede crear categorías.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const cleanName = (params.name || '').trim();
+    if (!cleanName) {
+      return { success: false, error: 'Nombre de categoría inválido.' };
+    }
+    const targetSlug = settingsRef.current.username || getActiveSession()?.slug || '';
+    try {
+      const res = await trackWrite(
+        () =>
+          createCategoryWithMetaToSupabase({
+            storeSlug: targetSlug,
+            name: cleanName,
+            parentId: params.parentId,
+            imageUrl: params.imageUrl,
+          }),
+        ['catalog']
+      );
+      if (!res?.success) {
+        return { success: false, error: res?.error || 'No se pudo crear la categoría.' };
+      }
+      if (Array.isArray(res.categories) && res.categories.length > 0) {
+        setCategories(res.categories.map((c) => c.name));
+        setSettings((prev) => ({ ...prev, categoriesFull: res.categories }));
+      } else {
+        setCategories((prev) =>
+          prev.some((c) => (c || '').trim().toLowerCase() === cleanName.toLowerCase())
+            ? prev
+            : [...prev, cleanName]
+        );
+      }
+      return { success: true, category: res.category || null };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error al crear la categoría.' };
+    }
+  };
+
   const handleUpdateCategory = async (params: {
     categoryId?: string | null;
     oldName: string;
     newName: string;
     imageUrl?: string | null;
+    parentId?: string | null;
   }): Promise<{ success: boolean; error?: string }> => {
     if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
       notifyAction('Tu rol Usuario no puede editar categorías.', 'error');
@@ -3100,7 +3177,27 @@ export default function App() {
     setProducts((prev) =>
       prev.map((p) => {
         const prodCat = (p.category || 'General').trim();
-        return prodCat.toLowerCase() === oldLower ? { ...p, category: cleanNew } : p;
+        const nextPrimary = prodCat.toLowerCase() === oldLower ? cleanNew : prodCat;
+        let nextCategories = Array.isArray(p.categories) ? [...p.categories] : [prodCat];
+        let changedList = false;
+        nextCategories = nextCategories.map((cName) => {
+          if ((cName || '').trim().toLowerCase() === oldLower) {
+            changedList = true;
+            return cleanNew;
+          }
+          return cName;
+        });
+        if (prodCat.toLowerCase() === oldLower || changedList) {
+          const seen = new Set<string>();
+          const deduped = [nextPrimary, ...nextCategories].filter((cName) => {
+            const low = (cName || '').trim().toLowerCase();
+            if (!low || seen.has(low)) return false;
+            seen.add(low);
+            return true;
+          });
+          return { ...p, category: nextPrimary, categories: deduped };
+        }
+        return p;
       })
     );
     setCategories((prev) => {
@@ -3130,8 +3227,13 @@ export default function App() {
             )
         );
         nextFull = withoutOld.map((c) =>
-          (c.name || '').trim().toLowerCase() === newLower && params.imageUrl !== undefined
-            ? { ...c, name: cleanNew, imageUrl: params.imageUrl }
+          (c.name || '').trim().toLowerCase() === newLower
+            ? {
+                ...c,
+                name: cleanNew,
+                ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+                ...(params.parentId !== undefined ? { parentId: params.parentId } : {}),
+              }
             : c
         );
       } else if (existingIdx >= 0) {
@@ -3141,6 +3243,7 @@ export default function App() {
                 ...c,
                 name: cleanNew,
                 ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+                ...(params.parentId !== undefined ? { parentId: params.parentId } : {}),
               }
             : c
         );
@@ -3153,6 +3256,7 @@ export default function App() {
             sortOrder: currentFull.length,
             isVisible: true,
             imageUrl: params.imageUrl ?? null,
+            parentId: params.parentId ?? null,
           },
         ];
       }
@@ -3169,6 +3273,7 @@ export default function App() {
             oldName: cleanOld,
             newName: cleanNew,
             imageUrl: params.imageUrl,
+            parentId: params.parentId,
           }),
         ['catalog']
       );
@@ -3188,6 +3293,73 @@ export default function App() {
       setCategories(prevCategories);
       setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
       return { success: false, error: err?.message || 'Error al actualizar la categoría.' };
+    }
+  };
+
+  const handleDeleteCategory = async (params: {
+    categoryId?: string | null;
+    name: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede eliminar categorías.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const cleanName = (params.name || '').trim();
+    const targetLower = cleanName.toLowerCase();
+    const targetSlug = settingsRef.current.username || getActiveSession()?.slug || '';
+    try {
+      const res = await trackWrite(
+        () =>
+          deleteCategoryFromSupabase({
+            storeSlug: targetSlug,
+            categoryId: params.categoryId,
+            name: cleanName,
+          }),
+        ['catalog']
+      );
+      if (!res?.success) {
+        return { success: false, error: res?.error || 'No se pudo eliminar la categoría.' };
+      }
+      const deletedId = res.deletedId || params.categoryId || null;
+      const deletedLower = (res.deletedName || cleanName).trim().toLowerCase() || targetLower;
+
+      setProducts((prev) =>
+        prev.map((p) => {
+          const nextCats = (Array.isArray(p.categories) ? p.categories : [p.category])
+            .map((c) => (c || '').trim())
+            .filter((c) => c && c.toLowerCase() !== deletedLower);
+          const nextCatIds = deletedId
+            ? (p.categoryIds || []).filter((id) => id !== deletedId)
+            : p.categoryIds;
+          const primaryLower = (p.category || '').trim().toLowerCase();
+          if (
+            primaryLower === deletedLower ||
+            (deletedId && p.categoryId === deletedId) ||
+            (Array.isArray(p.categories) &&
+              p.categories.some((c) => (c || '').trim().toLowerCase() === deletedLower))
+          ) {
+            const fallbackPrimary = nextCats[0] || 'General';
+            return {
+              ...p,
+              category: fallbackPrimary,
+              categoryId: primaryLower === deletedLower ? nextCatIds?.[0] || null : p.categoryId,
+              categoryIds: nextCatIds,
+              categories: nextCats.length > 0 ? nextCats : [fallbackPrimary],
+            };
+          }
+          return p;
+        })
+      );
+
+      if (Array.isArray(res.categories)) {
+        setCategories(res.categories.map((c) => c.name));
+        setSettings((prev) => ({ ...prev, categoriesFull: res.categories }));
+      } else {
+        setCategories((prev) => prev.filter((c) => (c || '').trim().toLowerCase() !== deletedLower));
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error al eliminar la categoría.' };
     }
   };
 
@@ -3247,18 +3419,29 @@ export default function App() {
       notifyAction('Tu rol Usuario no puede reordenar el catálogo.', 'error');
       return;
     }
-    const activeLower = new Set(
-      orderedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
-    );
-    const filteredCats = orderedCategories.filter((c) => activeLower.has((c || '').trim().toLowerCase()));
+    const knownLower = new Set<string>();
+    const mergedCats: string[] = [];
+    for (const c of [
+      ...orderedCategories,
+      ...(settingsRef.current.categoriesFull || []).map((cf) => cf.name),
+      ...orderedProducts.flatMap((p) => collectProductCategoryNames(p)),
+    ]) {
+      const clean = (c || '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (!knownLower.has(low)) {
+        knownLower.add(low);
+        mergedCats.push(clean);
+      }
+    }
     setProducts(orderedProducts);
-    setCategories(filteredCats);
+    setCategories(mergedCats);
     setSettings((prev) => {
       if (!Array.isArray(prev.categoriesFull)) return prev;
       const byLower = new Map(
         prev.categoriesFull.map((c) => [(c.name || '').trim().toLowerCase(), c])
       );
-      const reorderedFull: StoreCategoryItem[] = filteredCats.map((catName, idx) => {
+      const reorderedFull: StoreCategoryItem[] = mergedCats.map((catName, idx) => {
         const existing = byLower.get(catName.trim().toLowerCase());
         return existing
           ? { ...existing, name: catName, sortOrder: idx }
@@ -3268,12 +3451,13 @@ export default function App() {
               sortOrder: idx,
               isVisible: true,
               imageUrl: null,
+              parentId: null,
             };
       });
       return { ...prev, categoriesFull: reorderedFull };
     });
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    await trackWrite(() => syncCatalogOrderToSupabase(filteredCats, orderedProducts, targetSlug), ['catalog']);
+    await trackWrite(() => syncCatalogOrderToSupabase(mergedCats, orderedProducts, targetSlug), ['catalog']);
   };
 
   const handleDeleteProduct = async (id: string) => {
@@ -4250,6 +4434,8 @@ export default function App() {
                   onDeleteProduct={handleDeleteProduct}
                   onUpdateProducts={handleUpdateProducts}
                   onUpdateCategory={handleUpdateCategory}
+                  onCreateCategory={handleCreateCategory}
+                  onDeleteCategory={handleDeleteCategory}
                   onRenameCategory={handleRenameCategory}
                   onAddCategory={handleAddCategory}
                   onSaveCatalogOrder={handleSaveCatalogOrder}

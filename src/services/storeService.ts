@@ -1419,15 +1419,73 @@ function mapRawShippingZones(rawZones: any): StoreSettings['shippingZones'] {
   return [];
 }
 
+function mapRawCategoryItem(c: any, idx: number): StoreCategoryItem {
+  return {
+    id: String(c?.id || ''),
+    name: String(c?.name || ''),
+    sortOrder: typeof c?.sortOrder === 'number' ? c.sortOrder : idx,
+    isVisible: c?.isVisible !== false,
+    imageUrl: typeof c?.imageUrl === 'string' && c.imageUrl.trim() ? c.imageUrl.trim() : null,
+    parentId: typeof c?.parentId === 'string' && c.parentId.trim() ? c.parentId.trim() : null,
+  };
+}
+
 function mapRawProducts(rawProducts: any[]): Product[] {
-  return (rawProducts || []).map((p: any) => ({
-    id: p.id,
-    name: p.name,
-    price: Number(p.price),
-    category: p.category?.name || p.categoryName || '',
-    description: p.description || '',
-    imageUrl: (p.images && p.images[0]) || '',
-    images: p.images || [],
+  return (rawProducts || []).map((p: any) => {
+    const primaryName = String(p.category?.name || p.categoryName || '').trim();
+    const rawCatNames: string[] = [];
+    if (primaryName) rawCatNames.push(primaryName);
+    if (Array.isArray(p.categoryNames)) {
+      for (const n of p.categoryNames) {
+        const clean = String(n || '').trim();
+        if (clean) rawCatNames.push(clean);
+      }
+    }
+    if (Array.isArray(p.categories)) {
+      for (const c of p.categories) {
+        const clean = typeof c === 'string' ? c.trim() : String(c?.name || '').trim();
+        if (clean) rawCatNames.push(clean);
+      }
+    }
+    const dedupedCategories: string[] = [];
+    const seenCatLower = new Set<string>();
+    for (const cName of rawCatNames) {
+      const low = cName.toLowerCase();
+      if (!seenCatLower.has(low)) {
+        seenCatLower.add(low);
+        dedupedCategories.push(cName);
+      }
+    }
+    const rawCategoryIds: string[] = [];
+    const seenCatIds = new Set<string>();
+    if (p.categoryId) {
+      const cid = String(p.categoryId).trim();
+      if (cid) {
+        seenCatIds.add(cid);
+        rawCategoryIds.push(cid);
+      }
+    }
+    if (Array.isArray(p.categoryIds)) {
+      for (const id of p.categoryIds) {
+        const cid = String(id || '').trim();
+        if (cid && !seenCatIds.has(cid)) {
+          seenCatIds.add(cid);
+          rawCategoryIds.push(cid);
+        }
+      }
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      price: Number(p.price),
+      category: primaryName,
+      categoryId: p.categoryId ? String(p.categoryId) : null,
+      categoryIds: rawCategoryIds,
+      categories: dedupedCategories,
+      description: p.description || '',
+      imageUrl: (p.images && p.images[0]) || '',
+      images: p.images || [],
     productType: p.productType || 'Disponible:',
     isAvailable: p.isAvailable ?? true,
     hasStock: p.hasStock ?? true,
@@ -1489,10 +1547,11 @@ function mapRawProducts(rawProducts: any[]): Product[] {
     depth: p.depth || undefined,
     height: p.height || undefined,
     width: p.width || undefined,
-    sku: p.sku || undefined,
-    barcode: p.barcode || undefined,
-    sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
-  }));
+      sku: p.sku || undefined,
+      barcode: p.barcode || undefined,
+      sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
+    };
+  });
 }
 
 function mapRawTransactions(rawTransactions: any[]): BalanceTransaction[] {
@@ -1650,13 +1709,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     webBuilderDraft: storeRow.webBuilderDraft || null,
     webBuilderPublished: storeRow.webBuilderPublished || null,
     categoriesFull: Array.isArray(storeRow.categories)
-      ? storeRow.categories.map((c: any, idx: number) => ({
-          id: String(c.id),
-          name: String(c.name || ''),
-          sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
-          isVisible: c.isVisible !== false,
-          imageUrl: c.imageUrl || null,
-        }))
+      ? storeRow.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx))
       : [],
     promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
     currentUserAccessRole: storeRow.currentUserAccessRole || undefined,
@@ -1795,13 +1848,7 @@ export async function fetchStoreSections(
       }
       if ('categories' in s && Array.isArray(s.categories)) {
         out.categories = s.categories.map((c: any) => c.name);
-        out.categoriesFull = s.categories.map((c: any, idx: number) => ({
-          id: String(c.id),
-          name: String(c.name || ''),
-          sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
-          isVisible: c.isVisible !== false,
-          imageUrl: c.imageUrl || null,
-        }));
+        out.categoriesFull = s.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx));
       }
       if ('orders' in s) {
         out.orders = (Array.isArray(s.orders) ? s.orders : []).map(mapRawOrder);
@@ -1876,13 +1923,7 @@ export async function fetchPaginatedProducts(
       ...(Array.isArray(json.categories)
         ? {
             categories: json.categories.map((c: any) => c.name),
-            categoriesFull: json.categories.map((c: any, idx: number) => ({
-              id: String(c.id),
-              name: String(c.name || ''),
-              sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
-              isVisible: c.isVisible !== false,
-              imageUrl: c.imageUrl || null,
-            })),
+            categoriesFull: json.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx)),
           }
         : {}),
       nextCursor: json.nextCursor || null,
@@ -3189,53 +3230,58 @@ export async function syncStoreProductLimits(storeSlug: string): Promise<any> {
 }
 
 export async function addCategoryToSupabase(categoryName: string, storeSlug: string): Promise<void> {
-  const cleanCat = categoryName.trim();
-  const cleanSlug = storeSlug.toLowerCase().trim();
-  if (!cleanCat) return;
+  await createCategoryWithMetaToSupabase({ storeSlug, name: categoryName });
+}
+
+export async function createCategoryWithMetaToSupabase(params: {
+  storeSlug: string;
+  name: string;
+  parentId?: string | null;
+  imageUrl?: string | null;
+}): Promise<CategoryUpdateResult> {
+  const cleanCat = (params.name || '').trim();
+  const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
+  if (!cleanSlug || !cleanCat) {
+    return { success: false, error: 'Nombre de categoría inválido.' };
+  }
 
   try {
-    try {
-      const res = await fetchWithAuthRetry('/api/categories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeSlug: cleanSlug, name: cleanCat }),
-      });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return;
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
-    await supabase.from('categories').upsert({
-      id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      storeId: store.id,
-      name: cleanCat,
-    }, { onConflict: 'storeId,name' });
-  } catch (err) {
-    console.warn('Error agregando categoría a Supabase:', err);
+    const res = await fetchWithAuthRetry('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        name: cleanCat,
+        ...(params.parentId !== undefined ? { parentId: params.parentId } : {}),
+        ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        category: json.category ? mapRawCategoryItem(json.category, 0) : null,
+        categories: Array.isArray(json.categories)
+          ? json.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx))
+          : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al crear la categoría.`,
+    };
+  } catch (err: any) {
+    console.warn('Error creando categoría en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al crear la categoría.',
+    };
   }
 }
 
-async function cleanupEmptyCategoriesInSupabase(storeId: string): Promise<void> {
-  if (!storeId) return;
-  try {
-    const [{ data: cats }, { data: prods }] = await Promise.all([
-      supabase.from('categories').select('id').eq('storeId', storeId),
-      supabase.from('products').select('categoryId').eq('storeId', storeId),
-    ]);
-    if (!cats || cats.length === 0) return;
-    const usedIds = new Set((prods || []).map((p: any) => p.categoryId).filter(Boolean));
-    const emptyIds = cats
-      .filter((c: any) => !usedIds.has(c.id))
-      .map((c: any) => c.id);
-    if (emptyIds.length > 0) {
-      await supabase.from('categories').delete().in('id', emptyIds);
-    }
-  } catch (err) {
-    console.warn('Error limpiando categorías vacías en Supabase:', err);
-  }
+async function cleanupEmptyCategoriesInSupabase(_storeId: string): Promise<void> {
+  // No-op: las categorías padre y subcategorías explícitas se conservan aunque queden vacías.
 }
 
 export async function syncCategoryRenameToSupabase(oldName: string, newName: string, storeSlug: string): Promise<void> {
@@ -3278,6 +3324,7 @@ export async function syncCategoryUpdateToSupabase(params: {
   oldName: string;
   newName?: string;
   imageUrl?: string | null;
+  parentId?: string | null;
 }): Promise<CategoryUpdateResult> {
   const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
   const cleanOld = (params.oldName || '').trim();
@@ -3296,6 +3343,7 @@ export async function syncCategoryUpdateToSupabase(params: {
         oldName: cleanOld,
         ...(cleanNew !== undefined ? { newName: cleanNew } : {}),
         ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+        ...(params.parentId !== undefined ? { parentId: params.parentId } : {}),
       }),
     });
     const json = await res.json().catch(() => null);
@@ -3303,16 +3351,9 @@ export async function syncCategoryUpdateToSupabase(params: {
       invalidateResolvedStoreCache(cleanSlug);
       return {
         success: true,
-        category: json.category || null,
+        category: json.category ? mapRawCategoryItem(json.category, 0) : null,
         categories: Array.isArray(json.categories)
-          ? json.categories.map((c: any, idx: number) => ({
-              id: String(c?.id || ''),
-              name: String(c?.name || ''),
-              sortOrder: typeof c?.sortOrder === 'number' ? c.sortOrder : idx,
-              isVisible: c?.isVisible !== false,
-              imageUrl:
-                typeof c?.imageUrl === 'string' && c.imageUrl.trim() ? c.imageUrl.trim() : null,
-            }))
+          ? json.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx))
           : undefined,
       };
     }
@@ -3325,6 +3366,61 @@ export async function syncCategoryUpdateToSupabase(params: {
     return {
       success: false,
       error: err?.message || 'Error de conexión al actualizar la categoría.',
+    };
+  }
+}
+
+export interface CategoryDeleteResult {
+  success: boolean;
+  deletedId?: string;
+  deletedName?: string;
+  categories?: StoreCategoryItem[];
+  error?: string;
+}
+
+export async function deleteCategoryFromSupabase(params: {
+  storeSlug: string;
+  categoryId?: string | null;
+  name?: string | null;
+}): Promise<CategoryDeleteResult> {
+  const cleanSlug = (params.storeSlug || getActiveSession()?.slug || '').toLowerCase().trim();
+  const cleanId = params.categoryId ? String(params.categoryId).trim() : undefined;
+  const cleanName = params.name ? String(params.name).trim() : undefined;
+  if (!cleanSlug || (!cleanId && !cleanName)) {
+    return { success: false, error: 'Datos de categoría inválidos.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/categories/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        ...(cleanId ? { categoryId: cleanId } : {}),
+        ...(cleanName ? { name: cleanName } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        deletedId: json.deletedId ? String(json.deletedId) : cleanId,
+        deletedName: json.deletedName ? String(json.deletedName) : cleanName,
+        categories: Array.isArray(json.categories)
+          ? json.categories.map((c: any, idx: number) => mapRawCategoryItem(c, idx))
+          : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al eliminar la categoría.`,
+    };
+  } catch (err: any) {
+    console.warn('Error eliminando categoría en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al eliminar la categoría.',
     };
   }
 }

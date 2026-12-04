@@ -23,6 +23,7 @@ export interface PromotionsServiceDeps {
 export interface EvaluableOrderItem {
   productId: string | null;
   categoryId?: string | null;
+  categoryIds?: string[] | null;
   price: number;
   quantity: number;
 }
@@ -194,13 +195,36 @@ export async function evaluatePromotionForOrder(
       promo.tagFilterMode === 'por_categoria') &&
     targetCatSet.size > 0;
 
+  if (isScopedToCategories && typeof (prisma as any)?.category?.findMany === 'function') {
+    const storeCats = await prisma.category
+      .findMany({
+        where: { storeId: params.storeId },
+        select: { id: true, parentId: true },
+      })
+      .catch(() => []);
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const c of storeCats) {
+        if (c.parentId && targetCatSet.has(c.parentId) && !targetCatSet.has(c.id)) {
+          targetCatSet.add(c.id);
+          expanded = true;
+        }
+      }
+    }
+  }
+
   const eligibleItems = (params.items || []).filter((it) => {
     if (it.productId && excludedSet.has(it.productId)) return false;
     if (isScopedToProducts) {
       return Boolean(it.productId && targetProdSet.has(it.productId));
     }
     if (isScopedToCategories) {
-      return Boolean(it.categoryId && targetCatSet.has(it.categoryId));
+      const itemCats = [
+        it.categoryId,
+        ...(Array.isArray(it.categoryIds) ? it.categoryIds : []),
+      ];
+      return itemCats.some((cid) => Boolean(cid && targetCatSet.has(cid)));
     }
     return true;
   });

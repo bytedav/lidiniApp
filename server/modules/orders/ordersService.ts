@@ -1363,6 +1363,7 @@ export async function createFullOrder(
     const evaluableItems: Array<{
       productId: string | null;
       categoryId: string | null;
+      categoryIds: string[];
       price: number;
       quantity: number;
     }> = [];
@@ -1469,6 +1470,9 @@ export async function createFullOrder(
       evaluableItems.push({
         productId: dbProduct.id,
         categoryId: dbProduct.categoryId ?? null,
+        categoryIds: Array.isArray((dbProduct as any).productCategories)
+          ? (dbProduct as any).productCategories.map((pc: any) => pc.categoryId).filter(Boolean)
+          : [],
         price: unitPrice,
         quantity: qty,
       });
@@ -2232,6 +2236,7 @@ export async function previewPublicStorefrontOrder(
   const evaluableItems: Array<{
     productId: string | null;
     categoryId: string | null;
+    categoryIds: string[];
     price: number;
     quantity: number;
   }> = [];
@@ -2359,6 +2364,9 @@ export async function previewPublicStorefrontOrder(
     evaluableItems.push({
       productId: dbProduct.id,
       categoryId: dbProduct.categoryId ?? null,
+      categoryIds: Array.isArray((dbProduct as any).productCategories)
+        ? (dbProduct as any).productCategories.map((pc: any) => pc.categoryId).filter(Boolean)
+        : [],
       price: unitPrice,
       quantity: qty,
     });

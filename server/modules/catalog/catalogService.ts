@@ -5,6 +5,7 @@ import {
   applyBulkProductPriceUpdatesInRepo,
   type BulkProductColumnArrays,
   createCategoryInRepo,
+  deleteCategoryInRepo,
   deleteProductAndCleanupCategoriesInRepo,
   executeBulkProductSyncSqlInRepo,
   type ExistingProductOwnerInfo,
@@ -18,6 +19,7 @@ import {
   renameCategoryInRepo,
   reorderCatalogInRepo,
   sanitizeProductBadges,
+  syncBulkProductCategoriesInRepo,
   syncProductPostOpsInRepo,
   updateCategoryInRepo,
   updateProductStatusOrStockInRepo,
@@ -374,9 +376,19 @@ export async function syncCatalogProduct(
     };
   }
 
+  const extraCategoryIds: string[] = Array.isArray(product.categoryIds)
+    ? product.categoryIds.map((id: any) => String(id || '').trim()).filter(Boolean)
+    : [];
+  const extraCategoryNames: string[] = Array.isArray(product.categories)
+    ? product.categories.map((n: any) => String(n || '').trim()).filter(Boolean)
+    : [];
+
   const deletedCatImgs = await syncProductPostOpsInRepo(prisma, {
     storeId,
     productId: product.id,
+    primaryCategoryId: (saved as any)?.categoryId ? String((saved as any).categoryId) : null,
+    extraCategoryIds,
+    extraCategoryNames,
     pruneMissingVariants: hasVariantsArray,
     variantsPayload,
     wholesaleTiersPayload,
@@ -490,7 +502,14 @@ export async function syncCatalogProduct(
     publishStoreInvalidate(storeId, ['catalog'], product.id);
   }
 
-  return { success: true, product: { ...saved, categoryName } };
+  return {
+    success: true,
+    product: {
+      ...saved,
+      categoryName,
+      categories: Array.from(new Set([categoryName, ...extraCategoryNames])),
+    },
+  };
 }
 
 function buildBulkProductArrays(
@@ -645,9 +664,18 @@ export async function bulkSyncCatalogProducts(
     existingProds.map((ep) => [ep.id, Array.isArray(ep.images) ? ep.images : []])
   );
 
-  const uniqueCatNames = Array.from(
-    new Set(filtered.map((p: any) => String(p.category || 'General').trim() || 'General'))
-  );
+  const uniqueCatNamesSet = new Set<string>();
+  for (const p of filtered) {
+    const primaryName = String(p.category || 'General').trim() || 'General';
+    uniqueCatNamesSet.add(primaryName);
+    if (Array.isArray(p.categories)) {
+      for (const extraName of p.categories) {
+        const cleanExtra = String(extraName || '').trim();
+        if (cleanExtra) uniqueCatNamesSet.add(cleanExtra);
+      }
+    }
+  }
+  const uniqueCatNames = Array.from(uniqueCatNamesSet);
 
   if (hasDatabaseUrl()) {
     const catSeedIds = uniqueCatNames.map(
@@ -655,6 +683,21 @@ export async function bulkSyncCatalogProducts(
     );
     const catRows = await upsertBulkCategoriesInRepo(prisma, storeId, catSeedIds, uniqueCatNames);
     const catIdByName = new Map(catRows.map((c) => [c.name, c.id]));
+    const catIdByLower = new Map(catRows.map((c) => [c.name.trim().toLowerCase(), c.id]));
+
+    const hasExplicitCategoryIds = filtered.some(
+      (p: any) => Array.isArray(p.categoryIds) && p.categoryIds.length > 0
+    );
+    const validStoreCategoryIds = hasExplicitCategoryIds
+      ? new Set(
+          (
+            await prisma.category.findMany({
+              where: { storeId },
+              select: { id: true },
+            })
+          ).map((c) => c.id)
+        )
+      : new Set<string>(catRows.map((c) => c.id));
 
     const toUpdate = filtered.filter((p: any) => existingIdSet.has(String(p.id)));
     const toInsert = filtered.filter((p: any) => !existingIdSet.has(String(p.id)));
@@ -665,6 +708,41 @@ export async function bulkSyncCatalogProducts(
       toUpdate.length > 0 ? buildBulkProductArrays(toUpdate, catIdByName) : null,
       toInsert.length > 0 ? buildBulkProductArrays(toInsert, catIdByName) : null
     );
+
+    const bulkCategoryLinks: Array<{ productId: string; categoryId: string; sortOrder: number }> =
+      [];
+    for (const p of filtered) {
+      const prodId = String(p.id);
+      const primaryName = String(p.category || 'General').trim() || 'General';
+      const primaryId = catIdByName.get(primaryName) || catIdByLower.get(primaryName.toLowerCase());
+      const orderedIds: string[] = [];
+      const seenIds = new Set<string>();
+      const pushId = (cid: string | undefined) => {
+        if (cid && !seenIds.has(cid)) {
+          seenIds.add(cid);
+          orderedIds.push(cid);
+        }
+      };
+      pushId(primaryId);
+      if (Array.isArray(p.categoryIds)) {
+        for (const rawId of p.categoryIds) {
+          const cleanId = String(rawId || '').trim();
+          if (cleanId && validStoreCategoryIds.has(cleanId)) pushId(cleanId);
+        }
+      }
+      if (Array.isArray(p.categories)) {
+        for (const rawName of p.categories) {
+          const cleanName = String(rawName || '').trim().toLowerCase();
+          if (cleanName) pushId(catIdByLower.get(cleanName));
+        }
+      }
+      orderedIds.forEach((cid, idx) => {
+        bulkCategoryLinks.push({ productId: prodId, categoryId: cid, sortOrder: idx });
+      });
+    }
+    if (bulkCategoryLinks.length > 0) {
+      await syncBulkProductCategoriesInRepo(prisma, bulkCategoryLinks);
+    }
 
     const removedBulkImages: string[] = [...deletedBulkCatImgs];
     for (const p of toUpdate) {
@@ -848,13 +926,46 @@ export async function reorderCatalog(
 }
 
 /**
- * Crea una categoría idempotente para la tienda.
+ * Crea una categoría o subcategoría idempotente para la tienda.
  */
-export async function createCategory(prisma: PrismaClient, storeId: string, name: string) {
+export async function createCategory(
+  prisma: PrismaClient,
+  storeId: string,
+  name: string,
+  opts?: {
+    parentId?: string | null;
+    imageUrl?: string | null;
+  }
+) {
+  let normalizedImageUrl: string | null | undefined = undefined;
+  if (opts?.imageUrl !== undefined) {
+    if (opts.imageUrl === null) {
+      normalizedImageUrl = null;
+    } else {
+      const trimmed = String(opts.imageUrl).trim();
+      if (!trimmed) {
+        normalizedImageUrl = null;
+      } else {
+        const sanitized = sanitizeProductImageUrl(trimmed);
+        if (!sanitized) {
+          throw new Error('URL de imagen de categoría inválida');
+        }
+        normalizedImageUrl = sanitized;
+      }
+    }
+  }
+
   const newId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  await createCategoryInRepo(prisma, storeId, newId, name);
+  const res = await createCategoryInRepo(prisma, storeId, newId, name, {
+    parentId: opts?.parentId,
+    imageUrl: normalizedImageUrl,
+  });
   publishStoreInvalidate(storeId, ['catalog']);
-  return { success: true };
+  return {
+    success: true,
+    category: res.category,
+    categories: res.categories,
+  };
 }
 
 /**
@@ -872,7 +983,7 @@ export async function renameCategory(
 }
 
 /**
- * Actualiza el nombre y/o la imagen de una categoría existente en la tienda,
+ * Actualiza el nombre, imagen y/o categoría padre de una categoría existente en la tienda,
  * limpiando la imagen anterior en R2 si fue reemplazada o quitada.
  */
 export async function updateCategory(
@@ -883,10 +994,11 @@ export async function updateCategory(
     oldName: string;
     newName?: string;
     imageUrl?: string | null;
+    parentId?: string | null;
   }
 ) {
   const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
-  const { storeId, categoryId, oldName, newName, imageUrl } = params;
+  const { storeId, categoryId, oldName, newName, imageUrl, parentId } = params;
 
   let normalizedImageUrl: string | null | undefined = undefined;
   if (imageUrl !== undefined) {
@@ -913,6 +1025,7 @@ export async function updateCategory(
     oldName,
     newName,
     imageUrl: normalizedImageUrl,
+    parentId,
     newSeedId,
   });
 
@@ -929,6 +1042,41 @@ export async function updateCategory(
   return {
     success: true,
     category: res.category,
+    categories: res.categories,
+  };
+}
+
+/**
+ * Elimina una categoría o subcategoría de forma segura:
+ * promueve sus hijas al padre superior, reasigna productos y limpia su imagen en R2.
+ */
+export async function deleteCategory(
+  deps: CatalogServiceDeps,
+  params: {
+    storeId: string;
+    categoryId?: string | null;
+    name?: string | null;
+  }
+) {
+  const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
+  const { storeId, categoryId, name } = params;
+
+  const res = await deleteCategoryInRepo(prisma, { storeId, categoryId, name });
+
+  if (res.deletedImageUrl) {
+    const urlToClean = res.deletedImageUrl;
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls([urlToClean]).catch(() => {});
+    });
+  }
+
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
+
+  return {
+    success: true,
+    deletedId: res.deletedId,
+    deletedName: res.deletedName,
     categories: res.categories,
   };
 }

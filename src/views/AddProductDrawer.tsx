@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Product, ProductVariant, ProductWholesaleTier } from '../types';
+import { Product, ProductVariant, ProductWholesaleTier, StoreCategoryItem } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
   IoCloseOutline,
@@ -25,6 +25,7 @@ import { formatPriceNumber } from '../utils/formatMoney';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
+import { Checkbox } from '../components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -89,6 +90,12 @@ interface AddProductDrawerProps {
   onClose: () => void;
   onAddProduct: (product: Product) => Promise<any> | void;
   existingCategories?: string[];
+  categoriesFull?: StoreCategoryItem[];
+  onCreateCategory?: (params: {
+    name: string;
+    parentId?: string | null;
+    imageUrl?: string | null;
+  }) => Promise<{ success: boolean; category?: StoreCategoryItem | null; error?: string } | void>;
   initialProduct?: Product | null;
   isDuplicating?: boolean;
   isLimitReached?: boolean;
@@ -105,6 +112,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   onClose,
   onAddProduct,
   existingCategories = [],
+  categoriesFull = [],
+  onCreateCategory,
   initialProduct,
   isDuplicating = false,
   isLimitReached = false,
@@ -127,6 +136,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [category, setCategory] = useState(
     initialProduct?.category || (existingCategories.length > 0 ? existingCategories[0] : '')
   );
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() => {
+    const raw = initialProduct
+      ? [initialProduct.category || '', ...(Array.isArray(initialProduct.categories) ? initialProduct.categories : [])]
+      : existingCategories.length > 0
+        ? [existingCategories[0]]
+        : [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const c of raw) {
+      const clean = (c || '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        out.push(clean);
+      }
+    }
+    return out;
+  });
+  const [createdInlineCategories, setCreatedInlineCategories] = useState<string[]>([]);
   const [isAvailable, setIsAvailable] = useState('Disponible:');
   const [hasStock, setHasStock] = useState(false);
   const [stockQuantity, setStockQuantity] = useState('');
@@ -242,9 +271,27 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setPreviousPrice(
         initialProduct.previousPrice !== undefined ? initialProduct.previousPrice.toString() : ''
       );
-      setCategory(
-        initialProduct.category || (existingCategories.length > 0 ? existingCategories[0] : '')
-      );
+      const initCatsRaw = [
+        initialProduct.category || '',
+        ...(Array.isArray(initialProduct.categories) ? initialProduct.categories : []),
+      ];
+      const initSeen = new Set<string>();
+      const initCats: string[] = [];
+      for (const c of initCatsRaw) {
+        const clean = (c || '').trim();
+        if (!clean) continue;
+        const low = clean.toLowerCase();
+        if (!initSeen.has(low)) {
+          initSeen.add(low);
+          initCats.push(clean);
+        }
+      }
+      if (initCats.length === 0 && existingCategories.length > 0) {
+        initCats.push(existingCategories[0]);
+      }
+      setSelectedCategories(initCats);
+      setCategory(initCats[0] || '');
+      setCreatedInlineCategories([]);
       setIsAvailable(
         initialProduct.productType || (initialProduct.isAvailable ? 'Disponible:' : 'Sin stock:')
       );
@@ -361,7 +408,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDescription('');
       setPrice('');
       setPreviousPrice('');
-      setCategory(existingCategories.length > 0 ? existingCategories[0] : '');
+      const defaultNewCat = existingCategories.length > 0 ? [existingCategories[0]] : [];
+      setSelectedCategories(defaultNewCat);
+      setCategory(defaultNewCat[0] || '');
+      setCreatedInlineCategories([]);
       setIsAvailable('Disponible:');
       setHasStock(false);
       setStockQuantity('');
@@ -414,36 +464,161 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isCategoryMenuOpen]);
 
-  const savedCategoryList = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of existingCategories) {
-      const clean = (c || '').trim();
-      if (clean && !map.has(clean.toLowerCase())) {
-        map.set(clean.toLowerCase(), clean);
+  type CategoryOptionNode = {
+    id: string;
+    name: string;
+    depth: number;
+    parentName: string | null;
+  };
+
+  const categoryOptionTree = useMemo<CategoryOptionNode[]>(() => {
+    const byLower = new Map<string, StoreCategoryItem>();
+    const items: StoreCategoryItem[] = [];
+    (categoriesFull || []).forEach((c, idx) => {
+      const cleanName = (c?.name || '').trim();
+      if (!cleanName) return;
+      const low = cleanName.toLowerCase();
+      if (byLower.has(low)) return;
+      const item: StoreCategoryItem = {
+        id: String(c.id || `cat_${idx}`),
+        name: cleanName,
+        sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+        isVisible: c.isVisible !== false,
+        imageUrl: c.imageUrl || null,
+        parentId: c.parentId ? String(c.parentId) : null,
+      };
+      byLower.set(low, item);
+      items.push(item);
+    });
+    const appendName = (rawName: string) => {
+      const clean = (rawName || '').trim();
+      if (!clean) return;
+      const low = clean.toLowerCase();
+      if (byLower.has(low)) return;
+      const item: StoreCategoryItem = {
+        id: `cat_name_${low}`,
+        name: clean,
+        sortOrder: items.length,
+        isVisible: true,
+        imageUrl: null,
+        parentId: null,
+      };
+      byLower.set(low, item);
+      items.push(item);
+    };
+    existingCategories.forEach(appendName);
+    createdInlineCategories.forEach(appendName);
+    selectedCategories.forEach(appendName);
+
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const childrenMap = new Map<string, StoreCategoryItem[]>();
+    const roots: StoreCategoryItem[] = [];
+    for (const item of items) {
+      const validParent =
+        item.parentId && item.parentId !== item.id && byId.has(item.parentId)
+          ? item.parentId
+          : null;
+      if (!validParent) {
+        roots.push(item);
+      } else {
+        const list = childrenMap.get(validParent) || [];
+        list.push(item);
+        childrenMap.set(validParent, list);
       }
     }
-    return Array.from(map.values());
-  }, [existingCategories]);
+    const sortFn = (a: StoreCategoryItem, b: StoreCategoryItem) =>
+      a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+    roots.sort(sortFn);
+    childrenMap.forEach((list) => list.sort(sortFn));
 
-  const trimmedCategory = category.trim();
-  const hasExactSavedCategory = savedCategoryList.some(
-    (c) => c.toLowerCase() === trimmedCategory.toLowerCase()
+    const flat: CategoryOptionNode[] = [];
+    const visited = new Set<string>();
+    const walk = (item: StoreCategoryItem, depth: number, parentName: string | null) => {
+      if (visited.has(item.id)) return;
+      visited.add(item.id);
+      flat.push({ id: item.id, name: item.name, depth, parentName });
+      for (const kid of childrenMap.get(item.id) || []) {
+        walk(kid, depth + 1, item.name);
+      }
+    };
+    for (const r of roots) walk(r, 0, null);
+    for (const item of items) {
+      if (!visited.has(item.id)) walk(item, 0, null);
+    }
+    return flat;
+  }, [categoriesFull, existingCategories, createdInlineCategories, selectedCategories]);
+
+  const trimmedCategoryQuery = categorySearchQuery.trim();
+  const hasExactSavedCategory = categoryOptionTree.some(
+    (c) => c.name.toLowerCase() === trimmedCategoryQuery.toLowerCase()
   );
   const filteredCategoryOptions = useMemo(() => {
-    const q = categorySearchQuery.trim().toLowerCase();
-    if (!q) return savedCategoryList;
-    return savedCategoryList.filter((c) => c.toLowerCase().includes(q));
-  }, [savedCategoryList, categorySearchQuery]);
+    const q = trimmedCategoryQuery.toLowerCase();
+    if (!q) return categoryOptionTree;
+    return categoryOptionTree.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.parentName && c.parentName.toLowerCase().includes(q))
+    );
+  }, [categoryOptionTree, trimmedCategoryQuery]);
+
+  const toggleProductCategorySelection = (catName: string) => {
+    const clean = catName.trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    setSelectedCategories((prev) => {
+      const exists = prev.some((c) => c.trim().toLowerCase() === low);
+      const next = exists
+        ? prev.filter((c) => c.trim().toLowerCase() !== low)
+        : [...prev, clean];
+      setCategory(next[0] || '');
+      return next;
+    });
+    setIsDirty(true);
+  };
+
+  const setPrimaryProductCategory = (catName: string) => {
+    const clean = catName.trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    setSelectedCategories((prev) => {
+      const rest = prev.filter((c) => c.trim().toLowerCase() !== low);
+      const next = [clean, ...rest];
+      setCategory(next[0] || '');
+      return next;
+    });
+    setIsDirty(true);
+  };
+
+  const handleInlineCreateCategory = (rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    setCreatedInlineCategories((prev) =>
+      prev.some((c) => c.toLowerCase() === low) ? prev : [...prev, clean]
+    );
+    setSelectedCategories((prev) => {
+      if (prev.some((c) => c.trim().toLowerCase() === low)) return prev;
+      const next = [...prev, clean];
+      setCategory(next[0] || clean);
+      return next;
+    });
+    setCategorySearchQuery('');
+    setIsDirty(true);
+    if (onCreateCategory && !categoryOptionTree.some((c) => c.name.toLowerCase() === low)) {
+      void onCreateCategory({ name: clean });
+    }
+  };
 
   const categoryOptionsScrollRef = useRef<HTMLDivElement | null>(null);
   const shouldVirtualizeCategories =
-    isOpen && isCategoryMenuOpen && filteredCategoryOptions.length > 12;
+    isOpen && isCategoryMenuOpen && filteredCategoryOptions.length > 20;
   const categoryOptionsVirtualizer = useVirtualizer({
     count: shouldVirtualizeCategories ? filteredCategoryOptions.length : 0,
     getScrollElement: () => categoryOptionsScrollRef.current,
-    estimateSize: () => 36,
+    estimateSize: () => 38,
     overscan: 6,
-    getItemKey: (idx) => filteredCategoryOptions[idx] ?? idx,
+    getItemKey: (idx) => filteredCategoryOptions[idx]?.id ?? idx,
   });
   const categoryOptionVirtualItems = shouldVirtualizeCategories
     ? categoryOptionsVirtualizer.getVirtualItems()
@@ -869,6 +1044,36 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         sortOrder: idx,
       }));
 
+    const finalSelectedCats = (() => {
+      const base =
+        selectedCategories.length > 0
+          ? selectedCategories
+          : category.trim()
+            ? [category.trim()]
+            : ['General'];
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const c of base) {
+        const clean = (c || '').trim();
+        if (!clean) continue;
+        const low = clean.toLowerCase();
+        if (!seen.has(low)) {
+          seen.add(low);
+          out.push(clean);
+        }
+      }
+      return out.length > 0 ? out : ['General'];
+    })();
+    const catIdByLower = new Map<string, string>();
+    for (const c of categoriesFull || []) {
+      if (c?.id && !c.id.startsWith('cat_name_') && c.name) {
+        catIdByLower.set(c.name.trim().toLowerCase(), c.id);
+      }
+    }
+    const resolvedCategoryIds = finalSelectedCats
+      .map((nameItem) => catIdByLower.get(nameItem.toLowerCase()))
+      .filter((id): id is string => Boolean(id));
+
     const newProduct: Product = {
       id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
       name: name.trim() || 'Nuevo Producto',
@@ -879,7 +1084,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         Number.isFinite(parsedPrevPrice)
           ? parsedPrevPrice
           : undefined,
-      category: category.trim() || 'General',
+      category: finalSelectedCats[0] || 'General',
+      categoryId: resolvedCategoryIds[0] || null,
+      categoryIds: resolvedCategoryIds,
+      categories: finalSelectedCats,
       description,
       imageUrl: cleanImgs[0] || '',
       images: cleanImgs,
@@ -1487,112 +1695,145 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   )}
                 </div>
 
-                {/* 4. Categoría (seleccionar, cambiar o crear nueva directamente aquí) */}
+                {/* 4. Categorías (selector jerárquico multi-categoría limpio) */}
                 <div ref={categoryComboboxRef} className="relative">
                   <div
-                    className={`flex items-center gap-1.5 bg-white rounded-xl border px-3.5 py-2 transition-all ${
+                    onClick={() => {
+                      if (!readOnly) {
+                        setIsCategoryMenuOpen(true);
+                        categoryInputRef.current?.focus();
+                      }
+                    }}
+                    className={`flex flex-wrap items-center gap-1.5 bg-white rounded-xl border px-3 py-2 min-h-[42px] transition-all cursor-text ${
                       isCategoryMenuOpen
                         ? 'border-[#1b4d3e] ring-2 ring-[#1b4d3e]/10'
                         : 'border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10'
                     }`}
                   >
-                    <Input
-                      ref={categoryInputRef}
-                      type="text"
-                      value={category}
-                      disabled={readOnly}
-                      onFocus={() => {
-                        if (readOnly) return;
-                        setCategorySearchQuery('');
-                        setIsCategoryMenuOpen(true);
-                      }}
-                      onClick={() => {
-                        if (!readOnly) setIsCategoryMenuOpen(true);
-                      }}
-                      onChange={(e) => {
-                        if (readOnly) return;
-                        setCategory(e.target.value);
-                        setCategorySearchQuery(e.target.value);
-                        setIsCategoryMenuOpen(true);
-                        setIsDirty(true);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && isCategoryMenuOpen) {
-                          e.preventDefault();
-                          setIsCategoryMenuOpen(false);
-                        } else if (e.key === 'Escape') {
-                          setIsCategoryMenuOpen(false);
-                        }
-                      }}
-                      placeholder="Categoría (elige o escribe una nueva)"
-                      aria-label="Categoría del producto"
-                      className="w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
-                    />
+                    {selectedCategories.map((selCat, idx) => (
+                      <span
+                        key={selCat}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium border max-w-full ${
+                          idx === 0
+                            ? 'bg-[#ecfdf5] text-[#164e43] border-[#1b4d3e]/25'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!readOnly && idx > 0) {
+                              setPrimaryProductCategory(selCat);
+                            }
+                          }}
+                          title={
+                            idx === 0
+                              ? 'Categoría principal'
+                              : 'Haz clic para marcar como categoría principal'
+                          }
+                          className={`truncate max-w-[160px] ${idx > 0 && !readOnly ? 'cursor-pointer hover:text-[#164e43]' : ''}`}
+                        >
+                          {selCat}
+                        </button>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleProductCategorySelection(selCat);
+                            }}
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                            aria-label={`Quitar categoría ${selCat}`}
+                          >
+                            <IoCloseOutline className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </span>
+                    ))}
 
-                    {trimmedCategory && !hasExactSavedCategory && !readOnly && (
-                      <Badge variant="primary" appearance="light" size="xs" className="shrink-0">
-                        Nueva
-                      </Badge>
-                    )}
-
-                    {category !== '' && !readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCategory('');
-                          setCategorySearchQuery('');
+                    <div className="flex items-center gap-1 flex-1 min-w-[140px]">
+                      <Input
+                        ref={categoryInputRef}
+                        type="text"
+                        value={categorySearchQuery}
+                        disabled={readOnly}
+                        onFocus={() => {
+                          if (!readOnly) setIsCategoryMenuOpen(true);
+                        }}
+                        onChange={(e) => {
+                          if (readOnly) return;
+                          setCategorySearchQuery(e.target.value);
                           setIsCategoryMenuOpen(true);
-                          setIsDirty(true);
-                          categoryInputRef.current?.focus();
                         }}
-                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
-                        title="Cambiar o limpiar categoría"
-                        aria-label="Limpiar categoría"
-                      >
-                        <IoCloseOutline className="w-4 h-4" />
-                      </button>
-                    )}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            if (trimmedCategoryQuery && !hasExactSavedCategory) {
+                              e.preventDefault();
+                              handleInlineCreateCategory(trimmedCategoryQuery);
+                            } else if (isCategoryMenuOpen) {
+                              e.preventDefault();
+                              setIsCategoryMenuOpen(false);
+                            }
+                          } else if (
+                            e.key === 'Backspace' &&
+                            !categorySearchQuery &&
+                            selectedCategories.length > 0 &&
+                            !readOnly
+                          ) {
+                            toggleProductCategorySelection(
+                              selectedCategories[selectedCategories.length - 1]
+                            );
+                          } else if (e.key === 'Escape') {
+                            setIsCategoryMenuOpen(false);
+                          }
+                        }}
+                        placeholder={
+                          selectedCategories.length > 0
+                            ? 'Agregar otra categoría...'
+                            : 'Categoría (elige una o varias)'
+                        }
+                        aria-label="Categorías del producto"
+                        className="w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0.5 py-0.5 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
+                      />
 
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCategorySearchQuery('');
-                          setIsCategoryMenuOpen((prev) => !prev);
-                        }}
-                        className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
-                        title="Ver categorías"
-                        aria-label="Ver categorías"
-                      >
-                        <IoChevronDownOutline
-                          className={`w-4 h-4 transition-transform ${
-                            isCategoryMenuOpen ? 'rotate-180 text-[#1b4d3e]' : ''
-                          }`}
-                        />
-                      </button>
-                    )}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsCategoryMenuOpen((prev) => !prev);
+                          }}
+                          className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+                          title="Ver categorías"
+                          aria-label="Ver categorías"
+                        >
+                          <IoChevronDownOutline
+                            className={`w-4 h-4 transition-transform ${
+                              isCategoryMenuOpen ? 'rotate-180 text-[#1b4d3e]' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {isCategoryMenuOpen && !readOnly && (
                     <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden animate-fade-in">
-                      {trimmedCategory && !hasExactSavedCategory && (
+                      {trimmedCategoryQuery && !hasExactSavedCategory && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setCategory(trimmedCategory);
-                            setCategorySearchQuery('');
-                            setIsCategoryMenuOpen(false);
-                            setIsDirty(true);
-                          }}
+                          onClick={() => handleInlineCreateCategory(trimmedCategoryQuery)}
                           className="w-full flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[#1b4d3e] bg-[#ecfdf5]/70 hover:bg-[#ecfdf5] border-b border-slate-100 text-left cursor-pointer transition-colors"
                         >
                           <IoAddOutline className="w-4 h-4 shrink-0" />
-                          <span className="truncate">Crear categoría “{trimmedCategory}”</span>
+                          <span className="truncate">Crear categoría “{trimmedCategoryQuery}”</span>
                         </button>
                       )}
 
                       {filteredCategoryOptions.length > 0 ? (
-                        <div ref={categoryOptionsScrollRef} className="max-h-48 overflow-y-auto">
+                        <div ref={categoryOptionsScrollRef} className="max-h-56 overflow-y-auto">
                           {shouldVirtualizeCategories && categoryOptionVirtualItems.length > 0 ? (
                             <div
                               style={{
@@ -1602,13 +1843,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               }}
                             >
                               {categoryOptionVirtualItems.map((vi) => {
-                                const catItem = filteredCategoryOptions[vi.index];
-                                if (!catItem) return null;
-                                const selected =
-                                  catItem.trim().toLowerCase() === trimmedCategory.toLowerCase();
+                                const catOpt = filteredCategoryOptions[vi.index];
+                                if (!catOpt) return null;
+                                const selIdx = selectedCategories.findIndex(
+                                  (c) => c.trim().toLowerCase() === catOpt.name.toLowerCase()
+                                );
+                                const selected = selIdx >= 0;
                                 return (
                                   <button
-                                    key={catItem}
+                                    key={catOpt.id}
                                     type="button"
                                     data-index={vi.index}
                                     ref={categoryOptionsVirtualizer.measureElement}
@@ -1618,48 +1861,64 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                       left: 0,
                                       width: '100%',
                                       transform: `translateY(${vi.start}px)`,
+                                      paddingLeft: `${12 + Math.min(catOpt.depth, 3) * 14}px`,
                                     }}
-                                    onClick={() => {
-                                      setCategory(catItem);
-                                      setCategorySearchQuery('');
-                                      setIsCategoryMenuOpen(false);
-                                      setIsDirty(true);
-                                    }}
-                                    className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors border-b border-slate-100 ${
+                                    onClick={() => toggleProductCategorySelection(catOpt.name)}
+                                    className={`w-full flex items-center justify-between pr-3 py-2 text-sm text-left cursor-pointer transition-colors border-b border-slate-100 ${
                                       selected
-                                        ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                        ? 'bg-[#ecfdf5]/70 text-[#1b4d3e] font-semibold'
                                         : 'hover:bg-slate-50 text-slate-700'
                                     }`}
                                   >
-                                    <span className="truncate">{catItem}</span>
-                                    {selected && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <Checkbox checked={selected} className="pointer-events-none" />
+                                      {catOpt.depth > 0 && (
+                                        <span className="text-slate-400 text-xs shrink-0">↳</span>
+                                      )}
+                                      <span className="truncate">{catOpt.name}</span>
+                                    </span>
+                                    {selIdx === 0 && selectedCategories.length > 1 && (
+                                      <Badge variant="outline" size="xs" className="bg-white text-[#164e43] shrink-0">
+                                        Principal
+                                      </Badge>
+                                    )}
                                   </button>
                                 );
                               })}
                             </div>
                           ) : (
                             <div className="divide-y divide-slate-100">
-                              {filteredCategoryOptions.map((catItem) => {
-                                const selected =
-                                  catItem.trim().toLowerCase() === trimmedCategory.toLowerCase();
+                              {filteredCategoryOptions.map((catOpt) => {
+                                const selIdx = selectedCategories.findIndex(
+                                  (c) => c.trim().toLowerCase() === catOpt.name.toLowerCase()
+                                );
+                                const selected = selIdx >= 0;
                                 return (
                                   <button
-                                    key={catItem}
+                                    key={catOpt.id}
                                     type="button"
-                                    onClick={() => {
-                                      setCategory(catItem);
-                                      setCategorySearchQuery('');
-                                      setIsCategoryMenuOpen(false);
-                                      setIsDirty(true);
+                                    style={{
+                                      paddingLeft: `${12 + Math.min(catOpt.depth, 3) * 14}px`,
                                     }}
-                                    className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors ${
+                                    onClick={() => toggleProductCategorySelection(catOpt.name)}
+                                    className={`w-full flex items-center justify-between pr-3 py-2 text-sm text-left cursor-pointer transition-colors ${
                                       selected
-                                        ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                        ? 'bg-[#ecfdf5]/70 text-[#1b4d3e] font-semibold'
                                         : 'hover:bg-slate-50 text-slate-700'
                                     }`}
                                   >
-                                    <span className="truncate">{catItem}</span>
-                                    {selected && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <Checkbox checked={selected} className="pointer-events-none" />
+                                      {catOpt.depth > 0 && (
+                                        <span className="text-slate-400 text-xs shrink-0">↳</span>
+                                      )}
+                                      <span className="truncate">{catOpt.name}</span>
+                                    </span>
+                                    {selIdx === 0 && selectedCategories.length > 1 && (
+                                      <Badge variant="outline" size="xs" className="bg-white text-[#164e43] shrink-0">
+                                        Principal
+                                      </Badge>
+                                    )}
                                   </button>
                                 );
                               })}
@@ -1667,28 +1926,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           )}
                         </div>
                       ) : (
-                        !trimmedCategory && (
+                        !trimmedCategoryQuery && (
                           <div className="px-3 py-2.5 text-xs text-slate-500">
                             Aún no tienes categorías. Escribe arriba el nombre para crear la primera.
                           </div>
                         )
                       )}
 
-                      {(trimmedCategory === '' || hasExactSavedCategory) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCategory('');
-                            setCategorySearchQuery('');
-                            setIsCategoryMenuOpen(true);
-                            setIsDirty(true);
-                            categoryInputRef.current?.focus();
-                          }}
-                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#1b4d3e] hover:bg-slate-50 border-t border-slate-100 text-left cursor-pointer transition-colors"
-                        >
-                          <IoAddOutline className="w-4 h-4 shrink-0" />
-                          <span>Agregar nueva categoría</span>
-                        </button>
+                      {selectedCategories.length > 1 && (
+                        <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500">
+                          Toca cualquier etiqueta seleccionada para marcarla como principal.
+                        </div>
                       )}
                     </div>
                   )}

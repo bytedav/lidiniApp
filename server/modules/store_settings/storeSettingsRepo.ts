@@ -88,6 +88,17 @@ const STORE_CATALOG_SQL = `
         'id', pr.id,
         'storeId', pr."storeId",
         'categoryId', pr."categoryId",
+        'categoryIds', COALESCE((
+          SELECT json_agg(pc."categoryId" ORDER BY pc."sortOrder" ASC)
+          FROM product_categories pc
+          WHERE pc."productId" = pr.id
+        ), '[]'::json),
+        'categoryNames', COALESCE((
+          SELECT json_agg(cat2.name ORDER BY pc."sortOrder" ASC)
+          FROM product_categories pc
+          JOIN categories cat2 ON cat2.id = pc."categoryId"
+          WHERE pc."productId" = pr.id
+        ), '[]'::json),
         'name', pr.name,
         'price', pr.price,
         'categoryName', COALESCE(cat.name, 'General'),
@@ -632,6 +643,17 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
           'id', pr.id,
           'storeId', pr."storeId",
           'categoryId', pr."categoryId",
+          'categoryIds', COALESCE((
+            SELECT json_agg(pc."categoryId" ORDER BY pc."sortOrder" ASC)
+            FROM product_categories pc
+            WHERE pc."productId" = pr.id
+          ), '[]'::json),
+          'categoryNames', COALESCE((
+            SELECT json_agg(cat2.name ORDER BY pc."sortOrder" ASC)
+            FROM product_categories pc
+            JOIN categories cat2 ON cat2.id = pc."categoryId"
+            WHERE pc."productId" = pr.id
+          ), '[]'::json),
           'name', pr.name,
           'price', pr.price,
           'categoryName', COALESCE(cat.name, 'General'),
@@ -1063,6 +1085,10 @@ export async function findPublicStorefrontBySlugPrismaFallback(
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {
           category: { select: { name: true } },
+          productCategories: {
+            orderBy: { sortOrder: 'asc' },
+            include: { category: { select: { id: true, name: true, parentId: true } } },
+          },
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
@@ -1126,6 +1152,10 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {
           category: { select: { name: true } },
+          productCategories: {
+            orderBy: { sortOrder: 'asc' },
+            include: { category: { select: { id: true, name: true, parentId: true } } },
+          },
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
@@ -1273,6 +1303,10 @@ export async function findStoreSectionsBySlugPrismaFallback(
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
         category: { select: { name: true } },
+        productCategories: {
+          orderBy: { sortOrder: 'asc' },
+          include: { category: { select: { id: true, name: true, parentId: true } } },
+        },
         variants: {
           orderBy: { sortOrder: 'asc' },
           include: { options: { orderBy: { sortOrder: 'asc' } } },

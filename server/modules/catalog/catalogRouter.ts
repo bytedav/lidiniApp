@@ -16,6 +16,7 @@ import {
 import {
   bulkSyncProductsRequestSchema,
   createCategoryRequestSchema,
+  deleteCategoryRequestSchema,
   deleteProductRequestSchema,
   renameCategoryRequestSchema,
   reorderCatalogRequestSchema,
@@ -26,6 +27,7 @@ import {
   bulkSyncCatalogProducts,
   createCategory,
   deleteCatalogProduct,
+  deleteCategory,
   deletedProductIds,
   renameCategory,
   reorderCatalog,
@@ -439,14 +441,17 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
           .json({ success: false, error: 'Cuenta suspendida por el administrador.' });
       }
 
-      const result = await createCategory(prisma, store.id, cleanName);
+      const result = await createCategory(prisma, store.id, cleanName, {
+        parentId: parsed.data.parentId,
+        imageUrl: parsed.data.imageUrl,
+      });
       bumpStoreEtagVersion(`catalog:${store.id}`);
       invalidateStoreLookupCache(store.id);
       return res.json(result);
     } catch (err: any) {
       console.error('Error in POST /api/categories:', err);
       return res
-        .status(500)
+        .status(400)
         .json({ success: false, error: err?.message || 'Error al crear categoría' });
     }
   });
@@ -528,6 +533,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         oldName: parsed.data.oldName,
         newName: parsed.data.newName,
         imageUrl: parsed.data.imageUrl,
+        parentId: parsed.data.parentId,
       });
       bumpStoreEtagVersion(`catalog:${store.id}`);
       return res.json(result);
@@ -536,6 +542,49 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       return res
         .status(400)
         .json({ success: false, error: err?.message || 'Error al actualizar categoría' });
+    }
+  });
+
+  router.post('/api/categories/delete', async (req, res) => {
+    try {
+      const parsed = deleteCategoryRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar categorías',
+        });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res
+          .status(403)
+          .json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const result = await deleteCategory(serviceDeps, {
+        storeId: store.id,
+        categoryId: parsed.data.categoryId,
+        name: parsed.data.name,
+      });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
+      return res.json(result);
+    } catch (err: any) {
+      console.error('Error in POST /api/categories/delete:', err);
+      return res
+        .status(400)
+        .json({ success: false, error: err?.message || 'Error al eliminar categoría' });
     }
   });
 

@@ -31,7 +31,9 @@ export const reorderCatalogRequestSchema = z
 
 export const createCategoryRequestSchema = z.object({
   storeSlug: z.string().trim().min(1),
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).max(120),
+  parentId: z.string().trim().optional().nullable(),
+  imageUrl: z.string().trim().max(1000).optional().nullable(),
 });
 
 export const renameCategoryRequestSchema = z.object({
@@ -46,7 +48,18 @@ export const updateCategoryRequestSchema = z.object({
   oldName: z.string().trim().min(1),
   newName: z.string().trim().min(1).max(120).optional(),
   imageUrl: z.string().trim().max(1000).optional().nullable(),
+  parentId: z.string().trim().optional().nullable(),
 });
+
+export const deleteCategoryRequestSchema = z
+  .object({
+    storeSlug: z.string().trim().min(1),
+    categoryId: z.string().trim().optional().nullable(),
+    name: z.string().trim().optional().nullable(),
+  })
+  .refine((v) => Boolean(v.categoryId?.trim() || v.name?.trim()), {
+    message: 'Debes indicar categoryId o name.',
+  });
 
 export const catalogListProductsToolArgsSchema = z.object({
   search: z.string().optional(),

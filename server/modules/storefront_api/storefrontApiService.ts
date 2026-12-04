@@ -1147,48 +1147,71 @@ export async function getStorefrontCatalog(
   const { products, categories } = await listStorefrontProductsInRepo(prisma, storeId, opts);
   return {
     categories,
-    products: products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      price: Number(p.price),
-      previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
-      categoryId: p.categoryId,
-      categoryName: p.category?.name || 'General',
-      images: p.images || [],
-      productType: p.productType,
-      isAvailable: p.isAvailable,
-      hasStock: p.hasStock,
-      stockQuantity: p.stockQuantity,
-      manageStock: p.manageStock,
-      isFeatured: p.isFeatured,
-      badges: p.badges || [],
-      sku: p.sku,
-      wholesaleMinQuantity: p.wholesaleMinQuantity,
-      wholesaleMinMessage: p.wholesaleMinMessage,
-      wholesaleSumVariants: p.wholesaleSumVariants,
-      wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
-        id: t.id,
-        minQuantity: t.minQuantity,
-        unitPrice: Number(t.unitPrice),
-      })),
-      variants: (p.variants || []).map((v) => ({
-        id: v.id,
-        title: v.title,
-        isRequired: v.isRequired,
-        selectionType: v.selectionType,
-        minSelections: v.minSelections,
-        maxSelections: v.maxSelections,
-        options: (v.options || []).map((o) => ({
-          id: o.id,
-          name: o.name,
-          priceDelta: Number(o.price),
-          hasStock: o.hasStock,
-          stockQuantity: o.stockQuantity,
-          imageUrl: o.imageUrl,
+    products: products.map((p: any) => {
+      const pcLinks = Array.isArray(p.productCategories) ? p.productCategories : [];
+      const catObjs = new Map<string, { id: string; name: string; parentId: string | null }>();
+      if (p.category?.id && p.category?.name) {
+        catObjs.set(p.category.id, {
+          id: p.category.id,
+          name: p.category.name,
+          parentId: p.category.parentId ?? null,
+        });
+      }
+      for (const link of pcLinks) {
+        if (link?.category?.id && link?.category?.name && !catObjs.has(link.category.id)) {
+          catObjs.set(link.category.id, {
+            id: link.category.id,
+            name: link.category.name,
+            parentId: link.category.parentId ?? null,
+          });
+        }
+      }
+      const categoryIds = Array.from(catObjs.keys());
+      return {
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        price: Number(p.price),
+        previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
+        categoryId: p.categoryId,
+        categoryName: p.category?.name || 'General',
+        categoryIds,
+        categories: Array.from(catObjs.values()),
+        images: p.images || [],
+        productType: p.productType,
+        isAvailable: p.isAvailable,
+        hasStock: p.hasStock,
+        stockQuantity: p.stockQuantity,
+        manageStock: p.manageStock,
+        isFeatured: p.isFeatured,
+        badges: p.badges || [],
+        sku: p.sku,
+        wholesaleMinQuantity: p.wholesaleMinQuantity,
+        wholesaleMinMessage: p.wholesaleMinMessage,
+        wholesaleSumVariants: p.wholesaleSumVariants,
+        wholesaleTiers: (p.wholesaleTiers || []).map((t: any) => ({
+          id: t.id,
+          minQuantity: t.minQuantity,
+          unitPrice: Number(t.unitPrice),
         })),
-      })),
-    })),
+        variants: (p.variants || []).map((v: any) => ({
+          id: v.id,
+          title: v.title,
+          isRequired: v.isRequired,
+          selectionType: v.selectionType,
+          minSelections: v.minSelections,
+          maxSelections: v.maxSelections,
+          options: (v.options || []).map((o: any) => ({
+            id: o.id,
+            name: o.name,
+            priceDelta: Number(o.price),
+            hasStock: o.hasStock,
+            stockQuantity: o.stockQuantity,
+            imageUrl: o.imageUrl,
+          })),
+        })),
+      };
+    }),
   };
 }
 
@@ -1197,8 +1220,26 @@ export async function getStorefrontProductDetail(
   storeId: string,
   productId: string
 ) {
-  const p = await findStorefrontProductByIdInRepo(prisma, storeId, productId);
+  const p: any = await findStorefrontProductByIdInRepo(prisma, storeId, productId);
   if (!p) return null;
+  const pcLinks = Array.isArray(p.productCategories) ? p.productCategories : [];
+  const catObjs = new Map<string, { id: string; name: string; parentId: string | null }>();
+  if (p.category?.id && p.category?.name) {
+    catObjs.set(p.category.id, {
+      id: p.category.id,
+      name: p.category.name,
+      parentId: p.category.parentId ?? null,
+    });
+  }
+  for (const link of pcLinks) {
+    if (link?.category?.id && link?.category?.name && !catObjs.has(link.category.id)) {
+      catObjs.set(link.category.id, {
+        id: link.category.id,
+        name: link.category.name,
+        parentId: link.category.parentId ?? null,
+      });
+    }
+  }
   return {
     id: p.id,
     name: p.name,
@@ -1207,6 +1248,8 @@ export async function getStorefrontProductDetail(
     previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
     categoryId: p.categoryId,
     categoryName: p.category?.name || 'General',
+    categoryIds: Array.from(catObjs.keys()),
+    categories: Array.from(catObjs.values()),
     images: p.images || [],
     productType: p.productType,
     isAvailable: p.isAvailable,
@@ -1219,19 +1262,19 @@ export async function getStorefrontProductDetail(
     wholesaleMinQuantity: p.wholesaleMinQuantity,
     wholesaleMinMessage: p.wholesaleMinMessage,
     wholesaleSumVariants: p.wholesaleSumVariants,
-    wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+    wholesaleTiers: (p.wholesaleTiers || []).map((t: any) => ({
       id: t.id,
       minQuantity: t.minQuantity,
       unitPrice: Number(t.unitPrice),
     })),
-    variants: (p.variants || []).map((v) => ({
+    variants: (p.variants || []).map((v: any) => ({
       id: v.id,
       title: v.title,
       isRequired: v.isRequired,
       selectionType: v.selectionType,
       minSelections: v.minSelections,
       maxSelections: v.maxSelections,
-      options: (v.options || []).map((o) => ({
+      options: (v.options || []).map((o: any) => ({
         id: o.id,
         name: o.name,
         priceDelta: Number(o.price),

@@ -197,16 +197,21 @@ model TimeRange {
 model Category {
   id                  String              @id @default(dbgenerated("gen_random_uuid()"))
   storeId             String
+  parentId            String?
   name                String
   sortOrder           Int                 @default(0)
   isVisible           Boolean             @default(true)
   imageUrl            String?
   store               Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  parent              Category?           @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children            Category[]          @relation("CategoryHierarchy")
   products            Product[]
+  productCategories   ProductCategory[]
   promotionCategories PromotionCategory[]
   agentFlowAutoRules  AgentFlowAutoRule[]
 
   @@unique([storeId, name])
+  @@index([storeId, parentId])
   @@map("categories")
 }
 
@@ -243,6 +248,7 @@ model Product {
   orderItems           OrderItem[]
   variants             ProductVariant[]
   wholesaleTiers       ProductWholesaleTier[]
+  productCategories    ProductCategory[]
   promotionProducts    PromotionProduct[]
   priceHistory         ProductPriceHistory[]
   stockMovements       StockMovement[]
@@ -258,6 +264,22 @@ model Product {
   @@index([storeId, barcode])
   @@index([storeId, sku])
   @@map("products")
+}
+
+/// TENANT (vía Product / Category): Relación N:M para asignar productos a múltiples categorías/subcategorías.
+model ProductCategory {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  productId  String
+  categoryId String
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, categoryId])
+  @@index([categoryId])
+  @@index([productId])
+  @@map("product_categories")
 }
 
 /// TENANT (vía Product)

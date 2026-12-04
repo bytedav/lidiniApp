@@ -293,6 +293,7 @@ export async function findPublicAvailableStoreProductsInRepo(
       isArchived: false,
     },
     include: {
+      productCategories: { select: { categoryId: true } },
       variants: {
         include: {
           options: true,
@@ -314,6 +315,7 @@ export async function findStoreProductsWithVariantsByIdsInRepo(
   return prisma.product.findMany({
     where: { id: { in: productIds }, storeId },
     include: {
+      productCategories: { select: { categoryId: true } },
       variants: {
         include: {
           options: true,

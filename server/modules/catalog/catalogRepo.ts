@@ -192,28 +192,11 @@ export async function deleteProductAndCleanupCategoriesInRepo(
     });
 
   if (resolvedStoreId && hasDatabaseUrl()) {
-    const deletedCats = await prisma
-      .$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
-        `WITH lim AS (
-           SELECT public.sync_store_product_limits($1::text) AS ok
-         )
-         DELETE FROM "categories" c
-         USING lim
-         WHERE c."storeId" = $1
-           AND NOT EXISTS (
-             SELECT 1 FROM "products" p
-             WHERE p."storeId" = $1
-               AND p."categoryId" = c.id
-           )
-         RETURNING c."imageUrl"`,
-        resolvedStoreId
-      )
-      .catch(() => []);
-    return (deletedCats || [])
-      .map((c) => (typeof c?.imageUrl === 'string' ? c.imageUrl.trim() : ''))
-      .filter(Boolean);
+    await prisma
+      .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, resolvedStoreId)
+      .catch(() => {});
   }
-  return [];
+  return [] as string[];
 }
 
 export async function upsertSingleProductRowInRepo(
@@ -389,6 +372,9 @@ export async function syncProductPostOpsInRepo(
   params: {
     storeId: string;
     productId: string;
+    primaryCategoryId?: string | null;
+    extraCategoryIds?: string[];
+    extraCategoryNames?: string[];
     pruneMissingVariants?: boolean;
     variantsPayload?: {
       vIds: string[];
@@ -424,26 +410,24 @@ export async function syncProductPostOpsInRepo(
     prisma
       .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, params.storeId)
       .catch(() => {}),
-    prisma
-      .$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
-        `DELETE FROM "categories" c
-         WHERE c."storeId" = $1
-           AND NOT EXISTS (
-             SELECT 1 FROM "products" p
-             WHERE p."storeId" = $1
-               AND p."categoryId" = c.id
-           )
-         RETURNING c."imageUrl"`,
-        params.storeId
-      )
-      .then((rows) => {
-        for (const r of rows || []) {
-          const u = typeof r?.imageUrl === 'string' ? r.imageUrl.trim() : '';
-          if (u) deletedCategoryImages.push(u);
-        }
-      })
-      .catch(() => {}),
   ];
+
+  if (
+    hasDatabaseUrl() &&
+    (params.primaryCategoryId ||
+      (Array.isArray(params.extraCategoryIds) && params.extraCategoryIds.length > 0) ||
+      (Array.isArray(params.extraCategoryNames) && params.extraCategoryNames.length > 0))
+  ) {
+    postSaveOps.push(
+      syncSingleProductCategoriesInRepo(prisma, {
+        storeId: params.storeId,
+        productId: params.productId,
+        primaryCategoryId: params.primaryCategoryId || null,
+        extraCategoryIds: params.extraCategoryIds || [],
+        extraCategoryNames: params.extraCategoryNames || [],
+      })
+    );
+  }
 
   const v = params.variantsPayload;
   if (hasDatabaseUrl()) {
@@ -772,26 +756,131 @@ export async function executeBulkProductSyncSqlInRepo(
     await Promise.all(dbOps);
   }
 
-  const deletedCats = await prisma
-    .$queryRawUnsafe<Array<{ imageUrl: string | null }>>(
-      `WITH lim AS (
-         SELECT public.sync_store_product_limits($1::text) AS ok
-       )
-       DELETE FROM "categories" c
-       USING lim
-       WHERE c."storeId" = $1
-         AND NOT EXISTS (
-           SELECT 1 FROM "products" p
-           WHERE p."storeId" = $1
-             AND p."categoryId" = c.id
-         )
-       RETURNING c."imageUrl"`,
-      storeId
-    )
-    .catch(() => []);
-  return (deletedCats || [])
-    .map((c) => (typeof c?.imageUrl === 'string' ? c.imageUrl.trim() : ''))
-    .filter(Boolean);
+  if (hasDatabaseUrl()) {
+    await prisma
+      .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, storeId)
+      .catch(() => {});
+  }
+  return [] as string[];
+}
+
+export async function syncSingleProductCategoriesInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    productId: string;
+    primaryCategoryId: string | null;
+    extraCategoryIds: string[];
+    extraCategoryNames: string[];
+  }
+): Promise<string[]> {
+  if (!hasDatabaseUrl()) {
+    return params.primaryCategoryId ? [params.primaryCategoryId] : [];
+  }
+
+  const orderedCatIds: string[] = [];
+  const seenCatIds = new Set<string>();
+  const pushCatId = (id: string | null | undefined) => {
+    const clean = typeof id === 'string' ? id.trim() : '';
+    if (clean && !seenCatIds.has(clean)) {
+      seenCatIds.add(clean);
+      orderedCatIds.push(clean);
+    }
+  };
+
+  pushCatId(params.primaryCategoryId);
+
+  const cleanExtraIds = Array.from(
+    new Set(params.extraCategoryIds.map((id) => String(id || '').trim()).filter(Boolean))
+  );
+  if (cleanExtraIds.length > 0) {
+    const validExtraCats = await prisma.category.findMany({
+      where: { storeId: params.storeId, id: { in: cleanExtraIds } },
+      select: { id: true },
+    });
+    const validIdSet = new Set(validExtraCats.map((c) => c.id));
+    for (const id of cleanExtraIds) {
+      if (validIdSet.has(id)) pushCatId(id);
+    }
+  }
+
+  const cleanExtraNames = Array.from(
+    new Set(params.extraCategoryNames.map((n) => String(n || '').trim()).filter(Boolean))
+  );
+  if (cleanExtraNames.length > 0) {
+    const nowTs = Date.now();
+    const seedIds = cleanExtraNames.map(
+      (_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    const catRows = await upsertBulkCategoriesInRepo(prisma, params.storeId, seedIds, cleanExtraNames);
+    const idByLower = new Map(catRows.map((c) => [c.name.trim().toLowerCase(), c.id]));
+    for (const name of cleanExtraNames) {
+      pushCatId(idByLower.get(name.toLowerCase()));
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (orderedCatIds.length === 0) {
+      await tx.productCategory.deleteMany({ where: { productId: params.productId } });
+      return;
+    }
+    await tx.productCategory.deleteMany({
+      where: {
+        productId: params.productId,
+        categoryId: { notIn: orderedCatIds },
+      },
+    });
+    const linkIds = orderedCatIds.map(
+      (_, idx) => `pc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    const sortOrders = orderedCatIds.map((_, idx) => idx);
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "product_categories" ("id", "productId", "categoryId", "sortOrder")
+       SELECT v.id, $1, v.cat_id, v.sort_ord
+       FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, cat_id, sort_ord)
+       ON CONFLICT ("productId", "categoryId") DO UPDATE SET
+         "sortOrder" = EXCLUDED."sortOrder"`,
+      params.productId,
+      linkIds,
+      orderedCatIds,
+      sortOrders
+    );
+  });
+
+  return orderedCatIds;
+}
+
+export async function syncBulkProductCategoriesInRepo(
+  prisma: PrismaClient,
+  links: Array<{ productId: string; categoryId: string; sortOrder: number }>
+) {
+  if (!hasDatabaseUrl() || links.length === 0) return;
+  const prodIds = Array.from(new Set(links.map((l) => l.productId)));
+  const linkIds = links.map(
+    (_, idx) => `pc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  const pIds = links.map((l) => l.productId);
+  const cIds = links.map((l) => l.categoryId);
+  const sOrds = links.map((l) => l.sortOrder);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `DELETE FROM "product_categories"
+       WHERE "productId" = ANY($1::text[])`,
+      prodIds
+    );
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "product_categories" ("id", "productId", "categoryId", "sortOrder")
+       SELECT v.id, v.prod_id, v.cat_id, v.sort_ord
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::int4[]) AS v(id, prod_id, cat_id, sort_ord)
+       ON CONFLICT ("productId", "categoryId") DO UPDATE SET
+         "sortOrder" = EXCLUDED."sortOrder"`,
+      linkIds,
+      pIds,
+      cIds,
+      sOrds
+    );
+  });
 }
 
 export async function reorderCatalogInRepo(
@@ -839,6 +928,15 @@ export async function reorderCatalogInRepo(
            AND p."categoryId" = c.id
            AND (cardinality($5::text[]) = 0 OR p.id <> ALL($5::text[]))
        )
+       AND NOT EXISTS (
+         SELECT 1 FROM "product_categories" pc
+         WHERE pc."categoryId" = c.id
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM "categories" child
+         WHERE child."storeId" = $1
+           AND child."parentId" = c.id
+       )
      RETURNING c."imageUrl"`,
     params.storeId,
     params.catSeedIds,
@@ -858,13 +956,76 @@ export async function createCategoryInRepo(
   prisma: PrismaClient,
   storeId: string,
   newId: string,
-  name: string
+  name: string,
+  opts?: { parentId?: string | null; imageUrl?: string | null }
 ) {
-  if (!hasDatabaseUrl()) return;
-  await prisma.category.createMany({
-    data: [{ id: newId, storeId, name, sortOrder: 0 }],
-    skipDuplicates: true,
+  const cleanName = name.trim();
+  const requestedParentId = opts?.parentId ? String(opts.parentId).trim() : null;
+  const cleanImageUrl = opts?.imageUrl === undefined ? null : opts.imageUrl;
+
+  if (!hasDatabaseUrl()) {
+    const fallbackCat = {
+      id: newId,
+      storeId,
+      parentId: requestedParentId,
+      name: cleanName,
+      sortOrder: 0,
+      isVisible: true,
+      imageUrl: cleanImageUrl,
+    };
+    return { category: fallbackCat, categories: [fallbackCat] };
+  }
+
+  let verifiedParentId: string | null = null;
+  if (requestedParentId) {
+    const parentRow = await prisma.category.findFirst({
+      where: { id: requestedParentId, storeId },
+      select: { id: true },
+    });
+    if (!parentRow) {
+      throw new Error('La categoría padre seleccionada no existe en esta tienda.');
+    }
+    verifiedParentId = parentRow.id;
+  }
+
+  const existing = await prisma.category.findFirst({
+    where: { storeId, name: { equals: cleanName, mode: 'insensitive' } },
   });
+
+  let savedCategory: any;
+  if (existing) {
+    savedCategory = await prisma.category.update({
+      where: { id: existing.id },
+      data: {
+        ...(opts?.parentId !== undefined ? { parentId: verifiedParentId } : {}),
+        ...(opts?.imageUrl !== undefined ? { imageUrl: cleanImageUrl } : {}),
+      },
+    });
+  } else {
+    const maxSortRow = await prisma.category.aggregate({
+      where: { storeId },
+      _max: { sortOrder: true },
+    });
+    const nextSortOrder = (maxSortRow._max.sortOrder ?? -1) + 1;
+    savedCategory = await prisma.category.create({
+      data: {
+        id: newId,
+        storeId,
+        parentId: verifiedParentId,
+        name: cleanName,
+        sortOrder: nextSortOrder,
+        isVisible: true,
+        imageUrl: cleanImageUrl,
+      },
+    });
+  }
+
+  const categories = await prisma.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: 'asc' },
+  });
+
+  return { category: savedCategory, categories };
 }
 
 export async function renameCategoryInRepo(
@@ -879,6 +1040,42 @@ export async function renameCategoryInRepo(
   });
 }
 
+async function assertValidCategoryParent(
+  prisma: PrismaClient,
+  storeId: string,
+  categoryId: string | null,
+  requestedParentId: string | null
+): Promise<string | null> {
+  const cleanParentId = requestedParentId ? requestedParentId.trim() : '';
+  if (!cleanParentId) return null;
+  if (categoryId && cleanParentId === categoryId) {
+    throw new Error('Una categoría no puede ser subcategoría de sí misma.');
+  }
+  const storeCategories = await prisma.category.findMany({
+    where: { storeId },
+    select: { id: true, parentId: true },
+  });
+  const byId = new Map(storeCategories.map((c) => [c.id, c.parentId || null]));
+  if (!byId.has(cleanParentId)) {
+    throw new Error('La categoría padre seleccionada no pertenece a esta tienda.');
+  }
+  if (categoryId) {
+    let cursor: string | null = cleanParentId;
+    const visited = new Set<string>();
+    while (cursor) {
+      if (cursor === categoryId) {
+        throw new Error(
+          'No puedes mover una categoría dentro de una de sus propias subcategorías.'
+        );
+      }
+      if (visited.has(cursor)) break;
+      visited.add(cursor);
+      cursor = byId.get(cursor) ?? null;
+    }
+  }
+  return cleanParentId;
+}
+
 export async function updateCategoryInRepo(
   prisma: PrismaClient,
   params: {
@@ -887,10 +1084,11 @@ export async function updateCategoryInRepo(
     oldName: string;
     newName?: string;
     imageUrl?: string | null;
+    parentId?: string | null;
     newSeedId: string;
   }
 ) {
-  const { storeId, categoryId, oldName, newName, imageUrl, newSeedId } = params;
+  const { storeId, categoryId, oldName, newName, imageUrl, parentId, newSeedId } = params;
   const cleanOld = oldName.trim();
   const cleanNew = newName ? newName.trim() : '';
 
@@ -898,6 +1096,7 @@ export async function updateCategoryInRepo(
     const fallbackCategory = {
       id: categoryId || newSeedId,
       storeId,
+      parentId: parentId === undefined ? null : parentId,
       name: cleanNew || cleanOld,
       sortOrder: 0,
       isVisible: true,
@@ -934,11 +1133,20 @@ export async function updateCategoryInRepo(
         })
       : null;
 
+  let resolvedParentId: string | null | undefined = undefined;
+  if (parentId !== undefined) {
+    const selfIdForCycle =
+      existing && targetByName && targetByName.id !== existing.id
+        ? targetByName.id
+        : (existing || targetByName)?.id || null;
+    resolvedParentId = await assertValidCategoryParent(prisma, storeId, selfIdForCycle, parentId);
+  }
+
   const previousImageUrls: string[] = [];
   let savedCategory: any;
 
   if (existing && targetByName && targetByName.id !== existing.id) {
-    // Merge existing category into targetByName while preserving targetByName products/promos
+    // Merge existing category into targetByName while preserving products, product_categories, children & promos
     if (existing.imageUrl && existing.imageUrl.trim()) {
       previousImageUrls.push(existing.imageUrl.trim());
     }
@@ -955,6 +1163,42 @@ export async function updateCategoryInRepo(
       await tx.product.updateMany({
         where: { storeId, categoryId: existing!.id },
         data: { categoryId: targetByName.id },
+      });
+
+      // Merge M:N product_categories links without duplicates
+      const oldProdCats = await tx.productCategory.findMany({
+        where: { categoryId: existing!.id },
+        select: { id: true, productId: true },
+      });
+      if (oldProdCats.length > 0) {
+        const existingTargetLinks = await tx.productCategory.findMany({
+          where: {
+            categoryId: targetByName.id,
+            productId: { in: oldProdCats.map((pc) => pc.productId) },
+          },
+          select: { productId: true },
+        });
+        const conflictProdIds = new Set(existingTargetLinks.map((pc) => pc.productId));
+        const toMove = oldProdCats.filter((pc) => !conflictProdIds.has(pc.productId));
+        if (toMove.length > 0) {
+          await tx.productCategory.updateMany({
+            where: { id: { in: toMove.map((pc) => pc.id) } },
+            data: { categoryId: targetByName.id },
+          });
+        }
+        await tx.productCategory.deleteMany({
+          where: { categoryId: existing!.id },
+        });
+      }
+
+      // Reparent children from existing to targetByName (excluding targetByName itself)
+      await tx.category.updateMany({
+        where: {
+          storeId,
+          parentId: existing!.id,
+          id: { not: targetByName.id },
+        },
+        data: { parentId: targetByName.id },
       });
 
       const oldPromoCats = await tx.promotionCategory.findMany({
@@ -991,6 +1235,7 @@ export async function updateCategoryInRepo(
         data: {
           name: cleanNew,
           ...(imageUrl !== undefined ? { imageUrl } : {}),
+          ...(resolvedParentId !== undefined ? { parentId: resolvedParentId } : {}),
         },
       });
     });
@@ -1010,15 +1255,21 @@ export async function updateCategoryInRepo(
         data: {
           ...(cleanNew ? { name: cleanNew } : {}),
           ...(imageUrl !== undefined ? { imageUrl } : {}),
+          ...(resolvedParentId !== undefined ? { parentId: resolvedParentId } : {}),
         },
       });
     } else {
+      const maxSortRow = await prisma.category.aggregate({
+        where: { storeId },
+        _max: { sortOrder: true },
+      });
       savedCategory = await prisma.category.create({
         data: {
           id: categoryId || newSeedId,
           storeId,
+          parentId: resolvedParentId ?? null,
           name: cleanNew || cleanOld,
-          sortOrder: 0,
+          sortOrder: (maxSortRow._max.sortOrder ?? -1) + 1,
           isVisible: true,
           imageUrl: imageUrl === undefined ? null : imageUrl,
         },
@@ -1034,6 +1285,104 @@ export async function updateCategoryInRepo(
   return {
     category: savedCategory,
     previousImageUrls: Array.from(new Set(previousImageUrls)),
+    categories,
+  };
+}
+
+export async function deleteCategoryInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    categoryId?: string | null;
+    name?: string | null;
+  }
+) {
+  const { storeId, categoryId, name } = params;
+  const cleanId = categoryId ? categoryId.trim() : '';
+  const cleanName = name ? name.trim() : '';
+
+  if (!hasDatabaseUrl()) {
+    return {
+      deletedId: cleanId || null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null as string | null,
+      categories: [] as any[],
+    };
+  }
+
+  let target = cleanId
+    ? await prisma.category.findFirst({ where: { id: cleanId, storeId } })
+    : null;
+  if (!target && cleanName) {
+    target = await prisma.category.findFirst({
+      where: { storeId, name: { equals: cleanName, mode: 'insensitive' } },
+    });
+  }
+
+  if (!target) {
+    const categories = await prisma.category.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: 'asc' },
+    });
+    return {
+      deletedId: null,
+      deletedName: cleanName || null,
+      deletedImageUrl: null as string | null,
+      categories,
+    };
+  }
+
+  const deletedImageUrl =
+    typeof target.imageUrl === 'string' && target.imageUrl.trim() ? target.imageUrl.trim() : null;
+
+  await prisma.$transaction(async (tx) => {
+    // Promover subcategorías hijas al padre del nodo eliminado para no dejar subcategorías huérfanas
+    await tx.category.updateMany({
+      where: { storeId, parentId: target!.id },
+      data: { parentId: target!.parentId ?? null },
+    });
+
+    // Productos cuya categoría principal es la eliminada: reasignar a su siguiente categoría secundaria o NULL
+    const affectedProducts = await tx.product.findMany({
+      where: { storeId, categoryId: target!.id },
+      select: {
+        id: true,
+        productCategories: {
+          where: { categoryId: { not: target!.id } },
+          orderBy: { sortOrder: 'asc' },
+          take: 1,
+          select: { categoryId: true },
+        },
+      },
+    });
+    for (const ap of affectedProducts) {
+      const nextPrimaryId = ap.productCategories?.[0]?.categoryId || null;
+      await tx.product.update({
+        where: { id: ap.id },
+        data: { categoryId: nextPrimaryId },
+      });
+    }
+
+    await tx.productCategory.deleteMany({
+      where: { categoryId: target!.id },
+    });
+    await tx.promotionCategory.deleteMany({
+      where: { categoryId: target!.id },
+    });
+    await tx.category.delete({
+      where: { id: target!.id },
+    });
+  });
+
+  const categories = await prisma.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: 'asc' },
+  });
+
+  return {
+    deletedId: target.id,
+    deletedName: target.name,
+    deletedImageUrl,
     categories,
   };
 }
@@ -1245,6 +1594,33 @@ export async function recordStockMovementsInRepo(
     .catch(() => {});
 }
 
+export async function resolveCategorySubtreeIdsInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  categoryName: string
+): Promise<string[]> {
+  const cleanName = categoryName.trim().toLowerCase();
+  if (!cleanName || !hasDatabaseUrl()) return [];
+  const allCats = await prisma.category.findMany({
+    where: { storeId },
+    select: { id: true, name: true, parentId: true },
+  });
+  const root = allCats.find((c) => c.name.trim().toLowerCase() === cleanName);
+  if (!root) return [];
+  const ids = new Set<string>([root.id]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const c of allCats) {
+      if (c.parentId && ids.has(c.parentId) && !ids.has(c.id)) {
+        ids.add(c.id);
+        expanded = true;
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
 export async function findPaginatedCatalogProductsInRepo(
   prisma: PrismaClient,
   storeId: string,
@@ -1261,21 +1637,46 @@ export async function findPaginatedCatalogProductsInRepo(
   const cleanCategory = String(opts.category || '').trim();
   const includeArchived = opts.includeArchived !== false;
 
+  const categorySubtreeIds = cleanCategory
+    ? await resolveCategorySubtreeIdsInRepo(prisma, storeId, cleanCategory)
+    : [];
+
+  const categoryFilterWhere = cleanCategory
+    ? categorySubtreeIds.length > 0
+      ? {
+          OR: [
+            { categoryId: { in: categorySubtreeIds } },
+            { productCategories: { some: { categoryId: { in: categorySubtreeIds } } } },
+          ],
+        }
+      : {
+          OR: [
+            { category: { name: { equals: cleanCategory, mode: 'insensitive' } } },
+            {
+              productCategories: {
+                some: { category: { name: { equals: cleanCategory, mode: 'insensitive' } } },
+              },
+            },
+          ],
+        }
+    : {};
+
+  const searchWhere = cleanSearch
+    ? {
+        OR: [
+          { name: { contains: cleanSearch, mode: 'insensitive' } },
+          { sku: { contains: cleanSearch, mode: 'insensitive' } },
+          { barcode: { contains: cleanSearch, mode: 'insensitive' } },
+        ],
+      }
+    : {};
+
   const where: Record<string, any> = {
     storeId,
     ...(includeArchived ? {} : { isArchived: false }),
-    ...(cleanCategory
-      ? { category: { name: { equals: cleanCategory, mode: 'insensitive' } } }
-      : {}),
-    ...(cleanSearch
-      ? {
-          OR: [
-            { name: { contains: cleanSearch, mode: 'insensitive' } },
-            { sku: { contains: cleanSearch, mode: 'insensitive' } },
-            { barcode: { contains: cleanSearch, mode: 'insensitive' } },
-          ],
-        }
-      : {}),
+    ...((cleanCategory && cleanSearch)
+      ? { AND: [categoryFilterWhere, searchWhere] }
+      : { ...categoryFilterWhere, ...searchWhere }),
   };
 
   return measureDb('catalogRepo.findPaginatedCatalogProducts', async () => {
@@ -1283,7 +1684,11 @@ export async function findPaginatedCatalogProductsInRepo(
       prisma.product.findMany({
         where,
         include: {
-          category: { select: { id: true, name: true } },
+          category: { select: { id: true, name: true, parentId: true } },
+          productCategories: {
+            orderBy: { sortOrder: 'asc' },
+            include: { category: { select: { id: true, name: true, parentId: true } } },
+          },
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
@@ -1310,56 +1715,76 @@ export async function findPaginatedCatalogProductsInRepo(
     const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
 
     return {
-      products: sliced.map((pr: any) => ({
-        id: pr.id,
-        storeId: pr.storeId,
-        categoryId: pr.categoryId,
-        name: pr.name,
-        price: Number(pr.price),
-        categoryName: pr.category?.name || 'General',
-        description: pr.description || '',
-        images: Array.isArray(pr.images) ? pr.images : [],
-        productType: pr.productType || 'Disponible:',
-        isAvailable: pr.isAvailable ?? true,
-        hasStock: pr.hasStock ?? false,
-        stockQuantity: pr.stockQuantity ?? null,
-        manageStock: pr.manageStock ?? false,
-        previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
-        isFeatured: Boolean(pr.isFeatured),
-        badges: sanitizeProductBadges(pr.badges),
-        isArchived: Boolean(pr.isArchived),
-        weight: pr.weight || null,
-        depth: pr.depth || null,
-        height: pr.height || null,
-        width: pr.width || null,
-        sku: pr.sku || null,
-        barcode: pr.barcode || null,
-        wholesaleMinQuantity: Number(pr.wholesaleMinQuantity) || 1,
-        wholesaleMinMessage: pr.wholesaleMinMessage || null,
-        wholesaleSumVariants: pr.wholesaleSumVariants !== false,
-        wholesaleTiers: Array.isArray(pr.wholesaleTiers)
-          ? pr.wholesaleTiers.map((wt: any) => ({
-              id: wt.id,
-              minQuantity: Number(wt.minQuantity),
-              unitPrice: Number(wt.unitPrice),
-              sortOrder: wt.sortOrder ?? 0,
-            }))
-          : [],
-        createdAt: pr.createdAt instanceof Date ? pr.createdAt.toISOString() : pr.createdAt,
-        sortOrder: pr.sortOrder ?? 0,
-        variants: Array.isArray(pr.variants)
-          ? pr.variants.map((pv: any) => ({
-              id: pv.id,
-              title: pv.title,
-              isRequired: Boolean(pv.isRequired),
-              selectionType: pv.selectionType,
-              minSelections: pv.minSelections ?? null,
-              maxSelections: pv.maxSelections ?? null,
-              sortOrder: pv.sortOrder ?? 0,
-              options: Array.isArray(pv.options) ? pv.options : [],
-            }))
-          : [],
-      })),
+      products: sliced.map((pr: any) => {
+        const primaryCatId = pr.categoryId ? String(pr.categoryId) : null;
+        const primaryCatName = pr.category?.name || 'General';
+        const pcLinks: Array<{ categoryId: string; name: string }> = Array.isArray(pr.productCategories)
+          ? pr.productCategories
+              .map((pc: any) => ({
+                categoryId: String(pc?.categoryId || pc?.category?.id || ''),
+                name: String(pc?.category?.name || ''),
+              }))
+              .filter((x: any) => x.categoryId && x.name)
+          : [];
+        const categoryIds = Array.from(
+          new Set([primaryCatId, ...pcLinks.map((x) => x.categoryId)].filter(Boolean) as string[])
+        );
+        const categoryNames = Array.from(
+          new Set([primaryCatName, ...pcLinks.map((x) => x.name)].filter(Boolean))
+        );
+        return {
+          id: pr.id,
+          storeId: pr.storeId,
+          categoryId: primaryCatId,
+          categoryIds,
+          categoryNames,
+          name: pr.name,
+          price: Number(pr.price),
+          categoryName: primaryCatName,
+          description: pr.description || '',
+          images: Array.isArray(pr.images) ? pr.images : [],
+          productType: pr.productType || 'Disponible:',
+          isAvailable: pr.isAvailable ?? true,
+          hasStock: pr.hasStock ?? false,
+          stockQuantity: pr.stockQuantity ?? null,
+          manageStock: pr.manageStock ?? false,
+          previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
+          isFeatured: Boolean(pr.isFeatured),
+          badges: sanitizeProductBadges(pr.badges),
+          isArchived: Boolean(pr.isArchived),
+          weight: pr.weight || null,
+          depth: pr.depth || null,
+          height: pr.height || null,
+          width: pr.width || null,
+          sku: pr.sku || null,
+          barcode: pr.barcode || null,
+          wholesaleMinQuantity: Number(pr.wholesaleMinQuantity) || 1,
+          wholesaleMinMessage: pr.wholesaleMinMessage || null,
+          wholesaleSumVariants: pr.wholesaleSumVariants !== false,
+          wholesaleTiers: Array.isArray(pr.wholesaleTiers)
+            ? pr.wholesaleTiers.map((wt: any) => ({
+                id: wt.id,
+                minQuantity: Number(wt.minQuantity),
+                unitPrice: Number(wt.unitPrice),
+                sortOrder: wt.sortOrder ?? 0,
+              }))
+            : [],
+          createdAt: pr.createdAt instanceof Date ? pr.createdAt.toISOString() : pr.createdAt,
+          sortOrder: pr.sortOrder ?? 0,
+          variants: Array.isArray(pr.variants)
+            ? pr.variants.map((pv: any) => ({
+                id: pv.id,
+                title: pv.title,
+                isRequired: Boolean(pv.isRequired),
+                selectionType: pv.selectionType,
+                minSelections: pv.minSelections ?? null,
+                maxSelections: pv.maxSelections ?? null,
+                sortOrder: pv.sortOrder ?? 0,
+                options: Array.isArray(pv.options) ? pv.options : [],
+              }))
+            : [],
+        };
+      }),
       categories: Array.isArray(categories) ? categories : undefined,
       nextCursor,
       hasMore,

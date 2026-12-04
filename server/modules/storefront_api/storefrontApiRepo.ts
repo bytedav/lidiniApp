@@ -70,19 +70,65 @@ export async function listStorefrontProductsInRepo(
     const cleanSearch = (opts.search || '').trim();
     const cleanCategory = (opts.category || '').trim();
 
+    const categories = await prisma.category.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        parentId: true,
+        name: true,
+        sortOrder: true,
+        isVisible: true,
+        imageUrl: true,
+      },
+    });
+
+    let categoryFilterWhere: Record<string, any> = {};
+    if (cleanCategory) {
+      const targetLower = cleanCategory.toLowerCase();
+      const matchedRoot = categories.find(
+        (c) => c.id === cleanCategory || c.name.trim().toLowerCase() === targetLower
+      );
+      if (matchedRoot) {
+        const subtreeIds = new Set<string>([matchedRoot.id]);
+        let expanded = true;
+        while (expanded) {
+          expanded = false;
+          for (const c of categories) {
+            if (c.parentId && subtreeIds.has(c.parentId) && !subtreeIds.has(c.id)) {
+              subtreeIds.add(c.id);
+              expanded = true;
+            }
+          }
+        }
+        const idList = Array.from(subtreeIds);
+        categoryFilterWhere = {
+          OR: [
+            { categoryId: { in: idList } },
+            { productCategories: { some: { categoryId: { in: idList } } } },
+          ],
+        };
+      } else {
+        categoryFilterWhere = {
+          OR: [
+            { category: { name: { equals: cleanCategory, mode: 'insensitive' } } },
+            {
+              productCategories: {
+                some: { category: { name: { equals: cleanCategory, mode: 'insensitive' } } },
+              },
+            },
+          ],
+        };
+      }
+    }
+
     const products = await prisma.product.findMany({
       where: {
         storeId,
         isArchived: false,
         productType: { not: 'Oculto:' },
         ...(opts.featuredOnly ? { isFeatured: true } : {}),
-        ...(cleanCategory
-          ? {
-              category: {
-                name: { equals: cleanCategory, mode: 'insensitive' },
-              },
-            }
-          : {}),
+        ...categoryFilterWhere,
         ...(cleanSearch
           ? {
               OR: [
@@ -120,7 +166,14 @@ export async function listStorefrontProductsInRepo(
         wholesaleSumVariants: true,
         sortOrder: true,
         createdAt: true,
-        category: { select: { id: true, name: true, sortOrder: true } },
+        category: { select: { id: true, name: true, parentId: true, sortOrder: true } },
+        productCategories: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            categoryId: true,
+            category: { select: { id: true, name: true, parentId: true } },
+          },
+        },
         variants: {
           orderBy: { sortOrder: 'asc' },
           select: {
@@ -156,18 +209,6 @@ export async function listStorefrontProductsInRepo(
             sortOrder: true,
           },
         },
-      },
-    });
-
-    const categories = await prisma.category.findMany({
-      where: { storeId },
-      orderBy: { sortOrder: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        sortOrder: true,
-        isVisible: true,
-        imageUrl: true,
       },
     });
 
@@ -214,7 +255,14 @@ export async function findStorefrontProductByIdInRepo(
         wholesaleSumVariants: true,
         sortOrder: true,
         createdAt: true,
-        category: { select: { id: true, name: true, sortOrder: true } },
+        category: { select: { id: true, name: true, parentId: true, sortOrder: true } },
+        productCategories: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            categoryId: true,
+            category: { select: { id: true, name: true, parentId: true } },
+          },
+        },
         variants: {
           orderBy: { sortOrder: 'asc' },
           select: {

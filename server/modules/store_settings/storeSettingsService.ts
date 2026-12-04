@@ -692,10 +692,20 @@ export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlu
             }
           : null,
         schedules: normalizeServerSchedules(fallbackStore.schedules || []),
-        products: (fallbackStore.products || []).map((pr: any) => ({
-          ...pr,
-          categoryName: pr.category?.name || 'General',
-        })),
+        products: (fallbackStore.products || []).map((pr: any) => {
+          const primaryName = pr.category?.name || 'General';
+          const links = Array.isArray(pr.productCategories) ? pr.productCategories : [];
+          return {
+            ...pr,
+            categoryName: primaryName,
+            categoryIds: Array.from(
+              new Set([pr.categoryId, ...links.map((l: any) => l?.categoryId)].filter(Boolean))
+            ),
+            categoryNames: Array.from(
+              new Set([primaryName, ...links.map((l: any) => l?.category?.name)].filter(Boolean))
+            ),
+          };
+        }),
         promotions: Array.isArray((fallbackStore as any).promotions)
           ? (fallbackStore as any).promotions.map(mapDbPromotionRow).filter(Boolean)
           : [],
@@ -805,10 +815,20 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
       visits: aggregatedVisits,
       customers: [],
       schedules: normalizeServerSchedules(fallbackStore.schedules || []),
-      products: fallbackStore.products.map((pr: any) => ({
-        ...pr,
-        categoryName: pr.category?.name || 'General',
-      })),
+      products: fallbackStore.products.map((pr: any) => {
+        const primaryName = pr.category?.name || 'General';
+        const links = Array.isArray(pr.productCategories) ? pr.productCategories : [];
+        return {
+          ...pr,
+          categoryName: primaryName,
+          categoryIds: Array.from(
+            new Set([pr.categoryId, ...links.map((l: any) => l?.categoryId)].filter(Boolean))
+          ),
+          categoryNames: Array.from(
+            new Set([primaryName, ...links.map((l: any) => l?.category?.name)].filter(Boolean))
+          ),
+        };
+      }),
       promotions: Array.isArray((fallbackStore as any).promotions)
         ? (fallbackStore as any).promotions.map(mapDbPromotionRow).filter(Boolean)
         : [],
@@ -985,10 +1005,20 @@ export async function fetchStoreSectionsBySlug(
           : null;
       }
       if (sectionSet.has('catalog')) {
-        partial.products = (fb.products || []).map((pr: any) => ({
-          ...pr,
-          categoryName: pr.category?.name || 'General',
-        }));
+        partial.products = (fb.products || []).map((pr: any) => {
+          const primaryName = pr.category?.name || 'General';
+          const links = Array.isArray(pr.productCategories) ? pr.productCategories : [];
+          return {
+            ...pr,
+            categoryName: primaryName,
+            categoryIds: Array.from(
+              new Set([pr.categoryId, ...links.map((l: any) => l?.categoryId)].filter(Boolean))
+            ),
+            categoryNames: Array.from(
+              new Set([primaryName, ...links.map((l: any) => l?.category?.name)].filter(Boolean))
+            ),
+          };
+        });
         partial.categories = fb.categories || [];
       }
       if (sectionSet.has('settings')) {

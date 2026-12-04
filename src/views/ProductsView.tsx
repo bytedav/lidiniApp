@@ -229,6 +229,7 @@ const matchesProductSearch = (product: Product, rawQuery: string): boolean => {
       product.name,
       product.description || '',
       product.category || '',
+      ...(Array.isArray(product.categories) ? product.categories : []),
       product.baseProduct || '',
       ...variantTexts,
     ].join(' ')
@@ -251,6 +252,16 @@ interface ProductsViewProps {
     oldName: string;
     newName: string;
     imageUrl?: string | null;
+    parentId?: string | null;
+  }) => Promise<{ success: boolean; error?: string } | void>;
+  onCreateCategory?: (params: {
+    name: string;
+    parentId?: string | null;
+    imageUrl?: string | null;
+  }) => Promise<{ success: boolean; category?: StoreCategoryItem | null; error?: string } | void>;
+  onDeleteCategory?: (params: {
+    categoryId?: string | null;
+    name: string;
   }) => Promise<{ success: boolean; error?: string } | void>;
   onRenameCategory?: (oldName: string, newName: string) => void;
   onAddCategory?: (categoryName: string) => void;
@@ -273,6 +284,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onDeleteProduct,
   onUpdateProducts,
   onUpdateCategory,
+  onCreateCategory,
+  onDeleteCategory,
   onRenameCategory: _onRenameCategory,
   onAddCategory,
   onSaveCatalogOrder,
@@ -339,7 +352,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [importCatalogError, setImportCatalogError] = useState<string | null>(null);
   const [isImportingCatalog, setIsImportingCatalog] = useState(false);
 
+  const [categoryModalMode, setCategoryModalMode] = useState<'edit' | 'create' | null>(null);
   const [renameCategoryTarget, setRenameCategoryTarget] = useState<string | null>(null);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingCategoryParentId, setEditingCategoryParentId] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingCategoryImageUrl, setEditingCategoryImageUrl] = useState<string | null>(null);
   const [isUploadingCategoryImage, setIsUploadingCategoryImage] = useState(false);
@@ -347,6 +363,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [categoryImageError, setCategoryImageError] = useState<string | null>(null);
   const categoryImageInputRef = useRef<HTMLInputElement | null>(null);
   const pendingCategoryUploadedUrlsRef = useRef<string[]>([]);
+  const [categoryToDelete, setCategoryToDelete] = useState<StoreCategoryItem | null>(null);
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false);
+  const [collapsedCategoryKeys, setCollapsedCategoryKeys] = useState<Set<string>>(() => new Set());
   const [showEditCategoriesModal, setShowEditCategoriesModal] = useState(false);
   const [editCategoriesSearch, setEditCategoriesSearch] = useState('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -486,17 +505,79 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [massWidth, setMassWidth] = useState('');
   const [showCsvAccordion, setShowCsvAccordion] = useState(false);
 
-  // Group products by category (solo categorías con al menos un producto)
-  const usedCategoryKeys = new Set(
-    products.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
+  const getProductAllCategoryNames = (prod: Product): string[] => {
+    const raw = [
+      (prod.category || '').trim(),
+      ...(Array.isArray(prod.categories) ? prod.categories : []),
+    ];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const c of raw) {
+      const clean = (c || '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        out.push(clean);
+      }
+    }
+    return out.length > 0 ? out : ['General'];
+  };
+
+  // Lista unificada y jerárquica de categorías de la tienda (conservando padres y subcategorías vacías)
+  const normalizedCategoryItems = useMemo<StoreCategoryItem[]>(() => {
+    const byLower = new Map<string, StoreCategoryItem>();
+    const ordered: StoreCategoryItem[] = [];
+    (categoriesFull || []).forEach((item, idx) => {
+      const cleanName = (item?.name || '').trim();
+      if (!cleanName) return;
+      const low = cleanName.toLowerCase();
+      if (byLower.has(low)) return;
+      const normalized: StoreCategoryItem = {
+        id: String(item.id || `cat_${idx}`),
+        name: cleanName,
+        sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : idx,
+        isVisible: item.isVisible !== false,
+        imageUrl: item.imageUrl || null,
+        parentId: item.parentId ? String(item.parentId) : null,
+      };
+      byLower.set(low, normalized);
+      ordered.push(normalized);
+    });
+
+    const appendExtra = (rawName: string) => {
+      const clean = (rawName || '').trim();
+      if (!clean) return;
+      const low = clean.toLowerCase();
+      if (byLower.has(low)) return;
+      const item: StoreCategoryItem = {
+        id: `cat_name_${low}`,
+        name: clean,
+        sortOrder: ordered.length,
+        isVisible: true,
+        imageUrl: null,
+        parentId: null,
+      };
+      byLower.set(low, item);
+      ordered.push(item);
+    };
+
+    (categoriesProp || []).forEach(appendExtra);
+    products.forEach((p) => {
+      getProductAllCategoryNames(p).forEach(appendExtra);
+    });
+    return ordered;
+  }, [categoriesFull, categoriesProp, products]);
+
+  const categories = useMemo(
+    () =>
+      normalizedCategoryItems.length > 0
+        ? normalizedCategoryItems.map((c) => c.name)
+        : products.length > 0
+          ? ['General']
+          : [],
+    [normalizedCategoryItems, products.length]
   );
-  const baseRawCategories = Array.from(new Set([
-    ...(categoriesProp || [])
-      .map((c) => (c || '').trim())
-      .filter((c) => c && usedCategoryKeys.has(c.toLowerCase())),
-    ...products.map((p) => (p.category || 'General').trim()).filter(Boolean)
-  ]));
-  const categories = baseRawCategories.length > 0 ? baseRawCategories : (products.length > 0 ? ['General'] : []);
 
   // Filtered products for mass stock update modal
   const filteredStockProducts = products.filter((p) =>
@@ -512,22 +593,194 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     .map((p) => p.id);
   const priceSelectedProductIdSet = new Set(priceSelectedProductIds);
 
+  const categoryMetaById = useMemo(() => {
+    const map = new Map<string, StoreCategoryItem>();
+    for (const item of normalizedCategoryItems) {
+      if (item.id) map.set(item.id, item);
+    }
+    return map;
+  }, [normalizedCategoryItems]);
+
   const categoryMetaByLower = useMemo(() => {
     const map = new Map<string, StoreCategoryItem>();
-    for (const item of categoriesFull || []) {
-      const key = (item?.name || '').trim().toLowerCase();
+    for (const item of normalizedCategoryItems) {
+      const key = item.name.trim().toLowerCase();
       if (key && !map.has(key)) {
         map.set(key, item);
       }
     }
     return map;
-  }, [categoriesFull]);
+  }, [normalizedCategoryItems]);
 
-  // Filtered categories for edit categories modal
+  type CategoryTreeRow = {
+    item: StoreCategoryItem;
+    depth: number;
+    hasChildren: boolean;
+    parentName: string | null;
+    directCount: number;
+    totalCount: number;
+    descendantLowers: Set<string>;
+    descendantIds: Set<string>;
+  };
+
+  const categoryTreeData = useMemo(() => {
+    const childrenMap = new Map<string, StoreCategoryItem[]>();
+    const rootItems: StoreCategoryItem[] = [];
+    for (const item of normalizedCategoryItems) {
+      const validParent =
+        item.parentId && item.parentId !== item.id && categoryMetaById.has(item.parentId)
+          ? item.parentId
+          : null;
+      if (!validParent) {
+        rootItems.push(item);
+      } else {
+        const list = childrenMap.get(validParent) || [];
+        list.push(item);
+        childrenMap.set(validParent, list);
+      }
+    }
+    const sortFn = (a: StoreCategoryItem, b: StoreCategoryItem) =>
+      a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
+    rootItems.sort(sortFn);
+    childrenMap.forEach((list) => list.sort(sortFn));
+
+    const prodCatLowerSets = products.map((p) => ({
+      id: p.id,
+      lowers: new Set(getProductAllCategoryNames(p).map((c) => c.toLowerCase())),
+      catIds: new Set(
+        [p.categoryId, ...(Array.isArray(p.categoryIds) ? p.categoryIds : [])].filter(
+          (v): v is string => Boolean(v)
+        )
+      ),
+    }));
+
+    const collectSubtree = (
+      rootItem: StoreCategoryItem,
+      visited: Set<string> = new Set()
+    ): { lowers: Set<string>; ids: Set<string> } => {
+      const lowers = new Set<string>([rootItem.name.trim().toLowerCase()]);
+      const ids = new Set<string>([rootItem.id]);
+      if (visited.has(rootItem.id)) return { lowers, ids };
+      visited.add(rootItem.id);
+      const kids = childrenMap.get(rootItem.id) || [];
+      for (const kid of kids) {
+        const sub = collectSubtree(kid, visited);
+        sub.lowers.forEach((l) => lowers.add(l));
+        sub.ids.forEach((i) => ids.add(i));
+      }
+      return { lowers, ids };
+    };
+
+    const allRows: CategoryTreeRow[] = [];
+    const descendantLowersByCatLower = new Map<string, Set<string>>();
+    const descendantIdsByCatId = new Map<string, Set<string>>();
+    const visitedBuild = new Set<string>();
+
+    const walk = (item: StoreCategoryItem, depth: number, parentName: string | null) => {
+      if (visitedBuild.has(item.id)) return;
+      visitedBuild.add(item.id);
+      const kids = (childrenMap.get(item.id) || []).filter((k) => !visitedBuild.has(k.id));
+      const { lowers, ids } = collectSubtree(item, new Set());
+      const ownLower = item.name.trim().toLowerCase();
+      descendantLowersByCatLower.set(ownLower, lowers);
+      descendantIdsByCatId.set(item.id, ids);
+
+      let directCount = 0;
+      let totalCount = 0;
+      for (const pInfo of prodCatLowerSets) {
+        if (pInfo.lowers.has(ownLower) || pInfo.catIds.has(item.id)) {
+          directCount++;
+        }
+        let matchesSubtree = false;
+        for (const l of lowers) {
+          if (pInfo.lowers.has(l)) {
+            matchesSubtree = true;
+            break;
+          }
+        }
+        if (!matchesSubtree) {
+          for (const id of ids) {
+            if (pInfo.catIds.has(id)) {
+              matchesSubtree = true;
+              break;
+            }
+          }
+        }
+        if (matchesSubtree) totalCount++;
+      }
+
+      allRows.push({
+        item,
+        depth,
+        hasChildren: kids.length > 0,
+        parentName,
+        directCount,
+        totalCount,
+        descendantLowers: lowers,
+        descendantIds: ids,
+      });
+
+      for (const kid of kids) {
+        walk(kid, depth + 1, item.name);
+      }
+    };
+
+    for (const root of rootItems) {
+      walk(root, 0, null);
+    }
+    // Safety fallback if any cycle left orphaned nodes
+    for (const item of normalizedCategoryItems) {
+      if (!visitedBuild.has(item.id)) {
+        walk(item, 0, null);
+      }
+    }
+
+    return {
+      allRows,
+      childrenMap,
+      descendantLowersByCatLower,
+      descendantIdsByCatId,
+    };
+  }, [normalizedCategoryItems, categoryMetaById, products]);
+
+  // Filtered tree rows for edit categories modal
   const normalizedCatQuery = normalizeSearchText(editCategoriesSearch);
-  const filteredEditCategories = categories.filter(
-    (cat) => !normalizedCatQuery || normalizeSearchText(cat).includes(normalizedCatQuery)
-  );
+  const filteredEditCategoryRows = useMemo(() => {
+    const { allRows } = categoryTreeData;
+    if (normalizedCatQuery) {
+      const includedIds = new Set<string>();
+      for (const row of allRows) {
+        if (normalizeSearchText(row.item.name).includes(normalizedCatQuery)) {
+          includedIds.add(row.item.id);
+          let cursorParentId = row.item.parentId || null;
+          const guard = new Set<string>();
+          while (cursorParentId && !guard.has(cursorParentId)) {
+            guard.add(cursorParentId);
+            includedIds.add(cursorParentId);
+            cursorParentId = categoryMetaById.get(cursorParentId)?.parentId || null;
+          }
+        }
+      }
+      return allRows.filter((row) => includedIds.has(row.item.id));
+    }
+
+    const visibleRows: typeof allRows = [];
+    const hiddenDepthThreshold: number[] = [];
+    for (const row of allRows) {
+      while (
+        hiddenDepthThreshold.length > 0 &&
+        row.depth <= hiddenDepthThreshold[hiddenDepthThreshold.length - 1]
+      ) {
+        hiddenDepthThreshold.pop();
+      }
+      if (hiddenDepthThreshold.length > 0) continue;
+      visibleRows.push(row);
+      if (row.hasChildren && collapsedCategoryKeys.has(row.item.id)) {
+        hiddenDepthThreshold.push(row.depth);
+      }
+    }
+    return visibleRows;
+  }, [categoryTreeData, normalizedCatQuery, categoryMetaById, collapsedCategoryKeys]);
 
   const copyTextToClipboard = async (text: string) => {
     try {
@@ -677,32 +930,44 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setSelectedCategoryFilter('Categorías');
   };
 
-  const allFilterableCategories = useMemo(() => {
-    const map = new Map<string, string>();
-    [...(categoriesProp || []), ...products.map((p) => (p.category || 'General').trim())].forEach((c) => {
-      const clean = (c || '').trim();
-      if (!clean) return;
-      const lower = clean.toLowerCase();
-      if (!map.has(lower)) map.set(lower, clean);
-    });
-    return Array.from(map.values());
-  }, [categoriesProp, products]);
+  const allFilterableCategories = useMemo(
+    () => categoryTreeData.allRows.map((row) => ({ name: row.item.name, depth: row.depth })),
+    [categoryTreeData.allRows]
+  );
 
   const filteredAndSortedProducts = useMemo(() => {
     const isSearching = normalizeSearchText(searchTerm).length > 0;
     const minP = minPriceFilter.trim() !== '' && Number.isFinite(Number(minPriceFilter)) ? Number(minPriceFilter) : null;
     const maxP = maxPriceFilter.trim() !== '' && Number.isFinite(Number(maxPriceFilter)) ? Number(maxPriceFilter) : null;
-    const selectedCatLower = new Set(selectedFilterCategories.map((c) => c.trim().toLowerCase()));
+
+    const expandedSelectedFilterLowers = new Set<string>();
+    for (const c of selectedFilterCategories) {
+      const low = c.trim().toLowerCase();
+      const sub = categoryTreeData.descendantLowersByCatLower.get(low);
+      if (sub) {
+        sub.forEach((s) => expandedSelectedFilterLowers.add(s));
+      } else {
+        expandedSelectedFilterLowers.add(low);
+      }
+    }
+
+    const singleFilterLowers =
+      selectedCategoryFilter !== 'Categorías'
+        ? categoryTreeData.descendantLowersByCatLower.get(selectedCategoryFilter.trim().toLowerCase()) ||
+          new Set([selectedCategoryFilter.trim().toLowerCase()])
+        : null;
 
     const filtered = products.filter((prod) => {
       if (isSearching && !matchesProductSearch(prod, searchTerm)) return false;
 
-      const prodCat = (prod.category || 'General').trim().toLowerCase();
-      if (selectedCatLower.size > 0 && !selectedCatLower.has(prodCat)) return false;
+      const prodCatLowers = getProductAllCategoryNames(prod).map((c) => c.toLowerCase());
       if (
-        selectedCategoryFilter !== 'Categorías' &&
-        prodCat !== selectedCategoryFilter.trim().toLowerCase()
+        expandedSelectedFilterLowers.size > 0 &&
+        !prodCatLowers.some((c) => expandedSelectedFilterLowers.has(c))
       ) {
+        return false;
+      }
+      if (singleFilterLowers && !prodCatLowers.some((c) => singleFilterLowers.has(c))) {
         return false;
       }
 
@@ -761,6 +1026,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     searchTerm,
     selectedFilterCategories,
     selectedCategoryFilter,
+    categoryTreeData.descendantLowersByCatLower,
     minPriceFilter,
     maxPriceFilter,
     stockFilter,
@@ -1472,9 +1738,27 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
   };
 
-  const openEditCategoryModal = (catName: string) => {
-    const meta = categoryMetaByLower.get(catName.trim().toLowerCase());
+  const openCreateCategoryModal = (parentId: string | null = null) => {
+    setCategoryModalMode('create');
+    setRenameCategoryTarget(null);
+    setEditingCategoryId(null);
+    setEditingCategoryParentId(parentId);
+    setNewCategoryName('');
+    setEditingCategoryImageUrl(null);
+    setCategoryImageError(null);
+    pendingCategoryUploadedUrlsRef.current = [];
+  };
+
+  const openEditCategoryModal = (catInput: string | StoreCategoryItem) => {
+    const catName = typeof catInput === 'string' ? catInput : catInput.name;
+    const meta =
+      typeof catInput === 'string'
+        ? categoryMetaByLower.get(catName.trim().toLowerCase())
+        : catInput;
+    setCategoryModalMode('edit');
     setRenameCategoryTarget(catName);
+    setEditingCategoryId(meta?.id || null);
+    setEditingCategoryParentId(meta?.parentId || null);
     setNewCategoryName(catName);
     setEditingCategoryImageUrl(meta?.imageUrl || null);
     setCategoryImageError(null);
@@ -1488,7 +1772,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     for (const url of toCleanup) {
       void deleteImageFromR2(url);
     }
+    setCategoryModalMode(null);
     setRenameCategoryTarget(null);
+    setEditingCategoryId(null);
+    setEditingCategoryParentId(null);
     setNewCategoryName('');
     setEditingCategoryImageUrl(null);
     setCategoryImageError(null);
@@ -1552,21 +1839,84 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setCategoryImageError(null);
   };
 
-  // Handle Category Rename / Image Update
-  const handleConfirmCategoryRename = async () => {
-    if (!canManageCatalog || !renameCategoryTarget || !newCategoryName.trim()) return;
+  // Handle Category Create / Edit (Nombre, Imagen y Categoría padre)
+  const handleConfirmCategorySave = async () => {
+    if (!canManageCatalog || !categoryModalMode || !newCategoryName.trim()) return;
     if (isUploadingCategoryImage || isSavingCategoryEdit) return;
 
-    const cleanOldName = renameCategoryTarget.trim();
     const cleanNewName = newCategoryName.trim();
-    const targetLower = cleanOldName.toLowerCase();
-    const existingMeta = categoryMetaByLower.get(targetLower);
-    const savedImageUrl = existingMeta?.imageUrl || null;
     const nextImageUrl = editingCategoryImageUrl || null;
+    const nextParentId =
+      editingCategoryParentId && !editingCategoryParentId.startsWith('cat_name_')
+        ? editingCategoryParentId
+        : null;
 
-    if (cleanNewName === cleanOldName && nextImageUrl === savedImageUrl) {
+    if (categoryModalMode === 'create') {
+      if (categoryMetaByLower.has(cleanNewName.toLowerCase())) {
+        setCategoryImageError('Ya existe una categoría con ese nombre en tu tienda.');
+        return;
+      }
+      if (onCreateCategory) {
+        setIsSavingCategoryEdit(true);
+        setCategoryImageError(null);
+        try {
+          const res = await onCreateCategory({
+            name: cleanNewName,
+            parentId: nextParentId,
+            imageUrl: nextImageUrl,
+          });
+          if (res && res.success === false) {
+            setCategoryImageError(res.error || 'No se pudo crear la categoría.');
+            return;
+          }
+          pendingCategoryUploadedUrlsRef.current = [];
+          setCategoryModalMode(null);
+          setRenameCategoryTarget(null);
+          setEditingCategoryId(null);
+          setEditingCategoryParentId(null);
+          setNewCategoryName('');
+          setEditingCategoryImageUrl(null);
+          setCategoryImageError(null);
+          notifyAction(
+            nextParentId ? 'Subcategoría creada' : 'Categoría creada',
+            'success'
+          );
+        } finally {
+          setIsSavingCategoryEdit(false);
+        }
+        return;
+      }
+      if (onAddCategory) {
+        onAddCategory(cleanNewName);
+      }
       pendingCategoryUploadedUrlsRef.current = [];
+      setCategoryModalMode(null);
+      setNewCategoryName('');
+      setEditingCategoryImageUrl(null);
+      setCategoryImageError(null);
+      notifyAction('Categoría creada', 'success');
+      return;
+    }
+
+    if (!renameCategoryTarget) return;
+    const cleanOldName = renameCategoryTarget.trim();
+    const targetLower = cleanOldName.toLowerCase();
+    const existingMeta =
+      (editingCategoryId ? categoryMetaById.get(editingCategoryId) : undefined) ||
+      categoryMetaByLower.get(targetLower);
+    const savedImageUrl = existingMeta?.imageUrl || null;
+    const savedParentId = existingMeta?.parentId || null;
+
+    if (
+      cleanNewName === cleanOldName &&
+      nextImageUrl === savedImageUrl &&
+      nextParentId === savedParentId
+    ) {
+      pendingCategoryUploadedUrlsRef.current = [];
+      setCategoryModalMode(null);
       setRenameCategoryTarget(null);
+      setEditingCategoryId(null);
+      setEditingCategoryParentId(null);
       setNewCategoryName('');
       setEditingCategoryImageUrl(null);
       setCategoryImageError(null);
@@ -1577,11 +1927,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       setIsSavingCategoryEdit(true);
       setCategoryImageError(null);
       try {
+        const effectiveCategoryId =
+          existingMeta?.id && !existingMeta.id.startsWith('cat_name_') ? existingMeta.id : null;
         const res = await onUpdateCategory({
-          categoryId: existingMeta?.id || null,
+          categoryId: effectiveCategoryId,
           oldName: cleanOldName,
           newName: cleanNewName,
           imageUrl: nextImageUrl,
+          parentId: nextParentId,
         });
         if (res && res.success === false) {
           setCategoryImageError(res.error || 'No se pudo actualizar la categoría.');
@@ -1602,7 +1955,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             setSelectedCategoryFilter(cleanNewName);
           }
         }
+        setCategoryModalMode(null);
         setRenameCategoryTarget(null);
+        setEditingCategoryId(null);
+        setEditingCategoryParentId(null);
         setNewCategoryName('');
         setEditingCategoryImageUrl(null);
         setCategoryImageError(null);
@@ -1628,7 +1984,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
       setSelectedCategoryFilter(cleanNewName);
     }
+    setCategoryModalMode(null);
     setRenameCategoryTarget(null);
+    setEditingCategoryId(null);
+    setEditingCategoryParentId(null);
     setNewCategoryName('');
     setEditingCategoryImageUrl(null);
     setCategoryImageError(null);
@@ -1638,6 +1997,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       _onRenameCategory(renameCategoryTarget, cleanNewName);
     }
     notifyAction('Categoría actualizada', 'success');
+  };
+
+  const handleConfirmDeleteCategory = async () => {
+    if (!categoryToDelete || isDeletingCategory || !onDeleteCategory) return;
+    const target = categoryToDelete;
+    setIsDeletingCategory(true);
+    try {
+      const res = await onDeleteCategory({
+        categoryId: target.id && !target.id.startsWith('cat_name_') ? target.id : null,
+        name: target.name,
+      });
+      if (res && res.success === false) {
+        notifyAction(res.error || 'No se pudo eliminar la categoría.', 'error');
+        return;
+      }
+      const deletedLower = target.name.trim().toLowerCase();
+      setSelectedFilterCategories((prev) =>
+        prev.filter((c) => c.trim().toLowerCase() !== deletedLower)
+      );
+      if (selectedCategoryFilter.trim().toLowerCase() === deletedLower) {
+        setSelectedCategoryFilter('Categorías');
+      }
+      setCategoryToDelete(null);
+      notifyAction('Categoría eliminada', 'success');
+    } finally {
+      setIsDeletingCategory(false);
+    }
   };
 
   // Escapa una celda para CSV compatible con Excel (UTF-8 BOM)
@@ -2581,11 +2967,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         id: 'category',
         accessorFn: (row) => (row.category || '').toLowerCase(),
         header: 'Categorías',
-        cell: ({ row }) => (
-          <span className="text-xs font-medium text-slate-700">
-            {row.original.category?.trim() ? row.original.category : '-'}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const prod = row.original;
+          const allCats = getProductAllCategoryNames(prod);
+          const primary = prod.category?.trim() || '-';
+          const extraCount = Math.max(0, allCats.length - 1);
+          return (
+            <div className="flex items-center gap-1.5 min-w-0" title={allCats.join(', ')}>
+              <span className="text-xs font-medium text-slate-700 truncate">{primary}</span>
+              {extraCount > 0 && (
+                <Badge
+                  variant="outline"
+                  size="xs"
+                  className="bg-slate-50 text-slate-600 tabular-nums shrink-0"
+                >
+                  +{extraCount}
+                </Badge>
+              )}
+            </div>
+          );
+        },
       },
       {
         id: 'price',
@@ -2953,14 +3354,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const editCategoriesScrollRef = useRef<HTMLDivElement | null>(null);
   const shouldVirtualizeEditCategories =
-    showEditCategoriesModal && filteredEditCategories.length > 15;
+    showEditCategoriesModal && filteredEditCategoryRows.length > 25;
   const editCategoriesVirtualizer = useVirtualizer({
-    count: shouldVirtualizeEditCategories ? filteredEditCategories.length : 0,
+    count: shouldVirtualizeEditCategories ? filteredEditCategoryRows.length : 0,
     getScrollElement: () => editCategoriesScrollRef.current,
     estimateSize: () => 68,
     gap: 8,
     overscan: 6,
-    getItemKey: (idx) => filteredEditCategories[idx] ?? idx,
+    getItemKey: (idx) => filteredEditCategoryRows[idx]?.item.id ?? idx,
   });
   const editCategoriesVirtualItems = shouldVirtualizeEditCategories
     ? editCategoriesVirtualizer.getVirtualItems()
@@ -3396,14 +3797,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <p className="text-xs text-slate-400 py-2 text-center">No hay categorías creadas aún</p>
                     ) : (
                       <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
-                        {allFilterableCategories.map((cat) => {
+                        {allFilterableCategories.map(({ name: cat, depth }) => {
                           const checked = selectedFilterCategories.some(
                             (c) => c.toLowerCase() === cat.toLowerCase()
                           );
                           return (
                             <label
                               key={cat}
-                              className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700"
+                              style={depth > 0 ? { paddingLeft: `${8 + Math.min(depth, 3) * 14}px` } : undefined}
+                              className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700"
                             >
                               <Checkbox
                                 checked={checked}
@@ -3415,6 +3817,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                   );
                                 }}
                               />
+                              {depth > 0 && (
+                                <span className="text-slate-400 text-xs shrink-0">↳</span>
+                              )}
                               <span className="truncate">{cat}</span>
                             </label>
                           );
@@ -4320,6 +4725,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               <p className="text-xs text-slate-500">
                                 Stock: <span className="italic text-slate-700">{stockText}</span>
                                 {prod.category?.trim() ? ` · ${prod.category}` : ''}
+                                {Array.isArray(prod.categories) &&
+                                prod.categories.filter(
+                                  (c) =>
+                                    c.trim().toLowerCase() !==
+                                    (prod.category || '').trim().toLowerCase()
+                                ).length > 0
+                                  ? ` (+${
+                                      prod.categories.filter(
+                                        (c) =>
+                                          c.trim().toLowerCase() !==
+                                          (prod.category || '').trim().toLowerCase()
+                                      ).length
+                                    })`
+                                  : ''}
                               </p>
                               {moduleMayoristas && (() => {
                                 const tiers = Array.isArray(prod.wholesaleTiers) ? prod.wholesaleTiers : [];
@@ -5528,16 +5947,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       </Dialog>
 
       {/* ========================================================
-          MODAL: EDITAR CATEGORÍAS
+          MODAL: EDITAR CATEGORÍAS (ÁRBOL JERÁRQUICO)
           ======================================================== */}
       <Dialog open={showEditCategoriesModal} onOpenChange={setShowEditCategoriesModal}>
-        <DialogContent className="md:max-w-md max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-5 gap-2.5 sm:gap-3">
+        <DialogContent className="md:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-5 gap-2.5 sm:gap-3">
           <DialogHeader className="text-left pr-8 shrink-0">
             <DialogTitle className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-snug">
               Editar categorías
             </DialogTitle>
             <DialogDescription className="hidden md:block text-xs text-slate-500">
-              Elige una categoría para editar su nombre, imagen o copiar su enlace público.
+              Organiza categorías principales y subcategorías, edita su imagen o copia su enlace público.
             </DialogDescription>
           </DialogHeader>
 
@@ -5547,7 +5966,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </InputGroupAddon>
             <InputGroupInput
               type="text"
-              placeholder="Buscar categoría..."
+              placeholder="Buscar categoría o subcategoría..."
               value={editCategoriesSearch}
               onChange={(e) => setEditCategoriesSearch(e.target.value)}
               className="text-base md:text-sm text-slate-800 placeholder:text-slate-400"
@@ -5565,15 +5984,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             )}
           </InputGroup>
 
-          <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0 tabular-nums">
-            {filteredEditCategories.length}{' '}
-            {filteredEditCategories.length === 1 ? 'categoría' : 'categorías'}
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <div className="text-xs sm:text-sm text-slate-500 font-medium tabular-nums">
+              {filteredEditCategoryRows.length}{' '}
+              {filteredEditCategoryRows.length === 1 ? 'categoría' : 'categorías'}
+            </div>
+            {canManageCatalog && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => openCreateCategoryModal(null)}
+                className="h-8 px-3 rounded-lg bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold gap-1.5"
+              >
+                <IoAddOutline className="w-3.5 h-3.5" />
+                <span>Nueva categoría</span>
+              </Button>
+            )}
           </div>
 
           <div ref={editCategoriesScrollRef} className="overflow-y-auto pr-1 flex-1 min-h-0">
-            {filteredEditCategories.length === 0 ? (
+            {filteredEditCategoryRows.length === 0 ? (
               <div className="text-center py-6 text-sm text-slate-400">
-                {categories.length === 0
+                {normalizedCategoryItems.length === 0
                   ? 'No hay categorías creadas aún'
                   : 'No se encontraron categorías coincidentes.'}
               </div>
@@ -5586,16 +6018,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 }}
               >
                 {editCategoriesVirtualItems.map((vi) => {
-                  const cat = filteredEditCategories[vi.index];
-                  if (!cat) return null;
-                  const catMeta = categoryMetaByLower.get(cat.trim().toLowerCase());
-                  const catImageUrl = catMeta?.imageUrl || null;
-                  const catCount = products.filter(
-                    (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
-                  ).length;
+                  const row = filteredEditCategoryRows[vi.index];
+                  if (!row) return null;
+                  const cat = row.item;
+                  const isCollapsed = collapsedCategoryKeys.has(cat.id);
+                  const isVirtualNameOnly = cat.id.startsWith('cat_name_');
                   return (
                     <div
-                      key={cat}
+                      key={cat.id}
                       data-index={vi.index}
                       ref={editCategoriesVirtualizer.measureElement}
                       style={{
@@ -5606,42 +6036,236 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         transform: `translateY(${vi.start}px)`,
                       }}
                     >
-                      <Card className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditCategoryModal(cat)}
-                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
-                          title="Editar categoría"
-                        >
-                          <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
-                            {catImageUrl ? (
-                              <img
-                                src={catImageUrl}
-                                alt={cat}
-                                className="w-full h-full object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <IoImageOutline className="w-4 h-4 text-slate-400" />
+                      <div style={{ paddingLeft: `${Math.min(row.depth, 3) * 18}px` }}>
+                        <Card className="border-slate-200 rounded-xl px-2.5 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            {row.hasChildren ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCollapsedCategoryKeys((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(cat.id)) next.delete(cat.id);
+                                    else next.add(cat.id);
+                                    return next;
+                                  })
+                                }
+                                className="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                                title={isCollapsed ? 'Mostrar subcategorías' : 'Ocultar subcategorías'}
+                              >
+                                {isCollapsed ? (
+                                  <IoChevronForwardOutline className="w-3.5 h-3.5" />
+                                ) : (
+                                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            ) : row.depth > 0 ? (
+                              <span className="w-6 text-center text-slate-300 text-xs shrink-0 select-none">
+                                ↳
+                              </span>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              onClick={() => openEditCategoryModal(cat)}
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                              title="Editar categoría"
+                            >
+                              <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                                {cat.imageUrl ? (
+                                  <img
+                                    src={cat.imageUrl}
+                                    alt={cat.name}
+                                    className="w-full h-full object-cover"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <IoImageOutline className="w-4 h-4 text-slate-400" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="font-semibold text-sm text-slate-800 truncate">
+                                    {cat.name}
+                                  </span>
+                                  <Badge
+                                    variant="outline"
+                                    size="xs"
+                                    className="bg-slate-50 text-slate-600 tabular-nums shrink-0"
+                                    title={
+                                      row.hasChildren
+                                        ? `${row.directCount} directos · ${row.totalCount} incluyendo subcategorías`
+                                        : `${row.directCount} productos`
+                                    }
+                                  >
+                                    {row.totalCount}
+                                  </Badge>
+                                </div>
+                                {row.parentName && (
+                                  <p className="text-[11px] text-slate-400 truncate leading-tight">
+                                    en {row.parentName}
+                                  </p>
+                                )}
+                              </div>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {canManageCatalog && !isVirtualNameOnly && (
+                              <button
+                                type="button"
+                                onClick={() => openCreateCategoryModal(cat.id)}
+                                className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                                title="Agregar subcategoría"
+                                aria-label={`Agregar subcategoría en ${cat.name}`}
+                              >
+                                <IoAddOutline className="w-4 h-4" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCategoryLink(cat.name)}
+                              className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+                              title="Copiar link de categoría"
+                              aria-label={`Copiar link de ${cat.name}`}
+                            >
+                              {copiedId === `cat-${cat.name}` ? (
+                                <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
+                              ) : (
+                                <IoLinkOutline className="w-4 h-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditCategoryModal(cat)}
+                              className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                              title="Editar categoría"
+                              aria-label={`Editar categoría ${cat.name}`}
+                            >
+                              <SquarePenIcon className="w-4 h-4" />
+                            </button>
+                            {canManageCatalog && onDeleteCategory && (
+                              <button
+                                type="button"
+                                onClick={() => setCategoryToDelete(cat)}
+                                className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                                title="Eliminar categoría"
+                                aria-label={`Eliminar categoría ${cat.name}`}
+                              >
+                                <IoTrashOutline className="w-4 h-4" />
+                              </button>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
-                            <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
-                              {catCount}
-                            </Badge>
-                          </div>
-                        </button>
+                        </Card>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {filteredEditCategoryRows.map((row) => {
+                  const cat = row.item;
+                  const isCollapsed = collapsedCategoryKeys.has(cat.id);
+                  const isVirtualNameOnly = cat.id.startsWith('cat_name_');
+                  return (
+                    <div
+                      key={cat.id}
+                      style={{ paddingLeft: `${Math.min(row.depth, 3) * 18}px` }}
+                    >
+                      <Card className="border-slate-200 rounded-xl px-2.5 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          {row.hasChildren ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCollapsedCategoryKeys((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(cat.id)) next.delete(cat.id);
+                                  else next.add(cat.id);
+                                  return next;
+                                })
+                              }
+                              className="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                              title={isCollapsed ? 'Mostrar subcategorías' : 'Ocultar subcategorías'}
+                            >
+                              {isCollapsed ? (
+                                <IoChevronForwardOutline className="w-3.5 h-3.5" />
+                              ) : (
+                                <IoChevronDownOutline className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          ) : row.depth > 0 ? (
+                            <span className="w-6 text-center text-slate-300 text-xs shrink-0 select-none">
+                              ↳
+                            </span>
+                          ) : null}
 
-                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => handleCopyCategoryLink(cat)}
-                            className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
-                            title="Copiar link de categoría"
-                            aria-label={`Copiar link de ${cat}`}
+                            onClick={() => openEditCategoryModal(cat)}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
+                            title="Editar categoría"
                           >
-                            {copiedId === `cat-${cat}` ? (
+                            <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                              {cat.imageUrl ? (
+                                <img
+                                  src={cat.imageUrl}
+                                  alt={cat.name}
+                                  className="w-full h-full object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <IoImageOutline className="w-4 h-4 text-slate-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-semibold text-sm text-slate-800 truncate">
+                                  {cat.name}
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  size="xs"
+                                  className="bg-slate-50 text-slate-600 tabular-nums shrink-0"
+                                  title={
+                                    row.hasChildren
+                                      ? `${row.directCount} directos · ${row.totalCount} incluyendo subcategorías`
+                                      : `${row.directCount} productos`
+                                  }
+                                >
+                                  {row.totalCount}
+                                </Badge>
+                              </div>
+                              {row.parentName && (
+                                <p className="text-[11px] text-slate-400 truncate leading-tight">
+                                  en {row.parentName}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {canManageCatalog && !isVirtualNameOnly && (
+                            <button
+                              type="button"
+                              onClick={() => openCreateCategoryModal(cat.id)}
+                              className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                              title="Agregar subcategoría"
+                              aria-label={`Agregar subcategoría en ${cat.name}`}
+                            >
+                              <IoAddOutline className="w-4 h-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCategoryLink(cat.name)}
+                            className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+                            title="Copiar link de categoría"
+                            aria-label={`Copiar link de ${cat.name}`}
+                          >
+                            {copiedId === `cat-${cat.name}` ? (
                               <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
                             ) : (
                               <IoLinkOutline className="w-4 h-4" />
@@ -5650,82 +6274,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditCategoryModal(cat)}
-                            className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                            className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
                             title="Editar categoría"
-                            aria-label={`Editar categoría ${cat}`}
+                            aria-label={`Editar categoría ${cat.name}`}
                           >
                             <SquarePenIcon className="w-4 h-4" />
                           </button>
+                          {canManageCatalog && onDeleteCategory && (
+                            <button
+                              type="button"
+                              onClick={() => setCategoryToDelete(cat)}
+                              className="icon-btn inline-flex items-center justify-center size-9 md:size-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                              title="Eliminar categoría"
+                              aria-label={`Eliminar categoría ${cat.name}`}
+                            >
+                              <IoTrashOutline className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </Card>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {filteredEditCategories.map((cat) => {
-                  const catMeta = categoryMetaByLower.get(cat.trim().toLowerCase());
-                  const catImageUrl = catMeta?.imageUrl || null;
-                  const catCount = products.filter(
-                    (p) => (p.category || 'General').trim().toLowerCase() === cat.trim().toLowerCase()
-                  ).length;
-                  return (
-                    <Card
-                      key={cat}
-                      className="border-slate-200 rounded-xl px-3 py-2 bg-white shadow-2xs flex-row items-center justify-between gap-2"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openEditCategoryModal(cat)}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-0.5 cursor-pointer hover:text-[#1b4d3e] transition-colors"
-                        title="Editar categoría"
-                      >
-                        <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
-                          {catImageUrl ? (
-                            <img
-                              src={catImageUrl}
-                              alt={cat}
-                              className="w-full h-full object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <IoImageOutline className="w-4 h-4 text-slate-400" />
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <span className="font-semibold text-sm text-slate-800 truncate">{cat}</span>
-                          <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-600 tabular-nums shrink-0">
-                            {catCount}
-                          </Badge>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCategoryLink(cat)}
-                          className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
-                          title="Copiar link de categoría"
-                          aria-label={`Copiar link de ${cat}`}
-                        >
-                          {copiedId === `cat-${cat}` ? (
-                            <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" />
-                          ) : (
-                            <IoLinkOutline className="w-4 h-4" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditCategoryModal(cat)}
-                          className="icon-btn inline-flex items-center justify-center size-11 md:size-8 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
-                          title="Editar categoría"
-                          aria-label={`Editar categoría ${cat}`}
-                        >
-                          <SquarePenIcon className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </Card>
                   );
                 })}
               </div>
@@ -5746,10 +6314,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       </Dialog>
 
       {/* ========================================================
-          MODAL 5: EDITAR CATEGORÍA (NOMBRE E IMAGEN)
+          MODAL 5: CREAR / EDITAR CATEGORÍA (NOMBRE, IMAGEN Y PADRE)
           ======================================================== */}
       <Dialog
-        open={Boolean(renameCategoryTarget)}
+        open={Boolean(categoryModalMode)}
         onOpenChange={(open) => {
           if (!open) handleCloseEditCategoryModal();
         }}
@@ -5757,11 +6325,31 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         <DialogContent className="md:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3.5">
           <DialogHeader className="text-left pr-8">
             <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
-              Editar categoría
+              {categoryModalMode === 'create'
+                ? editingCategoryParentId
+                  ? 'Nueva subcategoría'
+                  : 'Nueva categoría'
+                : 'Editar categoría'}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600">
-              Actualiza la imagen o el nombre de{' '}
-              <strong className="text-slate-900">{renameCategoryTarget}</strong>. Los productos asociados mantendrán su vínculo.
+              {categoryModalMode === 'create' ? (
+                editingCategoryParentId ? (
+                  <>
+                    Crea una subcategoría dentro de{' '}
+                    <strong className="text-slate-900">
+                      {categoryMetaById.get(editingCategoryParentId)?.name || 'la categoría seleccionada'}
+                    </strong>
+                    .
+                  </>
+                ) : (
+                  'Define el nombre, imagen opcional y jerarquía de tu nueva categoría.'
+                )
+              ) : (
+                <>
+                  Actualiza la imagen, nombre o categoría padre de{' '}
+                  <strong className="text-slate-900">{renameCategoryTarget}</strong>. Los productos asociados mantendrán su vínculo.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -5840,6 +6428,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <Input
               id="rename-category-input"
               type="text"
+              placeholder="Ej: Cascos, Modulares, Accesorios..."
               value={newCategoryName}
               disabled={isSavingCategoryEdit}
               onChange={(e) => setNewCategoryName(e.target.value)}
@@ -5851,12 +6440,47 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   !isSavingCategoryEdit
                 ) {
                   e.preventDefault();
-                  void handleConfirmCategoryRename();
+                  void handleConfirmCategorySave();
                 }
               }}
               className="h-11 md:h-9 rounded-lg border-slate-300 text-base md:text-xs"
               autoFocus
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="block text-xs font-bold text-slate-700">
+              Categoría padre (opcional)
+            </Label>
+            <Select
+              value={editingCategoryParentId || '__root__'}
+              onValueChange={(val) =>
+                setEditingCategoryParentId(val === '__root__' ? null : val)
+              }
+              disabled={isSavingCategoryEdit}
+            >
+              <SelectTrigger className="h-11 md:h-9 rounded-lg border-slate-300 text-sm md:text-xs bg-white">
+                <SelectValue placeholder="Ninguna (categoría principal)" />
+              </SelectTrigger>
+              <SelectContent className="z-[160]">
+                <SelectItem value="__root__">Ninguna (categoría principal)</SelectItem>
+                {categoryTreeData.allRows
+                  .filter((row) => {
+                    if (row.item.id.startsWith('cat_name_')) return false;
+                    if (categoryModalMode === 'edit' && editingCategoryId) {
+                      const excluded = categoryTreeData.descendantIdsByCatId.get(editingCategoryId);
+                      if (excluded?.has(row.item.id)) return false;
+                      if (row.item.id === editingCategoryId) return false;
+                    }
+                    return true;
+                  })
+                  .map((row) => (
+                    <SelectItem key={row.item.id} value={row.item.id}>
+                      {row.depth > 0 ? `${'— '.repeat(Math.min(row.depth, 3))}${row.item.name}` : row.item.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <DialogFooter className="pt-1 flex-row justify-end gap-2">
@@ -5872,7 +6496,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <Button
               type="button"
               disabled={!newCategoryName.trim() || isUploadingCategoryImage || isSavingCategoryEdit}
-              onClick={() => void handleConfirmCategoryRename()}
+              onClick={() => void handleConfirmCategorySave()}
               className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
               {isSavingCategoryEdit ? (
@@ -5880,6 +6504,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <Spinner className="w-3.5 h-3.5" />
                   Guardando...
                 </>
+              ) : categoryModalMode === 'create' ? (
+                'Crear categoría'
               ) : (
                 'Guardar cambios'
               )}
@@ -5887,6 +6513,52 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ========================================================
+          MODAL: CONFIRMAR ELIMINACIÓN SEGURA DE CATEGORÍA
+          ======================================================== */}
+      <AlertDialog
+        open={Boolean(categoryToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingCategory) setCategoryToDelete(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md p-4 sm:p-5 gap-3">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle className="text-base font-bold text-slate-900">
+              ¿Eliminar “{categoryToDelete?.name}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs sm:text-sm text-slate-500 leading-snug">
+              Sus productos no se eliminarán: conservarán sus demás categorías asignadas o pasarán a General. Si tiene subcategorías, subirán al nivel superior.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="pt-1 flex-row justify-end gap-2">
+            <AlertDialogCancel
+              disabled={isDeletingCategory}
+              className="rounded-xl text-xs font-semibold mt-0"
+            >
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeletingCategory}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmDeleteCategory();
+              }}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+            >
+              {isDeletingCategory ? (
+                <>
+                  <Spinner className="w-3.5 h-3.5 text-white" />
+                  <span>Eliminando...</span>
+                </>
+              ) : (
+                'Eliminar categoría'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* ========================================================
           MODAL: CONFIRMAR ELIMINACIÓN DE PRODUCTO
@@ -7174,6 +7846,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           notifyAction('¡Producto guardado!', 'success');
         }}
         existingCategories={categories}
+        categoriesFull={normalizedCategoryItems}
+        onCreateCategory={onCreateCategory}
         initialProduct={editingProduct || duplicatingProduct}
         isDuplicating={Boolean(duplicatingProduct && !editingProduct)}
         isLimitReached={isLimitReached}
