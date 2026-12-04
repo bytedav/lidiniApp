@@ -376,7 +376,7 @@ function FileUploadInner<TResult = unknown>(
       <div
         data-slot="file-upload-dropzone"
         className={cn(
-          "border-border bg-background relative flex min-h-56 flex-col items-center justify-center overflow-hidden rounded-[var(--radius)] border border-dashed px-6 py-8 text-center transition-[border-color,background-color] duration-200",
+          "border-border bg-background relative flex min-h-44 sm:min-h-56 flex-col items-center justify-center overflow-hidden rounded-[var(--radius)] border border-dashed px-4 py-5 sm:px-6 sm:py-8 text-center transition-[border-color,background-color] duration-200",
           "motion-reduce:transition-none",
           isDragging && "border-primary bg-primary/5",
           disabled && "cursor-not-allowed opacity-55"
@@ -406,7 +406,7 @@ function FileUploadInner<TResult = unknown>(
         <div
           data-slot="file-upload-illustration"
           aria-hidden="true"
-          className="text-foreground relative mb-5 h-14 w-24"
+          className="text-foreground relative mb-3 sm:mb-5 h-14 w-24"
         >
           <span
             className={cn(

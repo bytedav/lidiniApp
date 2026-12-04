@@ -14,10 +14,15 @@ import {
   IoTrashOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
-import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
 import { Empty, EmptyHeader, EmptyTitle } from '../components/ui/empty';
 import { FileUpload } from '../components/ui/file-upload';
 import { Input } from '../components/ui/input';
@@ -71,8 +76,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const [activeAddTab, setActiveAddTab] = useState<VisualCatalogItemType>('pdf');
   const [linkInput, setLinkInput] = useState('');
   const [saveState, setSaveState] = useState<'saved' | 'unsaved' | 'saving'>('saved');
+  const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [previewImageItem, setPreviewImageItem] = useState<VisualCatalogItem | null>(null);
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const sync = () => {
@@ -174,65 +182,70 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     if (!canEditVisualCatalog) return;
     if (!files || files.length === 0) return;
     const created: VisualCatalogItem[] = [];
+    setIsUploadingFiles(true);
 
-    for (const file of Array.from(files)) {
-      if (expectedType === 'pdf') {
-        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-        if (!isPdf) {
-          notifyAction(`"${file.name}" no es un archivo PDF válido.`, 'error');
-          continue;
+    try {
+      for (const file of Array.from(files)) {
+        if (expectedType === 'pdf') {
+          const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+          if (!isPdf) {
+            notifyAction(`"${file.name}" no es un archivo PDF válido.`, 'error');
+            continue;
+          }
+          if (file.size > 10 * 1024 * 1024) {
+            notifyAction(`"${file.name}" supera el límite de 10 MB.`, 'error');
+            continue;
+          }
+          const uploadRes = await uploadImageToR2(file, 'catalog');
+          if (!uploadRes.success || !uploadRes.url) {
+            notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
+            continue;
+          }
+          created.push({
+            id: `vc-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type: 'pdf',
+            title: file.name,
+            url: uploadRes.url,
+            description: '',
+            fileSizeLabel: formatBytes(file.size),
+          });
+        } else {
+          const isImg =
+            file.type.startsWith('image/') ||
+            (!file.type && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name));
+          if (!isImg) {
+            notifyAction(`"${file.name}" no es una imagen JPG, PNG, WEBP o AVIF.`, 'error');
+            continue;
+          }
+          if (file.size > 5 * 1024 * 1024) {
+            notifyAction(`"${file.name}" supera el límite de 5 MB.`, 'error');
+            continue;
+          }
+          const uploadRes = await uploadImageToR2(file, 'catalog');
+          if (!uploadRes.success || !uploadRes.url) {
+            notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
+            continue;
+          }
+          created.push({
+            id: `vc-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type: 'image',
+            title: file.name,
+            url: uploadRes.url,
+            description: '',
+            fileSizeLabel: formatBytes(file.size),
+          });
         }
-        if (file.size > 10 * 1024 * 1024) {
-          notifyAction(`"${file.name}" supera el límite de 10 MB.`, 'error');
-          continue;
-        }
-        const uploadRes = await uploadImageToR2(file, 'catalog');
-        if (!uploadRes.success || !uploadRes.url) {
-          notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
-          continue;
-        }
-        created.push({
-          id: `vc-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          type: 'pdf',
-          title: file.name,
-          url: uploadRes.url,
-          description: '',
-          fileSizeLabel: formatBytes(file.size),
-        });
-      } else {
-        const isImg =
-          file.type.startsWith('image/') ||
-          (!file.type && /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name));
-        if (!isImg) {
-          notifyAction(`"${file.name}" no es una imagen JPG, PNG, WEBP o AVIF.`, 'error');
-          continue;
-        }
-        if (file.size > 5 * 1024 * 1024) {
-          notifyAction(`"${file.name}" supera el límite de 5 MB.`, 'error');
-          continue;
-        }
-        const uploadRes = await uploadImageToR2(file, 'catalog');
-        if (!uploadRes.success || !uploadRes.url) {
-          notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
-          continue;
-        }
-        created.push({
-          id: `vc-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          type: 'image',
-          title: file.name,
-          url: uploadRes.url,
-          description: '',
-          fileSizeLabel: formatBytes(file.size),
-        });
       }
-    }
 
-    if (created.length > 0) {
-      persistDraftItems([...items, ...created]);
-      notifyAction(
-        created.length === 1 ? 'Archivo agregado al catálogo' : `${created.length} archivos agregados`,
-        'success'
-      );
+      if (created.length > 0) {
+        persistDraftItems([...items, ...created]);
+        notifyAction(
+          created.length === 1 ? 'Archivo agregado al catálogo' : `${created.length} archivos agregados`,
+          'success'
+        );
+      }
+    } finally {
+      setIsUploadingFiles(false);
     }
   };
 
@@ -264,11 +277,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     type === 'pdf' ? 'PDF' : type === 'image' ? 'Imagen' : 'Enlace';
 
   return (
-    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-10 space-y-3">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-28 md:pb-10 space-y-3">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 relative">
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 relative">
             <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.25]">
               Catálogo visual
             </h1>
@@ -279,7 +292,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className={`px-2.5 h-10 md:h-[1.875rem] rounded-lg text-[0.8125rem] md:text-[0.78125rem] font-medium ${
+                  className={`px-2.5 h-11 md:h-[1.875rem] rounded-lg text-[0.8125rem] md:text-[0.78125rem] font-medium ${
                     isHowItWorksOpen
                       ? 'bg-slate-100 text-slate-900'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -290,7 +303,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                align="start"
+                align="end"
                 className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border-slate-200/90 shadow-2xl p-3.5 space-y-2.5"
               >
                 <div>
@@ -323,7 +336,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 self-start sm:self-center shrink-0">
+        <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 shrink-0">
           {canEditVisualCatalog ? (
             <>
               <span className="text-[0.8125rem] md:text-[0.78125rem] font-medium text-slate-500">
@@ -343,9 +356,9 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
               </Button>
             </>
           ) : (
-            <Badge variant="outline" className="rounded-full bg-slate-50 text-slate-600 px-3 py-1 text-xs">
+            <span className="text-xs font-medium text-slate-500">
               Solo lectura · Rol Usuario
-            </Badge>
+            </span>
           )}
         </div>
       </div>
@@ -353,15 +366,15 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
       {/* Main Container Card */}
       <Card className="rounded-xl border-slate-200/85 overflow-hidden shadow-2xs">
         {/* Card Header */}
-        <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2.5">
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2.5">
           <h2 className="text-[0.9375rem] md:text-[0.875rem] font-bold text-slate-900">Archivos del catálogo</h2>
-          <Badge variant="outline" size="sm" className="rounded-full bg-slate-50 text-slate-600 tabular-nums">
+          <span className="text-xs font-medium text-slate-500 tabular-nums">
             {items.length} {items.length === 1 ? 'archivo' : 'archivos'}
-          </Badge>
+          </span>
         </div>
 
         {/* Ordered Items List */}
-        <div className="p-3.5 space-y-2.5">
+        <div className="p-3 sm:p-3.5 space-y-2.5">
           {items.length === 0 ? (
             <Empty className="rounded-xl border border-dashed border-slate-200 py-7 px-4 gap-1.5">
               <EmptyHeader>
@@ -371,10 +384,12 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {items.map((item, idx) => {
                 const isDragged = draggedId === item.id;
                 const isOver = dragOverId === item.id && draggedId !== item.id;
+                const isImagePreviewAvailable =
+                  item.type === 'image' && Boolean(item.url) && !failedImageIds[item.id];
                 return (
                   <div
                     key={item.id}
@@ -394,63 +409,99 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                       setDraggedId(null);
                       setDragOverId(null);
                     }}
-                    className={`rounded-xl border bg-white p-2.5 transition-all flex items-center gap-2.5 ${
+                    className={`rounded-xl border bg-white p-3 sm:p-2.5 transition-all grid grid-cols-[3.5rem_minmax(0,1fr)] ${
+                      canEditVisualCatalog
+                        ? 'sm:grid-cols-[auto_3rem_minmax(0,1fr)_auto]'
+                        : 'sm:grid-cols-[3rem_minmax(0,1fr)]'
+                    } items-start sm:items-center gap-x-3 gap-y-2.5 sm:gap-y-1.5 ${
                       isOver
                         ? 'border-[#164e43] ring-2 ring-[#10b981]/20'
                         : 'border-slate-200/90 hover:border-slate-300'
                     } ${isDragged ? 'opacity-50 scale-[0.99]' : ''}`}
                   >
-                    {/* Drag Grip */}
+                    {/* Drag Grip (Desktop) */}
                     {canEditVisualCatalog && (
                       <div
                         title="Arrastrar para reordenar"
-                        className="text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0 p-1"
+                        className="hidden sm:flex sm:row-span-2 items-center text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0 p-1"
                       >
                         <GripSixDotsIcon className="w-4 h-4" />
                       </div>
                     )}
 
                     {/* Preview Thumbnail */}
-                    <div className="w-11 h-11 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0 overflow-hidden">
-                      {item.type === 'image' && item.url ? (
-                        <img src={item.url} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
-                      ) : item.type === 'pdf' ? (
-                        <IoDocumentTextOutline className="w-5 h-5 text-slate-500" />
-                      ) : (
-                        <IoLinkOutline className="w-5 h-5 text-slate-500" />
-                      )}
-                    </div>
-
-                    {/* Details + Inline Description */}
-                    <div className="flex-1 min-w-0 space-y-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Badge variant="secondary" size="xs" className="rounded-full shrink-0">
-                          {itemTypeLabel(item.type)}
-                        </Badge>
-                        <span className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 truncate">
-                          {item.type === 'link' ? item.url : item.title}
-                        </span>
-                        {item.fileSizeLabel && (
-                          <span className="text-xs md:text-[0.6875rem] text-slate-400 shrink-0 hidden sm:inline">
-                            · {item.fileSizeLabel}
-                          </span>
+                    {isImagePreviewAvailable ? (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImageItem(item)}
+                        title="Ver imagen completa"
+                        aria-label={`Ver imagen ${item.title}`}
+                        className="w-14 h-14 sm:w-12 sm:h-12 sm:row-span-2 rounded-xl sm:rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden cursor-pointer hover:border-[#164e43] transition-colors"
+                      >
+                        <img
+                          src={item.url}
+                          alt={item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedImageIds((prev) => ({ ...prev, [item.id]: true }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ) : (
+                      <div className="w-14 h-14 sm:w-12 sm:h-12 sm:row-span-2 rounded-xl sm:rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0 overflow-hidden">
+                        {item.type === 'image' ? (
+                          <IoImageOutline className="w-5 h-5 text-slate-500" />
+                        ) : item.type === 'pdf' ? (
+                          <IoDocumentTextOutline className="w-5 h-5 text-slate-500" />
+                        ) : (
+                          <IoLinkOutline className="w-5 h-5 text-slate-500" />
                         )}
                       </div>
+                    )}
 
+                    {/* Metadata & Title / URL */}
+                    <div className="min-w-0 self-center space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                        <span className="font-semibold text-slate-700">
+                          {itemTypeLabel(item.type)}
+                        </span>
+                        {item.fileSizeLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{item.fileSizeLabel}</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-sm sm:text-[0.8125rem] font-medium text-slate-700 break-all line-clamp-2 sm:truncate">
+                        {item.type === 'link' ? item.url : item.title}
+                      </p>
+                    </div>
+
+                    {/* Inline Description Input (full width on mobile, middle column on desktop) */}
+                    <div
+                      className={`col-span-2 sm:col-span-1 ${
+                        canEditVisualCatalog ? 'sm:col-start-3' : 'sm:col-start-2'
+                      }`}
+                    >
                       <Input
                         type="text"
                         value={item.description}
                         disabled={!canEditVisualCatalog}
                         onChange={(e) => handleDescriptionChange(item.id, e.target.value)}
                         placeholder={canEditVisualCatalog ? 'Describe este archivo' : 'Sin descripción'}
-                        className="h-11 md:h-8 px-3 rounded-lg bg-slate-50 border-slate-200/75 focus-visible:bg-white text-base md:text-[0.8125rem] text-slate-800 placeholder:text-slate-400"
+                        className="w-full h-11 md:h-8 px-3 rounded-lg bg-slate-50 border-slate-200/75 focus-visible:bg-white text-base md:text-[0.8125rem] text-slate-800 placeholder:text-slate-400"
                       />
                     </div>
 
-                    {/* Up / Down Arrows & Delete */}
+                    {/* Reorder & Delete Controls */}
                     {canEditVisualCatalog && (
-                      <div className="flex items-center gap-1.5 shrink-0 pl-1">
-                        <div className="flex flex-col items-center">
+                      <div className="col-span-2 sm:col-span-1 sm:col-start-4 sm:row-start-1 sm:row-span-2 flex items-center justify-between sm:justify-end gap-1.5 pt-2 border-t border-slate-100 sm:border-t-0 sm:pt-0 sm:pl-1 shrink-0">
+                        <div className="flex items-center sm:flex-col gap-1 sm:gap-0">
+                          <span className="text-xs font-medium text-slate-400 tabular-nums mr-1.5 sm:hidden">
+                            #{idx + 1}
+                          </span>
                           <Button
                             type="button"
                             variant="ghost"
@@ -458,9 +509,9 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                             onClick={() => handleMoveItem(idx, -1)}
                             disabled={idx === 0}
                             aria-label="Subir"
-                            className="relative h-7 w-7 md:h-5 md:w-5 text-slate-400 hover:text-slate-800 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
+                            className="h-11 w-11 sm:h-5 sm:w-5 rounded-lg text-slate-500 sm:text-slate-400 hover:text-slate-800 hover:bg-slate-100"
                           >
-                            <IoChevronUpOutline className="w-3.5 h-3.5" />
+                            <IoChevronUpOutline className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </Button>
                           <Button
                             type="button"
@@ -469,21 +520,22 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                             onClick={() => handleMoveItem(idx, 1)}
                             disabled={idx === items.length - 1}
                             aria-label="Bajar"
-                            className="relative h-7 w-7 md:h-5 md:w-5 text-slate-400 hover:text-slate-800 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
+                            className="h-11 w-11 sm:h-5 sm:w-5 rounded-lg text-slate-500 sm:text-slate-400 hover:text-slate-800 hover:bg-slate-100"
                           >
-                            <IoChevronDownOutline className="w-3.5 h-3.5" />
+                            <IoChevronDownOutline className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </Button>
                         </div>
 
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-xs"
+                          size="sm"
                           onClick={() => handleDeleteItem(item.id)}
                           aria-label="Eliminar archivo"
-                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          className="h-11 w-auto px-3 sm:h-8 sm:w-8 sm:px-0 rounded-lg text-rose-600 sm:text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1.5 shrink-0"
                         >
-                          <IoTrashOutline className="w-4 h-4" />
+                          <IoTrashOutline className="size-4 shrink-0" />
+                          <span className="text-[0.8125rem] font-medium sm:hidden">Eliminar</span>
                         </Button>
                       </div>
                     )}
@@ -549,17 +601,18 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 </Tabs>
 
                 {/* Tab Body */}
-                <div className="p-3.5">
+                <div className="p-3 sm:p-3.5">
                   {activeAddTab === 'pdf' && (
                     <FileUpload
                       accept=".pdf,application/pdf"
                       multiple
                       maxFiles={10}
                       maxSize={10 * 1024 * 1024}
+                      disabled={isUploadingFiles}
                       value={[]}
-                      title="Arrastra uno o más PDF"
+                      title={isUploadingFiles ? 'Subiendo archivos...' : 'Arrastra uno o más PDF'}
                       description="PDF de hasta 10 MB cada uno."
-                      browseLabel="Elegir PDFs"
+                      browseLabel={isUploadingFiles ? 'Subiendo...' : 'Elegir PDFs'}
                       onFilesAccepted={(accepted) => void handleFilesAdded(accepted, 'pdf')}
                     />
                   )}
@@ -570,10 +623,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                       multiple
                       maxFiles={15}
                       maxSize={5 * 1024 * 1024}
+                      disabled={isUploadingFiles}
                       value={[]}
-                      title="Arrastra una o más imágenes"
+                      title={isUploadingFiles ? 'Subiendo imágenes...' : 'Arrastra una o más imágenes'}
                       description="Imágenes JPG, PNG, WEBP o AVIF de hasta 5 MB cada una."
-                      browseLabel="Elegir imágenes"
+                      browseLabel={isUploadingFiles ? 'Subiendo...' : 'Elegir imágenes'}
                       onFilesAccepted={(accepted) => void handleFilesAdded(accepted, 'image')}
                     />
                   )}
@@ -607,6 +661,31 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           )}
         </div>
       </Card>
+
+      <Dialog
+        open={Boolean(previewImageItem)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewImageItem(null);
+        }}
+      >
+        <DialogContent className="max-w-lg rounded-2xl p-4 sm:p-5">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-semibold text-slate-900 truncate pr-6">
+              {previewImageItem?.title || 'Vista previa'}
+            </DialogTitle>
+          </DialogHeader>
+          {previewImageItem?.url && (
+            <div className="rounded-xl overflow-hidden bg-slate-100 border border-slate-200 max-h-[70vh] flex items-center justify-center">
+              <img
+                src={previewImageItem.url}
+                alt={previewImageItem.title}
+                referrerPolicy="no-referrer"
+                className="w-full h-auto max-h-[70vh] object-contain"
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
