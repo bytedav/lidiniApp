@@ -3,7 +3,6 @@ import type { PrismaClient } from '@prisma/client';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import { publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
-import { acquireDistributedLock } from '../../core';
 import {
   decryptMpToken,
   encryptMpToken,
@@ -1428,8 +1427,6 @@ export function startMercadoPagoTokenRefreshMonitor(
     if (!process.env.DATABASE_URL || !getConfiguredOAuthCreds()) {
       return;
     }
-    const lock = await acquireDistributedLock('mp:token-refresh', 55_000);
-    if (!lock.acquired) return;
     try {
       const stats = await refreshExpiringTokens(prisma, invalidateStoreLookupCache);
       if (stats.checked > 0 || stats.failed > 0 || stats.revoked > 0) {
@@ -1442,8 +1439,6 @@ export function startMercadoPagoTokenRefreshMonitor(
         '[MercadoPago TokenRefresh] Error en ciclo diario de renovación:',
         err?.message || 'Error desconocido'
       );
-    } finally {
-      await lock.release();
     }
   };
 

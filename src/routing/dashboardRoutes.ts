@@ -23,7 +23,6 @@ export type IntegrationsCategorySlug =
   | 'ecommerce'
   | 'erp'
   | 'pagos'
-  | 'envios'
   | 'marketing'
   | 'canal';
 export type MiWebRail = 'diseno' | 'portada' | 'ajustes';
@@ -206,20 +205,18 @@ export const INTEGRATIONS_CAT_LABEL_TO_SLUG: Record<string, IntegrationsCategory
   'E-commerce': 'ecommerce',
   ERP: 'erp',
   Pagos: 'pagos',
-  Envíos: 'envios',
   Marketing: 'marketing',
   Canal: 'canal',
 };
 
 export const INTEGRATIONS_SLUG_TO_CAT_LABEL: Record<
   IntegrationsCategorySlug,
-  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Envíos' | 'Marketing' | 'Canal'
+  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Marketing' | 'Canal'
 > = {
   todas: 'Todas',
   ecommerce: 'E-commerce',
   erp: 'ERP',
   pagos: 'Pagos',
-  envios: 'Envíos',
   marketing: 'Marketing',
   canal: 'Canal',
 };
@@ -229,7 +226,6 @@ const VALID_INTEGRATIONS_SLUGS = new Set<IntegrationsCategorySlug>([
   'ecommerce',
   'erp',
   'pagos',
-  'envios',
   'marketing',
   'canal',
 ]);
@@ -943,6 +939,10 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
   return `${sectionLabel} · Lidini`;
 }
 
+export function buildLoginWithNextUrl(targetFullPath: string): string {
+  return `/login?next=${encodeURIComponent(targetFullPath)}`;
+}
+
 export function extractSafeDashboardNext(search: string): {
   state: DashboardRouteState;
   path: string;
@@ -1021,6 +1021,42 @@ export function extractSafeAdminNext(search: string): {
       tab,
       path: canonicalPath,
       fullUrl: `${canonicalPath}${parsedUrl.search || ''}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const MCP_OAUTH_AUTHORIZE_PATH = '/mcp/oauth/authorize';
+
+export function extractSafeMcpOAuthNext(search: string): {
+  path: string;
+  search: string;
+  fullUrl: string;
+} | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  const rawNext = params.get('next');
+  if (!rawNext) return null;
+  const trimmed = rawNext.trim();
+  if (!trimmed.startsWith(MCP_OAUTH_AUTHORIZE_PATH) || trimmed.startsWith('//')) {
+    return null;
+  }
+  if (
+    trimmed.length > MCP_OAUTH_AUTHORIZE_PATH.length &&
+    trimmed[MCP_OAUTH_AUTHORIZE_PATH.length] !== '/' &&
+    trimmed[MCP_OAUTH_AUTHORIZE_PATH.length] !== '?'
+  ) {
+    return null;
+  }
+  try {
+    const parsedUrl = new URL(trimmed, 'https://lidini.local');
+    if (parsedUrl.origin !== 'https://lidini.local') return null;
+    const nextSearch = parsedUrl.search || '';
+    return {
+      path: MCP_OAUTH_AUTHORIZE_PATH,
+      search: nextSearch,
+      fullUrl: `${MCP_OAUTH_AUTHORIZE_PATH}${nextSearch}`,
     };
   } catch {
     return null;

@@ -31,7 +31,7 @@ export const storefrontApiModule: PlatformModule = {
   key: 'storefront_api',
   name: 'Storefront Headless API v1 y Customer Auth',
   description:
-    'Expone catálogo público, checkout server-authoritative, autenticación con contraseña y Google, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.',
+    'Expone catálogo público, checkout server-authoritative, OTP WhatsApp/Email, Google Sign-In, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.',
   version: '1.0.0',
   requiresPlan: null,
   defaultEnabled: true,

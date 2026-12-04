@@ -1,5 +1,5 @@
 // server.ts
-import express27 from "express";
+import express19 from "express";
 import http from "http";
 import compression from "compression";
 import path5 from "path";
@@ -318,93 +318,6 @@ function createDistributedRateLimiter(options) {
         return checkLocal(bucketKey, now);
       }
     }
-  };
-}
-var localLocks = /* @__PURE__ */ new Map();
-var localDedupKeys = /* @__PURE__ */ new Map();
-async function acquireDistributedLock(lockKey, ttlMs) {
-  const safeTtl = Math.max(1e3, Math.round(ttlMs));
-  const fullKey = `lidini:lock:${lockKey}`;
-  const token = `${INSTANCE_ID}:${crypto.randomUUID()}`;
-  const { pub } = ensureRedisClients();
-  if (pub && pub.status === "ready") {
-    try {
-      const ok = await pub.set(fullKey, token, "PX", safeTtl, "NX");
-      if (ok !== "OK") {
-        return { acquired: false, release: async () => {
-        } };
-      }
-      return {
-        acquired: true,
-        release: async () => {
-          try {
-            await pub.eval(
-              `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`,
-              1,
-              fullKey,
-              token
-            );
-          } catch {
-          }
-        }
-      };
-    } catch {
-    }
-  }
-  const now = Date.now();
-  const existingExp = localLocks.get(fullKey) || 0;
-  if (existingExp > now) {
-    return { acquired: false, release: async () => {
-    } };
-  }
-  localLocks.set(fullKey, now + safeTtl);
-  return {
-    acquired: true,
-    release: async () => {
-      localLocks.delete(fullKey);
-    }
-  };
-}
-async function checkAndSetDistributedDedupKey(namespace, key, ttlMs) {
-  const safeTtl = Math.max(500, Math.round(ttlMs));
-  const fullKey = `lidini:dedup:${namespace}:${key}`;
-  const { pub } = ensureRedisClients();
-  if (pub && pub.status === "ready") {
-    try {
-      const res = await pub.set(fullKey, "1", "PX", safeTtl, "NX");
-      return res !== "OK";
-    } catch {
-    }
-  }
-  const now = Date.now();
-  if (localDedupKeys.size > 5e3) {
-    for (const [k, exp] of localDedupKeys.entries()) {
-      if (exp <= now) localDedupKeys.delete(k);
-    }
-  }
-  const existing = localDedupKeys.get(fullKey) || 0;
-  if (existing > now) {
-    return true;
-  }
-  localDedupKeys.set(fullKey, now + safeTtl);
-  return false;
-}
-async function enqueueDistributedJob(queueName, payload) {
-  const { pub } = ensureRedisClients();
-  if (!pub || pub.status !== "ready") return false;
-  try {
-    await pub.rpush(`lidini:queue:${queueName}`, JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
-}
-function getDistributedStoreStatus() {
-  return {
-    redisConfigured: Boolean(getRedisUrl()),
-    pubStatus: pubClient?.status || "disabled",
-    subStatus: subClient?.status || "disabled",
-    instanceId: INSTANCE_ID
   };
 }
 async function shutdownDistributedStore() {
@@ -3639,7 +3552,6 @@ import { LRUCache as LRUCache2 } from "lru-cache";
 // lib/reserved.ts
 var LIDINI_ROOT_DOMAIN = "lidini.com";
 var RESERVED = /* @__PURE__ */ new Set([
-  "accounts",
   "app",
   "web",
   "www",
@@ -3993,7 +3905,7 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
         where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
         select: { id: true }
       }) : [];
-      const badZoneIds = new Set(collidingZones.map((z23) => z23.id));
+      const badZoneIds = new Set(collidingZones.map((z19) => z19.id));
       const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
         where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
         select: { id: true }
@@ -4002,23 +3914,23 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
       await tx.shippingZone.deleteMany({ where: { storeId } });
       const zones = buildZones(badZoneIds, badDtIds);
       if (zones.length === 0) return zones;
-      const zoneRows = zones.map((z23) => ({
-        id: z23.id,
+      const zoneRows = zones.map((z19) => ({
+        id: z19.id,
         storeId,
-        name: z23.name,
-        isActive: z23.isActive,
-        regions: z23.regions,
-        sortOrder: z23.sortOrder
+        name: z19.name,
+        isActive: z19.isActive,
+        regions: z19.regions,
+        sortOrder: z19.sortOrder
       }));
       const dtRows = [];
       const spRows = [];
       const phRows = [];
       const slotRows = [];
-      for (const z23 of zones) {
-        for (const dt of z23.deliveryTypes) {
+      for (const z19 of zones) {
+        for (const dt of z19.deliveryTypes) {
           dtRows.push({
             id: dt.id,
-            zoneId: z23.id,
+            zoneId: z19.id,
             template: dt.template,
             customName: dt.customName,
             isReady: dt.isReady,
@@ -4451,11 +4363,11 @@ function normalizeShippingDeliveryTypeForRead(dt) {
 }
 function normalizeShippingZonesForRead(zones) {
   if (!Array.isArray(zones)) return [];
-  return zones.map((z23) => {
-    if (!z23 || typeof z23 !== "object") return z23;
+  return zones.map((z19) => {
+    if (!z19 || typeof z19 !== "object") return z19;
     return {
-      ...z23,
-      deliveryTypes: Array.isArray(z23.deliveryTypes) ? z23.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
+      ...z19,
+      deliveryTypes: Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
     };
   });
 }
@@ -4525,8 +4437,8 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     "personalizado"
   ]);
   const validCostModes = /* @__PURE__ */ new Set(["gratis", "fijo", "rango", "transportista"]);
-  const candidateZoneIds = rawZones.map((z23) => String(z23?.id || "").trim()).filter(Boolean);
-  const candidateDtIds = rawZones.flatMap((z23) => Array.isArray(z23?.deliveryTypes) ? z23.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
+  const candidateZoneIds = rawZones.map((z19) => String(z19?.id || "").trim()).filter(Boolean);
+  const candidateDtIds = rawZones.flatMap((z19) => Array.isArray(z19?.deliveryTypes) ? z19.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
   const savedZones = await replaceStoreShippingZonesInTx(
     prisma2,
     storeId,
@@ -4537,15 +4449,15 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
       const usedZoneIds = /* @__PURE__ */ new Set();
       const usedDtIds = /* @__PURE__ */ new Set();
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-        const z23 = rawZones[zIdx];
-        if (!z23) continue;
-        const rawZoneId = String(z23.id || "").trim();
+        const z19 = rawZones[zIdx];
+        if (!z19) continue;
+        const rawZoneId = String(z19.id || "").trim();
         let zoneId = rawZoneId && !badZoneIds.has(rawZoneId) && !usedZoneIds.has(rawZoneId) ? rawZoneId : globalThis.crypto.randomUUID();
         while (badZoneIds.has(zoneId) || usedZoneIds.has(zoneId)) {
           zoneId = globalThis.crypto.randomUUID();
         }
         usedZoneIds.add(zoneId);
-        const dts = Array.isArray(z23.deliveryTypes) ? z23.deliveryTypes : [];
+        const dts = Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
@@ -4621,9 +4533,9 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
         }
         normalizedZones.push({
           id: zoneId,
-          name: String(z23.name || "Zona").trim() || "Zona",
-          isActive: z23.isActive !== false,
-          regions: Array.isArray(z23.regions) ? z23.regions.map((r) => String(r)) : [],
+          name: String(z19.name || "Zona").trim() || "Zona",
+          isActive: z19.isActive !== false,
+          regions: Array.isArray(z19.regions) ? z19.regions.map((r) => String(r)) : [],
           sortOrder: zIdx,
           deliveryTypes: normalizedDts
         });
@@ -4632,12 +4544,12 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     }
   );
   return normalizeShippingZonesForRead(
-    savedZones.map((z23) => ({
-      id: z23.id,
-      name: z23.name,
-      isActive: z23.isActive,
-      regions: z23.regions,
-      deliveryTypes: z23.deliveryTypes.map((dt) => ({
+    savedZones.map((z19) => ({
+      id: z19.id,
+      name: z19.name,
+      isActive: z19.isActive,
+      regions: z19.regions,
+      deliveryTypes: z19.deliveryTypes.map((dt) => ({
         ...dt,
         deliverySchedules: dt.schedules.map((sp) => ({
           id: sp.id,
@@ -4723,12 +4635,12 @@ async function getShippingAndPaymentsSummaryForAgent(prisma2, storeId) {
         ranges: (d.ranges || []).map((r) => ({ open: r.open, close: r.close }))
       }))
     },
-    shippingZones: zones.map((z23) => ({
-      id: z23.id,
-      name: z23.name,
-      isActive: z23.isActive,
-      regions: z23.regions,
-      deliveryTypes: z23.deliveryTypes.map((dt) => {
+    shippingZones: zones.map((z19) => ({
+      id: z19.id,
+      name: z19.name,
+      isActive: z19.isActive,
+      regions: z19.regions,
+      deliveryTypes: z19.deliveryTypes.map((dt) => {
         const cleanCustomName = (dt.customName || "").trim();
         const fallbackName = DEFAULT_COURIER_CUSTOM_NAMES[dt.template] || (dt.template === "motorizado" ? "Motorizado" : dt.template === "recojo_tienda" ? "Recojo en tienda" : dt.template);
         return {
@@ -5254,11 +5166,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     recojo_tienda: "Recojo en tienda",
     personalizado: "Env\xEDo personalizado"
   };
-  const shippingZones = rawZones.filter((z23) => z23 && z23.isActive !== false).map((z23) => ({
-    id: String(z23.id || ""),
-    name: String(z23.name || "Zona").trim(),
-    regions: Array.isArray(z23.regions) ? z23.regions.map(String) : [],
-    deliveryTypes: (Array.isArray(z23.deliveryTypes) ? z23.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
+  const shippingZones = rawZones.filter((z19) => z19 && z19.isActive !== false).map((z19) => ({
+    id: String(z19.id || ""),
+    name: String(z19.name || "Zona").trim(),
+    regions: Array.isArray(z19.regions) ? z19.regions.map(String) : [],
+    deliveryTypes: (Array.isArray(z19.deliveryTypes) ? z19.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
       const tpl = String(dt.template || "personalizado");
       const isPickup = tpl === "recojo_tienda";
       const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
@@ -5304,7 +5216,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
         }))
       };
     })
-  })).filter((z23) => z23.deliveryTypes.length > 0);
+  })).filter((z19) => z19.deliveryTypes.length > 0);
   const rawPayCfg = fullStore?.paymentConfig;
   const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : []).filter((m) => m && m.isActive !== false && m.name).map((m) => ({
     id: String(m.id || m.methodKey || ""),
@@ -5390,11 +5302,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
 }
 function buildCompactStoreSummaryForPrompt(ctx) {
   const pickupPoints = [];
-  for (const z23 of ctx.shippingZones || []) {
-    for (const dt of z23.deliveryTypes || []) {
+  for (const z19 of ctx.shippingZones || []) {
+    for (const dt of z19.deliveryTypes || []) {
       if (dt.template === "recojo_tienda" || dt.pickupAddress || dt.pickupPointName) {
         pickupPoints.push({
-          name: dt.pickupPointName || dt.label || z23.name,
+          name: dt.pickupPointName || dt.label || z19.name,
           address: dt.pickupAddress || ctx.address || "",
           promise: dt.pickupPromiseText || "",
           hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.isOpen !== void 0 ? h.isOpen : h.enabled).length : 0
@@ -6322,11 +6234,6 @@ function startCustomDomainVerificationMonitor(prisma2) {
   const tick = async () => {
     if (running) return;
     running = true;
-    const lock = await acquireDistributedLock("domains:verify-tick", 1e5);
-    if (!lock.acquired) {
-      running = false;
-      return;
-    }
     try {
       const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma2);
       for (const sid of storeIdsWithCustom) {
@@ -6345,7 +6252,6 @@ function startCustomDomainVerificationMonitor(prisma2) {
       }
     } catch {
     } finally {
-      await lock.release();
       running = false;
     }
   };
@@ -6598,7 +6504,7 @@ function createDomainsRouter(deps) {
           success: true,
           kind: "root",
           host: resolved.host,
-          redirectUrl: "https://lidini.com"
+          redirectUrl: "https://web.lidini.com"
         });
       }
       if (resolved.kind === "reserved_subdomain") {
@@ -6680,86 +6586,6 @@ function createDomainsRouter(deps) {
   return router;
 }
 
-// lib/hostConfig.ts
-var PREVIEW_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
-function parseHostHeader(rawHostHeader) {
-  const first = String(rawHostHeader || "").split(",")[0].trim().toLowerCase();
-  let hostNoPort = first;
-  let port2 = "";
-  if (first && !first.startsWith("[")) {
-    const idx = first.lastIndexOf(":");
-    if (idx > 0 && /^\d+$/.test(first.slice(idx + 1))) {
-      hostNoPort = first.slice(0, idx);
-      port2 = first.slice(idx + 1);
-    }
-  }
-  hostNoPort = hostNoPort.replace(/\.+$/, "");
-  const hostWithoutWww = hostNoPort.startsWith("www.") ? hostNoPort.slice(4) : hostNoPort;
-  const isLocalSubdomain = hostWithoutWww === "api.localhost";
-  const isPlainLocal = !hostWithoutWww || hostWithoutWww === "localhost" || hostWithoutWww === "127.0.0.1" || hostWithoutWww === "0.0.0.0";
-  const isRootDomain = hostWithoutWww === "lidini.com";
-  const isPreview = isPlainLocal || isRootDomain || PREVIEW_SUFFIXES.some((suffix) => hostWithoutWww.endsWith(suffix));
-  let group = "storefront";
-  if (hostWithoutWww === "api.localhost" || hostWithoutWww.startsWith("api.")) {
-    group = "api";
-  } else if (isPreview) {
-    group = "preview";
-  }
-  return {
-    rawHost: first,
-    normalizedHost: hostNoPort,
-    hostWithoutWww,
-    port: port2,
-    group,
-    isLocalhost: isLocalSubdomain || isPlainLocal,
-    isPreview
-  };
-}
-function getEnvUrls(rawOrigin) {
-  const env = typeof process !== "undefined" && process.env ? process.env : {};
-  const metaEnv = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
-  const pick = (key) => String(env[key] || metaEnv[key] || "").trim().replace(/\/+$/, "");
-  if (rawOrigin) {
-    try {
-      const u = new URL(rawOrigin);
-      const parsed = parseHostHeader(u.host);
-      if (parsed.isLocalhost && parsed.group !== "preview") {
-        const p = u.port ? `:${u.port}` : ":3000";
-        const proto = u.protocol || "http:";
-        return {
-          oauthIssuer: pick("OAUTH_ISSUER") || `${proto}//localhost${p}`,
-          accountsUrl: pick("ACCOUNTS_URL") || `${proto}//localhost${p}`,
-          appUrl: pick("NEXT_PUBLIC_APP_URL") || pick("APP_URL") || `${proto}//localhost${p}`,
-          adminUrl: pick("ADMIN_URL") || `${proto}//localhost${p}`,
-          apiUrl: pick("API_URL") || `${proto}//api.localhost${p}`
-        };
-      }
-      if (parsed.isPreview) {
-        return {
-          oauthIssuer: pick("OAUTH_ISSUER") || u.origin,
-          accountsUrl: u.origin,
-          appUrl: u.origin,
-          adminUrl: u.origin,
-          apiUrl: pick("API_URL") || (parsed.hostWithoutWww === "lidini.com" ? "https://api.lidini.com" : u.origin)
-        };
-      }
-    } catch {
-    }
-  }
-  const oauthIssuer = pick("OAUTH_ISSUER") || "https://lidini.com";
-  return {
-    oauthIssuer,
-    accountsUrl: pick("ACCOUNTS_URL") || oauthIssuer,
-    appUrl: pick("NEXT_PUBLIC_APP_URL") || pick("APP_URL") || "https://lidini.com",
-    adminUrl: pick("ADMIN_URL") || "https://lidini.com",
-    apiUrl: pick("API_URL") || "https://api.lidini.com"
-  };
-}
-var FIRST_PARTY_CLIENTS = {
-  APP: "lidini-app",
-  ADMIN: "lidini-admin"
-};
-
 // server/modules/domains/hostResolution.ts
 var PREVIEW_HOST_SUFFIXES = [".run.app", ".aistudio.dev", ".web.app", ".firebaseapp.com"];
 function isPreviewOrLocalHost(normalizedHost) {
@@ -6787,19 +6613,15 @@ function createHostResolutionMiddleware(options) {
       const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
       const context = resolveRequestHost(rawHost, rootDomain);
       res.locals.resolvedHost = context;
-      const hostGroup = parseHostHeader(rawHost).group;
-      if (hostGroup === "accounts" || hostGroup === "app" || hostGroup === "admin" || hostGroup === "api" || hostGroup === "preview") {
-        return next();
-      }
       if (context.classification.kind === "invalid_subdomain") {
         return res.status(404).send("Subdominio no encontrado");
       }
       if (context.isPlatformPreviewHost) {
         return next();
       }
-      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/.well-known/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
+      const isApiOrAsset = req.path.startsWith("/api/") || req.path.startsWith("/assets/") || req.path.startsWith("/uploads/");
       if (!isApiOrAsset && req.method === "GET" && req.path === "/" && (context.classification.kind === "root" || context.classification.kind === "reserved_subdomain" && context.classification.subdomain === "www")) {
-        return next();
+        return res.redirect(302, `https://web.${rootDomain}`);
       }
       if (prisma2 && !isApiOrAsset && (context.classification.kind === "store_subdomain" || context.classification.kind === "custom_domain")) {
         const resolved = await resolveHostToStore(prisma2, context.normalizedHost);
@@ -9233,13 +9055,13 @@ function getCanonicalPaymentLabels(ctx, allowOnlineOverride) {
 }
 function getCanonicalDeliveryOptions(ctx) {
   const flat = [];
-  for (const z23 of ctx.shippingZones || []) {
-    for (const dt of z23.deliveryTypes || []) {
+  for (const z19 of ctx.shippingZones || []) {
+    for (const dt of z19.deliveryTypes || []) {
       flat.push({
         optionLabel: dt.label,
-        zoneId: z23.id,
-        zoneName: z23.name,
-        regions: Array.isArray(z23.regions) ? z23.regions : [],
+        zoneId: z19.id,
+        zoneName: z19.name,
+        regions: Array.isArray(z19.regions) ? z19.regions : [],
         dt
       });
     }
@@ -10213,8 +10035,8 @@ function collectAllowedContextUrls(ctx) {
       if (img) urls.push(img);
     }
   }
-  for (const z23 of ctx.shippingZones || []) {
-    for (const dt of z23.deliveryTypes || []) {
+  for (const z19 of ctx.shippingZones || []) {
+    for (const dt of z19.deliveryTypes || []) {
       if (dt.pickupMapsUrl) urls.push(dt.pickupMapsUrl);
     }
   }
@@ -10848,7 +10670,7 @@ ${otherNodes.map(formatNodeSummary).join("\n")}`
   const handoffIdHint = handoffNode?.id || "derivacion";
   const isAntiSpamEnabled = messagesCfg?.antiSpamEnabled !== false;
   const onlinePaymentAllowedForTurn = activeCheckoutVar ? Boolean(activeCheckoutVar.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
-  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z23) => z23.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
+  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z19) => z19.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
   const dynamicPayHint = [
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...onlinePaymentAllowedForTurn ? ["Mercado Pago"] : []
@@ -13934,9 +13756,9 @@ async function generateAiReminderMessage(params) {
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected ? ["Mercado Pago"] : []
   ];
-  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z23) => ({
-    zone: z23.name,
-    methods: z23.deliveryTypes.map((d) => ({
+  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z19) => ({
+    zone: z19.name,
+    methods: z19.deliveryTypes.map((d) => ({
       label: d.label,
       costMode: d.costMode,
       fixedCost: d.fixedCost,
@@ -18121,15 +17943,8 @@ var envBaseSchema = z4.object({
   VITE_SUPABASE_PUBLISHABLE_KEY: optionalString(),
   // Redis opcional
   REDIS_URL: optionalRedisUrl("REDIS_URL"),
-  // URLs públicas y subdominios
+  // URLs públicas
   APP_URL: optionalHttpUrl("APP_URL"),
-  NEXT_PUBLIC_APP_URL: optionalHttpUrl("NEXT_PUBLIC_APP_URL"),
-  ADMIN_URL: optionalHttpUrl("ADMIN_URL"),
-  ACCOUNTS_URL: optionalHttpUrl("ACCOUNTS_URL"),
-  API_URL: optionalHttpUrl("API_URL"),
-  OAUTH_ISSUER: optionalHttpUrl("OAUTH_ISSUER"),
-  OIDC_ENCRYPTION_SECRET: optionalString(),
-  ALLOWED_CORS_ORIGINS: optionalString(),
   PUBLIC_APP_URL: optionalHttpUrl("PUBLIC_APP_URL").transform((v) => v ?? "https://lidini.com"),
   PUBLIC_ORDERS_URL: optionalHttpUrl("PUBLIC_ORDERS_URL"),
   WEBHOOK_BASE_URL: optionalHttpUrl("WEBHOOK_BASE_URL"),
@@ -18209,23 +18024,7 @@ var envBaseSchema = z4.object({
   CLOUDFLARE_API_TOKEN: optionalString(),
   CLOUDFLARE_ZONE_ID: optionalString(),
   CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? "origin.lidini.com"),
-  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com"),
-  // Storefront Headless & Customer Auth (opcionales)
-  CUSTOMER_JWT_SECRET: optionalString(),
-  RESEND_API_KEY: optionalString(),
-  RESEND_FROM_EMAIL: optionalString(),
-  // Separación de Microservicios (Fase 0/1: API + Chatbot Worker)
-  ENABLE_CHATBOT_WORKER: z4.preprocess(
-    (v) => {
-      const clean = emptyToUndefined(v);
-      return clean ? clean.toLowerCase() : "true";
-    },
-    z4.enum(["true", "false"]).transform((v) => v === "true")
-  ),
-  CHATBOT_WORKER_PORT: optionalInt("CHATBOT_WORKER_PORT", 1, 65535, 3001),
-  SERVICE_NAME: optionalString().transform((v) => v ?? "lidini-api"),
-  INTERNAL_API_BASE_URL: optionalHttpUrl("INTERNAL_API_BASE_URL"),
-  INTERNAL_SERVICE_SECRET: optionalString()
+  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? "connect.lidini.com")
 });
 function validateEnv(rawEnv = process.env, options) {
   const isStrict = Boolean(options?.strict ?? rawEnv.NODE_ENV === "production");
@@ -18937,7 +18736,6 @@ function registerStoreDebounceCanceller(fn) {
     activeStoreDebounceCancellers.delete(fn);
   };
 }
-var CHATBOT_CONTROL_CHANNEL = "lidini:chatbot:control";
 function cancelAllChatbotDebounceForStore(storeId) {
   if (!storeId) return;
   for (const fn of activeStoreDebounceCancellers) {
@@ -18945,12 +18743,6 @@ function cancelAllChatbotDebounceForStore(storeId) {
       fn(storeId);
     } catch {
     }
-  }
-  if (distributedPubSub.isRedisEnabled()) {
-    void distributedPubSub.publish(CHATBOT_CONTROL_CHANNEL, {
-      action: "cancel_debounce",
-      storeId
-    });
   }
 }
 function inferChatbotMediaExtension(mimeType, mediaType) {
@@ -19025,7 +18817,14 @@ function buildOrderTrackingUrl(orderId, baseUrl) {
   const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, "");
   try {
     const u = new URL(/^https?:\/\//i.test(appRoot) ? appRoot : `https://${appRoot}`);
-    return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
+    const host = u.hostname.toLowerCase();
+    const isLocalOrPreview = host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host.endsWith(".run.app");
+    if (isLocalOrPreview) {
+      return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
+    }
+    const ordersHost = host.startsWith("orders.") ? host : host.startsWith("www.") || host.startsWith("app.") ? `orders.${host.replace(/^(?:www|app)\./, "")}` : `orders.${host}`;
+    const portSuffix = u.port ? `:${u.port}` : "";
+    return `${u.protocol}//${ordersHost}${portSuffix}/?id=${encodeURIComponent(orderId)}`;
   } catch {
     return `${appRoot}/?id=${encodeURIComponent(orderId)}`;
   }
@@ -19134,8 +18933,8 @@ function createChatbotRuntime(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
     isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
-    fetchFullStoreBySlug: fetchFullStoreBySlug4,
-    fetchFullStoreByOwner: fetchFullStoreByOwner4
+    fetchFullStoreBySlug: fetchFullStoreBySlug3,
+    fetchFullStoreByOwner: fetchFullStoreByOwner3
   } = deps;
   const requireChatbotManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const liteStoreCache = /* @__PURE__ */ new Map();
@@ -19257,19 +19056,6 @@ function createChatbotRuntime(deps) {
     seenWebhookFingerprints.set(fingerprint, now + 2e4);
     return false;
   }
-  async function isDuplicateWebhookDeliveryAsync(storeId, extMsgId, fingerprint) {
-    if (isDuplicateWebhookDelivery(storeId, extMsgId, fingerprint)) {
-      return true;
-    }
-    if (extMsgId) {
-      return checkAndSetDistributedDedupKey(
-        "webhook_ext",
-        `${storeId}:${extMsgId}`,
-        TEN_MINUTES_MS
-      );
-    }
-    return checkAndSetDistributedDedupKey("webhook_fp", fingerprint, 2e4);
-  }
   const pendingDebounceByKey = /* @__PURE__ */ new Map();
   const readyBatchesByKey = /* @__PURE__ */ new Map();
   const activeAiRunnerKeys = /* @__PURE__ */ new Set();
@@ -19376,7 +19162,7 @@ function createChatbotRuntime(deps) {
       }
       return null;
     }
-    const full = await fetchFullStoreBySlug4(key);
+    const full = await fetchFullStoreBySlug3(key);
     if (!full) return null;
     const lite = {
       id: full.id,
@@ -19400,7 +19186,7 @@ function createChatbotRuntime(deps) {
       }
       return null;
     }
-    const full = await fetchFullStoreByOwner4(userId, cleanEmail, extraUserId);
+    const full = await fetchFullStoreByOwner3(userId, cleanEmail, extraUserId);
     if (!full) return null;
     const lite = {
       id: full.id,
@@ -19418,7 +19204,7 @@ function createChatbotRuntime(deps) {
     if (hit && hit.expiresAt > Date.now()) {
       return hit.data;
     }
-    const full = await fetchFullStoreBySlug4(storeId);
+    const full = await fetchFullStoreBySlug3(storeId);
     if (full) {
       fullStoreCache2.set(storeId, { data: full, expiresAt: Date.now() + FULL_STORE_CHATBOT_TTL_MS });
     }
@@ -19831,17 +19617,6 @@ function createChatbotRuntime(deps) {
     }
   }
   registerStoreDebounceCanceller(cancelPendingDebounceForStore);
-  if (distributedPubSub.isRedisEnabled()) {
-    distributedPubSub.subscribe(
-      CHATBOT_CONTROL_CHANNEL,
-      (msg) => {
-        if (!msg?.storeId) return;
-        if (msg.action === "cancel_debounce") {
-          cancelPendingDebounceForStore(msg.storeId);
-        }
-      }
-    );
-  }
   function cleanupStoreState(storeId) {
     if (!storeId) return;
     cancelPendingDebounceForStore(storeId);
@@ -19875,7 +19650,6 @@ function createChatbotRuntime(deps) {
     invalidateStoreCache,
     runChatbotRetentionCleanup,
     isDuplicateWebhookDelivery,
-    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     cancelPendingDebounceForStore,
     cancelPendingDebounceForExcludedPhones,
@@ -21023,7 +20797,7 @@ var promotionsModule = {
 };
 
 // server/modules/auth/authService.ts
-import crypto12 from "node:crypto";
+import crypto10 from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { LRUCache as LRUCache3 } from "lru-cache";
 
@@ -22887,8 +22661,6 @@ function startMercadoPagoTokenRefreshMonitor(prisma2, invalidateStoreLookupCache
     if (!process.env.DATABASE_URL || !getConfiguredOAuthCreds()) {
       return;
     }
-    const lock = await acquireDistributedLock("mp:token-refresh", 55e3);
-    if (!lock.acquired) return;
     try {
       const stats = await refreshExpiringTokens(prisma2, invalidateStoreLookupCache2);
       if (stats.checked > 0 || stats.failed > 0 || stats.revoked > 0) {
@@ -22901,8 +22673,6 @@ function startMercadoPagoTokenRefreshMonitor(prisma2, invalidateStoreLookupCache
         "[MercadoPago TokenRefresh] Error en ciclo diario de renovaci\xF3n:",
         err?.message || "Error desconocido"
       );
-    } finally {
-      await lock.release();
     }
   };
   const initialJitterMs = 3e4 + Math.floor(Math.random() * 3e4);
@@ -23913,7 +23683,7 @@ async function resolveTargetFromDatabase(params) {
   return null;
 }
 async function processMercadoPagoOrderWebhookLocked(deps, params) {
-  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2 } = deps;
+  const { prisma: prisma2, invalidateStoreLookupCache: invalidateStoreLookupCache2, notifyOrderStatusChangeToWhatsapp } = deps;
   const { mpOrderId, bodyExternalReference } = params;
   const resolvedTarget = await resolveTargetFromDatabase({
     prisma: prisma2,
@@ -24316,9 +24086,9 @@ async function processMercadoPagoOrderWebhookLocked(deps, params) {
   invalidateStoreLookupCache2?.(resolvedTarget.storeId);
   const eventPayload = txOutcome.statusChangedEventPayload;
   if (eventPayload) {
-    if (notifyOrderStatusChangeToWhatsapp2) {
+    if (notifyOrderStatusChangeToWhatsapp) {
       void Promise.resolve(
-        notifyOrderStatusChangeToWhatsapp2(eventPayload.orderId, eventPayload.toStatus)
+        notifyOrderStatusChangeToWhatsapp(eventPayload.orderId, eventPayload.toStatus)
       ).catch(() => {
       });
     }
@@ -24679,7 +24449,7 @@ var shippingPaymentsModule = {
             error: "STORE_NOT_FOUND"
           };
         }
-        const activeZones = data.shippingZones.filter((z23) => z23.isActive).length;
+        const activeZones = data.shippingZones.filter((z19) => z19.isActive).length;
         const activePayMethods = data.payments.manualMethods.filter((m) => m.isActive).length;
         return {
           success: true,
@@ -24903,6 +24673,29 @@ async function upsertDbUserSafe(prisma2, userId, cleanEmail, fullName) {
     return row;
   }).catch(async () => findDbUserByIdOrEmail(prisma2, userId, cleanEmail));
 }
+async function upsertUserProfileOnSignup(prisma2, params) {
+  const { userId, cleanEmail, fullName, phone, countryCode } = params;
+  return prisma2.user.upsert({
+    where: { id: userId },
+    update: {
+      email: cleanEmail,
+      fullName,
+      phone,
+      phoneCountryCode: countryCode || "+51",
+      isActive: true
+    },
+    create: {
+      id: userId,
+      email: cleanEmail,
+      fullName,
+      phone,
+      phoneCountryCode: countryCode || "+51",
+      role: "user",
+      isActive: true
+    },
+    select: USER_PROFILE_SELECT
+  }).catch(async () => findDbUserByIdOrEmail(prisma2, userId, cleanEmail));
+}
 async function updateUserPhoneInDb(prisma2, params) {
   const { userId, cleanEmail, phone, countryCode } = params;
   return prisma2.user.upsert({
@@ -25114,6 +24907,28 @@ async function checkRegisterPreconditions(prisma2, cleanUsername, cleanEmail) {
     freePlanId: fp?.id || null
   };
 }
+async function checkUserEmailExists(prisma2, cleanEmail) {
+  const normalizedEmail = cleanEmail.trim().toLowerCase();
+  if (!normalizedEmail) return false;
+  if (process.env.DATABASE_URL) {
+    try {
+      const rows = await prisma2.$queryRawUnsafe(
+        `SELECT (
+           EXISTS(SELECT 1 FROM "users" WHERE LOWER("email") = $1)
+           OR EXISTS(SELECT 1 FROM auth.users WHERE LOWER(email) = $1)
+         ) AS "exists"`,
+        normalizedEmail
+      );
+      return Boolean(rows?.[0]?.exists);
+    } catch {
+    }
+  }
+  const existing = await prisma2.user.findFirst({
+    where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+    select: { id: true }
+  });
+  return Boolean(existing);
+}
 async function findRecoveryStoreForUser(prisma2, userId, cleanEmail) {
   const selectFields = {
     id: true,
@@ -25137,6 +24952,13 @@ async function findRecoveryStoreForUser(prisma2, userId, cleanEmail) {
   return prisma2.store.findFirst({
     where: { emailNormalized: cleanEmail.trim().toLowerCase(), deletedAt: null },
     select: selectFields
+  });
+}
+async function confirmAuthUserEmailByEmail(prisma2, cleanEmail) {
+  return prisma2.$executeRawUnsafe(
+    `UPDATE auth.users SET email_confirmed_at = COALESCE(email_confirmed_at, NOW()) WHERE LOWER(email) = $1;`,
+    cleanEmail
+  ).catch(() => {
   });
 }
 async function confirmAuthUserEmailById(prisma2, userId) {
@@ -25448,6 +25270,92 @@ async function createStoreAtomicOnRegister(prisma2, params) {
     await Promise.all(postCreateOps);
     return store;
   });
+}
+async function fetchPendingStoreAndSaasMetaForUser(prisma2, userId) {
+  return prisma2.$queryRawUnsafe(
+    `SELECT
+         (SELECT raw_user_meta_data FROM auth.users WHERE id = $1::uuid) AS "rawMeta",
+         (SELECT "welcomeBonusPEN" FROM "saas_settings" WHERE "id" = 'default' LIMIT 1) AS "welcomeBonusPEN",
+         (SELECT "id" FROM "plans" WHERE "planKey" = 'gratuito' LIMIT 1) AS "freePlanId"`,
+    userId
+  ).catch(() => []);
+}
+async function createPendingStoreOnLogin(prisma2, params) {
+  const {
+    userId,
+    cleanEmail,
+    pUsername,
+    pBusiness,
+    pCategory,
+    pCountry,
+    pWhatsapp,
+    pPhone,
+    bonusAmount,
+    freePlanId
+  } = params;
+  const createdRows = await prisma2.$queryRawUnsafe(
+    `WITH cfg AS (
+       SELECT set_config('app.allow_balance_update', 'true', true) AS ok
+     ),
+     s AS (
+       INSERT INTO "stores" (
+         "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
+         "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+         "email", "emailNormalized", "highlightMessage", "primaryColor", "balance", "updatedAt"
+       )
+       SELECT
+         $1, $1, $3, $4, $5, $6,
+         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
+         $6,
+         $7, $8, true, $9, true,
+         $2, LOWER(BTRIM($2)), '\xA1Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+       FROM cfg
+       RETURNING "id", "username", "businessName"
+     ),
+     sub AS (
+       INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
+       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
+       FROM s
+       ON CONFLICT ("storeId") DO NOTHING
+     ),
+     tx AS (
+       INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
+       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditaci\xF3n autom\xE1tica por registro de tienda en plataforma.'
+       FROM s
+       WHERE $10::numeric > 0
+       ON CONFLICT ("id") DO NOTHING
+     ),
+     sched AS (
+       INSERT INTO "day_schedules" ("storeId", "day", "mode")
+       SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
+       FROM s
+       CROSS JOIN unnest($13::text[]) AS d(day)
+       ON CONFLICT ("storeId", "day") DO NOTHING
+     ),
+     cat AS (
+       INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+       SELECT $14, s.id, $6, 0
+       FROM s
+       WHERE $6 <> ''
+       ON CONFLICT ("storeId", "name") DO NOTHING
+     )
+     SELECT * FROM s`,
+    userId,
+    cleanEmail,
+    pUsername,
+    pBusiness,
+    `Bienvenido a ${pBusiness}. Explora nuestro cat\xE1logo y haz pedidos por WhatsApp.`,
+    pCategory,
+    pCountry,
+    pWhatsapp,
+    pPhone,
+    bonusAmount,
+    freePlanId,
+    (/* @__PURE__ */ new Date()).toISOString(),
+    ALL_DB_DAYS,
+    `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  return createdRows?.[0] || null;
 }
 var LITE_BOOTSTRAP_STORE_SELECT = {
   id: true,
@@ -25967,1573 +25875,6 @@ function verifyStoreInviteToken(token) {
   }
 }
 
-// server/modules/oidc/oidcService.ts
-import crypto11 from "node:crypto";
-import QRCode from "qrcode";
-
-// server/modules/oidc/oidcCrypto.ts
-import crypto10 from "node:crypto";
-var EPHEMERAL_OIDC_SECRET = crypto10.randomBytes(32).toString("hex");
-var BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-function getOidcSecretMaterial() {
-  const explicit = String(process.env.OIDC_ENCRYPTION_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MCP_OAUTH_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (explicit) return explicit;
-  const dbUrl = String(process.env.DATABASE_URL || "").trim();
-  if (dbUrl) {
-    return crypto10.createHmac("sha256", dbUrl).update("lidini-oidc-derived-secret-v1").digest("hex");
-  }
-  return EPHEMERAL_OIDC_SECRET;
-}
-function deriveAesKey() {
-  return crypto10.createHash("sha256").update(`lidini-oidc-aes-v1:${getOidcSecretMaterial()}`).digest();
-}
-function encryptOidcSecret(plaintext) {
-  const iv = crypto10.randomBytes(12);
-  const cipher = crypto10.createCipheriv("aes-256-gcm", deriveAesKey(), iv);
-  const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return `v1:${iv.toString("base64url")}:${tag.toString("base64url")}:${enc.toString("base64url")}`;
-}
-function decryptOidcSecret(payload) {
-  const parts = String(payload || "").split(":");
-  if (parts.length !== 4 || parts[0] !== "v1") {
-    throw new Error("Formato de secreto cifrado OIDC inv\xE1lido.");
-  }
-  const iv = Buffer.from(parts[1], "base64url");
-  const tag = Buffer.from(parts[2], "base64url");
-  const data = Buffer.from(parts[3], "base64url");
-  const decipher = crypto10.createDecipheriv("aes-256-gcm", deriveAesKey(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
-}
-function hashOidcToken(rawToken) {
-  return crypto10.createHash("sha256").update(String(rawToken || "")).digest("hex");
-}
-function hashClientSecret(secret) {
-  const salt = crypto10.randomBytes(16).toString("hex");
-  const derived = crypto10.scryptSync(secret, salt, 32).toString("hex");
-  return `scrypt:${salt}:${derived}`;
-}
-function verifyClientSecretHash(secret, storedHash) {
-  if (!storedHash || !secret) return false;
-  const parts = storedHash.split(":");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-  const [, salt, expectedHex] = parts;
-  const actualBuf = crypto10.scryptSync(secret, salt, 32);
-  const expectedBuf = Buffer.from(expectedHex, "hex");
-  return actualBuf.length === expectedBuf.length && crypto10.timingSafeEqual(actualBuf, expectedBuf);
-}
-function verifyPkceS256(codeVerifier, codeChallenge) {
-  if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
-  if (!/^[A-Za-z0-9\-._~]+$/.test(codeVerifier)) return false;
-  const computed = crypto10.createHash("sha256").update(codeVerifier).digest("base64url");
-  const normalizedChallenge = String(codeChallenge || "").replace(/=+$/, "");
-  const a = Buffer.from(computed, "utf8");
-  const b = Buffer.from(normalizedChallenge, "utf8");
-  return a.length === b.length && crypto10.timingSafeEqual(a, b);
-}
-function generateRandomToken(prefix = "", bytes = 32) {
-  return `${prefix}${crypto10.randomBytes(bytes).toString("base64url")}`;
-}
-function base32Encode(buf) {
-  let bits = 0;
-  let value = 0;
-  let output = "";
-  for (let i = 0; i < buf.length; i++) {
-    value = value << 8 | buf[i];
-    bits += 8;
-    while (bits >= 5) {
-      output += BASE32_ALPHABET[value >>> bits - 5 & 31];
-      bits -= 5;
-    }
-  }
-  if (bits > 0) {
-    output += BASE32_ALPHABET[value << 5 - bits & 31];
-  }
-  return output;
-}
-function base32Decode(input) {
-  const clean = String(input || "").toUpperCase().replace(/=+$/, "").replace(/[^A-Z2-7]/g, "");
-  let bits = 0;
-  let value = 0;
-  const bytes = [];
-  for (let i = 0; i < clean.length; i++) {
-    const idx = BASE32_ALPHABET.indexOf(clean[i]);
-    if (idx === -1) continue;
-    value = value << 5 | idx;
-    bits += 5;
-    if (bits >= 8) {
-      bytes.push(value >>> bits - 8 & 255);
-      bits -= 8;
-    }
-  }
-  return Buffer.from(bytes);
-}
-function generateTotpSecret() {
-  return base32Encode(crypto10.randomBytes(20));
-}
-function buildTotpOtpAuthUri(params) {
-  const label = params.issuerLabel || "Lidini";
-  const account = encodeURIComponent(params.email);
-  const issuer = encodeURIComponent(label);
-  return `otpauth://totp/${issuer}:${account}?secret=${params.secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
-}
-function hotpAtCounter(key, counter) {
-  const counterBuf = Buffer.alloc(8);
-  counterBuf.writeBigUInt64BE(BigInt(counter), 0);
-  const hmac = crypto10.createHmac("sha1", key).update(counterBuf).digest();
-  const offset = hmac[hmac.length - 1] & 15;
-  const code = (hmac[offset] & 127) << 24 | (hmac[offset + 1] & 255) << 16 | (hmac[offset + 2] & 255) << 8 | hmac[offset + 3] & 255;
-  return String(code % 1e6).padStart(6, "0");
-}
-function verifyTotpCode(secret, rawCode, windowSteps = 1) {
-  const cleanCode = String(rawCode || "").replace(/\s+/g, "").trim();
-  if (!/^\d{6}$/.test(cleanCode)) return false;
-  const key = base32Decode(secret);
-  if (key.length === 0) return false;
-  const currentCounter = Math.floor(Date.now() / 1e3 / 30);
-  const providedBuf = Buffer.from(cleanCode, "utf8");
-  for (let delta = -windowSteps; delta <= windowSteps; delta++) {
-    const expected = hotpAtCounter(key, currentCounter + delta);
-    const expectedBuf = Buffer.from(expected, "utf8");
-    if (expectedBuf.length === providedBuf.length && crypto10.timingSafeEqual(expectedBuf, providedBuf)) {
-      return true;
-    }
-  }
-  return false;
-}
-function generateOidcRsaKeyPair() {
-  const kid = `lidini-rsa-${crypto10.randomBytes(6).toString("hex")}`;
-  const { publicKey, privateKey } = crypto10.generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-    publicKeyEncoding: { type: "spki", format: "pem" },
-    privateKeyEncoding: { type: "pkcs8", format: "pem" }
-  });
-  const keyObj = crypto10.createPublicKey(publicKey);
-  const jwk = keyObj.export({ format: "jwk" });
-  const publicJwk = {
-    ...jwk,
-    kid,
-    use: "sig",
-    alg: "RS256"
-  };
-  return {
-    kid,
-    algorithm: "RS256",
-    publicJwk,
-    privatePem: privateKey,
-    privatePemEncrypted: encryptOidcSecret(privateKey)
-  };
-}
-function signRs256Jwt(payload, kid, privatePem) {
-  const header = Buffer.from(
-    JSON.stringify({ alg: "RS256", typ: "JWT", kid }),
-    "utf8"
-  ).toString("base64url");
-  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const signingInput = `${header}.${body}`;
-  const signature = crypto10.sign("RSA-SHA256", Buffer.from(signingInput, "utf8"), privatePem).toString("base64url");
-  return `${signingInput}.${signature}`;
-}
-function verifyRs256Jwt(token, keysByKid) {
-  try {
-    const parts = String(token || "").split(".");
-    if (parts.length !== 3) return null;
-    const [rawHeader, rawPayload, rawSig] = parts;
-    const header = JSON.parse(Buffer.from(rawHeader, "base64url").toString("utf8"));
-    if (!header || header.alg !== "RS256" || typeof header.kid !== "string") return null;
-    const jwk = keysByKid.get(header.kid);
-    if (!jwk) return null;
-    const pubKey = crypto10.createPublicKey({ key: jwk, format: "jwk" });
-    const ok = crypto10.verify(
-      "RSA-SHA256",
-      Buffer.from(`${rawHeader}.${rawPayload}`, "utf8"),
-      pubKey,
-      Buffer.from(rawSig, "base64url")
-    );
-    if (!ok) return null;
-    const payload = JSON.parse(Buffer.from(rawPayload, "base64url").toString("utf8"));
-    const nowSec = Math.floor(Date.now() / 1e3);
-    if (typeof payload.exp === "number" && payload.exp <= nowSec) {
-      return null;
-    }
-    return payload;
-  } catch {
-    return null;
-  }
-}
-function sealSignedEnvelope(purpose, payload) {
-  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = crypto10.createHmac("sha256", getOidcSecretMaterial()).update(`${purpose}:${encoded}`).digest("base64url");
-  return `${encoded}.${sig}`;
-}
-function openSignedEnvelope(purpose, raw) {
-  if (!raw || typeof raw !== "string") return null;
-  const dot = raw.indexOf(".");
-  if (dot <= 0 || dot >= raw.length - 1) return null;
-  const encoded = raw.slice(0, dot);
-  const sig = raw.slice(dot + 1);
-  const expected = crypto10.createHmac("sha256", getOidcSecretMaterial()).update(`${purpose}:${encoded}`).digest("base64url");
-  const a = Buffer.from(sig, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  if (a.length !== b.length || !crypto10.timingSafeEqual(a, b)) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-// server/modules/oidc/oidcRepo.ts
-var memClients = /* @__PURE__ */ new Map();
-var memIdpSessions = /* @__PURE__ */ new Map();
-var memAuthCodes = /* @__PURE__ */ new Map();
-var memTokens = /* @__PURE__ */ new Map();
-var memConsents = /* @__PURE__ */ new Map();
-var memAuditLogs = [];
-var memUsers = /* @__PURE__ */ new Map();
-var memSigningKeys = [];
-function buildDefaultFirstPartyClients() {
-  return [
-    {
-      id: "fp_lidini_app",
-      clientId: "lidini-app",
-      clientSecretHash: null,
-      name: "Lidini Panel Comercial",
-      logoUrl: "/icon.svg",
-      redirectUris: [
-        "https://lidini.com/api/auth/oidc/callback",
-        "http://localhost:3000/api/auth/oidc/callback"
-      ],
-      postLogoutRedirectUris: [
-        "https://lidini.com",
-        "https://lidini.com/",
-        "http://localhost:3000",
-        "http://localhost:3000/"
-      ],
-      allowedScopes: ["openid", "profile", "email", "offline_access"],
-      firstParty: true,
-      isDynamic: false,
-      isActive: true
-    },
-    {
-      id: "fp_lidini_admin",
-      clientId: "lidini-admin",
-      clientSecretHash: null,
-      name: "Lidini Super Admin",
-      logoUrl: "/icon.svg",
-      redirectUris: [
-        "https://lidini.com/api/admin/oidc/callback",
-        "http://localhost:3000/api/admin/oidc/callback"
-      ],
-      postLogoutRedirectUris: [
-        "https://lidini.com",
-        "https://lidini.com/",
-        "http://localhost:3000",
-        "http://localhost:3000/"
-      ],
-      allowedScopes: ["openid", "profile", "email", "offline_access", "admin:super"],
-      firstParty: true,
-      isDynamic: false,
-      isActive: true
-    }
-  ];
-}
-function ensureMemDefaults() {
-  for (const c of buildDefaultFirstPartyClients()) {
-    memClients.set(c.clientId, c);
-  }
-}
-ensureMemDefaults();
-function hasDb(prisma2) {
-  return Boolean(process.env.DATABASE_URL && prisma2?.oAuthClient);
-}
-async function ensureFirstPartyClientsInRepo(prisma2) {
-  ensureMemDefaults();
-  if (!hasDb(prisma2)) return;
-  for (const c of buildDefaultFirstPartyClients()) {
-    try {
-      await prisma2.oAuthClient.upsert({
-        where: { clientId: c.clientId },
-        update: {
-          name: c.name,
-          logoUrl: c.logoUrl,
-          redirectUris: c.redirectUris,
-          postLogoutRedirectUris: c.postLogoutRedirectUris,
-          allowedScopes: c.allowedScopes,
-          firstParty: true,
-          isActive: true
-        },
-        create: {
-          clientId: c.clientId,
-          clientSecretHash: null,
-          name: c.name,
-          logoUrl: c.logoUrl,
-          redirectUris: c.redirectUris,
-          postLogoutRedirectUris: c.postLogoutRedirectUris,
-          allowedScopes: c.allowedScopes,
-          firstParty: true,
-          isDynamic: false,
-          isActive: true
-        }
-      });
-    } catch {
-    }
-  }
-}
-async function findOAuthClientByIdInRepo(prisma2, clientId) {
-  ensureMemDefaults();
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.oAuthClient.findUnique({ where: { clientId } });
-      if (row) {
-        return {
-          id: row.id,
-          clientId: row.clientId,
-          clientSecretHash: row.clientSecretHash,
-          name: row.name,
-          logoUrl: row.logoUrl,
-          redirectUris: row.redirectUris || [],
-          postLogoutRedirectUris: row.postLogoutRedirectUris || [],
-          allowedScopes: row.allowedScopes || [],
-          firstParty: row.firstParty,
-          isDynamic: row.isDynamic,
-          isActive: row.isActive
-        };
-      }
-    } catch {
-    }
-  }
-  return memClients.get(clientId) || null;
-}
-async function createDynamicOAuthClientInRepo(prisma2, input) {
-  const clientSecretHash = input.plainClientSecret ? hashClientSecret(input.plainClientSecret) : null;
-  const record = {
-    id: `cli_${Date.now().toString(36)}`,
-    clientId: input.clientId,
-    clientSecretHash,
-    name: input.name,
-    logoUrl: input.logoUrl || null,
-    redirectUris: input.redirectUris,
-    postLogoutRedirectUris: input.postLogoutRedirectUris || [],
-    allowedScopes: input.allowedScopes,
-    firstParty: false,
-    isDynamic: true,
-    isActive: true
-  };
-  memClients.set(record.clientId, record);
-  if (hasDb(prisma2)) {
-    try {
-      const created = await prisma2.oAuthClient.create({
-        data: {
-          clientId: record.clientId,
-          clientSecretHash: record.clientSecretHash,
-          name: record.name,
-          logoUrl: record.logoUrl,
-          redirectUris: record.redirectUris,
-          postLogoutRedirectUris: record.postLogoutRedirectUris,
-          allowedScopes: record.allowedScopes,
-          firstParty: false,
-          isDynamic: true,
-          isActive: true
-        }
-      });
-      return {
-        ...record,
-        id: created.id
-      };
-    } catch {
-    }
-  }
-  return record;
-}
-async function getOrCreateSigningKeysInRepo(prisma2) {
-  if (hasDb(prisma2)) {
-    try {
-      const rows = await prisma2.oidcSigningKey.findMany({
-        where: { isActive: true },
-        orderBy: { createdAt: "desc" },
-        take: 3
-      });
-      if (rows.length > 0) {
-        const loaded = [];
-        const staleIds = [];
-        for (const r of rows) {
-          try {
-            loaded.push({
-              kid: r.kid,
-              algorithm: "RS256",
-              publicJwk: r.publicJwk,
-              privatePem: decryptOidcSecret(r.privatePemEncrypted)
-            });
-          } catch {
-            staleIds.push(r.id);
-          }
-        }
-        if (staleIds.length > 0) {
-          await prisma2.oidcSigningKey.updateMany({ where: { id: { in: staleIds } }, data: { isActive: false } }).catch(() => {
-          });
-        }
-        if (loaded.length > 0) {
-          memSigningKeys = loaded;
-          return loaded;
-        }
-      }
-      const generated = generateOidcRsaKeyPair();
-      await prisma2.oidcSigningKey.create({
-        data: {
-          kid: generated.kid,
-          algorithm: generated.algorithm,
-          publicJwk: generated.publicJwk,
-          privatePemEncrypted: generated.privatePemEncrypted,
-          isActive: true
-        }
-      });
-      const mat = {
-        kid: generated.kid,
-        algorithm: "RS256",
-        publicJwk: generated.publicJwk,
-        privatePem: generated.privatePem
-      };
-      memSigningKeys = [mat];
-      return memSigningKeys;
-    } catch {
-    }
-  }
-  if (memSigningKeys.length === 0) {
-    const generated = generateOidcRsaKeyPair();
-    memSigningKeys = [
-      {
-        kid: generated.kid,
-        algorithm: "RS256",
-        publicJwk: generated.publicJwk,
-        privatePem: generated.privatePem
-      }
-    ];
-  }
-  return memSigningKeys;
-}
-async function createIdpSessionInRepo(prisma2, input) {
-  const tokenHash = hashOidcToken(input.rawToken);
-  const now = /* @__PURE__ */ new Date();
-  const rec = {
-    id: `idp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    tokenHash,
-    userId: input.userId,
-    authTime: now,
-    mfaVerifiedAt: input.mfaVerifiedAt || null,
-    amr: input.amr,
-    userAgent: input.userAgent || null,
-    ipHash: input.ipHash || null,
-    expiresAt: input.expiresAt,
-    revokedAt: null
-  };
-  memIdpSessions.set(tokenHash, rec);
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.idpSession.create({
-        data: {
-          tokenHash,
-          userId: input.userId,
-          authTime: now,
-          mfaVerifiedAt: input.mfaVerifiedAt || null,
-          amr: input.amr,
-          userAgent: input.userAgent || null,
-          ipHash: input.ipHash || null,
-          expiresAt: input.expiresAt
-        }
-      });
-      rec.id = row.id;
-      memIdpSessions.set(tokenHash, rec);
-    } catch {
-    }
-  }
-  return rec;
-}
-async function findValidIdpSessionInRepo(prisma2, rawToken) {
-  if (!rawToken) return null;
-  const tokenHash = hashOidcToken(rawToken);
-  const now = /* @__PURE__ */ new Date();
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.idpSession.findUnique({ where: { tokenHash } });
-      if (row) {
-        if (row.revokedAt || row.expiresAt <= now) return null;
-        return {
-          id: row.id,
-          tokenHash: row.tokenHash,
-          userId: row.userId,
-          authTime: row.authTime,
-          mfaVerifiedAt: row.mfaVerifiedAt,
-          amr: row.amr || ["pwd"],
-          userAgent: row.userAgent,
-          ipHash: row.ipHash,
-          expiresAt: row.expiresAt,
-          revokedAt: row.revokedAt
-        };
-      }
-    } catch {
-    }
-  }
-  const mem = memIdpSessions.get(tokenHash);
-  if (!mem || mem.revokedAt || mem.expiresAt <= now) return null;
-  return mem;
-}
-async function upgradeIdpSessionMfaInRepo(prisma2, rawToken) {
-  const tokenHash = hashOidcToken(rawToken);
-  const now = /* @__PURE__ */ new Date();
-  const nextAmr = ["pwd", "otp"];
-  const mem = memIdpSessions.get(tokenHash);
-  if (mem) {
-    mem.mfaVerifiedAt = now;
-    mem.authTime = now;
-    mem.amr = nextAmr;
-  }
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.idpSession.update({
-        where: { tokenHash },
-        data: {
-          mfaVerifiedAt: now,
-          authTime: now,
-          amr: nextAmr
-        }
-      });
-      return {
-        id: row.id,
-        tokenHash: row.tokenHash,
-        userId: row.userId,
-        authTime: row.authTime,
-        mfaVerifiedAt: row.mfaVerifiedAt,
-        amr: row.amr,
-        userAgent: row.userAgent,
-        ipHash: row.ipHash,
-        expiresAt: row.expiresAt,
-        revokedAt: row.revokedAt
-      };
-    } catch {
-    }
-  }
-  return mem || null;
-}
-async function revokeIdpSessionByTokenInRepo(prisma2, rawToken) {
-  if (!rawToken) return;
-  const tokenHash = hashOidcToken(rawToken);
-  const mem = memIdpSessions.get(tokenHash);
-  if (mem) mem.revokedAt = /* @__PURE__ */ new Date();
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.idpSession.updateMany({
-        where: { tokenHash, revokedAt: null },
-        data: { revokedAt: /* @__PURE__ */ new Date() }
-      });
-    } catch {
-    }
-  }
-}
-async function revokeIdpSessionByIdInRepo(prisma2, sessionId, userId) {
-  for (const s of memIdpSessions.values()) {
-    if (s.id === sessionId && s.userId === userId) {
-      s.revokedAt = /* @__PURE__ */ new Date();
-    }
-  }
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.idpSession.updateMany({
-        where: { id: sessionId, userId, revokedAt: null },
-        data: { revokedAt: /* @__PURE__ */ new Date() }
-      });
-    } catch {
-    }
-  }
-}
-async function listUserIdpSessionsInRepo(prisma2, userId) {
-  const now = /* @__PURE__ */ new Date();
-  if (hasDb(prisma2)) {
-    try {
-      return await prisma2.idpSession.findMany({
-        where: { userId, revokedAt: null, expiresAt: { gt: now } },
-        orderBy: { authTime: "desc" },
-        select: { id: true, userAgent: true, authTime: true, mfaVerifiedAt: true, expiresAt: true }
-      });
-    } catch {
-    }
-  }
-  return Array.from(memIdpSessions.values()).filter((s) => s.userId === userId && !s.revokedAt && s.expiresAt > now).map((s) => ({
-    id: s.id,
-    userAgent: s.userAgent,
-    authTime: s.authTime,
-    mfaVerifiedAt: s.mfaVerifiedAt,
-    expiresAt: s.expiresAt
-  }));
-}
-async function createAuthorizationCodeInRepo(prisma2, input) {
-  const codeHash = hashOidcToken(input.rawCode);
-  const rec = {
-    id: `ac_${Date.now().toString(36)}`,
-    codeHash,
-    clientId: input.clientId,
-    userId: input.userId,
-    storeId: input.storeId,
-    redirectUri: input.redirectUri,
-    codeChallenge: input.codeChallenge,
-    codeChallengeMethod: input.codeChallengeMethod,
-    state: input.state,
-    nonce: input.nonce,
-    scope: input.scope,
-    resource: input.resource,
-    acr: input.acr,
-    amr: input.amr,
-    authTime: input.authTime,
-    expiresAt: input.expiresAt,
-    usedAt: null
-  };
-  memAuthCodes.set(codeHash, rec);
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.oAuthAuthorizationCode.create({
-        data: {
-          codeHash,
-          clientId: input.clientId,
-          userId: input.userId,
-          storeId: input.storeId,
-          redirectUri: input.redirectUri,
-          codeChallenge: input.codeChallenge,
-          codeChallengeMethod: input.codeChallengeMethod,
-          state: input.state,
-          nonce: input.nonce,
-          scope: input.scope,
-          resource: input.resource,
-          acr: input.acr,
-          amr: input.amr,
-          authTime: input.authTime,
-          expiresAt: input.expiresAt
-        }
-      });
-    } catch {
-    }
-  }
-}
-async function consumeAuthorizationCodeInRepo(prisma2, rawCode) {
-  const codeHash = hashOidcToken(rawCode);
-  const now = /* @__PURE__ */ new Date();
-  if (hasDb(prisma2)) {
-    try {
-      const updated = await prisma2.$transaction(async (tx) => {
-        const existing = await tx.oAuthAuthorizationCode.findUnique({ where: { codeHash } });
-        if (!existing || existing.usedAt || existing.expiresAt <= now) return null;
-        const countRes = await tx.oAuthAuthorizationCode.updateMany({
-          where: { id: existing.id, usedAt: null },
-          data: { usedAt: now }
-        });
-        if (countRes.count !== 1) return null;
-        return existing;
-      });
-      if (updated) {
-        return {
-          id: updated.id,
-          codeHash: updated.codeHash,
-          clientId: updated.clientId,
-          userId: updated.userId,
-          storeId: updated.storeId,
-          redirectUri: updated.redirectUri,
-          codeChallenge: updated.codeChallenge,
-          codeChallengeMethod: updated.codeChallengeMethod,
-          state: updated.state,
-          nonce: updated.nonce,
-          scope: updated.scope,
-          resource: updated.resource,
-          acr: updated.acr,
-          amr: updated.amr || ["pwd"],
-          authTime: updated.authTime,
-          expiresAt: updated.expiresAt,
-          usedAt: now
-        };
-      }
-    } catch {
-    }
-  }
-  const mem = memAuthCodes.get(codeHash);
-  if (!mem || mem.usedAt || mem.expiresAt <= now) return null;
-  mem.usedAt = now;
-  return mem;
-}
-async function persistOAuthTokenInRepo(prisma2, input) {
-  const tokenHash = hashOidcToken(input.rawToken);
-  const rec = {
-    id: `tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    tokenHash,
-    tokenType: input.tokenType,
-    familyId: input.familyId,
-    clientId: input.clientId,
-    userId: input.userId,
-    storeId: input.storeId,
-    scope: input.scope,
-    resource: input.resource,
-    rotatedFromId: input.rotatedFromId || null,
-    expiresAt: input.expiresAt,
-    revokedAt: null
-  };
-  memTokens.set(tokenHash, rec);
-  if (hasDb(prisma2)) {
-    try {
-      const created = await prisma2.oAuthToken.create({
-        data: {
-          tokenHash,
-          tokenType: input.tokenType,
-          familyId: input.familyId,
-          clientId: input.clientId,
-          userId: input.userId,
-          storeId: input.storeId,
-          scope: input.scope,
-          resource: input.resource,
-          rotatedFromId: input.rotatedFromId || null,
-          expiresAt: input.expiresAt
-        }
-      });
-      rec.id = created.id;
-      memTokens.set(tokenHash, rec);
-    } catch {
-    }
-  }
-  return rec;
-}
-async function findOAuthTokenByRawInRepo(prisma2, rawToken) {
-  const tokenHash = hashOidcToken(rawToken);
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.oAuthToken.findUnique({ where: { tokenHash } });
-      if (row) {
-        return {
-          id: row.id,
-          tokenHash: row.tokenHash,
-          tokenType: row.tokenType,
-          familyId: row.familyId,
-          clientId: row.clientId,
-          userId: row.userId,
-          storeId: row.storeId,
-          scope: row.scope,
-          resource: row.resource,
-          rotatedFromId: row.rotatedFromId,
-          expiresAt: row.expiresAt,
-          revokedAt: row.revokedAt
-        };
-      }
-    } catch {
-    }
-  }
-  return memTokens.get(tokenHash) || null;
-}
-async function revokeTokenFamilyInRepo(prisma2, familyId) {
-  const now = /* @__PURE__ */ new Date();
-  for (const t of memTokens.values()) {
-    if (t.familyId === familyId && !t.revokedAt) {
-      t.revokedAt = now;
-    }
-  }
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.oAuthToken.updateMany({
-        where: { familyId, revokedAt: null },
-        data: { revokedAt: now }
-      });
-    } catch {
-    }
-  }
-}
-async function revokeSingleOAuthTokenInRepo(prisma2, rawToken) {
-  const tokenHash = hashOidcToken(rawToken);
-  const now = /* @__PURE__ */ new Date();
-  const mem = memTokens.get(tokenHash);
-  if (mem) mem.revokedAt = now;
-  if (hasDb(prisma2)) {
-    try {
-      const existing = await prisma2.oAuthToken.findUnique({ where: { tokenHash } });
-      if (existing) {
-        await prisma2.oAuthToken.updateMany({
-          where: { tokenHash, revokedAt: null },
-          data: { revokedAt: now }
-        });
-        if (existing.tokenType === "refresh") {
-          await revokeTokenFamilyInRepo(prisma2, existing.familyId);
-        }
-        return {
-          id: existing.id,
-          tokenHash: existing.tokenHash,
-          tokenType: existing.tokenType,
-          familyId: existing.familyId,
-          clientId: existing.clientId,
-          userId: existing.userId,
-          storeId: existing.storeId,
-          scope: existing.scope,
-          resource: existing.resource,
-          rotatedFromId: existing.rotatedFromId,
-          expiresAt: existing.expiresAt,
-          revokedAt: now
-        };
-      }
-    } catch {
-    }
-  }
-  if (mem && mem.tokenType === "refresh") {
-    await revokeTokenFamilyInRepo(prisma2, mem.familyId);
-  }
-  return mem || null;
-}
-async function findActiveConsentInRepo(prisma2, userId, clientId) {
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.oAuthConsent.findUnique({
-        where: { userId_clientId: { userId, clientId } }
-      });
-      if (row && !row.revokedAt) {
-        return row;
-      }
-      return null;
-    } catch {
-    }
-  }
-  const mem = memConsents.get(`${userId}:${clientId}`);
-  return mem && !mem.revokedAt ? mem : null;
-}
-async function upsertConsentInRepo(prisma2, input) {
-  const now = /* @__PURE__ */ new Date();
-  const rec = {
-    id: `cns_${Date.now().toString(36)}`,
-    userId: input.userId,
-    clientId: input.clientId,
-    storeId: input.storeId || null,
-    scopes: input.scopes,
-    grantedAt: now,
-    revokedAt: null
-  };
-  memConsents.set(`${input.userId}:${input.clientId}`, rec);
-  if (hasDb(prisma2)) {
-    try {
-      const row = await prisma2.oAuthConsent.upsert({
-        where: { userId_clientId: { userId: input.userId, clientId: input.clientId } },
-        update: {
-          storeId: input.storeId || null,
-          scopes: input.scopes,
-          grantedAt: now,
-          revokedAt: null
-        },
-        create: {
-          userId: input.userId,
-          clientId: input.clientId,
-          storeId: input.storeId || null,
-          scopes: input.scopes,
-          grantedAt: now
-        }
-      });
-      return row;
-    } catch {
-    }
-  }
-  return rec;
-}
-async function listUserConsentsInRepo(prisma2, userId) {
-  if (hasDb(prisma2)) {
-    try {
-      const rows = await prisma2.oAuthConsent.findMany({
-        where: { userId, revokedAt: null },
-        include: { client: { select: { name: true, logoUrl: true } } },
-        orderBy: { grantedAt: "desc" }
-      });
-      return rows.map((r) => ({
-        clientId: r.clientId,
-        clientName: r.client?.name || r.clientId,
-        logoUrl: r.client?.logoUrl || null,
-        scopes: r.scopes || [],
-        grantedAt: r.grantedAt
-      }));
-    } catch {
-    }
-  }
-  const out = [];
-  for (const c of memConsents.values()) {
-    if (c.userId === userId && !c.revokedAt) {
-      const cli = memClients.get(c.clientId);
-      out.push({
-        clientId: c.clientId,
-        clientName: cli?.name || c.clientId,
-        logoUrl: cli?.logoUrl || null,
-        scopes: c.scopes,
-        grantedAt: c.grantedAt
-      });
-    }
-  }
-  return out;
-}
-async function revokeUserConsentInRepo(prisma2, userId, clientId) {
-  const now = /* @__PURE__ */ new Date();
-  const mem = memConsents.get(`${userId}:${clientId}`);
-  if (mem) mem.revokedAt = now;
-  for (const t of memTokens.values()) {
-    if (t.userId === userId && t.clientId === clientId && !t.revokedAt) {
-      t.revokedAt = now;
-    }
-  }
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.$transaction([
-        prisma2.oAuthConsent.updateMany({
-          where: { userId, clientId, revokedAt: null },
-          data: { revokedAt: now }
-        }),
-        prisma2.oAuthToken.updateMany({
-          where: { userId, clientId, revokedAt: null },
-          data: { revokedAt: now }
-        })
-      ]);
-    } catch {
-    }
-  }
-}
-async function findUserIdentityByIdInRepo(prisma2, userId) {
-  if (hasDb(prisma2)) {
-    try {
-      const u = await prisma2.user.findUnique({ where: { id: userId } });
-      if (u) {
-        const memPatch = memUsers.get(u.id);
-        const rawRole = String(u.role || "user").toLowerCase();
-        const accountRole = rawRole === "superadmin" || rawRole === "admin" || u.accountRole === "super_admin" ? "super_admin" : u.accountRole || "owner";
-        return {
-          id: u.id,
-          email: u.email,
-          fullName: u.fullName || "",
-          phone: u.phone || "",
-          phoneCountryCode: u.phoneCountryCode || "+51",
-          isActive: u.isActive,
-          role: rawRole,
-          accountRole,
-          mfaEnabled: Boolean(u.mfaEnabled ?? memPatch?.mfaEnabled ?? false),
-          mfaSecretEncrypted: u.mfaSecretEncrypted ?? memPatch?.mfaSecretEncrypted ?? null,
-          mfaVerifiedAt: u.mfaVerifiedAt ?? memPatch?.mfaVerifiedAt ?? null,
-          emailVerifiedAt: u.emailVerifiedAt ?? memPatch?.emailVerifiedAt ?? null
-        };
-      }
-    } catch {
-    }
-  }
-  const mem = memUsers.get(userId);
-  if (mem && mem.id && mem.email) {
-    return {
-      id: mem.id,
-      email: mem.email,
-      fullName: mem.fullName || "",
-      phone: mem.phone || "",
-      phoneCountryCode: mem.phoneCountryCode || "+51",
-      isActive: mem.isActive !== false,
-      role: mem.role || "user",
-      accountRole: mem.accountRole || "owner",
-      mfaEnabled: Boolean(mem.mfaEnabled),
-      mfaSecretEncrypted: mem.mfaSecretEncrypted || null,
-      mfaVerifiedAt: mem.mfaVerifiedAt || null,
-      emailVerifiedAt: mem.emailVerifiedAt || null
-    };
-  }
-  return null;
-}
-async function updateUserMfaInRepo(prisma2, userId, patch) {
-  const prev = memUsers.get(userId) || { id: userId };
-  memUsers.set(userId, { ...prev, ...patch });
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.user.update({
-        where: { id: userId },
-        data: {
-          ...patch.mfaEnabled !== void 0 ? { mfaEnabled: patch.mfaEnabled } : {},
-          ...patch.mfaSecretEncrypted !== void 0 ? { mfaSecretEncrypted: patch.mfaSecretEncrypted } : {},
-          ...patch.mfaVerifiedAt !== void 0 ? { mfaVerifiedAt: patch.mfaVerifiedAt } : {},
-          ...patch.accountRole !== void 0 ? { accountRole: patch.accountRole } : {}
-        }
-      });
-    } catch {
-    }
-  }
-}
-async function insertOAuthAuditLogInRepo(prisma2, input) {
-  memAuditLogs.unshift({
-    ...input,
-    createdAt: (/* @__PURE__ */ new Date()).toISOString()
-  });
-  if (memAuditLogs.length > 500) memAuditLogs.length = 500;
-  if (hasDb(prisma2)) {
-    try {
-      await prisma2.oAuthAuditLog.create({
-        data: {
-          actorUserId: input.actorUserId || null,
-          clientId: input.clientId || null,
-          action: input.action,
-          targetType: input.targetType || null,
-          targetId: input.targetId || null,
-          ip: input.ip || null,
-          userAgent: input.userAgent || null,
-          metadata: input.metadata || void 0
-        }
-      });
-    } catch {
-    }
-  }
-}
-
-// server/modules/oidc/oidcService.ts
-var IDP_SESSION_COOKIE = "lidini_idp_session";
-var APP_SESSION_COOKIE = "lidini_app_session";
-var ADMIN_SESSION_COOKIE = "lidini_admin_session";
-var OIDC_TX_COOKIE = "lidini_oidc_tx";
-var ADMIN_OIDC_TX_COOKIE = "lidini_admin_oidc_tx";
-var AUTH_CODE_TTL_MS = 6e4;
-var ACCESS_TOKEN_TTL_SECONDS = 3600;
-var ID_TOKEN_TTL_SECONDS = 3600;
-var REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3600;
-var IDP_SESSION_TTL_MS = 7 * 24 * 3600 * 1e3;
-var ADMIN_REAUTH_MAX_AGE_SECONDS = 15 * 60;
-var OIDC_SUPPORTED_SCOPES = [
-  "openid",
-  "profile",
-  "email",
-  "offline_access",
-  "store:read",
-  "store:write",
-  "mcp:read",
-  "mcp:write",
-  "admin:super"
-];
-function getOidcIssuer() {
-  const configured = String(process.env.OAUTH_ISSUER || "").trim().replace(/\/+$/, "");
-  return configured || "https://lidini.com";
-}
-function getRequestOrigin(req) {
-  const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-  const proto = rawProto === "https" || req.secure ? "https" : "http";
-  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
-  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
-    const isLocal = /localhost|127\.0\.0\.1/i.test(rawHost);
-    return `${isLocal ? proto : rawProto || "https"}://${rawHost}`;
-  }
-  return getOidcIssuer();
-}
-function resolvePlatformUrlsForRequest(req) {
-  const reqOrigin = getRequestOrigin(req);
-  const urls = getEnvUrls(reqOrigin);
-  return {
-    ...urls,
-    issuer: getOidcIssuer()
-  };
-}
-function isHttpsRequest(req) {
-  const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-  if (rawProto === "https" || req.secure) return true;
-  if (rawProto === "http") return false;
-  const hostCtx = parseHostGroupFromReq(req);
-  if (hostCtx.isLocalhost) return false;
-  return process.env.NODE_ENV === "production";
-}
-function resolveHostOnlySameSite(req) {
-  const isHttps = isHttpsRequest(req);
-  const hostCtx = parseHostGroupFromReq(req);
-  return isHttps && hostCtx.isPreview ? "none" : "lax";
-}
-function setHostOnlyCookie(req, res, name, value, maxAgeMs) {
-  res.cookie(name, value, {
-    httpOnly: true,
-    secure: isHttpsRequest(req),
-    sameSite: resolveHostOnlySameSite(req),
-    path: "/",
-    maxAge: maxAgeMs
-  });
-}
-function clearHostOnlyCookie(req, res, name) {
-  res.clearCookie(name, {
-    httpOnly: true,
-    secure: isHttpsRequest(req),
-    sameSite: resolveHostOnlySameSite(req),
-    path: "/"
-  });
-}
-function getRequestClientIp(req) {
-  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return forwarded || req.socket?.remoteAddress || "unknown";
-}
-function getDiscoveryMetadata(req) {
-  const urls = resolvePlatformUrlsForRequest(req);
-  return {
-    issuer: urls.issuer,
-    authorization_endpoint: `${urls.accountsUrl}/authorize`,
-    token_endpoint: `${urls.apiUrl}/oauth/token`,
-    userinfo_endpoint: `${urls.apiUrl}/oauth/userinfo`,
-    jwks_uri: `${urls.apiUrl}/oauth/jwks`,
-    registration_endpoint: `${urls.apiUrl}/oauth/register`,
-    revocation_endpoint: `${urls.apiUrl}/oauth/revoke`,
-    end_session_endpoint: `${urls.accountsUrl}/oauth/end_session`,
-    scopes_supported: [...OIDC_SUPPORTED_SCOPES],
-    response_types_supported: ["code"],
-    response_modes_supported: ["query"],
-    grant_types_supported: ["authorization_code", "refresh_token"],
-    subject_types_supported: ["public"],
-    id_token_signing_alg_values_supported: ["RS256"],
-    token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
-    code_challenge_methods_supported: ["S256"],
-    claims_supported: [
-      "sub",
-      "iss",
-      "aud",
-      "exp",
-      "iat",
-      "auth_time",
-      "nonce",
-      "acr",
-      "amr",
-      "email",
-      "email_verified",
-      "name",
-      "role",
-      "mfa_enabled"
-    ],
-    acr_values_supported: ["urn:lidini:pwd", "urn:lidini:mfa"]
-  };
-}
-function getProtectedResourceMetadata(req) {
-  const urls = resolvePlatformUrlsForRequest(req);
-  return {
-    resource: `${urls.apiUrl}/mcp`,
-    authorization_servers: [urls.issuer],
-    scopes_supported: ["mcp:read", "mcp:write"],
-    bearer_methods_supported: ["header"],
-    resource_name: "Lidini MCP Server",
-    resource_documentation: `${urls.apiUrl}/mcp`
-  };
-}
-function validateRedirectToWhitelist(rawRedirectTo, req) {
-  const clean = String(rawRedirectTo || "").trim();
-  if (!clean) return null;
-  if (clean.startsWith("/") && !clean.startsWith("//")) {
-    try {
-      const u = new URL(clean, "https://lidini.local");
-      if (u.origin === "https://lidini.local") {
-        return `${u.pathname}${u.search}${u.hash}`;
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  }
-  try {
-    const parsed = new URL(clean);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    const urls = resolvePlatformUrlsForRequest(req);
-    const allowedOrigins = new Set(
-      [urls.accountsUrl, urls.appUrl, urls.adminUrl, getRequestOrigin(req)].map((u) => {
-        try {
-          return new URL(u).origin.toLowerCase();
-        } catch {
-          return "";
-        }
-      }).filter(Boolean)
-    );
-    if (allowedOrigins.has(parsed.origin.toLowerCase())) {
-      return parsed.toString();
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-function validateExactClientRedirectUri(client, redirectUri, req) {
-  const clean = String(redirectUri || "").trim();
-  if (!clean) return false;
-  if (client.redirectUris.includes(clean)) return true;
-  if (client.firstParty) {
-    const expectedPath = client.clientId === "lidini-admin" ? "/api/admin/oidc/callback" : "/api/auth/oidc/callback";
-    if (req) {
-      const origin = getRequestOrigin(req).replace(/\/+$/, "");
-      const urls = resolvePlatformUrlsForRequest(req);
-      const expectedOrigin = client.clientId === "lidini-admin" ? urls.adminUrl.replace(/\/+$/, "") : urls.appUrl.replace(/\/+$/, "");
-      if (clean === `${origin}${expectedPath}` || clean === `${expectedOrigin}${expectedPath}`) {
-        return true;
-      }
-    }
-    try {
-      const parsed = new URL(clean);
-      if (parsed.pathname !== expectedPath || parsed.search || parsed.hash) {
-        return false;
-      }
-      const host = parsed.hostname.toLowerCase();
-      const isLocal = host === "localhost" || host === "127.0.0.1";
-      if (parsed.protocol === "http:" && isLocal) {
-        return true;
-      }
-      if (parsed.protocol === "https:") {
-        if (isLocal || host === "lidini.com" || host.endsWith(".lidini.com") || host.endsWith(".run.app") || host.endsWith(".aistudio.dev") || host.endsWith(".web.app") || host.endsWith(".firebaseapp.com")) {
-          return true;
-        }
-      }
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-function normalizeRequestedScopes(rawScope, client) {
-  const requested = String(rawScope || "openid profile email").split(/\s+/).map((s) => s.trim()).filter(Boolean);
-  const allowedSet = new Set(client.allowedScopes);
-  const filtered = requested.filter((s) => allowedSet.has(s));
-  if (filtered.length === 0) {
-    return client.allowedScopes.includes("openid") ? ["openid", "profile", "email"] : [...client.allowedScopes];
-  }
-  return Array.from(new Set(filtered));
-}
-function isScopeRequiringStore(scopes) {
-  return scopes.some((s) => s === "mcp:read" || s === "mcp:write" || s.startsWith("store:"));
-}
-async function getJwksDocument(prisma2) {
-  const keys = await getOrCreateSigningKeysInRepo(prisma2);
-  return {
-    keys: keys.map((k) => k.publicJwk)
-  };
-}
-async function issueOidcIdTokenAndAccessToken(params) {
-  const { prisma: prisma2, user, client, scope, storeId, resource, nonce, acr, amr, authTime } = params;
-  await ensureFirstPartyClientsInRepo(prisma2);
-  const keys = await getOrCreateSigningKeysInRepo(prisma2);
-  const signingKey = keys[0];
-  const issuer = getOidcIssuer();
-  const nowSec = Math.floor(Date.now() / 1e3);
-  const authTimeSec = Math.floor(authTime.getTime() / 1e3);
-  const familyId = params.familyId || `fam_${crypto11.randomBytes(12).toString("hex")}`;
-  const jti = `jti_${crypto11.randomBytes(12).toString("hex")}`;
-  const accessToken = signRs256Jwt(
-    {
-      iss: issuer,
-      sub: user.id,
-      aud: resource || client.clientId,
-      client_id: client.clientId,
-      scope,
-      role: user.accountRole,
-      sid: storeId || void 0,
-      amr,
-      acr: acr || (amr.includes("otp") ? "urn:lidini:mfa" : "urn:lidini:pwd"),
-      auth_time: authTimeSec,
-      jti,
-      iat: nowSec,
-      exp: nowSec + ACCESS_TOKEN_TTL_SECONDS
-    },
-    signingKey.kid,
-    signingKey.privatePem
-  );
-  await persistOAuthTokenInRepo(prisma2, {
-    rawToken: accessToken,
-    tokenType: "access",
-    familyId,
-    clientId: client.clientId,
-    userId: user.id,
-    storeId: storeId || null,
-    scope,
-    resource: resource || null,
-    expiresAt: new Date((nowSec + ACCESS_TOKEN_TTL_SECONDS) * 1e3)
-  });
-  const scopes = scope.split(/\s+/).filter(Boolean);
-  let idToken;
-  if (scopes.includes("openid")) {
-    idToken = signRs256Jwt(
-      {
-        iss: issuer,
-        sub: user.id,
-        aud: client.clientId,
-        exp: nowSec + ID_TOKEN_TTL_SECONDS,
-        iat: nowSec,
-        auth_time: authTimeSec,
-        ...nonce ? { nonce } : {},
-        acr: acr || (amr.includes("otp") ? "urn:lidini:mfa" : "urn:lidini:pwd"),
-        amr,
-        role: user.accountRole,
-        mfa_enabled: user.mfaEnabled,
-        email: user.email,
-        email_verified: Boolean(user.emailVerifiedAt),
-        name: user.fullName || user.email
-      },
-      signingKey.kid,
-      signingKey.privatePem
-    );
-  }
-  let refreshToken;
-  if (scopes.includes("offline_access") || scopes.includes("mcp:read") || scopes.includes("mcp:write")) {
-    refreshToken = generateRandomToken("ldn_rt_", 36);
-    await persistOAuthTokenInRepo(prisma2, {
-      rawToken: refreshToken,
-      tokenType: "refresh",
-      familyId,
-      clientId: client.clientId,
-      userId: user.id,
-      storeId: storeId || null,
-      scope,
-      resource: resource || null,
-      rotatedFromId: params.rotatedFromId || null,
-      expiresAt: new Date((nowSec + REFRESH_TOKEN_TTL_SECONDS) * 1e3)
-    });
-  }
-  return {
-    access_token: accessToken,
-    token_type: "Bearer",
-    expires_in: ACCESS_TOKEN_TTL_SECONDS,
-    ...refreshToken ? { refresh_token: refreshToken } : {},
-    ...idToken ? { id_token: idToken } : {},
-    scope
-  };
-}
-async function verifyOidcBearerToken(prisma2, rawToken) {
-  const keys = await getOrCreateSigningKeysInRepo(prisma2);
-  const byKid = new Map(keys.map((k) => [k.kid, k.publicJwk]));
-  const claims = verifyRs256Jwt(
-    rawToken,
-    byKid
-  );
-  if (!claims || claims.iss !== getOidcIssuer()) {
-    return { ok: false, error: "Token OAuth inv\xE1lido o expirado." };
-  }
-  const stored = await findOAuthTokenByRawInRepo(prisma2, rawToken);
-  if (stored && (stored.revokedAt || stored.expiresAt <= /* @__PURE__ */ new Date())) {
-    return { ok: false, error: "El token OAuth fue revocado o expir\xF3." };
-  }
-  return { ok: true, claims };
-}
-function authenticateOAuthClient(client, providedSecret) {
-  if (!client.clientSecretHash) {
-    return true;
-  }
-  return verifyClientSecretHash(String(providedSecret || ""), client.clientSecretHash);
-}
-async function createAuthorizeCodeForSession(params) {
-  const rawCode = generateRandomToken("ldn_ac_", 32);
-  const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MS);
-  await createAuthorizationCodeInRepo(params.prisma, {
-    rawCode,
-    clientId: params.client.clientId,
-    userId: params.user.id,
-    storeId: params.storeId || null,
-    redirectUri: params.redirectUri,
-    codeChallenge: params.codeChallenge,
-    codeChallengeMethod: "S256",
-    state: params.state || null,
-    nonce: params.nonce || null,
-    scope: params.scope,
-    resource: params.resource || null,
-    acr: params.acrValues || (params.idpSession.amr.includes("otp") ? "urn:lidini:mfa" : "urn:lidini:pwd"),
-    amr: params.idpSession.amr,
-    authTime: params.idpSession.authTime,
-    expiresAt
-  });
-  const target = new URL(params.redirectUri);
-  target.searchParams.set("code", rawCode);
-  if (params.state) {
-    target.searchParams.set("state", params.state);
-  }
-  return { code: rawCode, redirectTo: target.toString() };
-}
-async function exchangeCodeGrant(params) {
-  const { prisma: prisma2, req, client, code, redirectUri, codeVerifier, resource } = params;
-  const authCode = await consumeAuthorizationCodeInRepo(prisma2, code);
-  if (!authCode) {
-    return { ok: false, error: "invalid_grant", description: "C\xF3digo expirado, inv\xE1lido o ya utilizado." };
-  }
-  if (authCode.clientId !== client.clientId) {
-    return { ok: false, error: "invalid_grant", description: "El c\xF3digo no pertenece a este client_id." };
-  }
-  if (authCode.redirectUri !== redirectUri) {
-    return { ok: false, error: "invalid_grant", description: "redirect_uri no coincide exactamente." };
-  }
-  if (!verifyPkceS256(codeVerifier, authCode.codeChallenge)) {
-    return { ok: false, error: "invalid_grant", description: "code_verifier PKCE S256 inv\xE1lido." };
-  }
-  const user = await findUserIdentityByIdInRepo(prisma2, authCode.userId);
-  if (!user || !user.isActive) {
-    return { ok: false, error: "invalid_grant", description: "Usuario inactivo o no encontrado." };
-  }
-  const tokens = await issueOidcIdTokenAndAccessToken({
-    prisma: prisma2,
-    user,
-    client,
-    scope: authCode.scope,
-    storeId: authCode.storeId,
-    resource: resource || authCode.resource,
-    nonce: authCode.nonce,
-    acr: authCode.acr,
-    amr: authCode.amr,
-    authTime: authCode.authTime
-  });
-  await insertOAuthAuditLogInRepo(prisma2, {
-    actorUserId: user.id,
-    clientId: client.clientId,
-    action: "TOKEN_ISSUED",
-    targetType: "oauth_client",
-    targetId: client.clientId,
-    ip: getRequestClientIp(req),
-    userAgent: req.headers["user-agent"] || null,
-    metadata: { grantType: "authorization_code", scope: authCode.scope, amr: authCode.amr }
-  });
-  return { ok: true, tokens };
-}
-async function exchangeRefreshGrant(params) {
-  const { prisma: prisma2, req, client, refreshToken, resource } = params;
-  const stored = await findOAuthTokenByRawInRepo(prisma2, refreshToken);
-  if (!stored || stored.tokenType !== "refresh") {
-    return { ok: false, error: "invalid_grant", description: "refresh_token inv\xE1lido." };
-  }
-  if (stored.clientId !== client.clientId) {
-    return { ok: false, error: "invalid_grant", description: "refresh_token no pertenece al cliente." };
-  }
-  if (stored.revokedAt) {
-    await revokeTokenFamilyInRepo(prisma2, stored.familyId);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: stored.userId,
-      clientId: client.clientId,
-      action: "REFRESH_TOKEN_REUSE_DETECTED",
-      targetType: "token_family",
-      targetId: stored.familyId,
-      ip: getRequestClientIp(req),
-      userAgent: req.headers["user-agent"] || null
-    });
-    return { ok: false, error: "invalid_grant", description: "refresh_token reutilizado o revocado." };
-  }
-  if (stored.expiresAt <= /* @__PURE__ */ new Date()) {
-    return { ok: false, error: "invalid_grant", description: "refresh_token expirado." };
-  }
-  await revokeSingleOAuthTokenInRepo(prisma2, refreshToken);
-  const user = await findUserIdentityByIdInRepo(prisma2, stored.userId);
-  if (!user || !user.isActive) {
-    return { ok: false, error: "invalid_grant", description: "Usuario inactivo o no encontrado." };
-  }
-  const tokens = await issueOidcIdTokenAndAccessToken({
-    prisma: prisma2,
-    user,
-    client,
-    scope: stored.scope,
-    storeId: stored.storeId,
-    resource: resource || stored.resource,
-    amr: user.mfaEnabled ? ["pwd", "otp"] : ["pwd"],
-    authTime: /* @__PURE__ */ new Date(),
-    familyId: stored.familyId,
-    rotatedFromId: stored.id
-  });
-  await insertOAuthAuditLogInRepo(prisma2, {
-    actorUserId: user.id,
-    clientId: client.clientId,
-    action: "TOKEN_REFRESHED",
-    targetType: "token_family",
-    targetId: stored.familyId,
-    ip: getRequestClientIp(req),
-    userAgent: req.headers["user-agent"] || null
-  });
-  return { ok: true, tokens };
-}
-async function generateMfaEnrollmentBundle(prisma2, user) {
-  const secret = generateTotpSecret();
-  const otpauthUri = buildTotpOtpAuthUri({
-    email: user.email,
-    secret,
-    issuerLabel: "Lidini"
-  });
-  const qrDataUrl = await QRCode.toDataURL(otpauthUri, { width: 220, margin: 2 });
-  await updateUserMfaInRepo(prisma2, user.id, {
-    mfaSecretEncrypted: encryptOidcSecret(secret),
-    mfaEnabled: user.mfaEnabled
-  });
-  return { secret, otpauthUri, qrDataUrl };
-}
-async function verifyAndActivateUserTotp(params) {
-  if (!params.user.mfaSecretEncrypted) {
-    return { ok: false, error: "Primero genera un c\xF3digo QR en configuraci\xF3n de seguridad." };
-  }
-  let plainSecret = "";
-  try {
-    plainSecret = decryptOidcSecret(params.user.mfaSecretEncrypted);
-  } catch {
-    return { ok: false, error: "No se pudo validar tu configuraci\xF3n de seguridad." };
-  }
-  if (!verifyTotpCode(plainSecret, params.code)) {
-    await insertOAuthAuditLogInRepo(params.prisma, {
-      actorUserId: params.user.id,
-      action: "MFA_VERIFICATION_FAILED",
-      ip: getRequestClientIp(params.req),
-      userAgent: params.req.headers["user-agent"] || null
-    });
-    return { ok: false, error: "El c\xF3digo de 6 d\xEDgitos no es v\xE1lido o expir\xF3." };
-  }
-  const now = /* @__PURE__ */ new Date();
-  await updateUserMfaInRepo(params.prisma, params.user.id, {
-    mfaEnabled: true,
-    mfaVerifiedAt: now
-  });
-  if (params.idpSessionToken) {
-    await upgradeIdpSessionMfaInRepo(params.prisma, params.idpSessionToken);
-  }
-  await insertOAuthAuditLogInRepo(params.prisma, {
-    actorUserId: params.user.id,
-    action: "MFA_VERIFIED",
-    ip: getRequestClientIp(params.req),
-    userAgent: params.req.headers["user-agent"] || null
-  });
-  return { ok: true };
-}
-function buildLocalOidcSessionCookieValue(hostGroup, payload) {
-  const purpose = hostGroup === "admin" ? "lidini_admin_session_v1" : "lidini_app_session_v1";
-  return sealSignedEnvelope(purpose, payload);
-}
-function readLocalOidcSessionFromReq(req, hostGroup) {
-  const cookieName = hostGroup === "admin" ? ADMIN_SESSION_COOKIE : APP_SESSION_COOKIE;
-  const purpose = hostGroup === "admin" ? "lidini_admin_session_v1" : "lidini_app_session_v1";
-  const raw = req.cookies?.[cookieName];
-  const parsed = openSignedEnvelope(purpose, raw);
-  if (!parsed) return null;
-  const nowSec = Math.floor(Date.now() / 1e3);
-  if (typeof parsed.exp !== "number" || parsed.exp <= nowSec) return null;
-  return parsed;
-}
-function isAdminSessionReauthFresh(session) {
-  if (!session) return false;
-  if (session.role !== "super_admin") return false;
-  if (!session.mfaVerified || !Array.isArray(session.amr) || !session.amr.includes("otp")) {
-    return false;
-  }
-  const nowSec = Math.floor(Date.now() / 1e3);
-  return nowSec - session.authTime <= ADMIN_REAUTH_MAX_AGE_SECONDS;
-}
-function sealOidcTxCookie(payload) {
-  return sealSignedEnvelope("lidini_oidc_tx_v1", payload);
-}
-function openOidcTxCookie(req, cookieName = OIDC_TX_COOKIE) {
-  const raw = req.cookies?.[cookieName];
-  const parsed = openSignedEnvelope(
-    "lidini_oidc_tx_v1",
-    raw
-  );
-  if (!parsed) return null;
-  if (typeof parsed.exp !== "number" || parsed.exp <= Math.floor(Date.now() / 1e3)) {
-    return null;
-  }
-  return parsed;
-}
-function resolveIdpSessionTokenFromReq(req) {
-  return String(req.cookies?.[IDP_SESSION_COOKIE] || "").trim();
-}
-async function getActiveIdpContext(prisma2, req) {
-  const token = resolveIdpSessionTokenFromReq(req);
-  if (!token) return null;
-  const session = await findValidIdpSessionInRepo(prisma2, token);
-  if (!session) return null;
-  const user = await findUserIdentityByIdInRepo(prisma2, session.userId);
-  if (!user || !user.isActive) return null;
-  return { token, session, user };
-}
-function parseHostGroupFromReq(req) {
-  const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
-  return parseHostHeader(rawHost);
-}
-
 // server/modules/auth/authService.ts
 var cachedJwks = null;
 var jwksFetchedAt = 0;
@@ -27780,73 +26121,11 @@ function createExpressSupabaseClient(req, res, options) {
   });
 }
 async function extractVerifiedUser(req, res) {
-  const hostCtx = parseHostGroupFromReq(req);
-  if (hostCtx.group === "admin") {
-    const adminOidc = readLocalOidcSessionFromReq(req, "admin");
-    if (!adminOidc) return null;
-    req.oidcSession = adminOidc;
-    req.oidcGroup = "admin";
-    return {
-      id: adminOidc.sub,
-      email: adminOidc.email,
-      user_metadata: { full_name: adminOidc.name },
-      app_metadata: { role: adminOidc.role }
-    };
-  }
-  if (hostCtx.group === "app") {
-    const appOidc = readLocalOidcSessionFromReq(req, "app");
-    if (appOidc) {
-      req.oidcSession = appOidc;
-      req.oidcGroup = "app";
-      return {
-        id: appOidc.sub,
-        email: appOidc.email,
-        user_metadata: { full_name: appOidc.name },
-        app_metadata: { role: appOidc.role }
-      };
-    }
-    return null;
-  }
-  if (hostCtx.group === "preview") {
-    const previewAdmin = readLocalOidcSessionFromReq(req, "admin");
-    const previewApp = readLocalOidcSessionFromReq(req, "app");
-    const isExplicitAdminPath = req.path.startsWith("/admin") || req.path.startsWith("/api/admin");
-    const isExplicitAppPath = req.path.startsWith("/auth") || req.path.startsWith("/api/auth");
-    const isAdminReferer = String(req.headers.referer || "").includes("/admin");
-    const useAdminSession = isExplicitAdminPath || !isExplicitAppPath && isAdminReferer && Boolean(previewAdmin);
-    const chosen = useAdminSession ? previewAdmin : previewApp;
-    if (chosen) {
-      req.oidcSession = chosen;
-      req.oidcGroup = useAdminSession ? "admin" : "app";
-      return {
-        id: chosen.sub,
-        email: chosen.email,
-        user_metadata: { full_name: chosen.name },
-        app_metadata: { role: chosen.role }
-      };
-    }
-  }
   const hasAuthCookie = Object.keys(req.cookies || {}).some(
     (k) => k.startsWith("sb-") || k.includes("auth-token") || k.includes("supabase")
   );
   const authHeader = req.headers.authorization;
-  const rawBearer = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
-  let bearerToken = rawBearer;
-  if (bearerToken && (bearerToken.startsWith("pk_live_") || bearerToken.startsWith("sk_live_") || bearerToken.startsWith("ldn_live_"))) {
-    bearerToken = "";
-  } else if (bearerToken && bearerToken.split(".").length === 3) {
-    try {
-      const payloadJson = Buffer.from(
-        bearerToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
-        "base64"
-      ).toString("utf8");
-      const parsedPayload = JSON.parse(payloadJson);
-      if (parsedPayload?.aud === "lidini-storefront-customer") {
-        bearerToken = "";
-      }
-    } catch {
-    }
-  }
+  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
   if (!hasAuthCookie && !bearerToken) {
     return null;
   }
@@ -27905,7 +26184,7 @@ function createApiAuthContextMiddleware() {
       "Cache-Control",
       isCacheablePublicGet ? "public, max-age=15, stale-while-revalidate=30" : "no-store"
     );
-    if (p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/" || p.startsWith("/storefront/") || p === "/mcp" || p.startsWith("/mcp/")) {
+    if (p === "/auth/login" || p === "/auth/register" || p === "/auth/register-user" || p === "/auth/logout" || p === "/auth/google/start" || p === "/auth/google/callback" || p === "/auth/google/callback/" || p === "/auth/oauth/callback" || p === "/auth/oauth/callback/" || p === "/r2/status" || p === "/orders" || p === "/saas/config" || p === "/plans" || p === "/rubros" || p.startsWith("/store/") || p.startsWith("/orders/track") || p.startsWith("/chatbot/webhook") || p === "/webhooks/mercadopago" || p === "/payments/mercadopago/oauth/callback" || p === "/payments/mercadopago/oauth/callback/") {
       return next();
     }
     try {
@@ -27920,21 +26199,9 @@ function createApiAuthContextMiddleware() {
   };
 }
 async function getVerifiedAdminUser(prisma2, req, res) {
-  const hostCtx = parseHostGroupFromReq(req);
   const user = req._authChecked ? req.authUser : await extractVerifiedUser(req, res);
   if (!user) {
     return { authorized: false, error: "No autenticado o sesi\xF3n expirada", status: 401 };
-  }
-  const oidcSession = req.oidcSession;
-  if (hostCtx.group === "admin" || req.oidcGroup === "admin") {
-    if (!oidcSession || !isAdminSessionReauthFresh(oidcSession)) {
-      return {
-        authorized: false,
-        reauthRequired: true,
-        error: "Se requiere verificaci\xF3n MFA y reautenticaci\xF3n reciente.",
-        status: 401
-      };
-    }
   }
   const cleanEmail = (user.email || "").toLowerCase().trim();
   const cachedDbUser = getCachedDbUser(user.id);
@@ -27948,19 +26215,9 @@ async function getVerifiedAdminUser(prisma2, req, res) {
   if (dbUser.role !== "admin" && dbUser.role !== "superadmin") {
     return {
       authorized: false,
-      error: "Acceso denegado: Se requieren permisos de super_admin",
+      error: "Acceso denegado: Se requieren permisos de administrador",
       status: 403
     };
-  }
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    void insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: dbUser.id,
-      action: `ADMIN_${req.method}_${req.path}`,
-      targetType: "admin_route",
-      targetId: req.path,
-      ip: String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || ""),
-      userAgent: req.headers["user-agent"] || null
-    });
   }
   return { authorized: true, user: dbUser };
 }
@@ -28235,7 +26492,7 @@ async function completePendingStoreForUser(prisma2, auth, storeInput) {
     }
     const bonusAmount = isAdditional ? 0 : saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15;
     const resolvedFreePlanId = freePlanId || "plan_gratuito";
-    const newStoreId = existingUserStore ? crypto12.randomUUID() : auth.user.id;
+    const newStoreId = existingUserStore ? crypto10.randomUUID() : auth.user.id;
     const personalization = deriveStorePersonalization(cleanCategory, onboardingProfile);
     try {
       const newStore = await createStoreAtomicOnRegister(prisma2, {
@@ -28328,6 +26585,454 @@ async function completePendingStoreForUser(prisma2, auth, storeInput) {
   return {
     status: 404,
     body: { success: false, error: "Tienda no encontrada para este usuario." }
+  };
+}
+async function registerUserAndStore(params) {
+  const { prisma: prisma2, req, res, body } = params;
+  const {
+    businessName,
+    username,
+    category,
+    whatsappNumber,
+    personalPhone,
+    country,
+    email,
+    password
+  } = body || {};
+  if (!businessName || !username || !category || !whatsappNumber || !email || !password) {
+    return {
+      status: 400,
+      body: { success: false, error: "Por favor completa todos los campos requeridos." }
+    };
+  }
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanPassword = String(password).trim();
+  const usernameCheck = validarNombre(String(username));
+  const cleanUsername = usernameCheck.normalized;
+  const cleanBusinessName = String(businessName).trim();
+  const cleanCategory = String(category).trim();
+  const cleanWhatsapp = String(whatsappNumber).trim();
+  const cleanPhone = String(personalPhone || whatsappNumber).trim();
+  const cleanCountry = String(country || "Per\xFA").trim();
+  if (!usernameCheck.valid) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: usernameCheck.error || "El nombre de usuario/enlace no es v\xE1lido."
+      }
+    };
+  }
+  if (cleanPassword.length < 8) {
+    return {
+      status: 400,
+      body: { success: false, error: "La contrase\xF1a debe tener al menos 8 caracteres." }
+    };
+  }
+  const { existingStore, existingStoreForEmail, userAlreadyExists, saasWelcomeBonus, freePlanId } = await checkRegisterPreconditions(prisma2, cleanUsername, cleanEmail);
+  const regStartedAt = Date.now();
+  const supabaseClient = createExpressSupabaseClient(req, res, {
+    ignoreRequestCookies: true,
+    skipCodeVerifierCookies: true
+  });
+  const formatStoreResponse = (s) => ({
+    id: s.id,
+    businessName: s.businessName,
+    username: s.username,
+    description: s.description || "",
+    category: s.category || "",
+    whatsappNumber: s.whatsappNumber || "",
+    personalPhone: s.personalPhone || "",
+    country: s.country || "Per\xFA",
+    email: s.email || cleanEmail,
+    balance: Number(s.balance) || 0,
+    primaryColor: s.primaryColor || "#1e5144",
+    highlightMessage: s.highlightMessage || "\xA1Bienvenido a nuestra tienda online!"
+  });
+  const recoverExistingUserSessionAndStore = async () => {
+    let signInData = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword }).catch(() => ({ data: null, error: null }));
+      if (data?.user && data?.session) {
+        signInData = data;
+        break;
+      }
+      const msg = (error?.message || "").toLowerCase();
+      if (attempt < 2 && (msg.includes("email not confirmed") || msg.includes("email_not_confirmed") || msg.includes("invalid login"))) {
+        await new Promise((r) => setTimeout(r, 900));
+        continue;
+      }
+      break;
+    }
+    if (!signInData?.user || !signInData?.session) return null;
+    let matchedStore = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      matchedStore = await findRecoveryStoreForUser(prisma2, signInData.user.id, cleanEmail);
+      if (matchedStore) break;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 850));
+    }
+    return { signInData, matchedStore };
+  };
+  const recentlyCreatedMatchingStore = existingStoreForEmail && existingStoreForEmail.username === cleanUsername && existingStoreForEmail.createdAt && Date.now() - new Date(existingStoreForEmail.createdAt).getTime() < 5 * 60 * 1e3 ? existingStoreForEmail : null;
+  if (recentlyCreatedMatchingStore) {
+    let { data: retrySignIn, error: retrySignInErr } = await supabaseClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password: cleanPassword
+    });
+    if (retrySignInErr && (retrySignInErr.message || "").toLowerCase().includes("email not confirmed")) {
+      await confirmAuthUserEmailByEmail(prisma2, cleanEmail);
+      const retried = await supabaseClient.auth.signInWithPassword({
+        email: cleanEmail,
+        password: cleanPassword
+      });
+      retrySignIn = retried.data;
+      retrySignInErr = retried.error;
+    }
+    if (!retrySignInErr && retrySignIn?.session) {
+      console.log(
+        "[auth/register] Idempotent recovery -> /welcome:",
+        cleanEmail,
+        recentlyCreatedMatchingStore.username,
+        `${Date.now() - regStartedAt}ms`
+      );
+      return {
+        status: 200,
+        body: {
+          success: true,
+          store: formatStoreResponse(recentlyCreatedMatchingStore),
+          slug: recentlyCreatedMatchingStore.username,
+          session: retrySignIn.session
+        }
+      };
+    }
+  }
+  if (existingStore) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: `El nombre de usuario/enlace "${cleanUsername}" ya se encuentra registrado por otra tienda. Elige otro por favor.`
+      }
+    };
+  }
+  if (existingStoreForEmail) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Este correo electr\xF3nico ya tiene una tienda registrada. Por favor inicia sesi\xF3n con tu contrase\xF1a."
+      }
+    };
+  }
+  let userId;
+  let authSession = null;
+  if (userAlreadyExists) {
+    const { data: signInData, error: signInErr } = await supabaseClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password: cleanPassword
+    });
+    if (signInErr || !signInData?.user) {
+      const errLower = (signInErr?.message || "").toLowerCase();
+      if (errLower.includes("email not confirmed") || errLower.includes("email_not_confirmed")) {
+        return {
+          status: 400,
+          body: {
+            success: false,
+            error: "Este correo ya tiene una cuenta pendiente de confirmaci\xF3n. Revisa tu bandeja o intenta iniciar sesi\xF3n."
+          }
+        };
+      }
+      return {
+        status: 400,
+        body: {
+          success: false,
+          error: "Este correo ya tiene una cuenta creada. Ingresa tu contrase\xF1a correcta para crear y activar tu tienda."
+        }
+      };
+    }
+    userId = signInData.user.id;
+    authSession = signInData.session;
+  } else {
+    const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+      email: cleanEmail,
+      password: cleanPassword,
+      options: {
+        data: {
+          pending_store: {
+            username: cleanUsername,
+            businessName: cleanBusinessName,
+            category: cleanCategory,
+            country: cleanCountry,
+            whatsapp: cleanWhatsapp,
+            phone: cleanPhone
+          }
+        }
+      }
+    });
+    if (authError) {
+      const errLower = (authError.message || "").toLowerCase();
+      if (errLower.includes("database error saving new user") || errLower.includes("already") || errLower.includes("duplicate")) {
+        await new Promise((r) => setTimeout(r, 800));
+        const recovered = await recoverExistingUserSessionAndStore();
+        if (recovered?.matchedStore) {
+          console.log(
+            "[auth/register] Recovered authError race -> /welcome:",
+            cleanEmail,
+            recovered.matchedStore.username
+          );
+          return {
+            status: 200,
+            body: {
+              success: true,
+              store: formatStoreResponse(recovered.matchedStore),
+              slug: recovered.matchedStore.username,
+              session: recovered.signInData.session
+            }
+          };
+        }
+        if (recovered?.signInData?.user) {
+          userId = recovered.signInData.user.id;
+          authSession = recovered.signInData.session;
+        } else {
+          return {
+            status: 400,
+            body: {
+              success: false,
+              error: authError.message || "Error al crear la cuenta en el servicio de autenticaci\xF3n."
+            }
+          };
+        }
+      } else {
+        return {
+          status: 400,
+          body: {
+            success: false,
+            error: authError.message || "Error al crear la cuenta en el servicio de autenticaci\xF3n."
+          }
+        };
+      }
+    } else if (!authData?.user) {
+      return {
+        status: 400,
+        body: {
+          success: false,
+          error: "No se pudo crear la cuenta de usuario."
+        }
+      };
+    } else if (!authData.user.identities || authData.user.identities.length === 0) {
+      const recovered = await recoverExistingUserSessionAndStore();
+      if (recovered?.matchedStore) {
+        console.log(
+          "[auth/register] Recovered concurrent signup -> /welcome:",
+          cleanEmail,
+          recovered.matchedStore.username
+        );
+        return {
+          status: 200,
+          body: {
+            success: true,
+            store: formatStoreResponse(recovered.matchedStore),
+            slug: recovered.matchedStore.username,
+            session: recovered.signInData.session
+          }
+        };
+      }
+      if (recovered?.signInData?.user && recovered?.signInData?.session) {
+        userId = recovered.signInData.user.id;
+        authSession = recovered.signInData.session;
+      } else {
+        console.warn("[auth/register] Email already registered (identities empty):", cleanEmail);
+        return {
+          status: 400,
+          body: {
+            success: false,
+            error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n con tu contrase\xF1a."
+          }
+        };
+      }
+    } else {
+      userId = authData.user.id;
+      authSession = authData.session ?? null;
+      if (!authSession) {
+        await confirmAuthUserEmailById(prisma2, userId);
+        const { data: signInData } = await supabaseClient.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPassword
+        }).catch(() => ({ data: null }));
+        if (signInData?.session) {
+          authSession = signInData.session;
+        }
+      }
+    }
+  }
+  const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15;
+  const resolvedFreePlanId = freePlanId || "plan_gratuito";
+  let newStore;
+  try {
+    newStore = await createStoreAtomicOnRegister(prisma2, {
+      userId,
+      cleanEmail,
+      cleanUsername,
+      cleanBusinessName,
+      cleanCategory,
+      cleanCountry,
+      cleanWhatsapp,
+      cleanPhone,
+      bonusAmount,
+      resolvedFreePlanId
+    });
+  } catch (txErr) {
+    if (txErr?.code === "P2002" || txErr?.meta?.code === "23505" || /unique constraint|duplicate key/i.test(String(txErr?.message || ""))) {
+      const concurrentStore = await findConcurrentStoreByUserId(prisma2, userId);
+      if (concurrentStore) {
+        primeUserCache({ id: userId, email: cleanEmail, role: "user", isActive: true });
+        console.log(
+          "[auth/register] Recovered store creation race -> /welcome:",
+          cleanEmail,
+          concurrentStore.username
+        );
+        return {
+          status: 200,
+          body: {
+            success: true,
+            store: formatStoreResponse(concurrentStore),
+            slug: concurrentStore.username,
+            session: authSession
+          }
+        };
+      }
+    }
+    throw txErr;
+  }
+  primeUserCache({ id: userId, email: cleanEmail, role: "user", isActive: true });
+  console.log(
+    "[auth/register] Success -> /welcome:",
+    cleanEmail,
+    newStore.username,
+    `${Date.now() - regStartedAt}ms`
+  );
+  return {
+    status: 200,
+    body: {
+      success: true,
+      store: formatStoreResponse(newStore),
+      slug: newStore.username,
+      session: authSession
+    }
+  };
+}
+async function registerUserAccount(params) {
+  const { prisma: prisma2, req, res, body } = params;
+  const cleanName = String(body.fullName || "").trim();
+  const cleanEmail = String(body.email || "").trim().toLowerCase();
+  const cleanPassword = String(body.password || "").trim();
+  const rawPhone = String(body.phone || "").trim();
+  const cleanCountryCode = String(body.countryCode || "+51").trim();
+  const fullPhone = rawPhone ? rawPhone.startsWith("+") ? rawPhone : `${cleanCountryCode} ${rawPhone}`.trim() : "";
+  if (cleanName.length < 2 || !cleanEmail || !cleanEmail.includes("@")) {
+    return {
+      status: 400,
+      body: { success: false, error: "Por favor completa tu nombre y un correo electr\xF3nico v\xE1lido." }
+    };
+  }
+  if (cleanPassword.length < 8) {
+    return {
+      status: 400,
+      body: { success: false, error: "La contrase\xF1a debe tener al menos 8 caracteres." }
+    };
+  }
+  const alreadyExists = await checkUserEmailExists(prisma2, cleanEmail);
+  if (alreadyExists) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n."
+      }
+    };
+  }
+  const supabaseClient = createExpressSupabaseClient(req, res, {
+    ignoreRequestCookies: true,
+    skipCodeVerifierCookies: true
+  });
+  const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+    email: cleanEmail,
+    password: cleanPassword,
+    options: {
+      data: {
+        full_name: cleanName,
+        name: cleanName,
+        ...fullPhone ? { phone: fullPhone } : {}
+      }
+    }
+  });
+  if (authError) {
+    const errLower = (authError.message || "").toLowerCase();
+    if (errLower.includes("already") || errLower.includes("duplicate")) {
+      return {
+        status: 400,
+        body: {
+          success: false,
+          error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n."
+        }
+      };
+    }
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: authError.message || "No se pudo crear la cuenta de usuario."
+      }
+    };
+  }
+  if (!authData?.user) {
+    return {
+      status: 400,
+      body: { success: false, error: "No se pudo crear la cuenta de usuario." }
+    };
+  }
+  if (!authData.user.identities || authData.user.identities.length === 0) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Este correo electr\xF3nico ya se encuentra registrado. Por favor inicia sesi\xF3n."
+      }
+    };
+  }
+  const userId = authData.user.id;
+  let authSession = authData.session ?? null;
+  if (!authSession) {
+    await confirmAuthUserEmailById(prisma2, userId);
+    const { data: signInData } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: cleanPassword }).catch(() => ({ data: null }));
+    if (signInData?.session) {
+      authSession = signInData.session;
+    }
+  }
+  const dbUser = await upsertUserProfileOnSignup(prisma2, {
+    userId,
+    cleanEmail,
+    fullName: cleanName,
+    phone: fullPhone,
+    countryCode: cleanCountryCode
+  });
+  if (dbUser) {
+    primeUserCache(dbUser, userId);
+  }
+  const hasPhone = fullPhone.replace(/\D/g, "").length >= 6;
+  return {
+    status: 200,
+    body: {
+      success: true,
+      user: dbUser || { id: userId, email: cleanEmail, role: "user", isActive: true },
+      email: cleanEmail,
+      fullName: cleanName,
+      phone: fullPhone,
+      phoneCountryCode: cleanCountryCode,
+      hasPhone,
+      hasCompletedOnboarding: false,
+      session: authSession
+    }
   };
 }
 function buildUserOnboardingFlags(dbUser, authUser) {
@@ -28431,6 +27136,122 @@ async function saveOnboardingProgressForUser(prisma2, auth, input) {
         completedSteps: profile.completedSteps || 0,
         completedAt: profile.completedAt ? profile.completedAt.toISOString() : null
       }
+    }
+  };
+}
+async function loginUserAndLoadStore(params) {
+  const { prisma: prisma2, req, res, email, password } = params;
+  const cleanEmail = String(email).trim().toLowerCase();
+  const supabaseClient = createExpressSupabaseClient(req, res, {
+    ignoreRequestCookies: true,
+    skipCodeVerifierCookies: true
+  });
+  const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+    email: cleanEmail,
+    password: String(password).trim()
+  });
+  if (authError || !authData?.user) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: authError?.message || "Correo o contrase\xF1a incorrectos."
+      }
+    };
+  }
+  const user = authData.user;
+  let [dbUser, fullStore] = await Promise.all([
+    findDbUserByIdOrEmail(prisma2, user.id, cleanEmail),
+    fetchFullStoreByOwner(prisma2, user.id, cleanEmail)
+  ]);
+  if (!dbUser) {
+    dbUser = await upsertDbUserSafe(prisma2, user.id, cleanEmail);
+  }
+  if (dbUser) {
+    primeUserCache(dbUser);
+  }
+  if (!fullStore && dbUser && dbUser.id !== user.id) {
+    fullStore = await fetchFullStoreByOwner(prisma2, user.id, cleanEmail, dbUser.id);
+  }
+  let store = fullStore ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName } : null;
+  if (!store) {
+    const metaRows = await fetchPendingStoreAndSaasMetaForUser(prisma2, user.id);
+    const pendingStore = metaRows?.[0]?.rawMeta?.pending_store;
+    if (pendingStore && pendingStore.businessName) {
+      try {
+        const pUsername = String(pendingStore.username || "").toLowerCase().trim().replace(/[^a-z0-9_-]/g, "") || `tienda-${Date.now().toString(36)}`;
+        const pBusiness = String(pendingStore.businessName || "Mi Tienda").trim();
+        const pCategory = String(pendingStore.category || "General").trim();
+        const pWhatsapp = String(pendingStore.whatsapp || "").trim();
+        const pPhone = String(pendingStore.phone || pWhatsapp).trim();
+        const pCountry = String(pendingStore.country || "Per\xFA").trim();
+        const bonusAmount = metaRows?.[0]?.welcomeBonusPEN != null ? Math.max(0, Number(metaRows[0].welcomeBonusPEN) || 0) : 15;
+        const freePlanId = metaRows?.[0]?.freePlanId || "plan_gratuito";
+        store = await createPendingStoreOnLogin(prisma2, {
+          userId: user.id,
+          cleanEmail,
+          pUsername,
+          pBusiness,
+          pCategory,
+          pCountry,
+          pWhatsapp,
+          pPhone,
+          bonusAmount,
+          freePlanId
+        });
+        if (store?.username) {
+          fullStore = await fetchFullStoreBySlug(prisma2, store.username);
+        }
+      } catch (e) {
+        console.warn("Auto-creation of pending_store failed during login:", e?.message);
+      }
+    }
+  }
+  const { stores, memberStoreRoles, storeCreationQuota } = await findUserStoresAndQuota(
+    prisma2,
+    user.id,
+    cleanEmail,
+    dbUser?.id
+  );
+  if (!fullStore && stores.length > 0) {
+    const firstActive = stores.find((s) => s.membershipStatus === "active");
+    if (firstActive?.username) {
+      fullStore = await fetchFullStoreBySlug(prisma2, firstActive.username);
+      if (fullStore) {
+        store = {
+          id: fullStore.id,
+          username: fullStore.username,
+          businessName: fullStore.businessName
+        };
+      }
+    }
+  }
+  if (dbUser) {
+    primeUserCache({ ...dbUser, memberStoreRoles }, user.id);
+  }
+  const isAdmin = dbUser?.role === "admin" || dbUser?.role === "superadmin";
+  const slug = store?.username || "";
+  const currentUserAccessRole = store ? fullStore?.userId === user.id || fullStore?.userId === dbUser?.id ? "Propietario" : memberStoreRoles[store.id] || (isAdmin ? "Admin" : "Propietario") : "Propietario";
+  const responseFullStore = fullStore ? redactStorePayloadForAccessRole(
+    { ...fullStore, currentUserAccessRole },
+    currentUserAccessRole
+  ) : void 0;
+  const onboardingFlags = buildUserOnboardingFlags(dbUser, user);
+  return {
+    status: 200,
+    body: {
+      success: true,
+      user: dbUser || { id: user.id, email: user.email, role: "user" },
+      store,
+      stores,
+      storeCreationQuota,
+      currentUserAccessRole,
+      fullStore: responseFullStore,
+      slug,
+      isAdmin,
+      noStore: !slug && !isAdmin && stores.length === 0,
+      ...onboardingFlags,
+      session: authData.session
     }
   };
 }
@@ -28742,8 +27563,6 @@ function logoutAuthSession(req, res) {
     });
     res.clearCookie(name, { path: "/" });
   }
-  clearHostOnlyCookie(req, res, APP_SESSION_COOKIE);
-  clearHostOnlyCookie(req, res, ADMIN_SESSION_COOKIE);
 }
 async function getStoreAccessSummaryForAgent(prisma2, storeId) {
   const store = await findStoreAccessSummary(prisma2, storeId);
@@ -29154,7 +27973,7 @@ function serializePublicStorefront(store) {
   } = store;
   const activePublicPromotions = Array.isArray(rawPromotions) ? rawPromotions.filter((p) => p && p.isActive !== false) : [];
   const activePublicZones = normalizeShippingZonesForRead(
-    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z23) => z23 && z23.isActive !== false) : []
+    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z19) => z19 && z19.isActive !== false) : []
   );
   const sanitizedPublicPaymentConfig = rawPaymentConfig ? {
     onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
@@ -29416,7 +28235,7 @@ async function getMiWebLiveContext(prisma2, storeId) {
   const outOfStockCount = visibleProds.filter((p) => p.productType === "Sin stock:").length;
   const consultCount = visibleProds.filter((p) => p.productType === "A consultar:").length;
   const deliveryTypesCount = shippingZonesList.reduce(
-    (sum, z23) => sum + (z23.deliveryTypes?.length || 0),
+    (sum, z19) => sum + (z19.deliveryTypes?.length || 0),
     0
   );
   const promoCodes = promotionsList.map((pr) => pr.code ? String(pr.code).trim().toUpperCase() : "").filter(Boolean);
@@ -29618,7 +28437,7 @@ function createMiWebRouter(deps) {
     isStoreOwnerOnly: isStoreOwnerOnly2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
-    fetchFullStoreBySlug: fetchFullStoreBySlug4,
+    fetchFullStoreBySlug: fetchFullStoreBySlug3,
     selfPauseReason
   } = deps;
   const requireWebManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
@@ -29626,7 +28445,7 @@ function createMiWebRouter(deps) {
   const serviceDeps = {
     prisma: prisma2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
-    fetchFullStoreBySlug: fetchFullStoreBySlug4,
+    fetchFullStoreBySlug: fetchFullStoreBySlug3,
     selfPauseReason
   };
   async function resolveAuthAndStore(req, res, cleanSlug, options = {}) {
@@ -30427,9 +29246,6 @@ var STORE_WORKSPACE_SQL = `
         'name', ak.name,
         'prefix', ak.prefix,
         'secretPreview', ak."secretPreview",
-        'keyType', ak."keyType"::text,
-        'publicKey', CASE WHEN ak."keyType" = 'publishable' THEN ak."publicKey" ELSE NULL END,
-        'allowedOrigins', CASE WHEN ak."keyType" = 'publishable' THEN COALESCE(ak."allowedOrigins", ARRAY[]::TEXT[]) ELSE ARRAY[]::TEXT[] END,
         'scope', ak.scope,
         'active', ak.active,
         'lastUsedAt', CASE WHEN ak."lastUsedAt" IS NOT NULL THEN to_char(ak."lastUsedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
@@ -31089,9 +29905,6 @@ async function findFullStoreBySlugPrismaFallback(prisma2, cleanSlug) {
           name: true,
           prefix: true,
           secretPreview: true,
-          keyType: true,
-          publicKey: true,
-          allowedOrigins: true,
           scope: true,
           active: true,
           lastUsedAt: true,
@@ -31235,9 +30048,6 @@ async function findStoreSectionsBySlugPrismaFallback(prisma2, cleanSlug, section
         name: true,
         prefix: true,
         secretPreview: true,
-        keyType: true,
-        publicKey: true,
-        allowedOrigins: true,
         scope: true,
         active: true,
         lastUsedAt: true,
@@ -31433,13 +30243,7 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
           }) : Promise.resolve([]),
           params.apiKeys !== void 0 ? tx.storeApiKey.findMany({
             where: { storeId: params.storeId },
-            select: {
-              id: true,
-              keyHash: true,
-              keyType: true,
-              publicKey: true,
-              allowedOrigins: true
-            }
+            select: { id: true, keyHash: true }
           }) : Promise.resolve([]),
           hasStorePatch ? tx.store.update({
             where: { id: params.storeId },
@@ -31560,16 +30364,12 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
           }
         }
         if (params.apiKeys !== void 0) {
-          const existingById = new Map(existingKeys.map((k) => [k.id, k]));
+          const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
           await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
           if (params.apiKeys.length > 0) {
             const toInsert = params.apiKeys.map((ak) => {
-              const prev = ak.id ? existingById.get(ak.id) : void 0;
-              const resolvedHash = ak.keyHash || prev?.keyHash || "";
+              const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || "" : "");
               if (!resolvedHash && !ak.secretPreview) return null;
-              const resolvedKeyType = ak.keyType === "publishable" || prev?.keyType === "publishable" || String(ak.prefix || "").startsWith("pk_live_") ? "publishable" : "secret";
-              const resolvedPublicKey = resolvedKeyType === "publishable" ? ak.publicKey ?? prev?.publicKey ?? null : null;
-              const resolvedAllowedOrigins = resolvedKeyType === "publishable" ? ak.allowedOrigins !== void 0 ? ak.allowedOrigins : prev?.allowedOrigins || [] : [];
               return {
                 ...ak.id ? { id: ak.id } : {},
                 storeId: params.storeId,
@@ -31577,9 +30377,6 @@ async function saveWorkspaceSettingsInRepo(prisma2, params) {
                 prefix: ak.prefix,
                 secretPreview: ak.secretPreview,
                 keyHash: resolvedHash,
-                keyType: resolvedKeyType,
-                publicKey: resolvedPublicKey,
-                allowedOrigins: resolvedAllowedOrigins,
                 scope: ak.scope,
                 active: ak.active,
                 lastUsedAt: ak.lastUsedAt ?? null
@@ -32041,42 +30838,6 @@ function filterActiveStoreIntegrations(integrations) {
     return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
   });
 }
-function normalizeAllowedOriginUrl(raw) {
-  const s = String(raw || "").trim();
-  if (!s || s === "*" || s.includes("*")) return null;
-  try {
-    const u = new URL(s);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    if (u.protocol === "http:") {
-      const host = u.hostname.toLowerCase();
-      const isLocal = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-      if (!isLocal) return null;
-    }
-    return u.origin.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-function normalizeAllowedOriginsList(rawList) {
-  if (!Array.isArray(rawList)) return [];
-  return Array.from(
-    new Set(
-      rawList.map((item) => normalizeAllowedOriginUrl(item)).filter((v) => Boolean(v))
-    )
-  ).slice(0, 30);
-}
-function sanitizeApiKeysForRead(rawKeys) {
-  if (!Array.isArray(rawKeys)) return [];
-  return rawKeys.map((ak) => {
-    const isPublishable = ak?.keyType === "publishable" || String(ak?.prefix || "").startsWith("pk_live_");
-    return {
-      ...ak,
-      keyType: isPublishable ? "publishable" : "secret",
-      publicKey: isPublishable ? ak?.publicKey || null : null,
-      allowedOrigins: isPublishable ? normalizeAllowedOriginsList(ak?.allowedOrigins) : []
-    };
-  });
-}
 var PLACEHOLDER_OWNER_EMAIL = "contacto@lidini.com";
 var GENERIC_OWNER_NAMES = /* @__PURE__ */ new Set(["mi tienda", "administrador", "propietario", ""]);
 function normalizeWorkspaceMembersForRead(rawMembers, storeInfo, ownerUser) {
@@ -32256,12 +31017,12 @@ function mapSqlRowToFullStore(r) {
     members: normalizeWorkspaceMembersForRead(r.members, r.store, r.ownerUser),
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
-    apiKeys: sanitizeApiKeysForRead(r.apiKeys),
+    apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
     integrations: filterActiveStoreIntegrations(r.integrations),
     domains: Array.isArray(r.domains) ? r.domains : []
   };
 }
-async function fetchFullStoreBySlug2(prisma2, cleanSlug) {
+async function fetchFullStoreBySlug(prisma2, cleanSlug) {
   if (!process.env.DATABASE_URL) return null;
   const key = (cleanSlug || "").toLowerCase().trim();
   if (!key) return null;
@@ -32327,7 +31088,6 @@ async function fetchFullStoreBySlug2(prisma2, cleanSlug) {
           planKey: fallbackStore.subscription.planConfig?.planKey
         } : null,
         members: normalizeWorkspaceMembersForRead(fallbackStore.members, fallbackStore, ownerUser),
-        apiKeys: sanitizeApiKeysForRead(fallbackStore.apiKeys),
         integrations: filterActiveStoreIntegrations(fallbackStore.integrations)
       };
       primeFullStoreCache(result, key);
@@ -32427,7 +31187,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         );
         partial.mayaNumbers = Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [];
         partial.billingCards = Array.isArray(r.billingCards) ? r.billingCards : [];
-        partial.apiKeys = sanitizeApiKeysForRead(r.apiKeys);
+        partial.apiKeys = Array.isArray(r.apiKeys) ? r.apiKeys : [];
         partial.integrations = filterActiveStoreIntegrations(r.integrations);
       }
       storeSectionsCache.setSync(cacheKey, {
@@ -32516,7 +31276,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
         partial.members = normalizeWorkspaceMembersForRead(safeFb.members, safeFb, ownerUser);
         partial.mayaNumbers = Array.isArray(safeFb.mayaNumbers) ? safeFb.mayaNumbers : [];
         partial.billingCards = Array.isArray(safeFb.billingCards) ? safeFb.billingCards : [];
-        partial.apiKeys = sanitizeApiKeysForRead(safeFb.apiKeys);
+        partial.apiKeys = Array.isArray(safeFb.apiKeys) ? safeFb.apiKeys : [];
         partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
       }
       storeSectionsCache.setSync(cacheKey, {
@@ -32532,7 +31292,7 @@ async function fetchStoreSectionsBySlug(prisma2, cleanSlug, sections) {
   storeSectionsInFlight.set(cacheKey, task);
   return task;
 }
-async function fetchFullStoreByOwner2(prisma2, userId, cleanEmail, extraUserId) {
+async function fetchFullStoreByOwner(prisma2, userId, cleanEmail, extraUserId) {
   if (!process.env.DATABASE_URL) return null;
   try {
     const row = await findFullStoreByOwnerRaw(prisma2, userId, cleanEmail, extraUserId);
@@ -33076,29 +31836,18 @@ async function saveStoreWorkspaceSettings(params) {
   }).filter((bc) => bc.last4.length === 4 && Boolean(bc.expiry)) : void 0;
   const apiKeys = Array.isArray(payload.apiKeys) ? payload.apiKeys.map((ak) => {
     const rawSecret = String(ak?.rawKey || ak?.secret || ak?.key || "").trim();
-    const candidatePub = typeof ak?.publicKey === "string" && ak.publicKey.trim().startsWith("pk_live_") ? ak.publicKey.trim() : "";
-    const isPublishable = ak?.keyType === "publishable" || rawSecret.startsWith("pk_live_") || String(ak?.prefix || ak?.keyPrefix || "").startsWith("pk_live_") || Boolean(candidatePub);
-    const keyType = isPublishable ? "publishable" : "secret";
-    const effectiveRawForHash = rawSecret || (isPublishable && candidatePub ? candidatePub : "");
-    const keyHash = effectiveRawForHash ? createHash("sha256").update(effectiveRawForHash).digest("hex") : "";
-    const derivedPrefix = effectiveRawForHash ? effectiveRawForHash.slice(0, 12) : String(ak?.prefix || ak?.keyPrefix || (isPublishable ? "pk_live_" : "sk_live_")).trim().slice(0, 20);
-    const derivedPreview = effectiveRawForHash ? `${effectiveRawForHash.slice(0, 10)}...${effectiveRawForHash.slice(-4)}` : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
-    const publicKey = keyType === "publishable" ? rawSecret.startsWith("pk_live_") ? rawSecret : candidatePub || void 0 : null;
-    const allowedOrigins = keyType === "publishable" ? ak?.allowedOrigins !== void 0 ? normalizeAllowedOriginsList(ak.allowedOrigins) : void 0 : [];
+    const keyHash = rawSecret ? createHash("sha256").update(rawSecret).digest("hex") : "";
+    const derivedPrefix = rawSecret ? rawSecret.slice(0, 12) : String(ak?.prefix || ak?.keyPrefix || "sk_live_").trim().slice(0, 20);
+    const derivedPreview = rawSecret ? `${rawSecret.slice(0, 10)}...${rawSecret.slice(-4)}` : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
     const parsedLastUsed = ak?.lastUsedAt ? new Date(ak.lastUsedAt) : null;
     const validLastUsed = parsedLastUsed && !Number.isNaN(parsedLastUsed.getTime()) ? parsedLastUsed : null;
     return {
       id: typeof ak?.id === "string" && ak.id.trim() ? ak.id.trim() : void 0,
-      name: String(ak?.name || (isPublishable ? "Storefront Headless" : "API Key")).trim().slice(0, 80),
-      prefix: derivedPrefix || (isPublishable ? "pk_live_" : "sk_live_"),
+      name: String(ak?.name || "API Key").trim().slice(0, 80),
+      prefix: derivedPrefix || "sk_live_",
       secretPreview: derivedPreview,
       keyHash,
-      keyType,
-      ...publicKey !== void 0 ? { publicKey } : {},
-      ...allowedOrigins !== void 0 ? { allowedOrigins } : {},
-      scope: String(
-        ak?.scope || (isPublishable ? "Storefront p\xFAblico" : "Lectura y escritura")
-      ).trim().slice(0, 60),
+      scope: String(ak?.scope || "Lectura y escritura").trim().slice(0, 60),
       active: ak?.active !== void 0 ? Boolean(ak.active) : ak?.isActive !== false,
       lastUsedAt: validLastUsed
     };
@@ -33117,38 +31866,6 @@ async function saveStoreWorkspaceSettings(params) {
       connectedAt: validConnectedAt
     };
   }).filter((si) => Boolean(si.providerKey) && !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey)) : void 0;
-  if (apiKeys !== void 0) {
-    const planSnap = await resolveStorePlanSnapshot(prisma2, store.id, { skipCache: true });
-    if (planSnap.planKey !== "premium") {
-      const existingKeys = await prisma2.storeApiKey.findMany({
-        where: { storeId: store.id },
-        select: { id: true, keyHash: true, active: true, allowedOrigins: true }
-      });
-      const existingById = new Map(existingKeys.map((k) => [k.id, k]));
-      const existingByHash = new Map(existingKeys.map((k) => [k.keyHash, k]));
-      const attemptsRestrictedChange = apiKeys.some((ak) => {
-        const prev = ak.id && existingById.get(ak.id) || ak.keyHash && existingByHash.get(ak.keyHash) || void 0;
-        if (!prev) return true;
-        if (ak.active && !prev.active) return true;
-        if (ak.allowedOrigins !== void 0) {
-          const prevOrigins = [...prev.allowedOrigins || []].sort().join("|");
-          const nextOrigins = [...ak.allowedOrigins || []].sort().join("|");
-          if (prevOrigins !== nextOrigins) return true;
-        }
-        return false;
-      });
-      if (attemptsRestrictedChange) {
-        return {
-          status: 403,
-          body: {
-            success: false,
-            code: "PREMIUM_REQUIRED",
-            error: "Las integraciones con clave API est\xE1n disponibles solo en el Plan Premium."
-          }
-        };
-      }
-    }
-  }
   const syncRes = await saveWorkspaceSettingsInRepo(prisma2, {
     storeId: store.id,
     actorUserId: auth.dbUser?.id || auth.user?.id || null,
@@ -33409,6 +32126,27 @@ import { Router as Router2 } from "express";
 
 // server/modules/auth/authSchemas.ts
 import { z as z8 } from "zod";
+var registerAuthRequestSchema = z8.object({
+  businessName: z8.string().trim().min(1),
+  username: z8.string().trim().min(1),
+  category: z8.string().trim().min(1),
+  whatsappNumber: z8.string().trim().min(1),
+  personalPhone: z8.string().optional().nullable(),
+  country: z8.string().optional().nullable(),
+  email: z8.string().trim().min(1),
+  password: z8.string().trim().min(1)
+});
+var registerUserOnlySchema = z8.object({
+  fullName: z8.string().trim().min(2).max(120),
+  email: z8.string().trim().email().max(180),
+  phone: z8.string().trim().max(32).optional().nullable(),
+  countryCode: z8.string().trim().max(12).optional().nullable(),
+  password: z8.string().trim().min(8).max(128)
+});
+var loginAuthRequestSchema = z8.object({
+  email: z8.string().trim().min(1),
+  password: z8.string().trim().min(1)
+});
 var capturePhoneSchema = z8.object({
   phone: z8.string().trim().min(6).max(32),
   countryCode: z8.string().trim().min(2).max(12).default("+51")
@@ -33447,5125 +32185,25 @@ var authStoreAccessSummaryToolArgsSchema = z8.object({});
 // server/modules/auth/authRouter.ts
 import { Router } from "express";
 
-// server/middleware/hostRouter.ts
-var STATIC_OR_VITE_PREFIXES = [
-  "/assets/",
-  "/uploads/",
-  "/@vite/",
-  "/@fs/",
-  "/@id/",
-  "/@react-refresh",
-  "/src/",
-  "/node_modules/",
-  "/dev-dist/"
-];
-var STATIC_ROOT_FILES = /* @__PURE__ */ new Set([
-  "/favicon.ico",
-  "/icon.svg",
-  "/apple-touch-icon.png",
-  "/pwa-192x192.png",
-  "/pwa-512x512.png",
-  "/pwa-maskable-512x512.png",
-  "/manifest.webmanifest",
-  "/sw.js",
-  "/sw-push.js",
-  "/registerSW.js",
-  "/robots.txt",
-  "/sitemap.xml"
-]);
-function isStaticAssetPath(pathname) {
-  if (STATIC_ROOT_FILES.has(pathname)) return true;
-  if (/^\/workbox-[^/]+\.js$/i.test(pathname)) return true;
-  if (STATIC_OR_VITE_PREFIXES.some((p) => pathname.startsWith(p))) return true;
-  if (/\.(?:js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|woff2?|ttf|eot|json)$/i.test(pathname)) {
-    if (!pathname.startsWith("/api/") && !pathname.startsWith("/.well-known/")) {
-      return true;
-    }
-  }
-  return false;
-}
-var ACCOUNTS_ALLOWED_UI_PATHS = /* @__PURE__ */ new Set([
-  "/",
-  "/signin",
-  "/register",
-  "/forgot-password",
-  "/reset-password",
-  "/verify-email",
-  "/authorize",
-  "/oauth/authorize",
-  "/consent",
-  "/settings",
-  "/auth/callback",
-  "/auth/confirm",
-  "/auth/recovery",
-  "/auth/invite",
-  "/auth/email-change"
-]);
-function isAccountsPathAllowed(pathname) {
-  if (ACCOUNTS_ALLOWED_UI_PATHS.has(pathname)) return true;
-  if (pathname === "/.well-known/openid-configuration") return true;
-  if (pathname === "/oauth/end_session") return true;
-  if (pathname.startsWith("/api/idp/")) return true;
-  if (pathname.startsWith("/api/storefront/v1/oauth/")) return true;
-  if (pathname.startsWith("/api/auth/google/")) return true;
-  if (pathname === "/api/auth/oauth/callback") return true;
-  if (pathname === "/api/app-version") return true;
-  return false;
-}
-function isAdminPathAllowed(pathname) {
-  if (pathname === "/" || pathname === "/admin" || pathname.startsWith("/admin/")) return true;
-  if (pathname.startsWith("/api/admin/oidc/")) return true;
-  if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) return true;
-  if (pathname === "/api/app-version" || pathname === "/api/saas/config" || pathname === "/api/plans" || pathname === "/api/rubros" || pathname === "/api/news" || pathname === "/api/feedbacks" || pathname.startsWith("/api/media/") || pathname.startsWith("/api/r2/")) {
-    return true;
-  }
-  return false;
-}
-function isAppBlockedPath(pathname) {
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
-  if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) return true;
-  if (pathname.startsWith("/api/admin/oidc/")) return true;
-  if (pathname === "/signin" || pathname === "/login" || pathname === "/register" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/reset-password" || pathname === "/verify-email" || pathname === "/authorize" || pathname === "/consent" || pathname === "/settings" || pathname === "/mcp" || pathname.startsWith("/mcp/") || pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || pathname.startsWith("/oauth/") || pathname.startsWith("/webhooks/") || pathname.startsWith("/api/webhooks/") || pathname.startsWith("/api/storefront/v1/") || pathname.startsWith("/.well-known/") || pathname.startsWith("/api/idp/") || pathname.startsWith("/api/oauth/")) {
-    return true;
-  }
-  return false;
-}
-var API_HOST_ALLOWED_PREFIXES = [
-  "/api/oauth/",
-  "/api/mcp",
-  "/api/storefront/",
-  "/api/webhooks/",
-  "/api/orders",
-  "/api/visits",
-  "/api/chatbot/webhook",
-  "/api/payments/mercadopago/oauth/callback",
-  "/api/app-version"
-];
-function isAllowedApiSubdomainPath(cleanPath) {
-  return cleanPath === "/.well-known/openid-configuration" || cleanPath.startsWith("/.well-known/oauth-protected-resource") || cleanPath.startsWith("/.well-known/oauth-authorization-server") || API_HOST_ALLOWED_PREFIXES.some(
-    (prefix) => prefix.endsWith("/") ? cleanPath.startsWith(prefix) : cleanPath === prefix || cleanPath.startsWith(`${prefix}/`)
-  );
-}
-function requireHostGroups(allowed) {
-  const allowedSet = new Set(allowed);
-  return (req, res, next) => {
-    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
-    const hostCtx = parseHostHeader(rawHost);
-    if (!allowedSet.has(hostCtx.group)) {
-      return res.status(404).json({
-        success: false,
-        error: "Ruta no disponible en este servicio."
-      });
-    }
-    return next();
-  };
-}
-function applySecurityHeadersForGroup(req, res, group) {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  if (isHttpsRequest(req)) {
-    res.setHeader(
-      "Strict-Transport-Security",
-      "max-age=31536000; includeSubDomains; preload"
-    );
-  }
-  if (group === "accounts" || group === "admin") {
-    res.setHeader("X-Frame-Options", "DENY");
-    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader(
-      "Content-Security-Policy",
-      [
-        "default-src 'self'",
-        "base-uri 'self'",
-        "object-src 'none'",
-        "frame-ancestors 'none'",
-        "form-action 'self' https:",
-        "script-src 'self' 'unsafe-inline'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' data: https://fonts.gstatic.com",
-        "img-src 'self' data: blob: https:",
-        "connect-src 'self' https: wss:"
-      ].join("; ")
-    );
-  }
-}
-function rewriteApiSubdomainUrl(req) {
-  const url = req.url || "/";
-  const qIdx = url.indexOf("?");
-  const rawPath = qIdx === -1 ? url : url.slice(0, qIdx);
-  const querySuffix = qIdx === -1 ? "" : url.slice(qIdx);
-  const cleanPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
-  if (cleanPath === "/mcp" || cleanPath.startsWith("/mcp/")) {
-    req.url = `/api${cleanPath}${querySuffix}`;
-    return true;
-  }
-  if (cleanPath.startsWith("/oauth/")) {
-    req.url = `/api${cleanPath}${querySuffix}`;
-    return true;
-  }
-  if (cleanPath.startsWith("/webhooks/")) {
-    req.url = `/api${cleanPath}${querySuffix}`;
-    return true;
-  }
-  if (cleanPath.startsWith("/storefront/")) {
-    req.url = `/api${cleanPath}${querySuffix}`;
-    return true;
-  }
-  if (cleanPath === "/orders" || cleanPath.startsWith("/orders/")) {
-    req.url = `/api${cleanPath}${querySuffix}`;
-    return true;
-  }
-  if (cleanPath === "/visits") {
-    req.url = `/api${cleanPath}${querySuffix}`;
-    return true;
-  }
-  if (isAllowedApiSubdomainPath(cleanPath)) {
-    return true;
-  }
-  return false;
-}
-function createHostRouterMiddleware() {
-  return (req, res, next) => {
-    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
-    const hostCtx = parseHostHeader(rawHost);
-    const group = hostCtx.group;
-    res.locals.hostContext = hostCtx;
-    res.locals.hostGroup = group;
-    res.setHeader("X-Lidini-Host-Group", group);
-    applySecurityHeadersForGroup(req, res, group);
-    const pathname = req.path.length > 1 ? req.path.replace(/\/+$/, "") : req.path || "/";
-    if (group === "preview") {
-      return next();
-    }
-    if (group === "api") {
-      const allowedApi = rewriteApiSubdomainUrl(req);
-      if (!allowedApi) {
-        return res.status(404).json({
-          success: false,
-          error: "Ruta no disponible."
-        });
-      }
-      return next();
-    }
-    if (isStaticAssetPath(pathname)) {
-      return next();
-    }
-    if (group === "accounts") {
-      if (!isAccountsPathAllowed(pathname)) {
-        if (pathname.startsWith("/api/")) {
-          return res.status(404).json({
-            success: false,
-            error: "Ruta no disponible."
-          });
-        }
-        return res.status(404).type("html").send(render404Html());
-      }
-      return next();
-    }
-    if (group === "admin") {
-      if (!isAdminPathAllowed(pathname)) {
-        if (pathname.startsWith("/api/")) {
-          return res.status(404).json({
-            success: false,
-            error: "Ruta no disponible."
-          });
-        }
-        return res.status(404).type("html").send(render404Html());
-      }
-      return next();
-    }
-    if (group === "app") {
-      if (isAppBlockedPath(pathname)) {
-        if (pathname.startsWith("/api/") || pathname.startsWith("/.well-known/")) {
-          return res.status(404).json({
-            success: false,
-            error: "Ruta no disponible."
-          });
-        }
-        return res.status(404).type("html").send(render404Html());
-      }
-      return next();
-    }
-    if (pathname.startsWith("/admin") || pathname.startsWith("/dashboard") || pathname.startsWith("/api/admin") || pathname.startsWith("/api/idp/") || pathname.startsWith("/api/oauth/") || pathname === "/signin" || pathname === "/register" || pathname === "/authorize" || pathname === "/consent") {
-      if (pathname.startsWith("/api/")) {
-        return res.status(404).json({ success: false, error: "Ruta API no encontrada" });
-      }
-      return res.status(404).type("html").send(render404Html());
-    }
-    return next();
-  };
-}
-function render404Html() {
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>P\xE1gina no encontrada \xB7 Lidini</title>
-  <style>
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; }
-    .box { max-width: 440px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; text-align: center; }
-    .code { font-size: 13px; letter-spacing: 0.08em; color: #34d399; font-weight: 700; margin-bottom: 8px; }
-    h1 { font-size: 20px; margin: 0 0 10px; }
-    p { font-size: 14px; color: #94a3b8; margin: 0; line-height: 1.5; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <div class="code">404</div>
-    <h1>P\xE1gina no encontrada</h1>
-    <p>Esta direcci\xF3n no est\xE1 disponible aqu\xED.</p>
-  </div>
-</body>
-</html>`;
-}
-
 // server/modules/auth/googleOAuthService.ts
-import crypto15 from "node:crypto";
+import crypto11 from "node:crypto";
 import { LRUCache as LRUCache4 } from "lru-cache";
-
-// server/modules/storefront_api/storefrontApiRepo.ts
-async function findPublishableApiKeyInRepo(prisma2, rawKey, keyHash) {
-  return measureDb(
-    "storefrontApiRepo.findPublishableApiKey",
-    () => prisma2.storeApiKey.findFirst({
-      where: {
-        keyType: "publishable",
-        active: true,
-        OR: [{ publicKey: rawKey }, { keyHash }]
-      },
-      select: {
-        id: true,
-        storeId: true,
-        name: true,
-        prefix: true,
-        publicKey: true,
-        allowedOrigins: true,
-        lastUsedAt: true,
-        store: {
-          select: {
-            id: true,
-            username: true,
-            userId: true,
-            businessName: true,
-            logoUrl: true,
-            currency: true,
-            country: true,
-            isDisabled: true,
-            deletedAt: true,
-            moduleMayoristas: true
-          }
-        }
-      }
-    })
-  );
-}
-async function touchApiKeyLastUsedInRepo(prisma2, keyId) {
-  await prisma2.storeApiKey.update({
-    where: { id: keyId },
-    data: { lastUsedAt: /* @__PURE__ */ new Date() }
-  }).catch(() => {
-  });
-}
-async function findStoreChatbotInstanceInRepo(prisma2, storeId) {
-  return measureDb(
-    "storefrontApiRepo.findStoreChatbotInstance",
-    () => prisma2.chatbotConfig.findUnique({
-      where: { storeId },
-      select: {
-        evolutionInstanceName: true,
-        channelStatus: true
-      }
-    })
-  );
-}
-async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
-  return measureDb("storefrontApiRepo.listProducts", async () => {
-    const cleanSearch = (opts.search || "").trim();
-    const cleanCategory = (opts.category || "").trim();
-    const products = await prisma2.product.findMany({
-      where: {
-        storeId,
-        isArchived: false,
-        productType: { not: "Oculto:" },
-        ...opts.featuredOnly ? { isFeatured: true } : {},
-        ...cleanCategory ? {
-          category: {
-            name: { equals: cleanCategory, mode: "insensitive" }
-          }
-        } : {},
-        ...cleanSearch ? {
-          OR: [
-            { name: { contains: cleanSearch, mode: "insensitive" } },
-            { description: { contains: cleanSearch, mode: "insensitive" } },
-            { sku: { contains: cleanSearch, mode: "insensitive" } }
-          ]
-        } : {}
-      },
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      select: {
-        id: true,
-        storeId: true,
-        categoryId: true,
-        name: true,
-        price: true,
-        previousPrice: true,
-        description: true,
-        images: true,
-        productType: true,
-        isAvailable: true,
-        hasStock: true,
-        stockQuantity: true,
-        manageStock: true,
-        isFeatured: true,
-        badges: true,
-        sku: true,
-        weight: true,
-        width: true,
-        height: true,
-        depth: true,
-        wholesaleMinQuantity: true,
-        wholesaleMinMessage: true,
-        wholesaleSumVariants: true,
-        sortOrder: true,
-        createdAt: true,
-        category: { select: { id: true, name: true, sortOrder: true } },
-        variants: {
-          orderBy: { sortOrder: "asc" },
-          select: {
-            id: true,
-            title: true,
-            isRequired: true,
-            selectionType: true,
-            minSelections: true,
-            maxSelections: true,
-            sortOrder: true,
-            options: {
-              where: { visible: true },
-              orderBy: { sortOrder: "asc" },
-              select: {
-                id: true,
-                name: true,
-                price: true,
-                hasStock: true,
-                stockQuantity: true,
-                manageStock: true,
-                imageUrl: true,
-                sortOrder: true
-              }
-            }
-          }
-        },
-        wholesaleTiers: {
-          orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
-          select: {
-            id: true,
-            minQuantity: true,
-            unitPrice: true,
-            sortOrder: true
-          }
-        }
-      }
-    });
-    const categories = await prisma2.category.findMany({
-      where: { storeId },
-      orderBy: { sortOrder: "asc" },
-      select: {
-        id: true,
-        name: true,
-        sortOrder: true,
-        isVisible: true,
-        imageUrl: true
-      }
-    });
-    return { products, categories };
-  });
-}
-async function findStorefrontProductByIdInRepo(prisma2, storeId, productId) {
-  return measureDb(
-    "storefrontApiRepo.findProductById",
-    () => prisma2.product.findFirst({
-      where: {
-        id: productId,
-        storeId,
-        isArchived: false,
-        productType: { not: "Oculto:" }
-      },
-      select: {
-        id: true,
-        storeId: true,
-        categoryId: true,
-        name: true,
-        price: true,
-        previousPrice: true,
-        description: true,
-        images: true,
-        productType: true,
-        isAvailable: true,
-        hasStock: true,
-        stockQuantity: true,
-        manageStock: true,
-        isFeatured: true,
-        badges: true,
-        sku: true,
-        weight: true,
-        width: true,
-        height: true,
-        depth: true,
-        wholesaleMinQuantity: true,
-        wholesaleMinMessage: true,
-        wholesaleSumVariants: true,
-        sortOrder: true,
-        createdAt: true,
-        category: { select: { id: true, name: true, sortOrder: true } },
-        variants: {
-          orderBy: { sortOrder: "asc" },
-          select: {
-            id: true,
-            title: true,
-            isRequired: true,
-            selectionType: true,
-            minSelections: true,
-            maxSelections: true,
-            sortOrder: true,
-            options: {
-              where: { visible: true },
-              orderBy: { sortOrder: "asc" },
-              select: {
-                id: true,
-                name: true,
-                price: true,
-                hasStock: true,
-                stockQuantity: true,
-                manageStock: true,
-                imageUrl: true,
-                sortOrder: true
-              }
-            }
-          }
-        },
-        wholesaleTiers: {
-          orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
-          select: {
-            id: true,
-            minQuantity: true,
-            unitPrice: true,
-            sortOrder: true
-          }
-        }
-      }
-    })
-  );
-}
-async function createOtpChallengeInRepo(prisma2, data) {
-  return measureDb("storefrontApiRepo.createOtpChallenge", async () => {
-    await prisma2.customerOtpChallenge.updateMany({
-      where: {
-        storeId: data.storeId,
-        channel: data.channel,
-        destination: data.destination,
-        consumedAt: null
-      },
-      data: { consumedAt: /* @__PURE__ */ new Date() }
-    });
-    return prisma2.customerOtpChallenge.create({
-      data: {
-        storeId: data.storeId,
-        channel: data.channel,
-        destination: data.destination,
-        codeHash: data.codeHash,
-        maxAttempts: data.maxAttempts ?? 5,
-        expiresAt: data.expiresAt,
-        ipHash: data.ipHash ?? null
-      },
-      select: { id: true, expiresAt: true }
-    });
-  });
-}
-async function invalidateOtpChallengeInRepo(prisma2, challengeId) {
-  await prisma2.customerOtpChallenge.update({
-    where: { id: challengeId },
-    data: { consumedAt: /* @__PURE__ */ new Date() }
-  }).catch(() => {
-  });
-}
-async function verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, params) {
-  return measureDb(
-    "storefrontApiRepo.verifyAndConsumeOtpChallenge",
-    () => prisma2.$transaction(async (tx) => {
-      const now = /* @__PURE__ */ new Date();
-      const latest = await tx.customerOtpChallenge.findFirst({
-        where: {
-          storeId: params.storeId,
-          channel: params.channel,
-          destination: params.destination,
-          consumedAt: null
-        },
-        orderBy: { createdAt: "desc" }
-      });
-      if (!latest) return { status: "invalid" };
-      if (latest.expiresAt <= now) return { status: "expired" };
-      if (latest.attempts >= latest.maxAttempts) return { status: "exhausted" };
-      if (latest.codeHash === params.codeHash) {
-        const consumed = await tx.customerOtpChallenge.updateMany({
-          where: {
-            id: latest.id,
-            consumedAt: null,
-            expiresAt: { gt: now },
-            attempts: { lt: latest.maxAttempts }
-          },
-          data: { consumedAt: now }
-        });
-        return consumed.count === 1 ? { status: "verified" } : { status: "invalid" };
-      }
-      const bumped = await tx.customerOtpChallenge.updateMany({
-        where: {
-          id: latest.id,
-          consumedAt: null,
-          attempts: { lt: latest.maxAttempts }
-        },
-        data: { attempts: { increment: 1 } }
-      });
-      if (bumped.count === 0 || latest.attempts + 1 >= latest.maxAttempts) {
-        await tx.customerOtpChallenge.updateMany({
-          where: { id: latest.id, consumedAt: null },
-          data: { consumedAt: now }
-        });
-        return { status: "exhausted" };
-      }
-      return { status: "invalid" };
-    })
-  );
-}
-async function upsertCustomerAccountFromAuthInRepo(prisma2, input) {
-  await ensureCustomerPasswordColumnsInRepo(prisma2);
-  const runUpsert = () => prisma2.$transaction(async (tx) => {
-    const now = /* @__PURE__ */ new Date();
-    let existing = null;
-    if (input.googleSub) {
-      existing = await tx.customerAccount.findUnique({
-        where: { googleSub: input.googleSub }
-      });
-    }
-    if (!existing && input.emailNormalized) {
-      existing = await tx.customerAccount.findUnique({
-        where: { emailNormalized: input.emailNormalized }
-      });
-    }
-    if (!existing && input.phone) {
-      existing = await tx.customerAccount.findUnique({
-        where: { phone: input.phone }
-      });
-    }
-    if (existing) {
-      const patch = {};
-      if (input.phone && !existing.phone) {
-        const phoneTaken = await tx.customerAccount.findUnique({
-          where: { phone: input.phone },
-          select: { id: true }
-        });
-        if (!phoneTaken || phoneTaken.id === existing.id) {
-          patch.phone = input.phone;
-        }
-      }
-      if (input.markPhoneVerified && input.phone && (!existing.phoneVerifiedAt || existing.phone === input.phone) && (existing.phone === input.phone || patch.phone === input.phone)) {
-        patch.phoneVerifiedAt = existing.phoneVerifiedAt || now;
-      }
-      if (input.emailNormalized && !existing.emailNormalized) {
-        const emailTaken = await tx.customerAccount.findUnique({
-          where: { emailNormalized: input.emailNormalized },
-          select: { id: true }
-        });
-        if (!emailTaken || emailTaken.id === existing.id) {
-          patch.emailNormalized = input.emailNormalized;
-        }
-      }
-      if (input.markEmailVerified && input.emailNormalized && (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized) && (existing.emailNormalized === input.emailNormalized || patch.emailNormalized === input.emailNormalized)) {
-        patch.emailVerifiedAt = existing.emailVerifiedAt || now;
-      }
-      if (input.googleSub && !existing.googleSub) {
-        const subTaken = await tx.customerAccount.findUnique({
-          where: { googleSub: input.googleSub },
-          select: { id: true }
-        });
-        if (!subTaken || subTaken.id === existing.id) {
-          patch.googleSub = input.googleSub;
-        }
-      }
-      if (input.fullName && !String(existing.fullName || "").trim()) {
-        patch.fullName = input.fullName.trim();
-      }
-      if (input.avatarUrl && !existing.avatarUrl) {
-        patch.avatarUrl = input.avatarUrl;
-      }
-      if (Object.keys(patch).length > 0) {
-        return tx.customerAccount.update({
-          where: { id: existing.id },
-          data: patch
-        });
-      }
-      return existing;
-    }
-    return tx.customerAccount.create({
-      data: {
-        phone: input.phone || null,
-        phoneVerifiedAt: input.markPhoneVerified && input.phone ? now : null,
-        emailNormalized: input.emailNormalized || null,
-        emailVerifiedAt: input.markEmailVerified && input.emailNormalized ? now : null,
-        googleSub: input.googleSub || null,
-        fullName: String(input.fullName || "").trim(),
-        avatarUrl: input.avatarUrl || null
-      }
-    });
-  });
-  return measureDb("storefrontApiRepo.upsertCustomerAccount", async () => {
-    try {
-      return await runUpsert();
-    } catch (err) {
-      if (err?.code === "P2002") {
-        return runUpsert();
-      }
-      throw err;
-    }
-  });
-}
-async function ensureStoreCustomerLinkedInRepo(prisma2, params) {
-  const runLink = () => prisma2.$transaction(async (tx) => {
-    const linked = await tx.storeCustomer.findUnique({
-      where: {
-        storeId_customerAccountId: {
-          storeId: params.storeId,
-          customerAccountId: params.customerAccountId
-        }
-      }
-    });
-    if (linked) {
-      const patch = { lastActivityAt: /* @__PURE__ */ new Date() };
-      if (params.name && !String(linked.name || "").trim()) patch.name = params.name.trim();
-      if (params.phone && !String(linked.phone || "").trim()) patch.phone = params.phone;
-      if (params.email && !String(linked.email || "").trim()) patch.email = params.email;
-      return tx.storeCustomer.update({
-        where: { id: linked.id },
-        data: patch
-      });
-    }
-    const phoneDigits = String(params.phone || "").replace(/\D/g, "");
-    const cleanEmail = String(params.email || "").trim().toLowerCase();
-    let candidate = null;
-    if (phoneDigits.length >= 7) {
-      candidate = await tx.storeCustomer.findFirst({
-        where: {
-          storeId: params.storeId,
-          customerAccountId: null,
-          OR: [
-            { phone: phoneDigits },
-            { phone: `+${phoneDigits}` },
-            ...phoneDigits.length > 8 ? [{ phone: { endsWith: phoneDigits.slice(-9) } }] : []
-          ]
-        },
-        orderBy: { createdAt: "asc" }
-      });
-    }
-    if (!candidate && cleanEmail) {
-      candidate = await tx.storeCustomer.findFirst({
-        where: {
-          storeId: params.storeId,
-          customerAccountId: null,
-          email: { equals: cleanEmail, mode: "insensitive" }
-        },
-        orderBy: { createdAt: "asc" }
-      });
-    }
-    if (candidate) {
-      return tx.storeCustomer.update({
-        where: { id: candidate.id },
-        data: {
-          customerAccountId: params.customerAccountId,
-          lastActivityAt: /* @__PURE__ */ new Date(),
-          ...params.name && !String(candidate.name || "").trim() ? { name: params.name.trim() } : {},
-          ...phoneDigits && !String(candidate.phone || "").trim() ? { phone: phoneDigits } : {},
-          ...cleanEmail && !String(candidate.email || "").trim() ? { email: cleanEmail } : {}
-        }
-      });
-    }
-    try {
-      return await tx.storeCustomer.create({
-        data: {
-          storeId: params.storeId,
-          customerAccountId: params.customerAccountId,
-          name: String(params.name || "").trim() || "Cliente web",
-          phone: phoneDigits || null,
-          email: cleanEmail || null,
-          channel: "whatsapp",
-          optInStatus: "sin_confirmar",
-          optInSource: "storefront_api",
-          lastActivityAt: /* @__PURE__ */ new Date()
-        }
-      });
-    } catch (createErr) {
-      if (createErr?.code === "P2002" && phoneDigits) {
-        return tx.storeCustomer.create({
-          data: {
-            storeId: params.storeId,
-            customerAccountId: params.customerAccountId,
-            name: String(params.name || "").trim() || "Cliente web",
-            phone: null,
-            email: cleanEmail || null,
-            channel: "whatsapp",
-            optInStatus: "sin_confirmar",
-            optInSource: "storefront_api",
-            lastActivityAt: /* @__PURE__ */ new Date()
-          }
-        });
-      }
-      throw createErr;
-    }
-  });
-  return measureDb("storefrontApiRepo.ensureStoreCustomerLinked", async () => {
-    try {
-      return await runLink();
-    } catch (err) {
-      if (err?.code === "P2002") {
-        const existing = await prisma2.storeCustomer.findUnique({
-          where: {
-            storeId_customerAccountId: {
-              storeId: params.storeId,
-              customerAccountId: params.customerAccountId
-            }
-          }
-        });
-        if (existing) return existing;
-      }
-      throw err;
-    }
-  });
-}
-async function createCustomerSessionInRepo(prisma2, data) {
-  return measureDb(
-    "storefrontApiRepo.createSession",
-    () => prisma2.customerSession.create({
-      data: {
-        tokenHash: data.tokenHash,
-        customerAccountId: data.customerAccountId,
-        storeId: data.storeId,
-        expiresAt: data.expiresAt,
-        userAgent: data.userAgent ?? null,
-        ipHash: data.ipHash ?? null
-      },
-      select: { id: true, expiresAt: true }
-    })
-  );
-}
-async function rotateCustomerSessionAtomicInRepo(prisma2, params) {
-  await ensureCustomerPasswordColumnsInRepo(prisma2);
-  return measureDb(
-    "storefrontApiRepo.rotateSession",
-    () => prisma2.$transaction(async (tx) => {
-      const now = /* @__PURE__ */ new Date();
-      const existing = await tx.customerSession.findFirst({
-        where: {
-          tokenHash: params.oldTokenHash,
-          storeId: params.storeId
-        },
-        include: {
-          customerAccount: true
-        }
-      });
-      if (!existing || existing.revokedAt || existing.expiresAt <= now) {
-        return null;
-      }
-      const revoked = await tx.customerSession.updateMany({
-        where: {
-          id: existing.id,
-          revokedAt: null
-        },
-        data: { revokedAt: now }
-      });
-      if (revoked.count !== 1) return null;
-      await tx.customerSession.create({
-        data: {
-          tokenHash: params.newTokenHash,
-          customerAccountId: existing.customerAccountId,
-          storeId: params.storeId,
-          expiresAt: params.newExpiresAt,
-          userAgent: params.userAgent ?? null,
-          ipHash: params.ipHash ?? null
-        }
-      });
-      return existing.customerAccount;
-    })
-  );
-}
-async function revokeCustomerSessionByHashInRepo(prisma2, tokenHash, storeId) {
-  await prisma2.customerSession.updateMany({
-    where: {
-      tokenHash,
-      storeId,
-      revokedAt: null
-    },
-    data: { revokedAt: /* @__PURE__ */ new Date() }
-  }).catch(() => {
-  });
-}
-async function revokeAllCustomerSessionsInRepo(prisma2, customerAccountId, storeId) {
-  const res = await prisma2.customerSession.updateMany({
-    where: {
-      customerAccountId,
-      storeId,
-      revokedAt: null
-    },
-    data: { revokedAt: /* @__PURE__ */ new Date() }
-  });
-  return res.count;
-}
-async function findCustomerProfileInRepo(prisma2, customerAccountId, storeId) {
-  return measureDb("storefrontApiRepo.findCustomerProfile", async () => {
-    const [account, storeCustomer] = await Promise.all([
-      prisma2.customerAccount.findUnique({
-        where: { id: customerAccountId },
-        select: {
-          id: true,
-          phone: true,
-          phoneVerifiedAt: true,
-          emailNormalized: true,
-          emailVerifiedAt: true,
-          fullName: true,
-          avatarUrl: true,
-          createdAt: true
-        }
-      }),
-      prisma2.storeCustomer.findUnique({
-        where: {
-          storeId_customerAccountId: { storeId, customerAccountId }
-        },
-        select: {
-          id: true,
-          name: true,
-          phone: true,
-          email: true,
-          docType: true,
-          docNumber: true,
-          optInStatus: true,
-          ordersCount: true,
-          totalSpent: true,
-          lastOrderAt: true
-        }
-      })
-    ]);
-    return { account, storeCustomer };
-  });
-}
-async function updateCustomerProfileInRepo(prisma2, params) {
-  return measureDb(
-    "storefrontApiRepo.updateCustomerProfile",
-    () => prisma2.$transaction(async (tx) => {
-      const accountPatch = {};
-      if (params.fullName !== void 0) accountPatch.fullName = params.fullName;
-      if (params.email !== void 0) {
-        const cleanEmail = params.email.trim().toLowerCase();
-        if (cleanEmail) {
-          const emailTaken = await tx.customerAccount.findUnique({
-            where: { emailNormalized: cleanEmail },
-            select: { id: true }
-          });
-          if (emailTaken && emailTaken.id !== params.customerAccountId) {
-            const conflictErr = new Error("Ese correo ya pertenece a otra cuenta.");
-            conflictErr.code = "EMAIL_IN_USE";
-            throw conflictErr;
-          }
-          accountPatch.emailNormalized = cleanEmail;
-        }
-      }
-      if (params.phone !== void 0) {
-        const cleanPhone = params.phone.trim();
-        if (cleanPhone) {
-          const phoneTaken = await tx.customerAccount.findUnique({
-            where: { phone: cleanPhone },
-            select: { id: true }
-          });
-          if (phoneTaken && phoneTaken.id !== params.customerAccountId) {
-            const conflictErr = new Error("Ese tel\xE9fono ya pertenece a otra cuenta.");
-            conflictErr.code = "PHONE_IN_USE";
-            throw conflictErr;
-          }
-          accountPatch.phone = cleanPhone;
-        } else {
-          accountPatch.phone = null;
-        }
-      }
-      if (Object.keys(accountPatch).length > 0) {
-        await tx.customerAccount.update({
-          where: { id: params.customerAccountId },
-          data: accountPatch
-        });
-      }
-      const scPatch = { lastActivityAt: /* @__PURE__ */ new Date() };
-      if (params.fullName !== void 0) scPatch.name = params.fullName;
-      if (params.email !== void 0) scPatch.email = params.email.trim().toLowerCase() || null;
-      if (params.phone !== void 0) scPatch.phone = params.phone.trim() || null;
-      if (params.docType !== void 0) scPatch.docType = params.docType;
-      if (params.docNumber !== void 0) scPatch.docNumber = params.docNumber;
-      if (params.marketingEmailOptIn !== void 0) {
-        scPatch.optInStatus = params.marketingEmailOptIn ? "confirmado" : "de_baja";
-        scPatch.optInSource = "storefront_profile";
-        scPatch.optInAt = /* @__PURE__ */ new Date();
-      }
-      await tx.storeCustomer.updateMany({
-        where: {
-          id: params.storeCustomerId,
-          storeId: params.storeId,
-          customerAccountId: params.customerAccountId
-        },
-        data: scPatch
-      });
-      return findCustomerProfileInRepo(prisma2, params.customerAccountId, params.storeId);
-    })
-  );
-}
-async function listCustomerAddressesInRepo(prisma2, customerAccountId) {
-  return measureDb(
-    "storefrontApiRepo.listAddresses",
-    () => prisma2.customerAddress.findMany({
-      where: { customerAccountId },
-      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }]
-    })
-  );
-}
-async function createCustomerAddressInRepo(prisma2, customerAccountId, data) {
-  return measureDb(
-    "storefrontApiRepo.createAddress",
-    () => prisma2.$transaction(async (tx) => {
-      if (data.isDefault) {
-        await tx.customerAddress.updateMany({
-          where: { customerAccountId, isDefault: true },
-          data: { isDefault: false }
-        });
-      }
-      return tx.customerAddress.create({
-        data: {
-          customerAccountId,
-          ...data
-        }
-      });
-    })
-  );
-}
-async function updateCustomerAddressInRepo(prisma2, customerAccountId, addressId, data) {
-  return measureDb(
-    "storefrontApiRepo.updateAddress",
-    () => prisma2.$transaction(async (tx) => {
-      const existing = await tx.customerAddress.findFirst({
-        where: { id: addressId, customerAccountId }
-      });
-      if (!existing) return null;
-      if (data.isDefault === true) {
-        await tx.customerAddress.updateMany({
-          where: { customerAccountId, isDefault: true, id: { not: addressId } },
-          data: { isDefault: false }
-        });
-      }
-      return tx.customerAddress.update({
-        where: { id: addressId },
-        data
-      });
-    })
-  );
-}
-async function deleteCustomerAddressInRepo(prisma2, customerAccountId, addressId) {
-  return measureDb("storefrontApiRepo.deleteAddress", async () => {
-    const res = await prisma2.customerAddress.deleteMany({
-      where: { id: addressId, customerAccountId }
-    });
-    return res.count > 0;
-  });
-}
-async function listCustomerOrdersForStoreInRepo(prisma2, storeId, customerId, limit = 20, offset = 0) {
-  return measureDb(
-    "storefrontApiRepo.listCustomerOrders",
-    () => prisma2.order.findMany({
-      where: {
-        storeId,
-        customerId
-      },
-      orderBy: { createdAt: "desc" },
-      take: limit,
-      skip: offset,
-      select: {
-        id: true,
-        storeId: true,
-        orderNumber: true,
-        amount: true,
-        currency: true,
-        status: true,
-        workflowStage: true,
-        paymentCondition: true,
-        paidAmount: true,
-        pendingPaymentAmount: true,
-        paymentMethod: true,
-        deliveryMethod: true,
-        shippingCarrier: true,
-        shippingCost: true,
-        discountAmount: true,
-        promotionName: true,
-        trackingCode: true,
-        trackingStatus: true,
-        trackingUrl: true,
-        shippingAddress: true,
-        shippingDistrict: true,
-        shippingCity: true,
-        shippingRegion: true,
-        createdAt: true,
-        updatedAt: true,
-        items: {
-          select: {
-            id: true,
-            name: true,
-            price: true,
-            quantity: true,
-            productId: true,
-            imageUrl: true,
-            variantOptionIds: true
-          }
-        },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 3,
-          select: {
-            id: true,
-            provider: true,
-            checkoutUrl: true,
-            status: true,
-            amount: true,
-            paidAt: true
-          }
-        }
-      }
-    })
-  );
-}
-async function findCustomerOrderByIdForStoreInRepo(prisma2, storeId, customerId, orderId) {
-  return measureDb(
-    "storefrontApiRepo.findCustomerOrderById",
-    () => prisma2.order.findFirst({
-      where: {
-        id: orderId,
-        storeId,
-        customerId
-      },
-      select: {
-        id: true,
-        storeId: true,
-        orderNumber: true,
-        amount: true,
-        currency: true,
-        status: true,
-        workflowStage: true,
-        paymentCondition: true,
-        paidAmount: true,
-        pendingPaymentAmount: true,
-        paymentMethod: true,
-        deliveryMethod: true,
-        shippingCarrier: true,
-        shippingCost: true,
-        discountAmount: true,
-        promotionName: true,
-        trackingCode: true,
-        trackingStatus: true,
-        trackingUrl: true,
-        shippingAddress: true,
-        shippingDistrict: true,
-        shippingCity: true,
-        shippingRegion: true,
-        deliveryInstructions: true,
-        notes: true,
-        createdAt: true,
-        updatedAt: true,
-        items: {
-          select: {
-            id: true,
-            name: true,
-            price: true,
-            quantity: true,
-            productId: true,
-            imageUrl: true,
-            variantOptionIds: true
-          }
-        },
-        history: {
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            action: true,
-            toStage: true,
-            title: true,
-            details: true,
-            createdAt: true
-          }
-        },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            checkoutUrl: true,
-            status: true,
-            amount: true,
-            paidAt: true
-          }
-        }
-      }
-    })
-  );
-}
-async function createCustomerOAuthCodeInRepo(prisma2, data) {
-  return measureDb(
-    "storefrontApiRepo.createOAuthCode",
-    () => prisma2.customerOAuthCode.create({
-      data,
-      select: { id: true, expiresAt: true }
-    })
-  );
-}
-async function consumeCustomerOAuthCodeAtomicInRepo(prisma2, params) {
-  return measureDb(
-    "storefrontApiRepo.consumeOAuthCode",
-    () => prisma2.$transaction(async (tx) => {
-      const now = /* @__PURE__ */ new Date();
-      const row = await tx.customerOAuthCode.findUnique({
-        where: { codeHash: params.codeHash },
-        include: { customerAccount: true }
-      });
-      if (!row) return null;
-      if (row.storeId !== params.storeId) return null;
-      if (row.redirectUri !== params.redirectUri) return null;
-      if (row.usedAt || row.expiresAt <= now) return null;
-      const marked = await tx.customerOAuthCode.updateMany({
-        where: {
-          id: row.id,
-          usedAt: null,
-          expiresAt: { gt: now }
-        },
-        data: { usedAt: now }
-      });
-      if (marked.count !== 1) return null;
-      return row;
-    })
-  );
-}
-var ensureCustomerPasswordColumnsPromise = null;
-async function ensureCustomerPasswordColumnsInRepo(prisma2) {
-  if (!ensureCustomerPasswordColumnsPromise) {
-    ensureCustomerPasswordColumnsPromise = prisma2.$executeRawUnsafe(
-      'ALTER TABLE "customer_accounts" ADD COLUMN IF NOT EXISTS "passwordHash" TEXT, ADD COLUMN IF NOT EXISTS "passwordUpdatedAt" TIMESTAMPTZ(6)'
-    ).then(() => void 0).catch((err) => {
-      ensureCustomerPasswordColumnsPromise = null;
-      throw err;
-    });
-  }
-  return ensureCustomerPasswordColumnsPromise;
-}
-async function findCustomerAccountByIdentifierInRepo(prisma2, params) {
-  await ensureCustomerPasswordColumnsInRepo(prisma2);
-  return measureDb("storefrontApiRepo.findCustomerByIdentifier", () => {
-    if (params.emailNormalized) {
-      return prisma2.customerAccount.findUnique({
-        where: { emailNormalized: params.emailNormalized }
-      });
-    }
-    if (params.phone) {
-      return prisma2.customerAccount.findUnique({
-        where: { phone: params.phone }
-      });
-    }
-    return Promise.resolve(null);
-  });
-}
-async function findCustomerAccountByIdInRepo(prisma2, customerAccountId) {
-  await ensureCustomerPasswordColumnsInRepo(prisma2);
-  return measureDb(
-    "storefrontApiRepo.findCustomerById",
-    () => prisma2.customerAccount.findUnique({
-      where: { id: customerAccountId }
-    })
-  );
-}
-async function createCustomerAccountWithPasswordInRepo(prisma2, input) {
-  await ensureCustomerPasswordColumnsInRepo(prisma2);
-  try {
-    return await measureDb(
-      "storefrontApiRepo.createCustomerWithPassword",
-      () => prisma2.$transaction(async (tx) => {
-        if (input.emailNormalized) {
-          const existingEmail = await tx.customerAccount.findUnique({
-            where: { emailNormalized: input.emailNormalized }
-          });
-          if (existingEmail) {
-            return { conflict: true, hasPassword: Boolean(existingEmail.passwordHash) };
-          }
-        }
-        if (input.phone) {
-          const existingPhone = await tx.customerAccount.findUnique({
-            where: { phone: input.phone }
-          });
-          if (existingPhone) {
-            return { conflict: true, hasPassword: Boolean(existingPhone.passwordHash) };
-          }
-        }
-        const account = await tx.customerAccount.create({
-          data: {
-            emailNormalized: input.emailNormalized || null,
-            phone: input.phone || null,
-            passwordHash: input.passwordHash,
-            passwordUpdatedAt: /* @__PURE__ */ new Date(),
-            fullName: String(input.fullName || "").trim()
-          }
-        });
-        return { conflict: false, account };
-      })
-    );
-  } catch (err) {
-    if (err?.code === "P2002") {
-      return { conflict: true, hasPassword: true };
-    }
-    throw err;
-  }
-}
-async function updateCustomerAccountPasswordInRepo(prisma2, customerAccountId, passwordHash) {
-  await ensureCustomerPasswordColumnsInRepo(prisma2);
-  return measureDb(
-    "storefrontApiRepo.updateCustomerPassword",
-    () => prisma2.customerAccount.update({
-      where: { id: customerAccountId },
-      data: {
-        passwordHash,
-        passwordUpdatedAt: /* @__PURE__ */ new Date()
-      },
-      select: { id: true, passwordUpdatedAt: true }
-    })
-  );
-}
-
-// server/modules/storefront_api/storefrontApiService.ts
-import crypto14 from "node:crypto";
-
-// server/modules/orders/ordersService.ts
-import crypto13 from "node:crypto";
-
-// server/modules/orders/ordersRepo.ts
-async function generateNextStoreOrderNumberInRepo(prisma2, storeId) {
-  try {
-    const rows = await prisma2.$queryRawUnsafe(
-      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
-       FROM "orders" WHERE "storeId" = $1`,
-      storeId
-    );
-    const maxNum = Number(rows?.[0]?.maxnum || 0);
-    return String(Math.max(177500, maxNum) + 1);
-  } catch {
-    return String(Math.floor(177500 + Math.random() * 8e4));
-  }
-}
-async function findOrderWithStoreForStatusInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    include: {
-      store: {
-        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
-      }
-    }
-  });
-}
-async function findOrdersWithStoreByIdsInRepo(prisma2, orderIds) {
-  return prisma2.order.findMany({
-    where: { id: { in: orderIds } },
-    include: {
-      store: {
-        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
-      }
-    }
-  });
-}
-async function findOrderWithItemsAndStoreByIdInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    include: {
-      items: true,
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          providerPaymentId: true,
-          status: true,
-          amount: true,
-          statusDetail: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      },
-      store: {
-        select: {
-          id: true,
-          userId: true,
-          isDisabled: true,
-          disabledReason: true,
-          suspensionReason: true
-        }
-      }
-    }
-  });
-}
-async function updateOrderWithHistoryInRepo(prisma2, params) {
-  return prisma2.order.update({
-    where: { id: params.orderId },
-    data: {
-      ...params.data,
-      history: {
-        create: params.historyEntry
-      }
-    },
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: "desc" } },
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          providerPaymentId: true,
-          status: true,
-          amount: true,
-          statusDetail: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      }
-    }
-  });
-}
-async function bulkUpdateOrdersWithHistoryInRepo(prisma2, params) {
-  return prisma2.$transaction(async (tx) => {
-    for (const group of params.groups) {
-      if (group.orderIds.length === 0) continue;
-      await tx.order.updateMany({
-        where: { id: { in: group.orderIds } },
-        data: group.data
-      });
-    }
-    if (params.historyRows.length > 0 && typeof tx?.orderHistory?.createMany === "function") {
-      await tx.orderHistory.createMany({
-        data: params.historyRows
-      });
-    }
-    const fetched = await tx.order.findMany({
-      where: { id: { in: params.orderedIds } },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" } },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            mpOrderId: true,
-            checkoutUrl: true,
-            providerPaymentId: true,
-            status: true,
-            amount: true,
-            statusDetail: true,
-            paidAt: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        }
-      }
-    });
-    const byId = new Map(fetched.map((o) => [o.id, o]));
-    return params.orderedIds.map((id) => byId.get(id)).filter(Boolean);
-  });
-}
-async function findStorePromotionByIdInRepo(prisma2, storeId, promotionId) {
-  if (typeof prisma2?.promotion?.findFirst !== "function") return null;
-  return prisma2.promotion.findFirst({
-    where: { id: promotionId, storeId },
-    select: { id: true, name: true }
-  });
-}
-async function findStoreProductsImagesByIdsInRepo(prisma2, storeId, productIds) {
-  if (productIds.length === 0) return [];
-  return prisma2.product.findMany({
-    where: { id: { in: productIds }, storeId },
-    select: { id: true, images: true }
-  });
-}
-async function applyOrderPatchTransactionInRepo(prisma2, params) {
-  return prisma2.$transaction(async (tx) => {
-    if (params.replacementItems) {
-      await tx.orderItem.deleteMany({ where: { orderId: params.orderId } });
-    }
-    return tx.order.update({
-      where: { id: params.orderId },
-      data: {
-        ...params.updateData,
-        ...params.replacementItems ? { items: { create: params.replacementItems } } : {},
-        ...params.historyEvents.length > 0 ? {
-          history: {
-            create: params.historyEvents.map((ev) => ({
-              action: ev.action,
-              fromStage: ev.fromStage || null,
-              toStage: ev.toStage || null,
-              title: ev.title,
-              details: ev.details || null,
-              actor: "Tienda"
-            }))
-          }
-        } : {}
-      },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" } },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            mpOrderId: true,
-            checkoutUrl: true,
-            providerPaymentId: true,
-            status: true,
-            amount: true,
-            statusDetail: true,
-            paidAt: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        }
-      }
-    });
-  });
-}
-async function findPublicAvailableStoreProductsInRepo(prisma2, storeId, productIds) {
-  return prisma2.product.findMany({
-    where: {
-      id: { in: productIds },
-      storeId,
-      isArchived: false
-    },
-    include: {
-      variants: {
-        include: {
-          options: true
-        }
-      },
-      wholesaleTiers: {
-        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
-      }
-    }
-  });
-}
-async function findStoreProductsWithVariantsByIdsInRepo(prisma2, storeId, productIds) {
-  if (productIds.length === 0 || typeof prisma2?.product?.findMany !== "function") return [];
-  return prisma2.product.findMany({
-    where: { id: { in: productIds }, storeId },
-    include: {
-      variants: {
-        include: {
-          options: true
-        }
-      },
-      wholesaleTiers: {
-        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
-      }
-    }
-  });
-}
-async function findActiveShippingZonesWithTypesInRepo(prisma2, storeId) {
-  return prisma2.shippingZone.findMany({
-    where: { storeId, isActive: true },
-    orderBy: { sortOrder: "asc" },
-    include: {
-      deliveryTypes: {
-        where: { isReady: true },
-        orderBy: { sortOrder: "asc" }
-      }
-    }
-  });
-}
-async function findStoreCustomerByIdInRepo(prisma2, storeId, customerId) {
-  return prisma2.storeCustomer.findFirst({
-    where: { id: customerId, storeId }
-  });
-}
-async function findStoreCustomerByPhoneOrNameInRepo(prisma2, storeId, phone, name) {
-  const custDelegate = prisma2?.storeCustomer;
-  if (!custDelegate || typeof custDelegate.findMany !== "function" && typeof custDelegate.findFirst !== "function") {
-    return null;
-  }
-  if (phone) {
-    if (phone.length >= 8 && typeof custDelegate.findMany === "function") {
-      const tail = phone.slice(-9);
-      const rows = await custDelegate.findMany({
-        where: {
-          storeId,
-          OR: [{ phone }, { phone: { endsWith: tail } }]
-        },
-        take: 5
-      });
-      if (!Array.isArray(rows) || rows.length === 0) return null;
-      return rows.find((r) => r.phone === phone) || rows[0];
-    }
-    const exact = await custDelegate.findFirst({
-      where: { storeId, phone }
-    });
-    if (exact) return exact;
-    if (phone.length >= 8) {
-      const tail = phone.slice(-9);
-      return custDelegate.findFirst({
-        where: { storeId, phone: { endsWith: tail } }
-      });
-    }
-    return null;
-  }
-  if (typeof custDelegate.findFirst !== "function") return null;
-  return custDelegate.findFirst({
-    where: {
-      storeId,
-      OR: [{ phone: null }, { phone: "" }],
-      name: { equals: name, mode: "insensitive" }
-    }
-  });
-}
-async function updateStoreCustomerActivityInRepo(prisma2, customerId, data) {
-  return prisma2.storeCustomer.update({
-    where: { id: customerId },
-    data
-  });
-}
-async function createStoreCustomerInRepo(prisma2, data) {
-  return prisma2.storeCustomer.create({ data });
-}
-async function createStoreCustomerEventSafeInRepo(prisma2, data) {
-  return prisma2.storeCustomerEvent.create({ data }).catch(() => {
-  });
-}
-async function findStoreConversationByIdInRepo(prisma2, storeId, conversationId) {
-  if (typeof prisma2?.chatbotConversation?.findFirst !== "function") return null;
-  return prisma2.chatbotConversation.findFirst({
-    where: { id: conversationId, storeId },
-    select: { id: true }
-  });
-}
-async function createOrderRecordInRepo(prisma2, data, options) {
-  if (options?.lightIncludes) {
-    return prisma2.order.create({
-      data,
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" } }
-      }
-    });
-  }
-  return prisma2.order.create({
-    data,
-    include: {
-      items: true,
-      history: { orderBy: { createdAt: "desc" } },
-      store: {
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          currency: true
-        }
-      },
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          providerPaymentId: true,
-          status: true,
-          amount: true,
-          statusDetail: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      }
-    }
-  });
-}
-async function deleteOrderAtomicSqlInRepo(prisma2, params) {
-  const cleanEmail = String(params.authUserEmail || "").trim().toLowerCase();
-  const rows = await prisma2.$queryRawUnsafe(
-    `WITH target AS (
-       SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
-       FROM "orders" o
-       JOIN "stores" s ON s.id = o."storeId"
-       WHERE o.id = $1
-     ),
-     del AS (
-       DELETE FROM "orders" o
-       USING target t
-       WHERE o.id = t.id
-         AND t."workflowStage" <> 'finalizado'
-         AND (
-           $2::boolean
-           OR t."userId" = $3
-           OR t."userId" = $5
-           OR EXISTS (
-             SELECT 1 FROM "store_members" sm
-             WHERE sm."storeId" = t."storeId"
-               AND LOWER(COALESCE(sm.status, 'active')) = 'active'
-               AND LOWER(COALESCE(sm.role, '')) = 'admin'
-               AND (
-                 sm."userId" = $3
-                 OR sm."userId" = $5
-                 OR ($6 <> '' AND LOWER(sm.email) = $6)
-               )
-           )
-         )
-         AND (
-           $2::boolean
-           OR NOT (
-             t."isDisabled" = true
-             AND (
-               t."suspensionReason" IN ('admin_suspension', 'admin_deleted')
-               OR (t."suspensionReason" IS NULL AND LOWER(COALESCE(t."disabledReason", '')) <> $4)
-             )
-           )
-         )
-       RETURNING o.id
-     )
-     SELECT
-       (SELECT COUNT(*)::int FROM target) AS found,
-       (SELECT "storeId" FROM target LIMIT 1) AS "storeId",
-       (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
-       (SELECT "userId" FROM target LIMIT 1) AS "userId",
-       (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
-       (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
-       (SELECT "suspensionReason" FROM target LIMIT 1) AS "suspensionReason",
-       (SELECT id FROM del LIMIT 1) AS "deletedId"`,
-    params.orderId,
-    params.isAdmin,
-    params.authUserId,
-    params.selfPauseReasonLower,
-    params.resolvedDbUserId,
-    cleanEmail
-  );
-  return rows?.[0] || null;
-}
-async function findOrderForDeleteFallbackInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    select: {
-      id: true,
-      storeId: true,
-      workflowStage: true,
-      store: {
-        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
-      }
-    }
-  });
-}
-async function deleteOrderByIdInRepo(prisma2, orderId) {
-  return prisma2.order.delete({ where: { id: orderId } });
-}
-async function findOrderForPublicTrackingInRepo(prisma2, orderId) {
-  return prisma2.order.findUnique({
-    where: { id: orderId },
-    include: {
-      items: true,
-      onlinePayments: {
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: {
-          id: true,
-          provider: true,
-          mpOrderId: true,
-          checkoutUrl: true,
-          status: true,
-          amount: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true
-        }
-      },
-      store: {
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          whatsappNumber: true,
-          primaryColor: true,
-          logoUrl: true,
-          currency: true
-        }
-      }
-    }
-  });
-}
-async function resolveTargetStoreForOrderInRepo(prisma2, params) {
-  if (params.storeId) {
-    return prisma2.store.findUnique({
-      where: { id: String(params.storeId) },
-      select: {
-        id: true,
-        userId: true,
-        username: true,
-        businessName: true,
-        currency: true,
-        moduleMayoristas: true,
-        isDisabled: true,
-        disabledReason: true,
-        suspensionReason: true
-      }
-    });
-  }
-  if (params.storeSlug) {
-    const cleanSlug = String(params.storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
-    return prisma2.store.findFirst({
-      where: {
-        deletedAt: null,
-        OR: [{ username: cleanSlug }, { id: cleanSlug }]
-      },
-      select: {
-        id: true,
-        userId: true,
-        username: true,
-        businessName: true,
-        currency: true,
-        moduleMayoristas: true,
-        isDisabled: true,
-        disabledReason: true,
-        suspensionReason: true
-      }
-    });
-  }
-  return null;
-}
-async function findStoreOrdersForAgentInRepo(prisma2, where, limit) {
-  return prisma2.order.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    include: {
-      items: true
-    }
-  });
-}
-async function findOrderByIdentifierInRepo(prisma2, storeId, identifier, includeDetails) {
-  if (includeDetails) {
-    return prisma2.order.findFirst({
-      where: {
-        storeId,
-        OR: [{ id: identifier }, { orderNumber: identifier }]
-      },
-      include: {
-        items: true,
-        history: { orderBy: { createdAt: "desc" }, take: 15 }
-      }
-    });
-  }
-  return prisma2.order.findFirst({
-    where: {
-      storeId,
-      OR: [{ id: identifier }, { orderNumber: identifier }]
-    },
-    select: {
-      id: true,
-      storeId: true,
-      orderNumber: true,
-      status: true,
-      workflowStage: true,
-      paymentCondition: true
-    }
-  });
-}
-async function findPaginatedOrdersByStoreIdInRepo(prisma2, storeId, opts) {
-  const safeLimit = Math.max(1, Math.min(100, Math.trunc(opts.limit || 30)));
-  const cleanSearch = String(opts.search || "").trim();
-  const cleanStage = String(opts.workflowStage || "").trim();
-  const cleanStatus = String(opts.status || "").trim();
-  const where = {
-    storeId,
-    ...cleanStage ? { workflowStage: cleanStage } : {},
-    ...cleanStatus ? { status: cleanStatus === "Hist\xF3rico" ? "Historico" : cleanStatus } : {},
-    ...cleanSearch ? {
-      OR: [
-        { orderNumber: { contains: cleanSearch, mode: "insensitive" } },
-        { customerName: { contains: cleanSearch, mode: "insensitive" } },
-        { customerPhone: { contains: cleanSearch, mode: "insensitive" } }
-      ]
-    } : {}
-  };
-  return measureDb("ordersRepo.findPaginatedOrdersByStoreId", async () => {
-    const rows = await prisma2.order.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: safeLimit + 1,
-      ...opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {},
-      include: {
-        items: {
-          include: {
-            product: { select: { images: true } }
-          }
-        },
-        onlinePayments: {
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: {
-            id: true,
-            provider: true,
-            mpOrderId: true,
-            checkoutUrl: true,
-            providerPaymentId: true,
-            status: true,
-            amount: true,
-            statusDetail: true,
-            paidAt: true,
-            createdAt: true,
-            updatedAt: true
-          }
-        }
-      }
-    });
-    const hasMore = rows.length > safeLimit;
-    const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
-    const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
-    return {
-      rows: sliced,
-      nextCursor,
-      hasMore
-    };
-  });
-}
-
-// server/modules/orders/ordersService.ts
-var VALID_WORKFLOW_STAGES = /* @__PURE__ */ new Set([
-  "en_validacion",
-  "en_preparacion",
-  "listo_para_envio",
-  "enviado",
-  "entregado",
-  "finalizado",
-  "rechazado",
-  "cancelado"
-]);
-var VALID_PAYMENT_CONDITIONS = /* @__PURE__ */ new Set([
-  "pendiente",
-  "parcial",
-  "completo",
-  "por_validar",
-  "contra_entrega"
-]);
-var STAGE_LABELS_ES = {
-  en_validacion: "En validaci\xF3n",
-  en_preparacion: "En preparaci\xF3n",
-  listo_para_envio: "Listo para env\xEDo",
-  enviado: "Enviado",
-  entregado: "Entregado",
-  finalizado: "Finalizado",
-  rechazado: "Rechazado",
-  cancelado: "Cancelado"
-};
-function mapStageToDbStatus(stage, paymentCondition) {
-  switch (stage) {
-    case "en_validacion":
-      return "Pendiente";
-    case "en_preparacion":
-    case "listo_para_envio":
-      return paymentCondition === "completo" ? "Cobrado" : "Confirmado";
-    case "enviado":
-      return "Enviado";
-    case "entregado":
-    case "finalizado":
-      return "Entregado";
-    case "rechazado":
-      return "Rechazado";
-    case "cancelado":
-      return "Cancelado";
-    default:
-      return "Pendiente";
-  }
-}
-function mapDbStatusToDefaultStage(status) {
-  switch (status) {
-    case "Pendiente":
-      return "en_validacion";
-    case "Confirmado":
-    case "Cobrado":
-      return "en_preparacion";
-    case "Enviado":
-      return "enviado";
-    case "Entregado":
-      return "entregado";
-    case "Rechazado":
-      return "rechazado";
-    case "Cancelado":
-      return "cancelado";
-    case "Historico":
-    case "Hist\xF3rico":
-      return "finalizado";
-    default:
-      return "en_validacion";
-  }
-}
-async function generateNextStoreOrderNumber(prisma2, storeId) {
-  return generateNextStoreOrderNumberInRepo(prisma2, storeId);
-}
-function serializeFullOrder(order) {
-  if (!order) return null;
-  return {
-    id: order.id,
-    storeId: order.storeId,
-    orderNumber: order.orderNumber || order.id,
-    amount: Number(order.amount || 0),
-    currency: order.currency || "PEN",
-    status: order.status === "Historico" ? "Hist\xF3rico" : order.status,
-    workflowStage: order.workflowStage || mapDbStatusToDefaultStage(order.status),
-    paymentCondition: order.paymentCondition || "pendiente",
-    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : null,
-    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : null,
-    salesChannel: order.salesChannel || "P\xE1gina web",
-    orderOrigin: order.orderOrigin || "Cat\xE1logo web",
-    isTestOrder: Boolean(order.isTestOrder),
-    customerId: order.customerId || void 0,
-    customerName: order.customerName || void 0,
-    customerPhone: order.customerPhone || void 0,
-    customerEmail: order.customerEmail || void 0,
-    customerDocType: order.customerDocType || void 0,
-    customerDocNumber: order.customerDocNumber || void 0,
-    paymentMethod: order.paymentMethod || void 0,
-    deliveryMethod: order.deliveryMethod || void 0,
-    shippingCarrier: order.shippingCarrier || void 0,
-    shippingCost: Number(order.shippingCost || 0),
-    trackingCode: order.trackingCode || void 0,
-    trackingStatus: order.trackingStatus || void 0,
-    trackingUrl: order.trackingUrl || void 0,
-    shippingAddress: order.shippingAddress || void 0,
-    shippingDistrict: order.shippingDistrict || void 0,
-    shippingCity: order.shippingCity || void 0,
-    shippingRegion: order.shippingRegion || void 0,
-    deliveryInstructions: order.deliveryInstructions || void 0,
-    billingType: order.billingType || void 0,
-    billingCountry: order.billingCountry || "Per\xFA",
-    billingName: order.billingName || void 0,
-    billingDocType: order.billingDocType || void 0,
-    billingDocNumber: order.billingDocNumber || void 0,
-    promotionId: order.promotionId || void 0,
-    promotionName: order.promotionName || void 0,
-    discountAmount: Number(order.discountAmount || 0),
-    rejectionReason: order.rejectionReason || void 0,
-    rejectionComment: order.rejectionComment || void 0,
-    notes: order.notes || void 0,
-    additionalFieldValues: order.additionalFieldValues || void 0,
-    stockCommitted: Boolean(order.stockCommitted),
-    chatbotConversationId: order.chatbotConversationId || void 0,
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-    items: (Array.isArray(order.items) ? order.items : Array.isArray(order.items?.create) ? order.items.create : []).map((it) => ({
-      id: it.id,
-      orderId: it.orderId,
-      name: it.name,
-      price: Number(it.price || 0),
-      quantity: it.quantity || 1,
-      productId: it.productId || null,
-      imageUrl: it.imageUrl || it.product?.images?.[0] || null,
-      variantOptionIds: it.variantOptionIds || []
-    })),
-    history: (Array.isArray(order.history) ? order.history : Array.isArray(order.history?.create) ? order.history.create : order.history?.create ? [order.history.create] : []).map((h) => ({
-      id: h.id,
-      orderId: h.orderId,
-      action: h.action,
-      fromStage: h.fromStage || void 0,
-      toStage: h.toStage || void 0,
-      title: h.title,
-      details: h.details || void 0,
-      actor: h.actor || "Tienda",
-      createdAt: h.createdAt
-    })),
-    onlinePayments: Array.isArray(order.onlinePayments) ? order.onlinePayments.map((op) => ({
-      id: op.id,
-      provider: op.provider || "mercadopago",
-      mpOrderId: op.mpOrderId,
-      checkoutUrl: op.checkoutUrl,
-      providerPaymentId: op.providerPaymentId || null,
-      status: op.status || "pending",
-      amount: Number(op.amount || 0),
-      statusDetail: op.statusDetail || null,
-      paidAt: op.paidAt || null,
-      createdAt: op.createdAt,
-      updatedAt: op.updatedAt
-    })) : []
-  };
-}
-var VALID_DB_STATUSES = /* @__PURE__ */ new Set([
-  "Pendiente",
-  "Confirmado",
-  "Cobrado",
-  "Enviado",
-  "Entregado",
-  "Cancelado",
-  "Rechazado",
-  "Historico"
-]);
-async function applyOrderStatusTransition(deps, params) {
-  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2 } = deps;
-  const { existing, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment, actor } = params;
-  if (existing.workflowStage === "finalizado") {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Un pedido finalizado es de solo vista y no se puede editar."
-    };
-  }
-  let nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : existing.workflowStage;
-  let cleanStatus = "";
-  if (status) {
-    const normalizedStatus = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
-    cleanStatus = VALID_DB_STATUSES.has(normalizedStatus) ? normalizedStatus : "";
-    if (!cleanStatus) {
-      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
-    }
-    if (!VALID_WORKFLOW_STAGES.has(rawWorkflowStage)) {
-      if (cleanStatus === "Pendiente") nextStage = "en_validacion";
-      else if (cleanStatus === "Confirmado" || cleanStatus === "Cobrado") {
-        nextStage = existing.workflowStage === "listo_para_envio" ? "listo_para_envio" : "en_preparacion";
-      } else if (cleanStatus === "Enviado") nextStage = "enviado";
-      else if (cleanStatus === "Entregado") {
-        nextStage = "entregado";
-      } else if (cleanStatus === "Rechazado") nextStage = "rechazado";
-      else if (cleanStatus === "Cancelado") nextStage = "cancelado";
-      else if (cleanStatus === "Historico") nextStage = "finalizado";
-    }
-  } else {
-    cleanStatus = mapStageToDbStatus(nextStage, existing.paymentCondition);
-  }
-  const prevStage = existing.workflowStage || mapDbStatusToDefaultStage(existing.status);
-  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
-  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
-  const resolvedActor = typeof actor === "string" && actor.trim() ? actor.trim() : "Tienda";
-  const historyTitle = nextStage === "rechazado" ? `Pedido rechazado${cleanReason ? `: ${cleanReason}` : ""}` : nextStage === "cancelado" ? `Pedido cancelado${cleanReason ? `: ${cleanReason}` : ""}` : `Estado actualizado a ${STAGE_LABELS_ES[nextStage] || cleanStatus}`;
-  const historyDetails = cleanComment || (prevStage !== nextStage ? `${STAGE_LABELS_ES[prevStage] || existing.status} \u2192 ${STAGE_LABELS_ES[nextStage] || cleanStatus}` : `Estado: ${cleanStatus}`);
-  const updated = await updateOrderWithHistoryInRepo(prisma2, {
-    orderId: existing.id,
-    data: {
-      status: cleanStatus,
-      workflowStage: nextStage,
-      ...cleanReason ? { rejectionReason: cleanReason } : {},
-      ...cleanComment ? { rejectionComment: cleanComment } : {}
-    },
-    historyEntry: {
-      action: nextStage === "rechazado" ? "rejected" : nextStage === "cancelado" ? "cancelled" : "status_changed",
-      fromStage: prevStage,
-      toStage: nextStage,
-      title: historyTitle,
-      details: historyDetails,
-      actor: resolvedActor
-    }
-  });
-  invalidateStoreLookupCache(updated.storeId);
-  if (notifyOrderStatusChangeToWhatsapp2) {
-    void notifyOrderStatusChangeToWhatsapp2(updated.id, cleanStatus);
-  }
-  void domainEventBus.emit(
-    "order.status_changed",
-    {
-      storeId: updated.storeId,
-      orderId: updated.id,
-      orderNumber: updated.orderNumber ?? null,
-      fromStatus: existing.status,
-      toStatus: cleanStatus,
-      fromStage: prevStage,
-      toStage: nextStage,
-      actor: resolvedActor,
-      reason: cleanReason ?? null,
-      changedAt: (/* @__PURE__ */ new Date()).toISOString()
-    },
-    "orders"
-  );
-  return { ok: true, order: serializeFullOrder(updated), cleanStatus };
-}
-async function bulkApplyOrdersStatusTransition(deps, params) {
-  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2 } = deps;
-  const { targetOrders, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment } = params;
-  const nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : null;
-  let normalizedBulkStatus = "";
-  if (status !== void 0 && status !== null && String(status).trim() !== "") {
-    const candidate = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
-    if (!VALID_DB_STATUSES.has(candidate)) {
-      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
-    }
-    normalizedBulkStatus = candidate;
-  }
-  if (!nextStage && !normalizedBulkStatus) {
-    return { ok: false, httpStatus: 400, error: "Debes indicar un estado o etapa v\xE1lida" };
-  }
-  const editableOrders = targetOrders.filter((o) => o.workflowStage !== "finalizado");
-  if (editableOrders.length === 0) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Los pedidos finalizados son de solo vista y no se pueden editar."
-    };
-  }
-  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
-  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
-  const groupMap = /* @__PURE__ */ new Map();
-  const historyRows = [];
-  const metaByOrderId = /* @__PURE__ */ new Map();
-  const storeIds = /* @__PURE__ */ new Set();
-  for (const o of editableOrders) {
-    const resolvedStage = nextStage || mapDbStatusToDefaultStage(normalizedBulkStatus || o.status);
-    const resolvedStatus = normalizedBulkStatus || mapStageToDbStatus(resolvedStage, o.paymentCondition);
-    const prevStage = o.workflowStage || mapDbStatusToDefaultStage(o.status);
-    storeIds.add(o.storeId);
-    metaByOrderId.set(o.id, {
-      prevStatus: o.status,
-      prevStage,
-      resolvedStatus,
-      resolvedStage
-    });
-    const groupKey = `${resolvedStatus}::${resolvedStage}::${cleanReason || ""}::${cleanComment || ""}`;
-    let group = groupMap.get(groupKey);
-    if (!group) {
-      group = {
-        orderIds: [],
-        data: {
-          status: resolvedStatus,
-          workflowStage: resolvedStage,
-          ...cleanReason ? { rejectionReason: cleanReason } : {},
-          ...cleanComment ? { rejectionComment: cleanComment } : {}
-        }
-      };
-      groupMap.set(groupKey, group);
-    }
-    group.orderIds.push(o.id);
-    historyRows.push({
-      orderId: o.id,
-      action: resolvedStage === "rechazado" ? "rejected" : "status_changed",
-      fromStage: prevStage,
-      toStage: resolvedStage,
-      title: `Actualizaci\xF3n masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-      details: `${STAGE_LABELS_ES[prevStage] || o.status} \u2192 ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-      actor: "Tienda"
-    });
-  }
-  const updatedRaw = await bulkUpdateOrdersWithHistoryInRepo(prisma2, {
-    groups: Array.from(groupMap.values()),
-    historyRows,
-    orderedIds: editableOrders.map((o) => o.id)
-  });
-  for (const sid of storeIds) {
-    invalidateStoreLookupCache(sid);
-  }
-  const updatedOrders = updatedRaw.map((upd) => serializeFullOrder(upd));
-  setImmediate(() => {
-    for (const upd of updatedRaw) {
-      const meta = metaByOrderId.get(upd.id);
-      if (!meta) continue;
-      if (notifyOrderStatusChangeToWhatsapp2) {
-        void notifyOrderStatusChangeToWhatsapp2(upd.id, meta.resolvedStatus);
-      }
-      void domainEventBus.emit(
-        "order.status_changed",
-        {
-          storeId: upd.storeId,
-          orderId: upd.id,
-          orderNumber: upd.orderNumber ?? null,
-          fromStatus: meta.prevStatus,
-          toStatus: meta.resolvedStatus,
-          fromStage: meta.prevStage,
-          toStage: meta.resolvedStage,
-          actor: "Tienda",
-          reason: cleanReason ?? null,
-          changedAt: (/* @__PURE__ */ new Date()).toISOString()
-        },
-        "orders"
-      );
-    }
-  });
-  return { ok: true, orders: updatedOrders };
-}
-async function patchFullOrder(prisma2, params) {
-  const { orderId, existing, body } = params;
-  const updateData = {};
-  const historyEvents = [];
-  if (body.paymentCondition !== void 0) {
-    if (!VALID_PAYMENT_CONDITIONS.has(body.paymentCondition)) {
-      return { ok: false, httpStatus: 400, error: "Condici\xF3n de pago inv\xE1lida" };
-    }
-    updateData.paymentCondition = body.paymentCondition;
-    const condLabelMap = {
-      pendiente: "Pendiente",
-      parcial: "Pago parcial",
-      completo: "Pago completo",
-      por_validar: "Pago por validar",
-      contra_entrega: "Contra entrega"
-    };
-    historyEvents.push({
-      action: "payment_updated",
-      title: `Condici\xF3n de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
-      details: body.paymentCondition === "parcial" && body.pendingPaymentAmount != null ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
-    });
-  }
-  if (body.pendingPaymentAmount !== void 0) {
-    updateData.pendingPaymentAmount = body.pendingPaymentAmount === null || body.pendingPaymentAmount === "" ? null : Math.max(0, Number(body.pendingPaymentAmount) || 0);
-  }
-  if (body.paidAmount !== void 0) {
-    updateData.paidAmount = body.paidAmount === null || body.paidAmount === "" ? null : Math.max(0, Number(body.paidAmount) || 0);
-  }
-  if (body.paymentMethod !== void 0) {
-    updateData.paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : null;
-  }
-  const strFields = [
-    "customerName",
-    "customerPhone",
-    "customerEmail",
-    "customerDocType",
-    "customerDocNumber",
-    "deliveryMethod",
-    "shippingCarrier",
-    "trackingCode",
-    "trackingStatus",
-    "trackingUrl",
-    "shippingAddress",
-    "shippingDistrict",
-    "shippingCity",
-    "shippingRegion",
-    "deliveryInstructions",
-    "billingType",
-    "billingCountry",
-    "billingName",
-    "billingDocType",
-    "billingDocNumber",
-    "salesChannel",
-    "orderOrigin",
-    "promotionId",
-    "promotionName",
-    "notes"
-  ];
-  let customerOrDeliveryEdited = false;
-  let shippingCarrierEdited = false;
-  for (const f of strFields) {
-    if (body[f] !== void 0) {
-      updateData[f] = body[f] === null || String(body[f]).trim() === "" ? null : String(body[f]).trim();
-      if ([
-        "customerName",
-        "customerPhone",
-        "customerEmail",
-        "customerDocType",
-        "customerDocNumber",
-        "shippingAddress",
-        "shippingDistrict",
-        "shippingCity",
-        "shippingRegion",
-        "deliveryInstructions"
-      ].includes(f)) {
-        customerOrDeliveryEdited = true;
-      }
-      if (["deliveryMethod", "shippingCarrier", "trackingCode"].includes(f)) {
-        shippingCarrierEdited = true;
-      }
-    }
-  }
-  if (body.isTestOrder !== void 0) {
-    updateData.isTestOrder = Boolean(body.isTestOrder);
-  }
-  if (customerOrDeliveryEdited) {
-    historyEvents.push({
-      action: "customer_updated",
-      title: "Datos de cliente y entrega actualizados",
-      details: updateData.shippingAddress || updateData.customerName || null
-    });
-  }
-  if (shippingCarrierEdited) {
-    historyEvents.push({
-      action: "shipping_updated",
-      title: `Env\xEDo actualizado: ${updateData.shippingCarrier || updateData.deliveryMethod || "Sin definir"}`,
-      details: updateData.trackingCode ? `Tracking: ${updateData.trackingCode}` : null
-    });
-  }
-  const nextShippingCost = body.shippingCost !== void 0 ? Math.max(0, Number(body.shippingCost) || 0) : Number(existing.shippingCost || 0);
-  const nextDiscountAmount = body.discountAmount !== void 0 ? Math.max(0, Number(body.discountAmount) || 0) : Number(existing.discountAmount || 0);
-  if (updateData.promotionId) {
-    const validPromo = await findStorePromotionByIdInRepo(
-      prisma2,
-      existing.storeId,
-      String(updateData.promotionId)
-    );
-    if (!validPromo) {
-      updateData.promotionId = null;
-    } else if (body.promotionName === void 0 && !existing.promotionName) {
-      updateData.promotionName = validPromo.name;
-    }
-  }
-  if (body.shippingCost !== void 0) {
-    updateData.shippingCost = nextShippingCost;
-  }
-  if (body.discountAmount !== void 0) {
-    updateData.discountAmount = nextDiscountAmount;
-  }
-  if (body.promotionName !== void 0 && body.promotionName) {
-    historyEvents.push({
-      action: "promotion_applied",
-      title: `Promoci\xF3n aplicada: ${String(body.promotionName)}`,
-      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
-    });
-  }
-  let replacementItems = null;
-  if (Array.isArray(body.items)) {
-    if (body.items.length === 0) {
-      return { ok: false, httpStatus: 400, error: "Un pedido necesita al menos un producto." };
-    }
-    const pIds = Array.from(
-      new Set(
-        body.items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
-      )
-    );
-    const dbProds = await findStoreProductsImagesByIdsInRepo(prisma2, existing.storeId, pIds);
-    const imgMap = /* @__PURE__ */ new Map();
-    for (const p of dbProds) {
-      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
-    }
-    const builtItems = body.items.map((it) => {
-      const pid = it.productId ? String(it.productId).trim() : null;
-      return {
-        name: String(it.name || "Producto").trim(),
-        price: Math.max(0, Number(it.price) || 0),
-        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
-        productId: pid,
-        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
-        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : []
-      };
-    });
-    replacementItems = builtItems;
-    const itemsSubtotal = builtItems.reduce(
-      (sum, it) => sum + it.price * it.quantity,
-      0
-    );
-    updateData.amount = Math.max(
-      0,
-      Number((itemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
-    );
-    historyEvents.push({
-      action: "items_updated",
-      title: "Productos y env\xEDo editados",
-      details: `${builtItems.reduce((s, i) => s + i.quantity, 0)} unidad(es) \xB7 Total S/ ${Number(updateData.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    });
-  } else if (body.shippingCost !== void 0 || body.discountAmount !== void 0) {
-    const currentItemsSubtotal = existing.items.reduce(
-      (sum, it) => sum + Number(it.price) * it.quantity,
-      0
-    );
-    updateData.amount = Math.max(
-      0,
-      Number((currentItemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
-    );
-  } else if (body.amount !== void 0 && Number.isFinite(Number(body.amount)) && Number(body.amount) >= 0) {
-    updateData.amount = Number(body.amount);
-  }
-  const finalAmt = Math.max(
-    0,
-    Number(updateData.amount !== void 0 ? updateData.amount : existing.amount) || 0
-  );
-  const effectivePayCond = updateData.paymentCondition ?? existing.paymentCondition;
-  const amountOrCondChanged = updateData.amount !== void 0 || updateData.paymentCondition !== void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.paidAmount !== void 0;
-  if (amountOrCondChanged) {
-    if (effectivePayCond === "completo") {
-      updateData.pendingPaymentAmount = 0;
-      updateData.paidAmount = finalAmt;
-    } else if (effectivePayCond === "pendiente" || effectivePayCond === "contra_entrega" || effectivePayCond === "por_validar") {
-      updateData.pendingPaymentAmount = finalAmt;
-      updateData.paidAmount = 0;
-    } else if (effectivePayCond === "parcial") {
-      const rawPending = updateData.pendingPaymentAmount !== void 0 ? Number(updateData.pendingPaymentAmount) : Number(existing.pendingPaymentAmount ?? 0);
-      const clampedPending = Math.min(
-        finalAmt,
-        Math.max(0, +(Number.isFinite(rawPending) ? rawPending : 0).toFixed(2))
-      );
-      updateData.pendingPaymentAmount = clampedPending;
-      if (updateData.paidAmount === void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.amount !== void 0) {
-        updateData.paidAmount = Math.max(0, +(finalAmt - clampedPending).toFixed(2));
-      } else {
-        updateData.paidAmount = Math.min(finalAmt, Math.max(0, Number(updateData.paidAmount) || 0));
-      }
-    }
-  }
-  let stageChanged = false;
-  if (body.workflowStage && VALID_WORKFLOW_STAGES.has(body.workflowStage)) {
-    const nextStage = body.workflowStage;
-    updateData.workflowStage = nextStage;
-    updateData.status = mapStageToDbStatus(nextStage, effectivePayCond);
-    if (nextStage !== existing.workflowStage) {
-      stageChanged = true;
-      historyEvents.push({
-        action: "status_changed",
-        fromStage: existing.workflowStage,
-        toStage: nextStage,
-        title: `Estado actualizado a ${STAGE_LABELS_ES[nextStage]}`,
-        details: null
-      });
-    }
-  } else if (updateData.paymentCondition !== void 0 && (existing.workflowStage === "en_preparacion" || existing.workflowStage === "listo_para_envio")) {
-    updateData.status = mapStageToDbStatus(
-      existing.workflowStage,
-      effectivePayCond
-    );
-  }
-  const updatedOrder = await applyOrderPatchTransactionInRepo(prisma2, {
-    orderId,
-    updateData,
-    replacementItems,
-    historyEvents
-  });
-  if (stageChanged || updateData.status && updateData.status !== existing.status) {
-    void domainEventBus.emit(
-      "order.status_changed",
-      {
-        storeId: updatedOrder.storeId,
-        orderId: updatedOrder.id,
-        orderNumber: updatedOrder.orderNumber ?? null,
-        fromStatus: existing.status,
-        toStatus: updatedOrder.status,
-        fromStage: existing.workflowStage,
-        toStage: updatedOrder.workflowStage,
-        actor: "Tienda",
-        reason: null,
-        changedAt: (/* @__PURE__ */ new Date()).toISOString()
-      },
-      "orders"
-    );
-  } else {
-    publishStoreInvalidate(updatedOrder.storeId, ["orders"], updatedOrder.id);
-  }
-  bumpStoreEtagVersion(`orders:${updatedOrder.storeId}`);
-  return { ok: true, order: serializeFullOrder(updatedOrder) };
-}
-function isMercadoPagoPaymentMethod(paymentMethod) {
-  const clean = String(paymentMethod || "").trim();
-  if (!clean) return false;
-  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
-}
-async function tryAutoGenerateMercadoPagoPaymentLink(params) {
-  const {
-    prisma: prisma2,
-    order,
-    fallbackStore,
-    req,
-    baseUrl,
-    prefetchedPayCfg,
-    prefetchedCredential,
-    skipExistingPaymentsCheck,
-    waitForOrderPersisted
-  } = params;
-  if (!order || order.isTestOrder) return null;
-  if (!isMercadoPagoPaymentMethod(order.paymentMethod)) return null;
-  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
-  if (order.status === "Cancelado" || effectiveStage === "cancelado" || effectiveStage === "rechazado" || order.paymentCondition === "completo" || Number(order.amount || 0) <= 0) {
-    return null;
-  }
-  let payCfg = prefetchedPayCfg;
-  let mpCred = prefetchedCredential;
-  if (payCfg === void 0 || mpCred === void 0) {
-    if (typeof prisma2?.storePaymentConfig?.findUnique !== "function" || typeof prisma2?.storeMercadoPagoCredential?.findUnique !== "function") {
-      return null;
-    }
-    const [fetchedPayCfg, fetchedMpCred] = await Promise.all([
-      payCfg !== void 0 ? Promise.resolve(payCfg) : prisma2.storePaymentConfig.findUnique({
-        where: { storeId: order.storeId },
-        select: { onlinePaymentEnabled: true }
-      }),
-      mpCred !== void 0 ? Promise.resolve(mpCred) : prisma2.storeMercadoPagoCredential.findUnique({
-        where: { storeId: order.storeId },
-        select: {
-          status: true,
-          accessTokenEnc: true,
-          expiresAt: true,
-          mpUserId: true,
-          accountLabel: true,
-          siteId: true
-        }
-      })
-    ]);
-    payCfg = fetchedPayCfg;
-    mpCred = fetchedMpCred;
-  }
-  if (!payCfg?.onlinePaymentEnabled || mpCred?.status !== "active") {
-    return null;
-  }
-  const storeSource = order.store || fallbackStore;
-  const orderCurrency = String(order.currency || storeSource?.currency || "PEN").trim().toUpperCase();
-  if (orderCurrency !== "PEN") {
-    return null;
-  }
-  let resolvedStore = storeSource;
-  if ((!resolvedStore?.username || !resolvedStore?.businessName) && typeof prisma2?.store?.findUnique === "function") {
-    resolvedStore = await prisma2.store.findUnique({
-      where: { id: order.storeId },
-      select: { id: true, username: true, businessName: true, currency: true }
-    }) || resolvedStore;
-  }
-  const link = await createMercadoPagoOrderPaymentLink({
-    prisma: prisma2,
-    order: {
-      id: order.id,
-      storeId: order.storeId,
-      orderNumber: order.orderNumber ?? null,
-      amount: order.amount,
-      currency: orderCurrency,
-      status: order.status,
-      workflowStage: effectiveStage,
-      paymentMethod: order.paymentMethod ?? null,
-      paymentCondition: order.paymentCondition || "pendiente",
-      pendingPaymentAmount: order.pendingPaymentAmount ?? null,
-      shippingCost: order.shippingCost ?? 0,
-      customerName: order.customerName ?? null,
-      customerEmail: order.customerEmail ?? null,
-      customerPhone: order.customerPhone ?? null,
-      customerDocType: order.customerDocType ?? null,
-      customerDocNumber: order.customerDocNumber ?? null,
-      items: (Array.isArray(order.items) ? order.items : []).map((it, idx) => ({
-        id: it.id || `item_${idx}`,
-        productId: it.productId ?? null,
-        name: it.name,
-        price: it.price,
-        quantity: it.quantity || 1
-      })),
-      store: {
-        id: resolvedStore?.id || order.storeId,
-        username: resolvedStore?.username || "",
-        businessName: resolvedStore?.businessName || resolvedStore?.username || "Tienda",
-        currency: resolvedStore?.currency || "PEN"
-      }
-    },
-    req,
-    baseUrl,
-    invalidateStoreLookupCache,
-    skipExistingPaymentsCheck,
-    prefetchedCredential: mpCred,
-    waitForOrderPersisted
-  });
-  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    id: link.paymentId,
-    provider: "mercadopago",
-    mpOrderId: link.mpOrderId,
-    checkoutUrl: link.checkoutUrl,
-    providerPaymentId: null,
-    status: link.status,
-    amount: link.amount,
-    statusDetail: null,
-    paidAt: null,
-    createdAt: nowIso,
-    updatedAt: nowIso
-  };
-}
-async function createFullOrder(prisma2, params) {
-  const { targetStore, isOwnerOrAdminCaller, body, req, baseUrl, deferBackgroundTasks } = params;
-  const targetStoreId = targetStore.id;
-  const {
-    id: providedOrderId,
-    orderNumber: providedOrderNumber,
-    amount,
-    currency = "PEN",
-    status: providedStatus,
-    workflowStage: providedWorkflowStage,
-    paymentCondition: providedPaymentCondition,
-    pendingPaymentAmount,
-    paidAmount,
-    salesChannel: providedSalesChannel,
-    orderOrigin: providedOrderOrigin,
-    isTestOrder,
-    customerId: providedCustomerId,
-    customerName,
-    customerPhone,
-    customerEmail,
-    customerDocType,
-    customerDocNumber,
-    paymentMethod,
-    deliveryMethod,
-    shippingCarrier,
-    shippingCost: providedShippingCost,
-    shippingAddress,
-    shippingDistrict,
-    shippingCity,
-    shippingRegion,
-    deliveryInstructions,
-    billingType,
-    billingCountry,
-    billingName,
-    billingDocType,
-    billingDocNumber,
-    promotionId,
-    promotionName,
-    chatbotConversationId,
-    discountAmount: providedDiscountAmount,
-    notes,
-    additionalFieldValues,
-    couponCode,
-    items
-  } = body;
-  const hasDatabase = Boolean(process.env.DATABASE_URL);
-  const publicProductIds = hasDatabase && !isOwnerOrAdminCaller ? Array.from(
-    new Set(
-      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
-    )
-  ) : [];
-  if (hasDatabase && !isOwnerOrAdminCaller && (publicProductIds.length === 0 || items.some((it) => !it?.productId || typeof it.productId !== "string"))) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Cada producto del pedido debe incluir un productId v\xE1lido de la tienda."
-    };
-  }
-  const ownerProductIds = !hasDatabase || isOwnerOrAdminCaller ? Array.from(
-    new Set(
-      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
-    )
-  ) : [];
-  const normalizeStr = (s) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const normalizedDelivery = normalizeStr(deliveryMethod);
-  const normalizedCarrier = normalizeStr(shippingCarrier);
-  const isPickupSelected = normalizedDelivery.includes("recojo") || normalizedDelivery.includes("retiro") || normalizedDelivery.includes("tienda");
-  const shouldLoadShippingZones = hasDatabase && !isOwnerOrAdminCaller && !isPickupSelected && Boolean(
-    normalizedDelivery.includes("envio") || normalizedDelivery.includes("domicilio") || normalizedCarrier || normalizedDelivery
-  );
-  const cleanCouponCode = typeof couponCode === "string" ? couponCode.trim() : "";
-  const cleanPromoId = typeof promotionId === "string" ? promotionId.trim() : "";
-  const cleanProvidedOrderNumber = typeof providedOrderNumber === "string" && providedOrderNumber.trim() ? providedOrderNumber.trim() : "";
-  const cleanProvidedCustomerId = typeof providedCustomerId === "string" && providedCustomerId.trim() ? providedCustomerId.trim() : "";
-  const cleanConversationId = typeof chatbotConversationId === "string" && chatbotConversationId.trim() ? chatbotConversationId.trim() : "";
-  const cleanCustName = customerName ? String(customerName).trim() : "";
-  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, "") : "";
-  const cleanCustPhone = rawCustDigits.length === 9 && rawCustDigits.startsWith("9") ? `51${rawCustDigits}` : rawCustDigits;
-  const cleanCustEmail = customerEmail ? String(customerEmail).trim() : "";
-  const isGenericCounterName = cleanCustName.toLowerCase() === "cliente mostrador";
-  const canLookupCustomerByPhoneOrName = Boolean(
-    cleanCustPhone.length >= 5 || cleanCustName && !isGenericCounterName
-  );
-  const payMethodLower = String(paymentMethod || "").toLowerCase();
-  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
-  const defaultPayCondition = isMpMethod ? "pendiente" : /yape|plin|transfer|tarjeta/.test(payMethodLower) ? "por_validar" : /efectivo|contra/.test(payMethodLower) ? "contra_entrega" : "pendiente";
-  const resolvedPayCondition = isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition) ? providedPaymentCondition : defaultPayCondition;
-  const resolvedStage = isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage) ? providedWorkflowStage : isOwnerOrAdminCaller && providedStatus && ["Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? mapDbStatusToDefaultStage(String(providedStatus)) : "en_validacion";
-  const resolvedStatus = isOwnerOrAdminCaller ? providedStatus && ["Pendiente", "Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? String(providedStatus) : mapStageToDbStatus(resolvedStage, resolvedPayCondition) : "Pendiente";
-  const resolvedChannel = isOwnerOrAdminCaller && typeof providedSalesChannel === "string" && providedSalesChannel.trim() ? providedSalesChannel.trim() : "P\xE1gina web";
-  const resolvedOrigin = isOwnerOrAdminCaller && typeof providedOrderOrigin === "string" && providedOrderOrigin.trim() ? providedOrderOrigin.trim() : "Cat\xE1logo web";
-  const shouldPrefetchMp = !isTestOrder && isMpMethod && resolvedStatus !== "Cancelado" && resolvedStage !== "cancelado" && resolvedStage !== "rechazado" && resolvedPayCondition !== "completo" && typeof prisma2?.storePaymentConfig?.findUnique === "function" && typeof prisma2?.storeMercadoPagoCredential?.findUnique === "function";
-  const [
-    publicDbProducts,
-    ownerDbProducts,
-    prefetchedActiveZones,
-    generatedOrderNumber,
-    matchedCustomerById,
-    matchedCustomerByPhoneOrName,
-    prefetchedPromoById,
-    matchedConversation,
-    prefetchedMpPayCfg,
-    prefetchedMpCred
-  ] = await Promise.all([
-    hasDatabase && !isOwnerOrAdminCaller ? findPublicAvailableStoreProductsInRepo(prisma2, targetStoreId, publicProductIds) : Promise.resolve([]),
-    !hasDatabase || isOwnerOrAdminCaller ? findStoreProductsWithVariantsByIdsInRepo(prisma2, targetStoreId, ownerProductIds) : Promise.resolve([]),
-    shouldLoadShippingZones ? findActiveShippingZonesWithTypesInRepo(prisma2, targetStoreId) : Promise.resolve([]),
-    cleanProvidedOrderNumber ? Promise.resolve(cleanProvidedOrderNumber) : generateNextStoreOrderNumber(prisma2, targetStoreId),
-    hasDatabase && !isTestOrder && cleanProvidedCustomerId ? findStoreCustomerByIdInRepo(prisma2, targetStoreId, cleanProvidedCustomerId).catch(() => null) : Promise.resolve(null),
-    hasDatabase && !isTestOrder && !cleanProvidedCustomerId && canLookupCustomerByPhoneOrName ? findStoreCustomerByPhoneOrNameInRepo(
-      prisma2,
-      targetStoreId,
-      cleanCustPhone,
-      cleanCustName
-    ).catch(() => null) : Promise.resolve(null),
-    cleanPromoId ? findStorePromotionByIdInRepo(prisma2, targetStoreId, cleanPromoId).catch(() => null) : Promise.resolve(null),
-    cleanConversationId ? findStoreConversationByIdInRepo(prisma2, targetStoreId, cleanConversationId).catch(() => null) : Promise.resolve(null),
-    shouldPrefetchMp ? prisma2.storePaymentConfig.findUnique({
-      where: { storeId: targetStoreId },
-      select: { onlinePaymentEnabled: true }
-    }).catch(() => null) : Promise.resolve(void 0),
-    shouldPrefetchMp ? prisma2.storeMercadoPagoCredential.findUnique({
-      where: { storeId: targetStoreId },
-      select: {
-        status: true,
-        accessTokenEnc: true,
-        expiresAt: true,
-        mpUserId: true,
-        accountLabel: true,
-        siteId: true
-      }
-    }).catch(() => null) : Promise.resolve(void 0)
-  ]);
-  let normalizedItems = [];
-  let calculatedAmount = 0;
-  let resolvedShippingCost = Math.max(0, Number(providedShippingCost) || 0);
-  let resolvedDiscountAmount = Math.max(0, Number(providedDiscountAmount) || 0);
-  let evaluatedPromotionId = null;
-  let evaluatedPromotionName = null;
-  if (hasDatabase && !isOwnerOrAdminCaller) {
-    const productMap = /* @__PURE__ */ new Map();
-    for (const p of publicDbProducts) {
-      productMap.set(p.id, p);
-    }
-    const totalQtyByProduct = /* @__PURE__ */ new Map();
-    for (const it of items) {
-      const pid = String(it.productId).trim();
-      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
-      totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
-    }
-    const isWholesaleEnabled = Boolean(targetStore?.moduleMayoristas);
-    const requestedProductTotals = /* @__PURE__ */ new Map();
-    const requestedOptionTotals = /* @__PURE__ */ new Map();
-    const evaluableItems = [];
-    let itemsSubtotal = 0;
-    for (const it of items) {
-      const pid = String(it.productId).trim();
-      const dbProduct = productMap.get(pid);
-      const disallowedType = dbProduct && (dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:");
-      if (!dbProduct || disallowedType || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
-        return {
-          ok: false,
-          httpStatus: 400,
-          error: `El producto "${String(it.name || pid)}" no est\xE1 disponible en esta tienda.`
-        };
-      }
-      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
-      requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
-      const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
-      const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
-      if (isWholesaleEnabled && !isTestOrder && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
-        const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
-        return {
-          ok: false,
-          httpStatus: 400,
-          error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
-        };
-      }
-      const optionMap = /* @__PURE__ */ new Map();
-      for (const variant of dbProduct.variants || []) {
-        for (const opt of variant.options || []) {
-          if (opt.visible !== false) {
-            optionMap.set(opt.id, {
-              price: Number(opt.price) || 0,
-              name: opt.name,
-              hasStock: Boolean(opt.hasStock),
-              stockQuantity: typeof opt.stockQuantity === "number" ? opt.stockQuantity : null,
-              imageUrl: opt.imageUrl || null
-            });
-          }
-        }
-      }
-      const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(
-        new Set(
-          it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))
-        )
-      ) : [];
-      for (const optId of requestedOptionIds) {
-        const prev = requestedOptionTotals.get(optId);
-        requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
-      }
-      const optionsDelta = requestedOptionIds.reduce(
-        (sum, id) => sum + (optionMap.get(id)?.price || 0),
-        0
-      );
-      let baseProductPrice = Number(dbProduct.price) || 0;
-      const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
-      if (isWholesaleEnabled && rawTiers.length > 0) {
-        let bestTierQty = 0;
-        for (const t of rawTiers) {
-          const tMin = Number(t?.minQuantity) || 0;
-          if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
-            bestTierQty = tMin;
-            baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
-          }
-        }
-      }
-      const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
-      const optionImageUrl = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
-      itemsSubtotal += unitPrice * qty;
-      evaluableItems.push({
-        productId: dbProduct.id,
-        categoryId: dbProduct.categoryId ?? null,
-        price: unitPrice,
-        quantity: qty
-      });
-      normalizedItems.push({
-        name: String(it.name || dbProduct.name).trim(),
-        price: unitPrice,
-        quantity: qty,
-        productId: dbProduct.id,
-        imageUrl: optionImageUrl || (Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null),
-        variantOptionIds: requestedOptionIds
-      });
-    }
-    if (!isTestOrder) {
-      for (const [pid, reqQty] of requestedProductTotals.entries()) {
-        const dbProduct = productMap.get(pid);
-        if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === "number") {
-          if (reqQty > dbProduct.stockQuantity) {
-            return {
-              ok: false,
-              httpStatus: 400,
-              error: dbProduct.stockQuantity <= 0 ? `"${dbProduct.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`
-            };
-          }
-        }
-      }
-      for (const [optId, info] of requestedOptionTotals.entries()) {
-        const dbProduct = productMap.get(info.productId);
-        const optObj = (dbProduct?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
-        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number") {
-          if (info.qty > optObj.stockQuantity) {
-            return {
-              ok: false,
-              httpStatus: 400,
-              error: optObj.stockQuantity <= 0 ? `"${dbProduct?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
-            };
-          }
-        }
-      }
-    }
-    let discountAmount = 0;
-    let freeShippingFromPromo = false;
-    if (cleanCouponCode || cleanPromoId) {
-      const promoEval = await evaluatePromotionForOrder(prisma2, {
-        storeId: targetStoreId,
-        couponCode: cleanCouponCode || null,
-        promotionId: cleanPromoId || null,
-        items: evaluableItems,
-        itemsSubtotal,
-        customerId: cleanProvidedCustomerId || null,
-        customerPhone: customerPhone ? String(customerPhone).trim() : null
-      });
-      if (promoEval.applied) {
-        discountAmount = promoEval.discountAmount;
-        freeShippingFromPromo = promoEval.freeShipping;
-        evaluatedPromotionId = promoEval.promotionId;
-        evaluatedPromotionName = promoEval.promotionName;
-      }
-    }
-    resolvedDiscountAmount = discountAmount;
-    const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
-    let shippingCost = 0;
-    if (!freeShippingFromPromo && shouldLoadShippingZones) {
-      const allReadyTypes = prefetchedActiveZones.flatMap((z23) => z23.deliveryTypes || []);
-      const matchedDeliveryType = allReadyTypes.find((dt) => {
-        const tplName = normalizeStr(dt.template);
-        const customName = normalizeStr(dt.customName);
-        return normalizedCarrier && (tplName === normalizedCarrier || customName === normalizedCarrier || normalizedCarrier.includes(tplName)) || normalizedDelivery && (tplName === normalizedDelivery || customName && (normalizedDelivery === customName || normalizedDelivery.includes(customName)));
-      });
-      if (matchedDeliveryType) {
-        if (matchedDeliveryType.costMode === "gratis") {
-          shippingCost = 0;
-        } else if (matchedDeliveryType.costMode === "fijo") {
-          const freeFrom = Number(matchedDeliveryType.freeShippingFrom || 0);
-          if (freeFrom > 0 && discountedSubtotal >= freeFrom) {
-            shippingCost = 0;
-          } else {
-            shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
-          }
-        }
-      }
-    }
-    resolvedShippingCost = shippingCost;
-    calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
-  } else {
-    const imgMap = /* @__PURE__ */ new Map();
-    const ownerProductMap = /* @__PURE__ */ new Map();
-    for (const p of ownerDbProducts) {
-      ownerProductMap.set(p.id, p);
-      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
-    }
-    normalizedItems = items.map((it) => {
-      const pid = it.productId ? String(it.productId).trim() : null;
-      return {
-        name: String(it.name || "Producto").trim(),
-        price: Math.max(0, Number(it.price) || 0),
-        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
-        productId: pid,
-        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
-        variantOptionIds: Array.isArray(it.variantOptionIds) ? Array.from(
-          new Set(
-            it.variantOptionIds.map((id) => String(id).trim()).filter(Boolean)
-          )
-        ) : []
-      };
-    });
-    if (hasDatabase && providedOrderOrigin === "Caja" && !isTestOrder) {
-      const reqProdTotals = /* @__PURE__ */ new Map();
-      const reqOptTotals = /* @__PURE__ */ new Map();
-      for (const it of normalizedItems) {
-        if (!it.productId) continue;
-        const dbP = ownerProductMap.get(it.productId);
-        if (!dbP || dbP.isArchived || dbP.productType === "Oculto:" || dbP.productType === "Sin stock:" || dbP.productType === "A consultar:") {
-          return {
-            ok: false,
-            httpStatus: 400,
-            error: `El producto "${it.name}" ya no est\xE1 disponible para la venta en Caja.`
-          };
-        }
-        reqProdTotals.set(it.productId, (reqProdTotals.get(it.productId) || 0) + it.quantity);
-        for (const optId of it.variantOptionIds) {
-          const prev = reqOptTotals.get(optId);
-          reqOptTotals.set(optId, { qty: (prev?.qty || 0) + it.quantity, productId: it.productId });
-        }
-      }
-      for (const [pid, reqQty] of reqProdTotals.entries()) {
-        const dbP = ownerProductMap.get(pid);
-        if (dbP && dbP.manageStock && typeof dbP.stockQuantity === "number" && reqQty > dbP.stockQuantity) {
-          return {
-            ok: false,
-            httpStatus: 400,
-            error: dbP.stockQuantity <= 0 ? `"${dbP.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP.name}" (disponible: ${dbP.stockQuantity}).`
-          };
-        }
-      }
-      for (const [optId, info] of reqOptTotals.entries()) {
-        const dbP = ownerProductMap.get(info.productId);
-        const optObj = (dbP?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
-        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number" && info.qty > optObj.stockQuantity) {
-          return {
-            ok: false,
-            httpStatus: 400,
-            error: optObj.stockQuantity <= 0 ? `"${dbP?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
-          };
-        }
-      }
-    }
-    const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
-    const expectedAmount = Math.max(
-      0,
-      Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2))
-    );
-    const parsedAmount = Number(amount);
-    if (!isTestOrder && normalizedItems.length > 0 && Number.isFinite(parsedAmount) && parsedAmount >= 0 && Math.abs(parsedAmount - expectedAmount) > 0.5) {
-      if (!isOwnerOrAdminCaller) {
-        return {
-          ok: false,
-          httpStatus: 400,
-          error: `El monto total del pedido (${parsedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) no coincide con el c\xE1lculo esperado (${expectedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
-        };
-      }
-      calculatedAmount = parsedAmount;
-    } else {
-      calculatedAmount = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : expectedAmount;
-    }
-  }
-  const cleanOrderId = typeof providedOrderId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim()) ? providedOrderId.trim() : void 0;
-  const resolvedOrderId = cleanOrderId || crypto13.randomUUID();
-  const orderNumber = generatedOrderNumber;
-  let normalizedPaidAmount = 0;
-  let normalizedPendingPayment = calculatedAmount;
-  if (resolvedPayCondition === "completo") {
-    normalizedPaidAmount = calculatedAmount;
-    normalizedPendingPayment = 0;
-  } else if (resolvedPayCondition === "parcial") {
-    if (paidAmount != null && Number.isFinite(Number(paidAmount))) {
-      normalizedPaidAmount = Math.min(
-        calculatedAmount,
-        Math.max(0, +(Number(paidAmount) || 0).toFixed(2))
-      );
-      normalizedPendingPayment = Math.max(
-        0,
-        +(calculatedAmount - normalizedPaidAmount).toFixed(2)
-      );
-    } else if (pendingPaymentAmount != null && Number.isFinite(Number(pendingPaymentAmount))) {
-      normalizedPendingPayment = Math.min(
-        calculatedAmount,
-        Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2))
-      );
-      normalizedPaidAmount = Math.max(
-        0,
-        +(calculatedAmount - normalizedPendingPayment).toFixed(2)
-      );
-    } else {
-      normalizedPaidAmount = 0;
-      normalizedPendingPayment = calculatedAmount;
-    }
-  }
-  let resolvedCustomerId = null;
-  let deferredCustomerTouch = null;
-  const deferredCustomerEvents = [];
-  if (hasDatabase && !isTestOrder) {
-    try {
-      let existingCust = matchedCustomerById || matchedCustomerByPhoneOrName || null;
-      if (!existingCust && cleanProvidedCustomerId && canLookupCustomerByPhoneOrName) {
-        existingCust = await findStoreCustomerByPhoneOrNameInRepo(
-          prisma2,
-          targetStoreId,
-          cleanCustPhone,
-          cleanCustName
-        );
-      }
-      if (existingCust) {
-        resolvedCustomerId = existingCust.id;
-        const patch = {
-          lastActivityAt: /* @__PURE__ */ new Date(),
-          ...cleanCustName && !isGenericCounterName && (!existingCust.name || existingCust.name === existingCust.phone) ? { name: cleanCustName } : {},
-          ...cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}
-        };
-        deferredCustomerTouch = { id: existingCust.id, patch };
-      } else if (canLookupCustomerByPhoneOrName) {
-        const nowCust = /* @__PURE__ */ new Date();
-        const newCust = await createStoreCustomerInRepo(prisma2, {
-          storeId: targetStoreId,
-          name: isGenericCounterName ? "" : cleanCustName,
-          phone: cleanCustPhone || null,
-          countryCode: "+51",
-          email: cleanCustEmail || null,
-          docType: customerDocType ? String(customerDocType).trim() : null,
-          docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-          ordersCount: 0,
-          totalSpent: 0,
-          lastOrderAt: null,
-          lastActivityAt: nowCust
-        });
-        resolvedCustomerId = newCust.id;
-        deferredCustomerEvents.push({
-          storeId: targetStoreId,
-          customerId: newCust.id,
-          eventType: "contacto_creado",
-          title: "Contacto creado",
-          occurredAt: nowCust
-        });
-      }
-      if (resolvedCustomerId) {
-        deferredCustomerEvents.push({
-          storeId: targetStoreId,
-          customerId: resolvedCustomerId,
-          eventType: "compra",
-          title: "\xDAltima compra",
-          occurredAt: /* @__PURE__ */ new Date()
-        });
-      }
-    } catch (custErr) {
-      console.warn("No se pudo vincular store_customer en pedido:", custErr);
-    }
-  }
-  let validPromotionId = evaluatedPromotionId;
-  let resolvedPromotionName = evaluatedPromotionName || (promotionName ? String(promotionName).trim() : null);
-  if (!validPromotionId && prefetchedPromoById) {
-    validPromotionId = prefetchedPromoById.id;
-    if (!resolvedPromotionName) resolvedPromotionName = prefetchedPromoById.name;
-  }
-  const validConversationId = matchedConversation ? matchedConversation.id : null;
-  const orderCreateInput = {
-    id: resolvedOrderId,
-    storeId: targetStoreId,
-    orderNumber,
-    amount: calculatedAmount,
-    currency: currency || "PEN",
-    status: resolvedStatus,
-    workflowStage: resolvedStage,
-    paymentCondition: resolvedPayCondition,
-    pendingPaymentAmount: normalizedPendingPayment,
-    paidAmount: normalizedPaidAmount,
-    salesChannel: resolvedChannel,
-    orderOrigin: resolvedOrigin,
-    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
-    customerId: resolvedCustomerId,
-    customerName: cleanCustName || null,
-    customerPhone: customerPhone ? String(customerPhone).trim() : null,
-    customerEmail: cleanCustEmail || null,
-    customerDocType: customerDocType ? String(customerDocType).trim() : null,
-    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
-    deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
-    shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
-    shippingCost: resolvedShippingCost,
-    shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
-    shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
-    shippingCity: shippingCity ? String(shippingCity).trim() : null,
-    shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
-    deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
-    billingType: billingType ? String(billingType).trim() : null,
-    billingCountry: billingCountry ? String(billingCountry).trim() : "Per\xFA",
-    billingName: billingName ? String(billingName).trim() : null,
-    billingDocType: billingDocType ? String(billingDocType).trim() : null,
-    billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
-    promotionId: validPromotionId,
-    promotionName: resolvedPromotionName,
-    chatbotConversationId: validConversationId,
-    discountAmount: resolvedDiscountAmount,
-    notes: notes ? String(notes).trim() : null,
-    additionalFieldValues: additionalFieldValues || null,
-    items: {
-      create: normalizedItems
-    },
-    history: {
-      create: {
-        action: "created",
-        fromStage: null,
-        toStage: resolvedStage,
-        title: "Pedido registrado",
-        details: `Pedido #${orderNumber} registrado v\xEDa ${resolvedChannel} (${resolvedOrigin}).`,
-        actor: resolvedOrigin
-      }
-    }
-  };
-  const orderCreatePromise = createOrderRecordInRepo(prisma2, orderCreateInput, {
-    lightIncludes: true
-  });
-  const shouldGenerateMpNow = shouldPrefetchMp && calculatedAmount > 0 && Boolean(prefetchedMpPayCfg?.onlinePaymentEnabled) && prefetchedMpCred?.status === "active";
-  const syntheticOrderForMp = shouldGenerateMpNow ? {
-    id: resolvedOrderId,
-    storeId: targetStoreId,
-    orderNumber,
-    amount: calculatedAmount,
-    currency: currency || "PEN",
-    status: resolvedStatus,
-    workflowStage: resolvedStage,
-    paymentCondition: resolvedPayCondition,
-    pendingPaymentAmount: normalizedPendingPayment,
-    shippingCost: resolvedShippingCost,
-    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
-    customerName: cleanCustName || null,
-    customerPhone: customerPhone ? String(customerPhone).trim() : null,
-    customerEmail: cleanCustEmail || null,
-    customerDocType: customerDocType ? String(customerDocType).trim() : null,
-    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
-    items: normalizedItems,
-    store: targetStore
-  } : null;
-  const mpPromise = shouldGenerateMpNow ? tryAutoGenerateMercadoPagoPaymentLink({
-    prisma: prisma2,
-    order: syntheticOrderForMp,
-    fallbackStore: targetStore,
-    req,
-    baseUrl,
-    prefetchedPayCfg: prefetchedMpPayCfg,
-    prefetchedCredential: prefetchedMpCred,
-    skipExistingPaymentsCheck: true,
-    waitForOrderPersisted: orderCreatePromise
-  }) : Promise.resolve(null);
-  const [orderSettlement, mpSettlement] = await Promise.allSettled([
-    orderCreatePromise,
-    mpPromise
-  ]);
-  if (orderSettlement.status === "rejected") {
-    throw orderSettlement.reason;
-  }
-  const createdOrder = orderSettlement.value;
-  if (!createdOrder.store) {
-    createdOrder.store = {
-      id: targetStore.id,
-      username: targetStore.username || "",
-      businessName: targetStore.businessName || "",
-      currency: targetStore.currency || "PEN"
-    };
-  }
-  if (!Array.isArray(createdOrder.onlinePayments)) {
-    createdOrder.onlinePayments = [];
-  }
-  let orderForResponse = createdOrder;
-  if (mpSettlement.status === "fulfilled") {
-    const autoPayment = mpSettlement.value;
-    if (autoPayment) {
-      const existingList = Array.isArray(createdOrder.onlinePayments) ? createdOrder.onlinePayments : [];
-      const alreadyIncluded = existingList.some((p) => p.id === autoPayment.id);
-      if (!alreadyIncluded) {
-        orderForResponse = {
-          ...createdOrder,
-          onlinePayments: [autoPayment, ...existingList]
-        };
-      }
-    }
-  } else {
-    const mpErr = mpSettlement.reason;
-    console.warn("[Orders] No se pudo generar autom\xE1ticamente el link de Mercado Pago:", {
-      orderId: createdOrder.id,
-      storeId: targetStoreId,
-      error: mpErr?.message || mpErr
-    });
-  }
-  const runBackgroundTasks = () => {
-    if (!createdOrder.isTestOrder) {
-      invalidateStoreLookupCache(targetStoreId);
-    }
-    if (deferredCustomerTouch) {
-      void updateStoreCustomerActivityInRepo(
-        prisma2,
-        deferredCustomerTouch.id,
-        deferredCustomerTouch.patch
-      ).catch(() => {
-      });
-    }
-    for (const ev of deferredCustomerEvents) {
-      void createStoreCustomerEventSafeInRepo(prisma2, ev);
-    }
-    if (validConversationId && resolvedOrigin !== "Atenci\xF3n de IA") {
-      void (async () => {
-        try {
-          const cfg = await getOrCreateChatbotConfig(prisma2, targetStoreId);
-          const shouldPauseOnSale = cfg.rules.saleWhenOccurs === "El vendedor se pausa";
-          await updateConversationFields(prisma2, validConversationId, {
-            isSale: true,
-            ...shouldPauseOnSale ? {
-              mode: "PERSONAL",
-              pauseReason: "sale",
-              autoResumeAt: null
-            } : {}
-          });
-          if (shouldPauseOnSale) {
-            cancelAllChatbotDebounceForStore(targetStoreId);
-          }
-          publishStoreEvent({
-            type: "conversation:updated",
-            storeId: targetStoreId,
-            conversationId: validConversationId,
-            patch: {
-              isSale: true,
-              ...shouldPauseOnSale ? {
-                mode: "PERSONAL",
-                pauseReason: "sale",
-                autoResumeAt: null
-              } : {}
-            }
-          });
-        } catch {
-        }
-      })();
-    }
-    if (resolvedCustomerId) {
-      void domainEventBus.emit(
-        "contact.updated",
-        {
-          storeId: targetStoreId,
-          customerId: resolvedCustomerId,
-          changedFields: ["lastActivityAt", "lastOrder"],
-          source: resolvedOrigin === "Caja" ? "caja" : "orders",
-          actor: resolvedOrigin,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        },
-        "orders"
-      );
-    }
-    void domainEventBus.emit(
-      "order.created",
-      {
-        storeId: targetStoreId,
-        orderId: createdOrder.id,
-        orderNumber: createdOrder.orderNumber ?? null,
-        amount: Number(createdOrder.amount || 0),
-        currency: createdOrder.currency || "PEN",
-        salesChannel: resolvedChannel,
-        orderOrigin: resolvedOrigin,
-        customerId: resolvedCustomerId,
-        customerName: createdOrder.customerName ?? null,
-        chatbotConversationId: validConversationId,
-        promotionId: validPromotionId,
-        itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
-        paymentCondition: String(createdOrder.paymentCondition || "pendiente"),
-        isTestOrder: Boolean(createdOrder.isTestOrder),
-        createdAt: createdOrder.createdAt instanceof Date ? createdOrder.createdAt.toISOString() : String(createdOrder.createdAt)
-      },
-      "orders"
-    );
-    if (String(createdOrder.paymentCondition || "") === "por_validar") {
-      void prisma2.storePaymentConfig.findUnique({
-        where: { storeId: targetStoreId },
-        select: { notifyNewReceipts: true }
-      }).then((payCfg) => {
-        if (!payCfg?.notifyNewReceipts) return;
-        publishStoreEvent({
-          type: "receipt:received",
-          storeId: targetStoreId,
-          conversationId: validConversationId,
-          orderId: createdOrder.id,
-          orderNumber: createdOrder.orderNumber ?? null,
-          customerName: createdOrder.customerName ?? null,
-          customerPhone: createdOrder.customerPhone ?? null,
-          receivedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }).catch(() => {
-      });
-    }
-  };
-  if (!deferBackgroundTasks) {
-    setImmediate(runBackgroundTasks);
-  }
-  return {
-    ok: true,
-    order: serializeFullOrder(orderForResponse),
-    ...deferBackgroundTasks ? { runBackgroundTasks } : {}
-  };
-}
-async function listStoreOrdersForAgent(prisma2, storeId, options) {
-  const limit = Math.min(100, Math.max(1, Number(options?.limit) || 25));
-  const where = {
-    storeId,
-    ...options?.includeTestOrders ? {} : { isTestOrder: false }
-  };
-  if (options?.status && VALID_DB_STATUSES.has(options.status)) {
-    where.status = options.status;
-  }
-  if (options?.workflowStage && VALID_WORKFLOW_STAGES.has(options.workflowStage)) {
-    where.workflowStage = options.workflowStage;
-  }
-  if (options?.onlyToday) {
-    const startOfDay = /* @__PURE__ */ new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    where.createdAt = { gte: startOfDay };
-  }
-  if (options?.search && options.search.trim()) {
-    const q = options.search.trim().replace(/^#/, "");
-    where.OR = [
-      { orderNumber: { contains: q, mode: "insensitive" } },
-      { id: { contains: q, mode: "insensitive" } },
-      { customerName: { contains: q, mode: "insensitive" } },
-      { customerPhone: { contains: q } }
-    ];
-  }
-  const rows = await findStoreOrdersForAgentInRepo(prisma2, where, limit);
-  return rows.map((o) => ({
-    id: o.id,
-    orderNumber: o.orderNumber || o.id,
-    amount: Number(o.amount || 0),
-    currency: o.currency || "PEN",
-    status: o.status === "Historico" ? "Hist\xF3rico" : o.status,
-    workflowStage: o.workflowStage,
-    paymentCondition: o.paymentCondition,
-    customerName: o.customerName || "Cliente",
-    customerPhone: o.customerPhone || null,
-    deliveryMethod: o.deliveryMethod || null,
-    salesChannel: o.salesChannel,
-    orderOrigin: o.orderOrigin,
-    itemsCount: o.items.reduce((s, it) => s + (it.quantity || 1), 0),
-    itemsSummary: o.items.map((it) => `${it.quantity}x ${it.name}`).join(", "),
-    createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : String(o.createdAt)
-  }));
-}
-async function getOrderDetailForAgent(prisma2, storeId, orderIdentifier) {
-  const clean = String(orderIdentifier || "").trim().replace(/^#/, "");
-  if (!clean) return null;
-  const order = await findOrderByIdentifierInRepo(prisma2, storeId, clean, true);
-  return serializeFullOrder(order);
-}
-async function updateOrderStatusForAgent(deps, params) {
-  const clean = String(params.orderIdentifier || "").trim().replace(/^#/, "");
-  if (!clean) {
-    return { ok: false, httpStatus: 400, error: "Falta identificador de pedido" };
-  }
-  const existing = await findOrderByIdentifierInRepo(deps.prisma, params.storeId, clean, false);
-  if (!existing) {
-    return { ok: false, httpStatus: 404, error: `Pedido "${params.orderIdentifier}" no encontrado` };
-  }
-  return applyOrderStatusTransition(deps, {
-    existing,
-    status: params.status,
-    workflowStage: params.workflowStage,
-    rejectionReason: params.rejectionReason,
-    rejectionComment: params.rejectionComment,
-    actor: params.actorLabel || "Agente IA"
-  });
-}
-async function deleteAuthorizedOrder(prisma2, params) {
-  const {
-    orderId,
-    auth,
-    selfPauseReason,
-    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
-    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
-    isStoreAdminSuspended: isStoreAdminSuspended2
-  } = params;
-  const managerCheck = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
-  const authEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
-  if (process.env.DATABASE_URL) {
-    const r = await deleteOrderAtomicSqlInRepo(prisma2, {
-      orderId,
-      isAdmin: auth.isAdmin,
-      authUserId: auth.user.id,
-      selfPauseReasonLower: selfPauseReason.toLowerCase(),
-      resolvedDbUserId: auth.dbUser?.id || auth.user.id,
-      authUserEmail: authEmail
-    });
-    if (!r || !r.found) {
-      return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
-    }
-    if (!managerCheck(auth, r.userId, r.storeId)) {
-      return {
-        ok: false,
-        httpStatus: 403,
-        error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
-      };
-    }
-    if (!auth.isAdmin && isStoreAdminSuspended2({
-      isDisabled: r.isDisabled,
-      disabledReason: r.disabledReason,
-      suspensionReason: r.suspensionReason
-    })) {
-      return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
-    }
-    if (r.workflowStage === "finalizado") {
-      return {
-        ok: false,
-        httpStatus: 400,
-        error: "Un pedido finalizado es de solo vista y no se puede eliminar."
-      };
-    }
-    if (r.storeId) {
-      invalidateStoreLookupCache(r.storeId);
-      publishStoreInvalidate(r.storeId, ["orders"], orderId);
-    }
-    return { ok: true };
-  }
-  const order = await findOrderForDeleteFallbackInRepo(prisma2, orderId);
-  if (!order) {
-    return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
-  }
-  if (!managerCheck(auth, order.store.userId, order.storeId)) {
-    return {
-      ok: false,
-      httpStatus: 403,
-      error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
-    };
-  }
-  if (order.workflowStage === "finalizado") {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Un pedido finalizado es de solo vista y no se puede eliminar."
-    };
-  }
-  if (!auth.isAdmin && isStoreAdminSuspended2(order.store)) {
-    return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
-  }
-  await deleteOrderByIdInRepo(prisma2, orderId);
-  if (order.storeId) {
-    invalidateStoreLookupCache(order.storeId);
-    publishStoreInvalidate(order.storeId, ["orders"], orderId);
-  }
-  return { ok: true };
-}
-async function trackOrderPublic(prisma2, orderId, maskers) {
-  const order = await findOrderForPublicTrackingInRepo(prisma2, orderId);
-  if (!order) {
-    return null;
-  }
-  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
-  const stageProgression = {
-    en_validacion: 1,
-    en_preparacion: 2,
-    listo_para_envio: 3,
-    enviado: 4,
-    entregado: 5,
-    finalizado: 5,
-    cancelado: -1,
-    rechazado: -1
-  };
-  const currentStep = stageProgression[effectiveStage] ?? 1;
-  const stageLabel = STAGE_LABELS_ES[effectiveStage] || (order.status === "Historico" ? "Hist\xF3rico" : order.status);
-  const isCancelled = effectiveStage === "cancelado" || effectiveStage === "rechazado";
-  const isTerminal = isCancelled || effectiveStage === "entregado" || effectiveStage === "finalizado";
-  const rawOnlinePayments = Array.isArray(order.onlinePayments) ? order.onlinePayments : [];
-  let onlinePayments = rawOnlinePayments.map((op) => ({
-    id: op.id,
-    provider: op.provider || "mercadopago",
-    mpOrderId: op.mpOrderId || null,
-    checkoutUrl: op.checkoutUrl || null,
-    status: op.status || "pending",
-    amount: Number(op.amount || 0),
-    paidAt: op.paidAt || null,
-    createdAt: op.createdAt,
-    updatedAt: op.updatedAt
-  }));
-  const hasApprovedOnlinePayment = onlinePayments.some((op) => op.status === "approved");
-  const hasActivePendingLink = onlinePayments.some(
-    (op) => op.status === "pending" && Boolean(op.checkoutUrl)
-  );
-  if (!hasApprovedOnlinePayment && !hasActivePendingLink && !isCancelled && order.paymentCondition !== "completo" && isMercadoPagoPaymentMethod(order.paymentMethod)) {
-    try {
-      const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
-        prisma: prisma2,
-        order,
-        fallbackStore: order.store || void 0,
-        req: maskers.req
-      });
-      if (autoPayment) {
-        onlinePayments = [
-          {
-            id: autoPayment.id,
-            provider: autoPayment.provider,
-            mpOrderId: autoPayment.mpOrderId,
-            checkoutUrl: autoPayment.checkoutUrl,
-            status: autoPayment.status,
-            amount: autoPayment.amount,
-            paidAt: autoPayment.paidAt,
-            createdAt: autoPayment.createdAt,
-            updatedAt: autoPayment.updatedAt
-          },
-          ...onlinePayments
-        ];
-      }
-    } catch (mpErr) {
-      console.warn("[TrackOrder] No se pudo generar link autom\xE1tico de Mercado Pago:", {
-        orderId: order.id,
-        error: mpErr?.message || mpErr
-      });
-    }
-  }
-  const isMpOrder = isMercadoPagoPaymentMethod(order.paymentMethod);
-  const activePendingPayment = isMpOrder ? onlinePayments.find((op) => op.status === "pending" && Boolean(op.checkoutUrl)) || null : null;
-  return {
-    id: order.id,
-    status: stageLabel,
-    rawStatus: order.status,
-    workflowStage: effectiveStage,
-    stageLabel,
-    paymentCondition: order.paymentCondition || "pendiente",
-    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : 0,
-    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : Number(order.amount || 0),
-    step: currentStep,
-    isTerminal,
-    isCancelled,
-    amount: Number(order.amount),
-    currency: order.currency || "PEN",
-    customerName: maskers.maskPersonName(order.customerName),
-    customerPhone: maskers.maskPhoneNumber(order.customerPhone),
-    paymentMethod: order.paymentMethod,
-    deliveryMethod: order.deliveryMethod,
-    shippingAddress: maskers.maskShippingAddress(order.shippingAddress),
-    notes: order.notes,
-    additionalFieldValues: null,
-    createdAt: order.createdAt,
-    items: order.items.map((it) => ({
-      id: it.id,
-      name: it.name,
-      price: Number(it.price),
-      quantity: it.quantity,
-      productId: it.productId,
-      variantOptionIds: it.variantOptionIds
-    })),
-    onlinePayments,
-    onlinePayment: activePendingPayment || (isMpOrder ? onlinePayments[0] || null : onlinePayments.find((op) => op.status === "approved") || null),
-    checkoutUrl: activePendingPayment?.checkoutUrl || null,
-    store: order.store ? {
-      id: order.store.id,
-      username: order.store.username,
-      businessName: order.store.businessName,
-      whatsappNumber: order.store.whatsappNumber,
-      primaryColor: order.store.primaryColor,
-      logoUrl: order.store.logoUrl
-    } : null
-  };
-}
-
-// server/modules/storefront_api/storefrontApiService.ts
-var CUSTOMER_JWT_AUDIENCE = "lidini-storefront-customer";
-var CUSTOMER_JWT_ISSUER = "lidini-storefront";
-var CUSTOMER_JWT_TTL_SECONDS = 30 * 60;
-var CUSTOMER_REFRESH_TTL_DAYS = 30;
-var OTP_TTL_MS = 10 * 60 * 1e3;
-var OAUTH_CODE_TTL_MS = 5 * 60 * 1e3;
-var EPHEMERAL_FALLBACK_SECRET = crypto14.randomBytes(32).toString("hex");
-function getCustomerJwtSecret() {
-  const explicit = String(process.env.CUSTOMER_JWT_SECRET || "").trim();
-  if (explicit.length >= 32) {
-    return crypto14.createHash("sha256").update(`lidini-cust-jwt-v1:${explicit}`).digest();
-  }
-  const baseSecret = String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
-  return crypto14.createHash("sha256").update(`lidini-cust-jwt-v1:${baseSecret}`).digest();
-}
-function getOtpPepper() {
-  const baseSecret = String(process.env.CUSTOMER_JWT_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET;
-  return crypto14.createHash("sha256").update(`lidini-cust-otp-v1:${baseSecret}`).digest("hex");
-}
-function hashTokenSha256(raw) {
-  return crypto14.createHash("sha256").update(raw).digest("hex");
-}
-function hashIpAddress(ip) {
-  return crypto14.createHmac("sha256", getOtpPepper()).update(ip).digest("hex").slice(0, 32);
-}
-function getClientIp(req) {
-  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return forwarded || req.socket?.remoteAddress || "unknown";
-}
-function base64UrlEncode(input) {
-  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
-  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-function base64UrlDecode(str) {
-  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
-  return Buffer.from(padded, "base64");
-}
-function signCustomerJwt(claims) {
-  const nowSec = Math.floor(Date.now() / 1e3);
-  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const payload = base64UrlEncode(
-    JSON.stringify({
-      sub: claims.customerAccountId,
-      cid: claims.storeCustomerId,
-      sid: claims.storeId,
-      aud: CUSTOMER_JWT_AUDIENCE,
-      iss: CUSTOMER_JWT_ISSUER,
-      iat: nowSec,
-      exp: nowSec + CUSTOMER_JWT_TTL_SECONDS
-    })
-  );
-  const signingInput = `${header}.${payload}`;
-  const sig = base64UrlEncode(
-    crypto14.createHmac("sha256", getCustomerJwtSecret()).update(signingInput).digest()
-  );
-  return {
-    accessToken: `${signingInput}.${sig}`,
-    expiresIn: CUSTOMER_JWT_TTL_SECONDS
-  };
-}
-function verifyCustomerJwt(token, expectedStoreId) {
-  try {
-    const parts = String(token || "").trim().split(".");
-    if (parts.length !== 3) return null;
-    const [headerB64, payloadB64, sigB64] = parts;
-    if (!headerB64 || !payloadB64 || !sigB64) return null;
-    const header = JSON.parse(base64UrlDecode(headerB64).toString("utf8"));
-    if (header?.alg !== "HS256" || header?.typ !== "JWT") return null;
-    const expectedSig = base64UrlEncode(
-      crypto14.createHmac("sha256", getCustomerJwtSecret()).update(`${headerB64}.${payloadB64}`).digest()
-    );
-    const a = Buffer.from(sigB64, "utf8");
-    const b = Buffer.from(expectedSig, "utf8");
-    if (a.length !== b.length || !crypto14.timingSafeEqual(a, b)) return null;
-    const payload = JSON.parse(base64UrlDecode(payloadB64).toString("utf8"));
-    const nowSec = Math.floor(Date.now() / 1e3);
-    if (payload?.aud !== CUSTOMER_JWT_AUDIENCE) return null;
-    if (payload?.iss !== CUSTOMER_JWT_ISSUER) return null;
-    if (typeof payload?.exp !== "number" || payload.exp <= nowSec) return null;
-    if (!payload?.sub || !payload?.cid || !payload?.sid) return null;
-    if (expectedStoreId && String(payload.sid) !== expectedStoreId) return null;
-    return {
-      customerAccountId: String(payload.sub),
-      storeCustomerId: String(payload.cid),
-      storeId: String(payload.sid)
-    };
-  } catch {
-    return null;
-  }
-}
-function normalizePhoneE164(raw) {
-  const trimmed = String(raw || "").trim();
-  const digits = trimmed.replace(/\D/g, "");
-  if (!digits) return null;
-  const normalizedDigits = !trimmed.startsWith("+") && digits.length === 9 && digits.startsWith("9") ? `51${digits}` : digits;
-  if (normalizedDigits.length < 8 || normalizedDigits.length > 15) return null;
-  return `+${normalizedDigits}`;
-}
-function normalizeEmailDestination(raw) {
-  const clean = String(raw || "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) return null;
-  return clean;
-}
-function hashOtpCode(storeId, channel, destination, code) {
-  return crypto14.createHmac("sha256", getOtpPepper()).update(`${storeId}:${channel}:${destination}:${code}`).digest("hex");
-}
-function verifyPkceS2562(codeVerifier, codeChallenge) {
-  const computed = base64UrlEncode(crypto14.createHash("sha256").update(codeVerifier).digest());
-  const a = Buffer.from(computed, "utf8");
-  const b = Buffer.from(codeChallenge, "utf8");
-  return a.length === b.length && crypto14.timingSafeEqual(a, b);
-}
-function isOriginAllowedForKey(req, requestOrigin, allowedOrigins) {
-  if (!requestOrigin) {
-    return { allowed: true, normalizedOrigin: null };
-  }
-  const normalized = normalizeAllowedOriginUrl(requestOrigin);
-  if (!normalized) {
-    return { allowed: false, normalizedOrigin: null };
-  }
-  const host = req.get("host");
-  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
-  if (host) {
-    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
-    if (selfOrigin && selfOrigin === normalized) {
-      return { allowed: true, normalizedOrigin: normalized };
-    }
-  }
-  const appOrigins = [
-    process.env.APP_URL,
-    process.env.PUBLIC_APP_URL,
-    process.env.ACCOUNTS_URL,
-    process.env.API_URL,
-    process.env.ADMIN_URL
-  ].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
-  if (appOrigins.includes(normalized)) {
-    return { allowed: true, normalizedOrigin: normalized };
-  }
-  const normalizedAllowList = allowedOrigins.map((o) => normalizeAllowedOriginUrl(o)).filter((v) => Boolean(v));
-  if (normalizedAllowList.includes(normalized)) {
-    return { allowed: true, normalizedOrigin: normalized };
-  }
-  return { allowed: false, normalizedOrigin: normalized };
-}
-function applyDynamicCorsHeaders(res, origin) {
-  res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, x-lidini-key, Accept"
-  );
-  res.setHeader("Access-Control-Max-Age", "600");
-}
-var lastUsedTouchCache = /* @__PURE__ */ new Map();
-function createRequirePublishableKeyMiddleware(prisma2) {
-  return async (req, res, next) => {
-    const rawKey = String(req.headers["x-lidini-key"] || "").trim();
-    const requestOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : void 0;
-    if (req.method === "OPTIONS" && !rawKey) {
-      const reqHeaders = String(req.headers["access-control-request-headers"] || "").toLowerCase();
-      if (requestOrigin && normalizeAllowedOriginUrl(requestOrigin) && reqHeaders.includes("x-lidini-key")) {
-        applyDynamicCorsHeaders(res, requestOrigin);
-        return res.status(204).end();
-      }
-      return res.status(403).json({ success: false, error: "Origen o headers no autorizados." });
-    }
-    if (!rawKey) {
-      return res.status(401).json({
-        success: false,
-        error: "Falta header x-lidini-key con tu llave p\xFAblica pk_live_..."
-      });
-    }
-    if (!rawKey.startsWith("pk_live_")) {
-      return res.status(403).json({
-        success: false,
-        error: "Este endpoint solo acepta llaves p\xFAblicas (pk_live_...). No expongas llaves secretas en el navegador."
-      });
-    }
-    const keyHash = hashTokenSha256(rawKey);
-    const keyRecord = await findPublishableApiKeyInRepo(prisma2, rawKey, keyHash);
-    if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
-      return res.status(401).json({
-        success: false,
-        error: "Llave p\xFAblica inv\xE1lida o revocada."
-      });
-    }
-    if (keyRecord.store.isDisabled) {
-      return res.status(403).json({
-        success: false,
-        error: "Esta tienda se encuentra deshabilitada temporalmente."
-      });
-    }
-    const planSnap = await resolveStorePlanSnapshot(prisma2, keyRecord.store.id);
-    if (planSnap.planKey !== "premium") {
-      return res.status(403).json({
-        success: false,
-        code: "PREMIUM_REQUIRED",
-        error: "Las integraciones con clave API est\xE1n disponibles solo en el Plan Premium."
-      });
-    }
-    const originCheck = isOriginAllowedForKey(
-      req,
-      requestOrigin,
-      keyRecord.allowedOrigins || []
-    );
-    if (!originCheck.allowed) {
-      return res.status(403).json({
-        success: false,
-        error: "Origen no autorizado para esta llave p\xFAblica. Agr\xE9galo en Integraciones \u2192 Storefront Headless \u2192 Or\xEDgenes permitidos."
-      });
-    }
-    if (originCheck.normalizedOrigin && requestOrigin) {
-      applyDynamicCorsHeaders(res, requestOrigin);
-    }
-    if (req.method === "OPTIONS") {
-      return res.status(204).end();
-    }
-    req.storefrontKey = {
-      id: keyRecord.id,
-      publicKey: keyRecord.publicKey,
-      allowedOrigins: keyRecord.allowedOrigins || []
-    };
-    req.storefrontStore = {
-      id: keyRecord.store.id,
-      username: keyRecord.store.username,
-      userId: keyRecord.store.userId,
-      businessName: keyRecord.store.businessName,
-      logoUrl: keyRecord.store.logoUrl,
-      currency: keyRecord.store.currency,
-      country: keyRecord.store.country,
-      isDisabled: keyRecord.store.isDisabled,
-      moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
-    };
-    const nowMs = Date.now();
-    const prevTouched = lastUsedTouchCache.get(keyRecord.id) || 0;
-    if (nowMs - prevTouched > 6e4) {
-      lastUsedTouchCache.set(keyRecord.id, nowMs);
-      void touchApiKeyLastUsedInRepo(prisma2, keyRecord.id);
-    }
-    next();
-  };
-}
-function extractCustomerBearerToken(req) {
-  const auth = String(req.headers.authorization || "").trim();
-  if (!auth.toLowerCase().startsWith("bearer ")) return null;
-  return auth.slice(7).trim() || null;
-}
-function requireCustomerAuth(req, res, next) {
-  const token = extractCustomerBearerToken(req);
-  if (!token || !req.storefrontStore) {
-    return res.status(401).json({
-      success: false,
-      error: "Debes iniciar sesi\xF3n como comprador para acceder a este recurso."
-    });
-  }
-  const claims = verifyCustomerJwt(token, req.storefrontStore.id);
-  if (!claims) {
-    return res.status(401).json({
-      success: false,
-      error: "Sesi\xF3n de comprador inv\xE1lida o expirada. Usa auth/refresh o inicia sesi\xF3n nuevamente."
-    });
-  }
-  req.storefrontCustomer = claims;
-  next();
-}
-function optionalCustomerAuth(req, _res, next) {
-  const token = extractCustomerBearerToken(req);
-  if (token && req.storefrontStore) {
-    const claims = verifyCustomerJwt(token, req.storefrontStore.id);
-    if (claims) req.storefrontCustomer = claims;
-  }
-  next();
-}
-var otpIpLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 8 });
-var otpDestLimiter = new SlidingWindowRateLimiter({ windowMs: 5 * 6e4, maxHits: 3 });
-var otpStoreLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 60 });
-var storefrontAuthLimiter = new SlidingWindowRateLimiter({ windowMs: 6e4, maxHits: 30 });
-async function sendOtpViaWhatsApp(prisma2, storeId, storeName, phoneE164, code) {
-  const systemInstance = String(process.env.EVOLUTION_SYSTEM_INSTANCE || "").trim();
-  let instanceName = systemInstance;
-  if (!instanceName) {
-    const cfg = await findStoreChatbotInstanceInRepo(prisma2, storeId);
-    if (cfg?.evolutionInstanceName && cfg.channelStatus === "open") {
-      instanceName = cfg.evolutionInstanceName;
-    }
-  }
-  if (!instanceName) {
-    return {
-      ok: false,
-      error: "No hay una instancia de WhatsApp activa para enviar el c\xF3digo de verificaci\xF3n."
-    };
-  }
-  const msg = `Tu c\xF3digo de verificaci\xF3n para *${storeName}* es: *${code}*
-
-V\xE1lido por 10 minutos. No compartas este c\xF3digo con nadie.`;
-  let res = await sendEvolutionTextMessage(instanceName, phoneE164, msg);
-  if (!res.ok && systemInstance && instanceName === systemInstance) {
-    const cfg = await findStoreChatbotInstanceInRepo(prisma2, storeId);
-    if (cfg?.evolutionInstanceName && cfg.channelStatus === "open" && cfg.evolutionInstanceName !== systemInstance) {
-      res = await sendEvolutionTextMessage(cfg.evolutionInstanceName, phoneE164, msg);
-    }
-  }
-  if (!res.ok) {
-    return {
-      ok: false,
-      error: "No se pudo enviar el c\xF3digo por WhatsApp en este momento. Intenta de nuevo en unos segundos."
-    };
-  }
-  return { ok: true };
-}
-async function sendOtpViaEmail(storeName, email, code) {
-  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
-  if (!apiKey) {
-    return {
-      ok: false,
-      status: 501,
-      error: "El acceso por correo electr\xF3nico no est\xE1 habilitado en este servidor."
-    };
-  }
-  const fromEmail = String(process.env.RESEND_FROM_EMAIL || "").trim() || "Lidini <no-reply@lidini.com>";
-  try {
-    const resp = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [email],
-        subject: `Tu c\xF3digo de acceso para ${storeName}: ${code}`,
-        text: `Tu c\xF3digo de verificaci\xF3n para ${storeName} es ${code}. V\xE1lido por 10 minutos.`
-      }),
-      signal: AbortSignal.timeout(1e4)
-    });
-    if (!resp.ok) {
-      return { ok: false, status: 502, error: "No se pudo enviar el correo de verificaci\xF3n." };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, status: 502, error: "Error conectando con el proveedor de correo." };
-  }
-}
-async function issueCustomerSessionTokens(prisma2, params) {
-  const effectiveName = String(params.account.fullName || params.fullNameHint || "").trim();
-  const storeCustomer = await ensureStoreCustomerLinkedInRepo(prisma2, {
-    storeId: params.storeId,
-    customerAccountId: params.account.id,
-    name: effectiveName || void 0,
-    phone: params.account.phone || void 0,
-    email: params.account.emailNormalized || void 0
-  });
-  const refreshToken = `rt_ldn_${crypto14.randomBytes(32).toString("base64url")}`;
-  const refreshExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
-  await createCustomerSessionInRepo(prisma2, {
-    tokenHash: hashTokenSha256(refreshToken),
-    customerAccountId: params.account.id,
-    storeId: params.storeId,
-    expiresAt: refreshExpiresAt,
-    userAgent: String(params.req.headers["user-agent"] || "").slice(0, 240) || null,
-    ipHash: hashIpAddress(getClientIp(params.req))
-  });
-  const { accessToken, expiresIn } = signCustomerJwt({
-    customerAccountId: params.account.id,
-    storeCustomerId: storeCustomer.id,
-    storeId: params.storeId
-  });
-  return {
-    accessToken,
-    refreshToken,
-    expiresIn,
-    tokenType: "Bearer",
-    customer: {
-      id: storeCustomer.id,
-      customerAccountId: params.account.id,
-      fullName: effectiveName || storeCustomer.name || "Cliente",
-      phone: params.account.phone || storeCustomer.phone || null,
-      email: params.account.emailNormalized || storeCustomer.email || null,
-      avatarUrl: params.account.avatarUrl || null
-    }
-  };
-}
-async function sendStorefrontOtp(prisma2, params) {
-  const ip = getClientIp(params.req);
-  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
-  if (!ipCheck.allowed) {
-    return {
-      status: 429,
-      body: {
-        success: false,
-        error: `Demasiadas solicitudes. Espera ${ipCheck.retryAfterSeconds}s antes de pedir otro c\xF3digo.`
-      }
-    };
-  }
-  const normalizedDest = params.channel === "whatsapp" ? normalizePhoneE164(params.rawDestination) : normalizeEmailDestination(params.rawDestination);
-  if (!normalizedDest) {
-    return {
-      status: 400,
-      body: {
-        success: false,
-        error: params.channel === "whatsapp" ? "Ingresa un n\xFAmero de WhatsApp v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)." : "Ingresa un correo electr\xF3nico v\xE1lido."
-      }
-    };
-  }
-  const destCheck = otpDestLimiter.check(
-    `otp:dest:${params.store.id}:${params.channel}:${normalizedDest}`
-  );
-  if (!destCheck.allowed) {
-    return {
-      status: 429,
-      body: {
-        success: false,
-        error: `Ya enviamos c\xF3digos recientes a este destino. Espera ${destCheck.retryAfterSeconds}s.`
-      }
-    };
-  }
-  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
-  if (!storeCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: "L\xEDmite temporal de env\xEDos alcanzado en esta tienda." }
-    };
-  }
-  const code = String(crypto14.randomInt(1e5, 1e6));
-  const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, code);
-  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
-  const challenge = await createOtpChallengeInRepo(prisma2, {
-    storeId: params.store.id,
-    channel: params.channel,
-    destination: normalizedDest,
-    codeHash,
-    expiresAt,
-    maxAttempts: 5,
-    ipHash: hashIpAddress(ip)
-  });
-  if (params.channel === "whatsapp") {
-    const sent = await sendOtpViaWhatsApp(
-      prisma2,
-      params.store.id,
-      params.store.businessName,
-      normalizedDest,
-      code
-    );
-    if (!sent.ok) {
-      await invalidateOtpChallengeInRepo(prisma2, challenge.id);
-      return {
-        status: 503,
-        body: { success: false, error: sent.error || "Error enviando c\xF3digo por WhatsApp." }
-      };
-    }
-  } else {
-    const sent = await sendOtpViaEmail(params.store.businessName, normalizedDest, code);
-    if (!sent.ok) {
-      await invalidateOtpChallengeInRepo(prisma2, challenge.id);
-      return {
-        status: sent.status || 502,
-        body: { success: false, error: sent.error || "Error enviando c\xF3digo por email." }
-      };
-    }
-  }
-  return {
-    status: 200,
-    body: {
-      success: true,
-      channel: params.channel,
-      destination: normalizedDest,
-      expiresInSeconds: Math.floor(OTP_TTL_MS / 1e3)
-    }
-  };
-}
-async function verifyStorefrontOtpAndLogin(prisma2, params) {
-  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
-  if (!ipCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
-    };
-  }
-  const normalizedDest = params.channel === "whatsapp" ? normalizePhoneE164(params.rawDestination) : normalizeEmailDestination(params.rawDestination);
-  if (!normalizedDest) {
-    return { status: 400, body: { success: false, error: "Destino inv\xE1lido." } };
-  }
-  const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, params.code);
-  const check = await verifyAndConsumeOtpChallengeAtomicInRepo(prisma2, {
-    storeId: params.store.id,
-    channel: params.channel,
-    destination: normalizedDest,
-    codeHash
-  });
-  if (check.status !== "verified") {
-    const message = check.status === "expired" ? "El c\xF3digo expir\xF3. Solicita uno nuevo." : check.status === "exhausted" ? "Superaste el m\xE1ximo de intentos. Solicita un nuevo c\xF3digo." : "C\xF3digo incorrecto o inv\xE1lido.";
-    return { status: 401, body: { success: false, error: message } };
-  }
-  const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
-    ...params.channel === "whatsapp" ? { phone: normalizedDest, markPhoneVerified: true } : { emailNormalized: normalizedDest, markEmailVerified: true },
-    fullName: params.fullName
-  });
-  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
-    account,
-    storeId: params.store.id,
-    fullNameHint: params.fullName,
-    req: params.req
-  });
-  return {
-    status: 200,
-    account,
-    body: {
-      success: true,
-      ...sessionPayload
-    }
-  };
-}
-async function verifyGoogleIdTokenForCustomer(idToken) {
-  try {
-    const resp = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-      { signal: AbortSignal.timeout(8e3) }
-    );
-    if (!resp.ok) {
-      return { ok: false, status: 401, error: "ID token de Google inv\xE1lido o expirado." };
-    }
-    const info = await resp.json();
-    const expectedAud = String(process.env.GOOGLE_CLIENT_ID || "").trim();
-    if (expectedAud && String(info?.aud || "").trim() !== expectedAud) {
-      return { ok: false, status: 401, error: "El token de Google no corresponde a esta aplicaci\xF3n." };
-    }
-    const emailVerified = info?.email_verified === true || info?.email_verified === "true";
-    const cleanEmail = normalizeEmailDestination(info?.email || "");
-    const sub = String(info?.sub || "").trim();
-    if (!sub || !cleanEmail || !emailVerified) {
-      return {
-        ok: false,
-        status: 401,
-        error: "Tu cuenta de Google debe tener un correo verificado."
-      };
-    }
-    return {
-      ok: true,
-      sub,
-      emailNormalized: cleanEmail,
-      fullName: String(info?.name || "").trim(),
-      avatarUrl: typeof info?.picture === "string" ? info.picture : null
-    };
-  } catch {
-    return { ok: false, status: 502, error: "No se pudo verificar el token con Google." };
-  }
-}
-async function loginCustomerWithGoogleIdToken(prisma2, params) {
-  const verified = await verifyGoogleIdTokenForCustomer(params.idToken);
-  if (!verified.ok) {
-    return { status: verified.status, body: { success: false, error: verified.error } };
-  }
-  const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
-    googleSub: verified.sub,
-    emailNormalized: verified.emailNormalized,
-    markEmailVerified: true,
-    fullName: verified.fullName,
-    avatarUrl: verified.avatarUrl
-  });
-  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
-    account,
-    storeId: params.store.id,
-    fullNameHint: verified.fullName,
-    req: params.req
-  });
-  return {
-    status: 200,
-    account,
-    body: {
-      success: true,
-      ...sessionPayload
-    }
-  };
-}
-async function verifySupabaseGoogleAccessTokenForCustomer(accessToken) {
-  const supabaseUrl = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
-  const supabaseKey = String(
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || ""
-  ).trim();
-  if (!supabaseUrl || !supabaseKey || supabaseUrl.includes("placeholder")) {
-    return { ok: false, status: 503, error: "Autenticaci\xF3n con Google no configurada." };
-  }
-  try {
-    const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      method: "GET",
-      headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${accessToken}`
-      },
-      signal: AbortSignal.timeout(8e3)
-    });
-    if (!resp.ok) {
-      return { ok: false, status: 401, error: "Sesi\xF3n de Google inv\xE1lida o expirada." };
-    }
-    const user = await resp.json().catch(() => null);
-    const identities = Array.isArray(user?.identities) ? user.identities : [];
-    const googleIdentity = identities.find(
-      (i) => String(i?.provider || "").toLowerCase() === "google"
-    );
-    const appProvider = String(user?.app_metadata?.provider || "").toLowerCase();
-    const appProviders = Array.isArray(user?.app_metadata?.providers) ? user.app_metadata.providers.map((p) => String(p).toLowerCase()) : [];
-    if (!googleIdentity && appProvider !== "google" && !appProviders.includes("google")) {
-      return {
-        ok: false,
-        status: 401,
-        error: "La sesi\xF3n verificada no corresponde a una cuenta de Google."
-      };
-    }
-    const cleanEmail = normalizeEmailDestination(user?.email || "");
-    const emailVerified = Boolean(
-      user?.email_confirmed_at || user?.confirmed_at || user?.user_metadata?.email_verified === true || googleIdentity?.identity_data?.email_verified === true
-    );
-    const sub = String(
-      googleIdentity?.id || googleIdentity?.identity_data?.sub || user?.user_metadata?.sub || user?.id || ""
-    ).trim();
-    if (!sub || !cleanEmail || !emailVerified) {
-      return {
-        ok: false,
-        status: 401,
-        error: "Tu cuenta de Google debe tener un correo verificado."
-      };
-    }
-    const fullName = String(
-      user?.user_metadata?.full_name || user?.user_metadata?.name || googleIdentity?.identity_data?.full_name || googleIdentity?.identity_data?.name || ""
-    ).trim();
-    const avatarUrl = typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : null;
-    return {
-      ok: true,
-      sub,
-      emailNormalized: cleanEmail,
-      fullName,
-      avatarUrl
-    };
-  } catch {
-    return { ok: false, status: 502, error: "No se pudo verificar la sesi\xF3n con Google." };
-  }
-}
-async function loginCustomerWithSupabaseGoogleToken(prisma2, params) {
-  const verified = await verifySupabaseGoogleAccessTokenForCustomer(params.supabaseAccessToken);
-  if (!verified.ok) {
-    return { status: verified.status, body: { success: false, error: verified.error } };
-  }
-  const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
-    googleSub: verified.sub,
-    emailNormalized: verified.emailNormalized,
-    markEmailVerified: true,
-    fullName: verified.fullName,
-    avatarUrl: verified.avatarUrl
-  });
-  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
-    account,
-    storeId: params.store.id,
-    fullNameHint: verified.fullName,
-    req: params.req
-  });
-  return {
-    status: 200,
-    account,
-    body: {
-      success: true,
-      ...sessionPayload
-    }
-  };
-}
-async function refreshCustomerSession(prisma2, params) {
-  const newRefreshToken = `rt_ldn_${crypto14.randomBytes(32).toString("base64url")}`;
-  const newExpiresAt = new Date(Date.now() + CUSTOMER_REFRESH_TTL_DAYS * 24 * 60 * 60 * 1e3);
-  const account = await rotateCustomerSessionAtomicInRepo(prisma2, {
-    oldTokenHash: hashTokenSha256(params.refreshToken),
-    storeId: params.store.id,
-    newTokenHash: hashTokenSha256(newRefreshToken),
-    newExpiresAt,
-    userAgent: String(params.req.headers["user-agent"] || "").slice(0, 240) || null,
-    ipHash: hashIpAddress(getClientIp(params.req))
-  });
-  if (!account) {
-    return {
-      status: 401,
-      body: { success: false, error: "Refresh token inv\xE1lido, revocado o expirado." }
-    };
-  }
-  const storeCustomer = await ensureStoreCustomerLinkedInRepo(prisma2, {
-    storeId: params.store.id,
-    customerAccountId: account.id,
-    name: account.fullName || void 0,
-    phone: account.phone || void 0,
-    email: account.emailNormalized || void 0
-  });
-  const { accessToken, expiresIn } = signCustomerJwt({
-    customerAccountId: account.id,
-    storeCustomerId: storeCustomer.id,
-    storeId: params.store.id
-  });
-  return {
-    status: 200,
-    body: {
-      success: true,
-      accessToken,
-      refreshToken: newRefreshToken,
-      expiresIn,
-      tokenType: "Bearer",
-      customer: {
-        id: storeCustomer.id,
-        customerAccountId: account.id,
-        fullName: account.fullName || storeCustomer.name || "Cliente",
-        phone: account.phone || storeCustomer.phone || null,
-        email: account.emailNormalized || storeCustomer.email || null,
-        avatarUrl: account.avatarUrl || null
-      }
-    }
-  };
-}
-async function logoutCustomerSession(prisma2, storeId, refreshToken) {
-  if (refreshToken) {
-    await revokeCustomerSessionByHashInRepo(prisma2, hashTokenSha256(refreshToken), storeId);
-  }
-  return { status: 200, body: { success: true } };
-}
-async function logoutAllCustomerSessions(prisma2, claims) {
-  const revokedCount = await revokeAllCustomerSessionsInRepo(
-    prisma2,
-    claims.customerAccountId,
-    claims.storeId
-  );
-  return { status: 200, body: { success: true, revokedCount } };
-}
-async function getPublicStoreOverviewForStorefront(prisma2, store) {
-  const pub = await fetchPublicStorefrontBySlug(prisma2, store.username || store.id);
-  if (!pub) {
-    return null;
-  }
-  return {
-    id: pub.id,
-    username: pub.username,
-    businessName: pub.businessName,
-    description: pub.description || "",
-    category: pub.category || "",
-    logoUrl: pub.logoUrl || null,
-    bannerUrl: pub.bannerUrl || null,
-    primaryColor: pub.primaryColor || "#164e43",
-    currency: pub.currency || "PEN",
-    country: pub.country || "Per\xFA",
-    hideDecimals: Boolean(pub.hideDecimals),
-    whatsappNumber: pub.whatsappNumber || null,
-    address: pub.address || null,
-    hasBusinessHours: Boolean(pub.hasBusinessHours),
-    businessHoursTimezone: pub.businessHoursTimezone || "America/Lima",
-    schedules: pub.schedules || [],
-    shippingZones: pub.shippingZones || [],
-    paymentConfig: pub.paymentConfig || null,
-    promotions: pub.promotions || [],
-    minOrder: {
-      general: Number(pub.minOrderGeneral || 0),
-      pickup: Boolean(pub.minOrderPickup),
-      delivery: Boolean(pub.minOrderDelivery)
-    },
-    moduleMayoristas: Boolean(pub.moduleMayoristas)
-  };
-}
-async function getStorefrontCatalog(prisma2, storeId, opts) {
-  const { products, categories } = await listStorefrontProductsInRepo(prisma2, storeId, opts);
-  return {
-    categories,
-    products: products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      price: Number(p.price),
-      previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
-      categoryId: p.categoryId,
-      categoryName: p.category?.name || "General",
-      images: p.images || [],
-      productType: p.productType,
-      isAvailable: p.isAvailable,
-      hasStock: p.hasStock,
-      stockQuantity: p.stockQuantity,
-      manageStock: p.manageStock,
-      isFeatured: p.isFeatured,
-      badges: p.badges || [],
-      sku: p.sku,
-      wholesaleMinQuantity: p.wholesaleMinQuantity,
-      wholesaleMinMessage: p.wholesaleMinMessage,
-      wholesaleSumVariants: p.wholesaleSumVariants,
-      wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
-        id: t.id,
-        minQuantity: t.minQuantity,
-        unitPrice: Number(t.unitPrice)
-      })),
-      variants: (p.variants || []).map((v) => ({
-        id: v.id,
-        title: v.title,
-        isRequired: v.isRequired,
-        selectionType: v.selectionType,
-        minSelections: v.minSelections,
-        maxSelections: v.maxSelections,
-        options: (v.options || []).map((o) => ({
-          id: o.id,
-          name: o.name,
-          priceDelta: Number(o.price),
-          hasStock: o.hasStock,
-          stockQuantity: o.stockQuantity,
-          imageUrl: o.imageUrl
-        }))
-      }))
-    }))
-  };
-}
-async function getStorefrontProductDetail(prisma2, storeId, productId) {
-  const p = await findStorefrontProductByIdInRepo(prisma2, storeId, productId);
-  if (!p) return null;
-  return {
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    price: Number(p.price),
-    previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
-    categoryId: p.categoryId,
-    categoryName: p.category?.name || "General",
-    images: p.images || [],
-    productType: p.productType,
-    isAvailable: p.isAvailable,
-    hasStock: p.hasStock,
-    stockQuantity: p.stockQuantity,
-    manageStock: p.manageStock,
-    isFeatured: p.isFeatured,
-    badges: p.badges || [],
-    sku: p.sku,
-    wholesaleMinQuantity: p.wholesaleMinQuantity,
-    wholesaleMinMessage: p.wholesaleMinMessage,
-    wholesaleSumVariants: p.wholesaleSumVariants,
-    wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
-      id: t.id,
-      minQuantity: t.minQuantity,
-      unitPrice: Number(t.unitPrice)
-    })),
-    variants: (p.variants || []).map((v) => ({
-      id: v.id,
-      title: v.title,
-      isRequired: v.isRequired,
-      selectionType: v.selectionType,
-      minSelections: v.minSelections,
-      maxSelections: v.maxSelections,
-      options: (v.options || []).map((o) => ({
-        id: o.id,
-        name: o.name,
-        priceDelta: Number(o.price),
-        hasStock: o.hasStock,
-        stockQuantity: o.stockQuantity,
-        imageUrl: o.imageUrl
-      }))
-    }))
-  };
-}
-async function getCustomerMe(prisma2, claims) {
-  const { account, storeCustomer } = await findCustomerProfileInRepo(
-    prisma2,
-    claims.customerAccountId,
-    claims.storeId
-  );
-  if (!account || !storeCustomer) return null;
-  return {
-    id: storeCustomer.id,
-    customerAccountId: account.id,
-    fullName: account.fullName || storeCustomer.name || "",
-    phone: account.phone || storeCustomer.phone || null,
-    phoneVerifiedAt: account.phoneVerifiedAt,
-    email: account.emailNormalized || storeCustomer.email || null,
-    emailVerifiedAt: account.emailVerifiedAt,
-    avatarUrl: account.avatarUrl,
-    docType: storeCustomer.docType || null,
-    docNumber: storeCustomer.docNumber || null,
-    marketingEmailOptIn: storeCustomer.optInStatus === "confirmado",
-    ordersCount: storeCustomer.ordersCount,
-    totalSpent: Number(storeCustomer.totalSpent || 0),
-    lastOrderAt: storeCustomer.lastOrderAt
-  };
-}
-async function patchCustomerMe(prisma2, claims, patch) {
-  await updateCustomerProfileInRepo(prisma2, {
-    customerAccountId: claims.customerAccountId,
-    storeId: claims.storeId,
-    storeCustomerId: claims.storeCustomerId,
-    ...patch
-  });
-  return getCustomerMe(prisma2, claims);
-}
-async function listMyStoreOrders(prisma2, claims, limit, offset) {
-  const orders = await listCustomerOrdersForStoreInRepo(
-    prisma2,
-    claims.storeId,
-    claims.storeCustomerId,
-    limit,
-    offset
-  );
-  return orders.map((o) => ({
-    ...o,
-    amount: Number(o.amount || 0),
-    shippingCost: Number(o.shippingCost || 0),
-    discountAmount: Number(o.discountAmount || 0),
-    paidAmount: o.paidAmount != null ? Number(o.paidAmount) : null,
-    pendingPaymentAmount: o.pendingPaymentAmount != null ? Number(o.pendingPaymentAmount) : null,
-    items: (o.items || []).map((it) => ({ ...it, price: Number(it.price || 0) })),
-    onlinePayments: (o.onlinePayments || []).map((op) => ({
-      ...op,
-      amount: Number(op.amount || 0)
-    }))
-  }));
-}
-async function getMyStoreOrderDetail(prisma2, claims, orderId) {
-  const o = await findCustomerOrderByIdForStoreInRepo(
-    prisma2,
-    claims.storeId,
-    claims.storeCustomerId,
-    orderId
-  );
-  if (!o) return null;
-  return {
-    ...o,
-    amount: Number(o.amount || 0),
-    shippingCost: Number(o.shippingCost || 0),
-    discountAmount: Number(o.discountAmount || 0),
-    paidAmount: o.paidAmount != null ? Number(o.paidAmount) : null,
-    pendingPaymentAmount: o.pendingPaymentAmount != null ? Number(o.pendingPaymentAmount) : null,
-    items: (o.items || []).map((it) => ({ ...it, price: Number(it.price || 0) })),
-    onlinePayments: (o.onlinePayments || []).map((op) => ({
-      ...op,
-      amount: Number(op.amount || 0)
-    }))
-  };
-}
-async function createServerAuthoritativeStorefrontOrder(prisma2, params) {
-  let customerName = params.body.customerName;
-  let customerPhone = params.body.customerPhone;
-  let customerEmail = params.body.customerEmail;
-  if (params.customerClaims) {
-    const profile = await getCustomerMe(prisma2, params.customerClaims);
-    if (profile) {
-      if (!customerName) customerName = profile.fullName || "Cliente";
-      if (!customerPhone && profile.phone) customerPhone = profile.phone;
-      if (!customerEmail && profile.email) customerEmail = profile.email;
-    }
-  }
-  if (!customerName || !String(customerName).trim()) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: "Ingresa el nombre del comprador para registrar el pedido."
-    };
-  }
-  const sanitizedBody = {
-    items: params.body.items,
-    customerId: params.customerClaims?.storeCustomerId || void 0,
-    customerName: String(customerName).trim(),
-    customerPhone: customerPhone ? String(customerPhone).trim() : void 0,
-    customerEmail: customerEmail ? String(customerEmail).trim() : void 0,
-    customerDocType: params.body.customerDocType,
-    customerDocNumber: params.body.customerDocNumber,
-    paymentMethod: params.body.paymentMethod,
-    deliveryMethod: params.body.deliveryMethod,
-    shippingCarrier: params.body.shippingCarrier,
-    shippingAddress: params.body.shippingAddress,
-    shippingDistrict: params.body.shippingDistrict,
-    shippingCity: params.body.shippingCity,
-    shippingRegion: params.body.shippingRegion,
-    deliveryInstructions: params.body.deliveryInstructions,
-    billingType: params.body.billingType,
-    billingCountry: params.body.billingCountry,
-    billingName: params.body.billingName,
-    billingDocType: params.body.billingDocType,
-    billingDocNumber: params.body.billingDocNumber,
-    couponCode: params.body.couponCode,
-    promotionId: params.body.promotionId,
-    notes: params.body.notes,
-    additionalFieldValues: params.body.additionalFieldValues
-  };
-  const baseUrl = process.env.APP_URL || process.env.PUBLIC_APP_URL || `${params.req.protocol}://${params.req.get("host")}`;
-  const res = await createFullOrder(prisma2, {
-    targetStore: {
-      id: params.store.id,
-      userId: params.store.userId,
-      isDisabled: params.store.isDisabled,
-      username: params.store.username,
-      businessName: params.store.businessName,
-      currency: params.store.currency,
-      moduleMayoristas: params.store.moduleMayoristas
-    },
-    isOwnerOrAdminCaller: false,
-    body: sanitizedBody,
-    req: params.req,
-    baseUrl
-  });
-  if (res.ok && typeof params.body.marketingEmailOptIn === "boolean" && params.customerClaims?.storeCustomerId) {
-    await prisma2.storeCustomer.updateMany({
-      where: {
-        id: params.customerClaims.storeCustomerId,
-        storeId: params.store.id
-      },
-      data: {
-        optInStatus: params.body.marketingEmailOptIn ? "confirmado" : "de_baja",
-        optInSource: "storefront_checkout",
-        optInAt: /* @__PURE__ */ new Date()
-      }
-    }).catch(() => {
-    });
-  }
-  return res;
-}
-var PROMO_REASON_LABELS = {
-  PROMOTION_NOT_FOUND: "El c\xF3digo promocional no existe o ya no est\xE1 activo.",
-  PROMOTION_NOT_STARTED: "Esta promoci\xF3n a\xFAn no ha iniciado.",
-  PROMOTION_EXPIRED: "Este c\xF3digo promocional ha expirado.",
-  FIRST_PURCHASE_ONLY: "Este c\xF3digo solo aplica para tu primera compra.",
-  MAX_TOTAL_USES_REACHED: "Este c\xF3digo alcanz\xF3 el l\xEDmite m\xE1ximo de usos.",
-  MAX_CUSTOMER_USES_REACHED: "Ya utilizaste este c\xF3digo el m\xE1ximo de veces permitido.",
-  NO_ELIGIBLE_ITEMS: "Ning\xFAn producto de tu carrito aplica para este c\xF3digo.",
-  MIN_PURCHASE_NOT_MET: "Tu compra a\xFAn no alcanza el monto m\xEDnimo requerido para este cup\xF3n."
-};
-async function quoteStorefrontCheckout(prisma2, params) {
-  const productIds = Array.from(new Set(params.body.items.map((it) => String(it.productId).trim())));
-  const [dbProducts, activeZones] = await Promise.all([
-    findPublicAvailableStoreProductsInRepo(prisma2, params.store.id, productIds),
-    findActiveShippingZonesWithTypesInRepo(prisma2, params.store.id)
-  ]);
-  const productMap = /* @__PURE__ */ new Map();
-  for (const p of dbProducts) productMap.set(p.id, p);
-  const totalQtyByProduct = /* @__PURE__ */ new Map();
-  for (const it of params.body.items) {
-    const pid = String(it.productId).trim();
-    const qty = Math.min(1e3, Math.max(1, parseInt(String(it.quantity), 10) || 1));
-    totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
-  }
-  const isWholesaleEnabled = Boolean(params.store.moduleMayoristas);
-  let subtotal = 0;
-  const lineItems = [];
-  const evaluableItems = [];
-  for (const it of params.body.items) {
-    const pid = String(it.productId).trim();
-    const dbProduct = productMap.get(pid);
-    if (!dbProduct || dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:" || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
-      return {
-        ok: false,
-        status: 400,
-        error: `Uno de los productos de tu carrito ya no est\xE1 disponible.`
-      };
-    }
-    const qty = Math.min(1e3, Math.max(1, parseInt(String(it.quantity), 10) || 1));
-    const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
-    const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
-    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
-      const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
-      return {
-        ok: false,
-        status: 400,
-        error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
-      };
-    }
-    const optionMap = /* @__PURE__ */ new Map();
-    for (const v of dbProduct.variants || []) {
-      for (const opt of v.options || []) {
-        if (opt.visible !== false) {
-          optionMap.set(opt.id, {
-            price: Number(opt.price) || 0,
-            name: opt.name,
-            imageUrl: opt.imageUrl || null
-          });
-        }
-      }
-    }
-    const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(new Set(it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id)))) : [];
-    const optionsDelta = requestedOptionIds.reduce((s, id) => s + (optionMap.get(id)?.price || 0), 0);
-    let baseProductPrice = Number(dbProduct.price) || 0;
-    const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
-    if (isWholesaleEnabled && rawTiers.length > 0) {
-      let bestTierQty = 0;
-      for (const t of rawTiers) {
-        const tMin = Number(t?.minQuantity) || 0;
-        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
-          bestTierQty = tMin;
-          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
-        }
-      }
-    }
-    const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
-    const lineTotal = Number((unitPrice * qty).toFixed(2));
-    subtotal += lineTotal;
-    const optionImage = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
-    lineItems.push({
-      productId: dbProduct.id,
-      name: dbProduct.name,
-      unitPrice,
-      lineTotal,
-      quantity: qty,
-      imageUrl: optionImage || Array.isArray(dbProduct.images) && dbProduct.images[0] || null,
-      variantLabels: requestedOptionIds.map((id) => optionMap.get(id)?.name || "").filter(Boolean)
-    });
-    evaluableItems.push({
-      productId: dbProduct.id,
-      categoryId: dbProduct.categoryId ?? null,
-      price: unitPrice,
-      quantity: qty
-    });
-  }
-  subtotal = Number(subtotal.toFixed(2));
-  let discountAmount = 0;
-  let freeShippingFromPromo = false;
-  let promotionId = null;
-  let promotionName = null;
-  let couponError = null;
-  let giftDescription = null;
-  const cleanCode = String(params.body.couponCode || "").trim();
-  const cleanPromoId = String(params.body.promotionId || "").trim();
-  if (cleanCode || cleanPromoId) {
-    const promoEval = await evaluatePromotionForOrder(prisma2, {
-      storeId: params.store.id,
-      couponCode: cleanCode || null,
-      promotionId: cleanPromoId || null,
-      items: evaluableItems,
-      itemsSubtotal: subtotal,
-      customerId: params.customerClaims?.storeCustomerId || null,
-      customerPhone: params.body.customerPhone ? String(params.body.customerPhone).trim() : null
-    });
-    if (promoEval.applied) {
-      discountAmount = Number(promoEval.discountAmount.toFixed(2));
-      freeShippingFromPromo = promoEval.freeShipping;
-      promotionId = promoEval.promotionId;
-      promotionName = promoEval.promotionName;
-      giftDescription = promoEval.giftDescription;
-    } else if (promoEval.reason) {
-      couponError = PROMO_REASON_LABELS[promoEval.reason] || "No se pudo aplicar el c\xF3digo promocional.";
-    }
-  }
-  const discountedSubtotal = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
-  const normalizeStr = (v) => String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const normalizedDelivery = normalizeStr(params.body.deliveryMethod);
-  const normalizedCarrier = normalizeStr(params.body.shippingCarrier);
-  let shippingCost = 0;
-  if (!freeShippingFromPromo && normalizedDelivery !== "retiro en tienda") {
-    const allTypes = activeZones.flatMap((z23) => z23.deliveryTypes || []);
-    const matched = allTypes.find((dt) => {
-      const tpl = normalizeStr(dt.template);
-      const custom = normalizeStr(dt.customName);
-      return normalizedCarrier && (tpl === normalizedCarrier || custom === normalizedCarrier || normalizedCarrier.includes(tpl)) || normalizedDelivery && (tpl === normalizedDelivery || custom && (normalizedDelivery === custom || normalizedDelivery.includes(custom)));
-    });
-    if (matched) {
-      if (matched.costMode === "gratis") {
-        shippingCost = 0;
-      } else if (matched.costMode === "fijo") {
-        const freeFrom = Number(matched.freeShippingFrom || 0);
-        shippingCost = freeFrom > 0 && discountedSubtotal >= freeFrom ? 0 : Math.max(0, Number(matched.fixedCost) || 0);
-      }
-    }
-  }
-  const total = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
-  return {
-    ok: true,
-    quote: {
-      currency: params.store.currency || "PEN",
-      items: lineItems,
-      subtotal,
-      discountAmount,
-      promotionId,
-      promotionName,
-      freeShipping: freeShippingFromPromo,
-      giftDescription,
-      couponError,
-      shippingCost,
-      total
-    }
-  };
-}
-async function validateOAuthClientAndRedirectUri(prisma2, clientId, redirectUri) {
-  if (!clientId.startsWith("pk_live_")) {
-    return { ok: false, status: 400, error: "client_id debe ser una llave p\xFAblica pk_live_ v\xE1lido." };
-  }
-  const keyRecord = await findPublishableApiKeyInRepo(prisma2, clientId, hashTokenSha256(clientId));
-  if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt || keyRecord.store.isDisabled) {
-    return { ok: false, status: 404, error: "Tienda o client_id no encontrado o deshabilitado." };
-  }
-  const planSnap = await resolveStorePlanSnapshot(prisma2, keyRecord.store.id);
-  if (planSnap.planKey !== "premium") {
-    return {
-      ok: false,
-      status: 403,
-      error: "Storefront Headless y sus claves API est\xE1n disponibles solo en el Plan Premium."
-    };
-  }
-  const normalizedRedirectOrigin = normalizeAllowedOriginUrl(redirectUri);
-  if (!normalizedRedirectOrigin) {
-    return { ok: false, status: 400, error: "redirect_uri debe usar https:// (o http://localhost en desarrollo)." };
-  }
-  const allowedList = (keyRecord.allowedOrigins || []).map((o) => normalizeAllowedOriginUrl(o)).filter((v) => Boolean(v));
-  if (!allowedList.includes(normalizedRedirectOrigin)) {
-    return {
-      ok: false,
-      status: 403,
-      error: `El origen ${normalizedRedirectOrigin} no est\xE1 autorizado en la llave p\xFAblica pk_live_ de esta tienda.`
-    };
-  }
-  return {
-    ok: true,
-    store: {
-      id: keyRecord.store.id,
-      username: keyRecord.store.username,
-      userId: keyRecord.store.userId,
-      businessName: keyRecord.store.businessName,
-      logoUrl: keyRecord.store.logoUrl,
-      currency: keyRecord.store.currency,
-      country: keyRecord.store.country,
-      isDisabled: keyRecord.store.isDisabled,
-      moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
-    },
-    allowedOrigins: allowedList,
-    redirectOrigin: normalizedRedirectOrigin
-  };
-}
-async function issueCustomerOAuthAuthorizationCode(prisma2, params) {
-  const rawCode = `ldn_ac_${crypto14.randomBytes(28).toString("base64url")}`;
-  await createCustomerOAuthCodeInRepo(prisma2, {
-    codeHash: hashTokenSha256(rawCode),
-    storeId: params.storeId,
-    customerAccountId: params.customerAccountId,
-    redirectUri: params.redirectUri,
-    codeChallenge: params.codeChallenge,
-    codeChallengeMethod: params.codeChallengeMethod || "S256",
-    scope: params.scope || "profile addresses orders",
-    expiresAt: new Date(Date.now() + OAUTH_CODE_TTL_MS)
-  });
-  const target = new URL(params.redirectUri);
-  target.searchParams.set("code", rawCode);
-  if (params.state) {
-    target.searchParams.set("state", params.state);
-  }
-  return { code: rawCode, redirectTo: target.toString() };
-}
-async function exchangeCustomerOAuthCode(prisma2, params) {
-  const clientRes = await validateOAuthClientAndRedirectUri(
-    prisma2,
-    params.clientId,
-    params.redirectUri
-  );
-  if (!clientRes.ok) {
-    return { status: clientRes.status, body: { success: false, error: clientRes.error } };
-  }
-  const codeRow = await consumeCustomerOAuthCodeAtomicInRepo(prisma2, {
-    codeHash: hashTokenSha256(params.code),
-    storeId: clientRes.store.id,
-    redirectUri: params.redirectUri
-  });
-  if (!codeRow) {
-    return {
-      status: 400,
-      body: { success: false, error: "C\xF3digo de autorizaci\xF3n inv\xE1lido, expirado o ya utilizado." }
-    };
-  }
-  if (codeRow.codeChallengeMethod !== "S256" || !verifyPkceS2562(params.codeVerifier, codeRow.codeChallenge)) {
-    return {
-      status: 401,
-      body: { success: false, error: "Verificaci\xF3n PKCE (code_verifier) fallida." }
-    };
-  }
-  const sessionPayload = await issueCustomerSessionTokens(prisma2, {
-    account: codeRow.customerAccount,
-    storeId: clientRes.store.id,
-    req: params.req
-  });
-  return {
-    status: 200,
-    body: {
-      success: true,
-      ...sessionPayload,
-      scope: codeRow.scope
-    }
-  };
-}
-function hashCustomerPassword(password) {
-  const salt = crypto14.randomBytes(16);
-  const derived = crypto14.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
-  return `scrypt$16384$8$1$${salt.toString("base64url")}$${derived.toString("base64url")}`;
-}
-var DUMMY_CUSTOMER_PASSWORD_HASH = hashCustomerPassword("lidini-timing-guard-placeholder");
-function verifyCustomerPassword(password, storedHash) {
-  try {
-    if (!storedHash || !storedHash.startsWith("scrypt$")) {
-      const [, nStr2, rStr2, pStr2, saltStr2, hashStr2] = DUMMY_CUSTOMER_PASSWORD_HASH.split("$");
-      const salt2 = Buffer.from(saltStr2, "base64url");
-      const expected2 = Buffer.from(hashStr2, "base64url");
-      crypto14.scryptSync(password, salt2, expected2.length, {
-        N: Number(nStr2),
-        r: Number(rStr2),
-        p: Number(pStr2)
-      });
-      return false;
-    }
-    const parts = storedHash.split("$");
-    if (parts.length !== 6) return false;
-    const [, nStr, rStr, pStr, saltStr, hashStr] = parts;
-    const N = Number(nStr);
-    const r = Number(rStr);
-    const p = Number(pStr);
-    if (!N || !r || !p) return false;
-    const salt = Buffer.from(saltStr, "base64url");
-    const expected = Buffer.from(hashStr, "base64url");
-    const actual = crypto14.scryptSync(password, salt, expected.length, { N, r, p });
-    return actual.length === expected.length && crypto14.timingSafeEqual(actual, expected);
-  } catch {
-    return false;
-  }
-}
-function parseCustomerIdentifier(raw) {
-  const trimmed = String(raw || "").trim();
-  if (!trimmed) {
-    return { ok: false, error: "Ingresa tu correo electr\xF3nico o n\xFAmero de WhatsApp." };
-  }
-  if (trimmed.includes("@")) {
-    const emailNormalized = normalizeEmailDestination(trimmed);
-    if (!emailNormalized) {
-      return { ok: false, error: "Ingresa un correo electr\xF3nico v\xE1lido." };
-    }
-    return { ok: true, kind: "email", emailNormalized };
-  }
-  const phone = normalizePhoneE164(trimmed);
-  if (!phone) {
-    return {
-      ok: false,
-      error: "Ingresa un correo electr\xF3nico v\xE1lido o un n\xFAmero de WhatsApp con c\xF3digo de pa\xEDs (ej. +51999888777)."
-    };
-  }
-  return { ok: true, kind: "phone", phone };
-}
-async function registerCustomerAccountWithPassword(prisma2, params) {
-  const ipCheck = storefrontAuthLimiter.check(`pwd:reg:ip:${getClientIp(params.req)}`);
-  if (!ipCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
-    };
-  }
-  const parsedId = parseCustomerIdentifier(params.identifier);
-  if (!parsedId.ok) {
-    return { status: 400, body: { success: false, error: parsedId.error } };
-  }
-  const passwordHash = hashCustomerPassword(params.password);
-  const created = await createCustomerAccountWithPasswordInRepo(prisma2, {
-    ...parsedId.kind === "email" ? { emailNormalized: parsedId.emailNormalized } : { phone: parsedId.phone },
-    passwordHash,
-    fullName: params.fullName
-  });
-  if (created.conflict) {
-    return {
-      status: 409,
-      body: {
-        success: false,
-        error: created.hasPassword ? "Ya existe una cuenta con ese correo o tel\xE9fono. Inicia sesi\xF3n con tu contrase\xF1a." : "Ya existe una cuenta asociada a ese correo o tel\xE9fono. Inicia sesi\xF3n con Google."
-      }
-    };
-  }
-  return {
-    status: 201,
-    account: created.account,
-    body: { success: true }
-  };
-}
-async function authenticateCustomerWithPassword(prisma2, params) {
-  const ip = getClientIp(params.req);
-  const ipCheck = storefrontAuthLimiter.check(`pwd:login:ip:${ip}`);
-  if (!ipCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: "Demasiados intentos. Espera unos segundos." }
-    };
-  }
-  const parsedId = parseCustomerIdentifier(params.identifier);
-  if (!parsedId.ok) {
-    return { status: 400, body: { success: false, error: parsedId.error } };
-  }
-  const destKey = parsedId.kind === "email" ? parsedId.emailNormalized : parsedId.phone;
-  const destCheck = storefrontAuthLimiter.check(`pwd:login:dest:${destKey}`);
-  if (!destCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: "Demasiados intentos para esta cuenta. Espera un minuto." }
-    };
-  }
-  const account = await findCustomerAccountByIdentifierInRepo(
-    prisma2,
-    parsedId.kind === "email" ? { emailNormalized: parsedId.emailNormalized } : { phone: parsedId.phone }
-  );
-  const valid = verifyCustomerPassword(params.password, account?.passwordHash);
-  if (!account || !valid) {
-    return {
-      status: 401,
-      body: {
-        success: false,
-        error: "Correo/tel\xE9fono o contrase\xF1a incorrectos. Si creaste tu cuenta con Google, usa esa opci\xF3n."
-      }
-    };
-  }
-  return {
-    status: 200,
-    account,
-    body: { success: true }
-  };
-}
-async function setCustomerAccountPassword(prisma2, params) {
-  const account = await findCustomerAccountByIdInRepo(prisma2, params.customerAccountId);
-  if (!account) {
-    return { status: 404, body: { success: false, error: "Cuenta de comprador no encontrada." } };
-  }
-  if (account.passwordHash) {
-    if (!params.currentPassword || !verifyCustomerPassword(params.currentPassword, account.passwordHash)) {
-      return { status: 401, body: { success: false, error: "La contrase\xF1a actual es incorrecta." } };
-    }
-  }
-  const newHash = hashCustomerPassword(params.newPassword);
-  await updateCustomerAccountPasswordInRepo(prisma2, account.id, newHash);
-  return { status: 200, body: { success: true } };
-}
-
-// server/modules/auth/googleOAuthService.ts
 var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 var GOOGLE_CALLBACK_PATH = "/api/auth/google/callback";
 var GOOGLE_STATE_TTL_MS = 10 * 60 * 1e3;
-var GOOGLE_OAUTH_STATE_PURPOSE = "lidini_google_oauth_state_v1";
-var IDP_GOOGLE_HANDOFF_PURPOSE = "lidini_idp_google_handoff_v1";
 var googleOAuthStateStore = new LRUCache4({
   max: 2e3,
   ttl: GOOGLE_STATE_TTL_MS
 });
-function sealGoogleOAuthState(entry) {
-  const jti = entry.jti || crypto15.randomBytes(18).toString("base64url");
-  const payload = {
-    ...entry,
-    jti,
-    exp: Math.floor((entry.createdAt + GOOGLE_STATE_TTL_MS) / 1e3)
-  };
-  googleOAuthStateStore.set(hashStateToken(jti), payload);
-  return sealSignedEnvelope(GOOGLE_OAUTH_STATE_PURPOSE, payload);
-}
-async function consumeGoogleOAuthState(rawState) {
-  if (!rawState) return void 0;
-  const legacyHash = hashStateToken(rawState);
-  const legacyEntry = googleOAuthStateStore.get(legacyHash);
-  if (legacyEntry) {
-    googleOAuthStateStore.delete(legacyHash);
-    return legacyEntry;
-  }
-  const sealed = openSignedEnvelope(
-    GOOGLE_OAUTH_STATE_PURPOSE,
-    rawState
-  );
-  if (!sealed || !sealed.jti) return void 0;
-  if (typeof sealed.exp === "number" && sealed.exp <= Math.floor(Date.now() / 1e3)) {
-    return void 0;
-  }
-  const jtiHash = hashStateToken(sealed.jti);
-  googleOAuthStateStore.delete(jtiHash);
-  const isDuplicate = await checkAndSetDistributedDedupKey(
-    "google_oauth_state",
-    sealed.jti,
-    GOOGLE_STATE_TTL_MS
-  ).catch(() => false);
-  if (isDuplicate) {
-    return void 0;
-  }
-  return sealed;
-}
 function getConfiguredGoogleCredentials() {
   const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
   const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || "").trim();
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret };
 }
-function isSupabaseClientAuthConfigured() {
-  const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
-  const key = String(
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || ""
-  ).trim();
-  return Boolean(url && key && !url.includes("placeholder"));
-}
-function shouldUseDirectGoogleOAuth(req) {
-  if (!getConfiguredGoogleCredentials()) return false;
-  const reqOrigin = resolveOriginFromRequest(req);
-  const reqParsed = parseSafeHttpOrigin(reqOrigin);
-  const configuredRedirect = parseSafeHttpOrigin(process.env.GOOGLE_REDIRECT_URI);
-  const isPreviewOrLocal = !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
-  if (isPreviewOrLocal) {
-    if (configuredRedirect && reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase()) {
-      return true;
-    }
-    return process.env.GOOGLE_OAUTH_ALLOW_PREVIEW_DIRECT === "true";
-  }
-  return true;
-}
-function getCustomerGoogleOAuthMode(req) {
-  if (shouldUseDirectGoogleOAuth(req)) return "direct_google";
-  if (isSupabaseClientAuthConfigured()) return "supabase_fallback";
-  return null;
-}
 function hashStateToken(rawState) {
-  return crypto15.createHash("sha256").update(rawState).digest("hex");
+  return crypto11.createHash("sha256").update(rawState).digest("hex");
 }
 function parseSafeHttpOrigin(raw) {
   const clean = String(raw || "").trim();
@@ -38589,17 +32227,15 @@ function resolveOriginFromRequest(req) {
   const appUrl = parseSafeHttpOrigin(process.env.APP_URL);
   return appUrl ? appUrl.origin : `http://localhost:${process.env.PORT || 3e3}`;
 }
-function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin, preferAccountsHost) {
+function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin) {
   const reqOrigin = resolveOriginFromRequest(req);
   const reqParsed = parseSafeHttpOrigin(reqOrigin);
-  const urls = resolvePlatformUrlsForRequest(req);
-  const accountsParsed = parseSafeHttpOrigin(urls.accountsUrl);
-  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL || urls.appUrl);
+  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL);
   const clientParsed = parseSafeHttpOrigin(clientOrigin);
-  let returnOrigin = preferAccountsHost && accountsParsed ? accountsParsed.origin : reqOrigin;
+  let returnOrigin = reqOrigin;
   if (clientParsed) {
     const allowedHosts = new Set(
-      [reqParsed?.host, accountsParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
+      [reqParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
     );
     if (allowedHosts.has(clientParsed.host.toLowerCase())) {
       returnOrigin = clientParsed.origin;
@@ -38613,9 +32249,8 @@ function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin, preferAccountsH
       returnOrigin
     };
   }
-  const callbackBase = preferAccountsHost && accountsParsed ? accountsParsed.origin : returnOrigin;
   return {
-    redirectUri: `${callbackBase.replace(/\/+$/, "")}${GOOGLE_CALLBACK_PATH}`,
+    redirectUri: `${returnOrigin.replace(/\/+$/, "")}${GOOGLE_CALLBACK_PATH}`,
     returnOrigin
   };
 }
@@ -38628,7 +32263,6 @@ function serializeForScript(value) {
 function buildDirectGoogleCallbackHtml(params) {
   const serializedPayload = serializeForScript(params.payload);
   const serializedOrigin = serializeForScript(params.returnOrigin);
-  const isPopupJson = params.isPopup ? "true" : "false";
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -38694,9 +32328,8 @@ function buildDirectGoogleCallbackHtml(params) {
     (function () {
       var payload = ${serializedPayload};
       var targetOrigin = ${serializedOrigin} || window.location.origin;
-      var isPopup = ${isPopupJson};
       try {
-        if (isPopup && window.opener && !window.opener.closed) {
+        if (window.opener && !window.opener.closed) {
           window.opener.postMessage(payload, targetOrigin);
           window.setTimeout(function () {
             try { window.close(); } catch (e) {}
@@ -38705,151 +32338,24 @@ function buildDirectGoogleCallbackHtml(params) {
         }
       } catch (e) {}
       try {
-        var baseReturn = targetOrigin || window.location.origin;
         if (payload && payload.error) {
           var errQs = new URLSearchParams({
             error: String(payload.error || 'oauth_error'),
             error_description: String(payload.errorDescription || '')
           });
-          window.location.replace(baseReturn.replace(//+$/, '') + '/auth/callback?' + errQs.toString());
+          window.location.replace('/auth/callback?' + errQs.toString());
         } else {
-          window.location.replace(baseReturn.replace(//+$/, '') + '/auth/callback');
+          window.location.replace('/auth/callback');
         }
       } catch (e) {}
     })();
   </script>
 </body>
 </html>`;
-}
-function buildCustomerOAuthCallbackResponseHtml(params) {
-  const safeHref = escapeHtml2(params.redirectTo);
-  const serializedTarget = serializeForScript(params.redirectTo);
-  const serializedOrigin = serializeForScript(params.returnOrigin);
-  const serializedPayload = serializeForScript({
-    type: "LIDINI_CUSTOMER_GOOGLE_OAUTH_CALLBACK",
-    ok: params.ok,
-    redirectTo: params.ok ? params.redirectTo : void 0,
-    error: params.error || (!params.ok ? params.subtitle : void 0)
-  });
-  const isPopupJson = params.isPopup ? "true" : "false";
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml2(params.title)} \xB7 Lidini</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f5f6f3;
-      color: #0f172a;
-      padding: 20px;
-    }
-    .card {
-      max-width: 400px;
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 16px;
-      padding: 28px 24px;
-      text-align: center;
-      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 9999px;
-      font-size: 20px;
-      font-weight: 700;
-      margin-bottom: 14px;
-      background: ${params.ok ? "#ecfdf5" : "#fef2f2"};
-      color: ${params.ok ? "#164e43" : "#dc2626"};
-    }
-    h1 { font-size: 18px; margin: 0 0 8px; color: #0f172a; }
-    p { font-size: 13.5px; color: #475569; margin: 0 0 18px; line-height: 1.45; }
-    a.btn {
-      display: inline-block;
-      text-decoration: none;
-      border-radius: 10px;
-      padding: 10px 18px;
-      font-size: 13px;
-      font-weight: 600;
-      background: #164e43;
-      color: #ffffff;
-    }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="badge">${params.ok ? "\u2713" : "!"}</div>
-    <h1>${escapeHtml2(params.title)}</h1>
-    <p>${escapeHtml2(params.subtitle)}</p>
-    <a class="btn" href="${safeHref}">Continuar</a>
-  </div>
-  <script>
-    (function () {
-      var payload = ${serializedPayload};
-      var targetOrigin = ${serializedOrigin} || window.location.origin;
-      var isPopup = ${isPopupJson};
-      try {
-        if (isPopup && window.opener && !window.opener.closed) {
-          window.opener.postMessage(payload, targetOrigin);
-          window.setTimeout(function () {
-            try { window.close(); } catch (e) {}
-          }, 200);
-          return;
-        }
-      } catch (e) {}
-      var target = ${serializedTarget};
-      try {
-        var parsed = new URL(target);
-        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-          window.location.replace(parsed.toString());
-        }
-      } catch (e) {}
-    })();
-  </script>
-</body>
-</html>`;
-}
-function buildCustomerAuthorizeReturnUrl(returnOrigin, customerOAuth, googleErrorMessage) {
-  const url = new URL("/oauth/authorize", returnOrigin);
-  url.searchParams.set("client_id", customerOAuth.clientId);
-  url.searchParams.set("redirect_uri", customerOAuth.redirectUri);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("code_challenge", customerOAuth.codeChallenge);
-  url.searchParams.set("code_challenge_method", customerOAuth.codeChallengeMethod || "S256");
-  if (customerOAuth.state) url.searchParams.set("state", customerOAuth.state);
-  if (customerOAuth.scope) url.searchParams.set("scope", customerOAuth.scope);
-  if (googleErrorMessage) url.searchParams.set("google_error", googleErrorMessage);
-  return url.toString();
-}
-function verifyGoogleIdTokenNonce(idToken, rawNonce) {
-  try {
-    const parts = idToken.split(".");
-    if (parts.length !== 3) return false;
-    const padded = parts[1].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((parts[1].length + 3) % 4);
-    const payload = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
-    const tokenNonce = typeof payload?.nonce === "string" ? payload.nonce : "";
-    const expectedNonce = crypto15.createHash("sha256").update(rawNonce).digest("hex");
-    const a = Buffer.from(tokenNonce, "utf8");
-    const b = Buffer.from(expectedNonce, "utf8");
-    return a.length === b.length && crypto15.timingSafeEqual(a, b);
-  } catch {
-    return false;
-  }
 }
 function startDirectGoogleOAuth(params) {
   const creds = getConfiguredGoogleCredentials();
-  if (!creds || !shouldUseDirectGoogleOAuth(params.req)) {
+  if (!creds) {
     return {
       status: 200,
       body: {
@@ -38858,22 +32364,18 @@ function startDirectGoogleOAuth(params) {
       }
     };
   }
-  const isIdp = params.purpose === "idp_oidc";
   const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
     params.req,
-    params.clientOrigin,
-    isIdp
+    params.clientOrigin
   );
-  const rawNonce = crypto15.randomBytes(32).toString("base64url");
-  const hashedNonce = crypto15.createHash("sha256").update(rawNonce).digest("hex");
-  const safeIdpReturn = isIdp ? validateRedirectToWhitelist(params.idpReturnPath, params.req) || "/settings" : void 0;
-  const rawState = sealGoogleOAuthState({
-    purpose: isIdp ? "idp_oidc" : "merchant",
-    isPopup: Boolean(params.isPopup),
+  const rawState = crypto11.randomBytes(32).toString("base64url");
+  const stateHash = hashStateToken(rawState);
+  const rawNonce = crypto11.randomBytes(32).toString("base64url");
+  const hashedNonce = crypto11.createHash("sha256").update(rawNonce).digest("hex");
+  googleOAuthStateStore.set(stateHash, {
     rawNonce,
     redirectUri,
     returnOrigin,
-    idpReturnPath: safeIdpReturn,
     createdAt: Date.now()
   });
   const authUrl = new URL(GOOGLE_AUTH_URL);
@@ -38895,44 +32397,6 @@ function startDirectGoogleOAuth(params) {
     }
   };
 }
-function startCustomerDirectGoogleOAuth(params) {
-  const creds = getConfiguredGoogleCredentials();
-  if (!creds || !shouldUseDirectGoogleOAuth(params.req)) {
-    if (isSupabaseClientAuthConfigured()) {
-      return { ok: true, mode: "supabase_fallback" };
-    }
-    return {
-      ok: false,
-      status: 503,
-      error: "El acceso con Google no est\xE1 disponible en este momento. Usa tu correo o tel\xE9fono con contrase\xF1a."
-    };
-  }
-  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
-    params.req,
-    params.clientOrigin,
-    true
-  );
-  const rawNonce = crypto15.randomBytes(32).toString("base64url");
-  const hashedNonce = crypto15.createHash("sha256").update(rawNonce).digest("hex");
-  const rawState = sealGoogleOAuthState({
-    purpose: "customer_oauth",
-    isPopup: Boolean(params.isPopup),
-    rawNonce,
-    redirectUri,
-    returnOrigin,
-    customerOAuth: params.customerOAuth,
-    createdAt: Date.now()
-  });
-  const authUrl = new URL(GOOGLE_AUTH_URL);
-  authUrl.searchParams.set("client_id", creds.clientId);
-  authUrl.searchParams.set("redirect_uri", redirectUri);
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("scope", "openid email profile");
-  authUrl.searchParams.set("state", rawState);
-  authUrl.searchParams.set("nonce", hashedNonce);
-  authUrl.searchParams.set("prompt", "select_account");
-  return { ok: true, mode: "direct_google", authUrl: authUrl.toString() };
-}
 async function handleDirectGoogleOAuthCallback(params) {
   const { prisma: prisma2, req, res } = params;
   const fallbackOrigin = resolveOriginFromRequest(req);
@@ -38940,154 +32404,18 @@ async function handleDirectGoogleOAuthCallback(params) {
   const state = typeof req.query.state === "string" ? req.query.state.trim() : "";
   const error = typeof req.query.error === "string" ? req.query.error.trim() : "";
   const errorDescription = typeof req.query.error_description === "string" ? req.query.error_description.trim() : "";
-  const stateEntry = await consumeGoogleOAuthState(state);
-  const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
-  if (stateEntry?.purpose === "customer_oauth" && stateEntry.customerOAuth) {
-    const custCtx = stateEntry.customerOAuth;
-    const isCustPopup = Boolean(stateEntry.isPopup);
-    if (error) {
-      const msg = error === "access_denied" ? "Cancelaste el inicio de sesi\xF3n con Google." : "No se pudo completar el inicio de sesi\xF3n con Google.";
-      return {
-        status: 200,
-        html: buildCustomerOAuthCallbackResponseHtml({
-          ok: false,
-          isPopup: isCustPopup,
-          title: "Volviendo a Lidini",
-          subtitle: msg,
-          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
-          returnOrigin,
-          error: msg
-        })
-      };
-    }
-    const creds2 = getConfiguredGoogleCredentials();
-    if (!code || !creds2) {
-      const msg = "La autorizaci\xF3n con Google expir\xF3. Int\xE9ntalo nuevamente.";
-      return {
-        status: 400,
-        html: buildCustomerOAuthCallbackResponseHtml({
-          ok: false,
-          isPopup: isCustPopup,
-          title: "Sesi\xF3n expirada",
-          subtitle: msg,
-          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
-          returnOrigin,
-          error: msg
-        })
-      };
-    }
-    try {
-      const tokenBody = new URLSearchParams({
-        code,
-        client_id: creds2.clientId,
-        client_secret: creds2.clientSecret,
-        redirect_uri: stateEntry.redirectUri,
-        grant_type: "authorization_code"
-      });
-      const googleTokenRes = await fetch(GOOGLE_TOKEN_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: tokenBody.toString(),
-        signal: AbortSignal.timeout(1e4)
-      });
-      const tokenJson = await googleTokenRes.json().catch(() => null);
-      const idToken = typeof tokenJson?.id_token === "string" ? tokenJson.id_token.trim() : "";
-      if (!googleTokenRes.ok || !idToken) {
-        const msg = "No se pudo validar la respuesta de Google. Int\xE9ntalo nuevamente.";
-        return {
-          status: 400,
-          html: buildCustomerOAuthCallbackResponseHtml({
-            ok: false,
-            isPopup: isCustPopup,
-            title: "Error validando Google",
-            subtitle: msg,
-            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
-            returnOrigin,
-            error: msg
-          })
-        };
-      }
-      if (!verifyGoogleIdTokenNonce(idToken, stateEntry.rawNonce)) {
-        const msg = "La verificaci\xF3n de seguridad de Google fall\xF3. Intenta nuevamente.";
-        return {
-          status: 401,
-          html: buildCustomerOAuthCallbackResponseHtml({
-            ok: false,
-            isPopup: isCustPopup,
-            title: "Verificaci\xF3n fallida",
-            subtitle: msg,
-            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
-            returnOrigin,
-            error: msg
-          })
-        };
-      }
-      const verified = await verifyGoogleIdTokenForCustomer(idToken);
-      if (!verified.ok) {
-        return {
-          status: verified.status,
-          html: buildCustomerOAuthCallbackResponseHtml({
-            ok: false,
-            isPopup: isCustPopup,
-            title: "Cuenta de Google no v\xE1lida",
-            subtitle: verified.error,
-            redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, verified.error),
-            returnOrigin,
-            error: verified.error
-          })
-        };
-      }
-      const account = await upsertCustomerAccountFromAuthInRepo(prisma2, {
-        googleSub: verified.sub,
-        emailNormalized: verified.emailNormalized,
-        markEmailVerified: true,
-        fullName: verified.fullName,
-        avatarUrl: verified.avatarUrl
-      });
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
-        storeId: custCtx.storeId,
-        customerAccountId: account.id,
-        redirectUri: custCtx.redirectUri,
-        codeChallenge: custCtx.codeChallenge,
-        codeChallengeMethod: custCtx.codeChallengeMethod,
-        scope: custCtx.scope,
-        state: custCtx.state
-      });
-      return {
-        status: 200,
-        html: buildCustomerOAuthCallbackResponseHtml({
-          ok: true,
-          isPopup: isCustPopup,
-          title: "Acceso autorizado",
-          subtitle: "Tu cuenta de Google fue verificada. Volviendo a la tienda...",
-          redirectTo: issued.redirectTo,
-          returnOrigin
-        })
-      };
-    } catch (err) {
-      console.error("[Customer Google OAuth] Callback error:", err?.message || err);
-      const msg = "Ocurri\xF3 un error al conectar con Google. Int\xE9ntalo nuevamente.";
-      return {
-        status: 500,
-        html: buildCustomerOAuthCallbackResponseHtml({
-          ok: false,
-          isPopup: isCustPopup,
-          title: "Error de conexi\xF3n",
-          subtitle: msg,
-          redirectTo: buildCustomerAuthorizeReturnUrl(returnOrigin, custCtx, msg),
-          returnOrigin,
-          error: msg
-        })
-      };
-    }
+  const stateHash = state ? hashStateToken(state) : "";
+  const stateEntry = stateHash ? googleOAuthStateStore.get(stateHash) : void 0;
+  if (stateHash) {
+    googleOAuthStateStore.delete(stateHash);
   }
+  const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
   if (error) {
     const isCancelled = error === "access_denied";
     return {
       status: 200,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
-        isPopup: Boolean(stateEntry?.isPopup),
         title: isCancelled ? "Acceso cancelado" : "No se pudo completar el acceso",
         subtitle: isCancelled ? "Cancelaste el inicio de sesi\xF3n con Google." : "Puedes cerrar esta ventana e intentarlo nuevamente.",
         returnOrigin,
@@ -39123,15 +32451,14 @@ async function handleDirectGoogleOAuthCallback(params) {
       status: 503,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
-        isPopup: Boolean(stateEntry?.isPopup),
-        title: "Inicio con Google no disponible",
-        subtitle: "Intenta iniciar sesi\xF3n con tu correo y contrase\xF1a.",
+        title: "Configuraci\xF3n incompleta",
+        subtitle: "Faltan las credenciales de Google en el servidor.",
         returnOrigin,
         payload: {
           type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
           error: "oauth_not_configured",
           errorCode: "oauth_not_configured",
-          errorDescription: "El inicio de sesi\xF3n con Google no est\xE1 disponible en este momento."
+          errorDescription: "Google OAuth directo no est\xE1 configurado en el servidor."
         }
       })
     };
@@ -39159,7 +32486,6 @@ async function handleDirectGoogleOAuthCallback(params) {
         status: 400,
         html: buildDirectGoogleCallbackHtml({
           ok: false,
-          isPopup: Boolean(stateEntry?.isPopup),
           title: "No se pudo validar con Google",
           subtitle: "Cierra esta ventana e intenta nuevamente.",
           returnOrigin,
@@ -39187,7 +32513,6 @@ async function handleDirectGoogleOAuthCallback(params) {
         status: 400,
         html: buildDirectGoogleCallbackHtml({
           ok: false,
-          isPopup: Boolean(stateEntry?.isPopup),
           title: "No se pudo iniciar sesi\xF3n en Lidini",
           subtitle: "Cierra esta ventana e intenta nuevamente.",
           returnOrigin,
@@ -39195,7 +32520,7 @@ async function handleDirectGoogleOAuthCallback(params) {
             type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
             error: "supabase_id_token_error",
             errorCode: "supabase_id_token_error",
-            errorDescription: "No se pudo vincular tu cuenta de Google. Int\xE9ntalo nuevamente."
+            errorDescription: authErr?.message || "No se pudo vincular tu cuenta de Google con Supabase. Int\xE9ntalo nuevamente."
           }
         })
       };
@@ -39213,69 +32538,11 @@ async function handleDirectGoogleOAuthCallback(params) {
         invalidateUserCache(user.id);
         primeUserCache(dbUser, user.id);
       }
-      if (stateEntry.purpose === "idp_oidc") {
-        const actorId = dbUser?.id || user.id;
-        const urls = resolvePlatformUrlsForRequest(req);
-        const accountsOrigin = new URL(urls.accountsUrl).origin.replace(/\/+$/, "");
-        const currentOrigin = resolveOriginFromRequest(req).replace(/\/+$/, "");
-        const nextHref = stateEntry.idpReturnPath || "/settings";
-        const resolvedRedirect = nextHref.startsWith("http") ? nextHref : `${accountsOrigin}${nextHref.startsWith("/") ? nextHref : `/${nextHref}`}`;
-        if (currentOrigin.toLowerCase() !== accountsOrigin.toLowerCase()) {
-          const handoffTicket = sealSignedEnvelope(IDP_GOOGLE_HANDOFF_PURPOSE, {
-            jti: crypto15.randomBytes(18).toString("base64url"),
-            userId: actorId,
-            next: resolvedRedirect,
-            exp: Math.floor(Date.now() / 1e3) + 60
-          });
-          const completeUrl = `${accountsOrigin}/api/idp/google/complete?ticket=${encodeURIComponent(
-            handoffTicket
-          )}`;
-          return {
-            status: 200,
-            html: buildCustomerOAuthCallbackResponseHtml({
-              ok: true,
-              isPopup: Boolean(stateEntry.isPopup),
-              title: "Sesi\xF3n iniciada con Google",
-              subtitle: "Redirigiendo a tu cuenta de Lidini...",
-              redirectTo: completeUrl,
-              returnOrigin: accountsOrigin
-            })
-          };
-        }
-        const rawSessionToken = generateRandomToken("ldn_idp_", 36);
-        await createIdpSessionInRepo(prisma2, {
-          rawToken: rawSessionToken,
-          userId: actorId,
-          amr: ["pwd", "google"],
-          userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
-          ipHash: hashOidcToken(getRequestClientIp(req)),
-          expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
-        });
-        setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
-        await insertOAuthAuditLogInRepo(prisma2, {
-          actorUserId: actorId,
-          action: "IDP_GOOGLE_SIGNIN",
-          ip: getRequestClientIp(req),
-          userAgent: req.headers["user-agent"] || null
-        });
-        return {
-          status: 200,
-          html: buildCustomerOAuthCallbackResponseHtml({
-            ok: true,
-            isPopup: Boolean(stateEntry.isPopup),
-            title: "Sesi\xF3n iniciada con Google",
-            subtitle: "Redirigiendo de vuelta a Lidini...",
-            redirectTo: resolvedRedirect,
-            returnOrigin: accountsOrigin
-          })
-        };
-      }
     }
     return {
       status: 200,
       html: buildDirectGoogleCallbackHtml({
         ok: true,
-        isPopup: Boolean(stateEntry?.isPopup),
         title: "Conectando con Lidini",
         subtitle: "Tu cuenta de Google fue verificada. Volviendo a Lidini...",
         returnOrigin,
@@ -39293,7 +32560,6 @@ async function handleDirectGoogleOAuthCallback(params) {
       status: 500,
       html: buildDirectGoogleCallbackHtml({
         ok: false,
-        isPopup: Boolean(stateEntry?.isPopup),
         title: "Error de conexi\xF3n con Google",
         subtitle: "Ocurri\xF3 un error temporal. Cierra esta ventana e intenta nuevamente.",
         returnOrigin,
@@ -39313,12 +32579,11 @@ function createAuthRouter(deps) {
   const {
     prisma: prisma2,
     enforceIpRateLimit: enforceIpRateLimit2,
+    authRegisterRateLimiter: authRegisterRateLimiter2,
     authLoginRateLimiter: authLoginRateLimiter2
   } = deps;
   const router = Router();
-  const appOrPreview = requireHostGroups(["app", "preview"]);
-  const googleOAuthHosts = requireHostGroups(["accounts", "app", "preview"]);
-  router.get("/api/auth/onboarding", appOrPreview, async (req, res) => {
+  router.get("/api/auth/onboarding", async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -39331,7 +32596,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al cargar el onboarding." });
     }
   });
-  router.post("/api/auth/capture-phone", appOrPreview, async (req, res) => {
+  router.post("/api/auth/capture-phone", async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -39348,7 +32613,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu tel\xE9fono." });
     }
   });
-  router.post("/api/auth/onboarding", appOrPreview, async (req, res) => {
+  router.post("/api/auth/onboarding", async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -39365,7 +32630,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu progreso." });
     }
   });
-  router.post("/api/auth/complete-store", appOrPreview, async (req, res) => {
+  router.post("/api/auth/complete-store", async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -39388,7 +32653,7 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al completar el registro." });
     }
   });
-  router.get("/api/auth/store-invitations/preview", appOrPreview, async (req, res) => {
+  router.get("/api/auth/store-invitations/preview", async (req, res) => {
     try {
       const token = String(req.query.token || "").trim();
       if (!token || token.length > 2048) {
@@ -39404,7 +32669,7 @@ function createAuthRouter(deps) {
       });
     }
   });
-  router.post("/api/auth/store-invitations/accept-token", appOrPreview, async (req, res) => {
+  router.post("/api/auth/store-invitations/accept-token", async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -39424,7 +32689,7 @@ function createAuthRouter(deps) {
       });
     }
   });
-  router.post("/api/auth/store-invitations/:memberId/respond", appOrPreview, async (req, res) => {
+  router.post("/api/auth/store-invitations/:memberId/respond", async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma2, req, res);
       if (!auth.authenticated) {
@@ -39445,7 +32710,89 @@ function createAuthRouter(deps) {
       return res.status(500).json({ success: false, error: err?.message || "Error al responder a la invitaci\xF3n." });
     }
   });
-  router.get("/api/auth/me", appOrPreview, async (req, res) => {
+  router.post("/api/auth/register", async (req, res) => {
+    if (!enforceIpRateLimit2(
+      authRegisterRateLimiter2,
+      req,
+      res,
+      "register",
+      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
+    )) {
+      return;
+    }
+    try {
+      const parsed = registerAuthRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Por favor completa todos los campos requeridos." });
+      }
+      const result = await registerUserAndStore({
+        prisma: prisma2,
+        req,
+        res,
+        body: parsed.data
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in /api/auth/register:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al registrar comercio" });
+    }
+  });
+  router.post("/api/auth/register-user", async (req, res) => {
+    if (!enforceIpRateLimit2(
+      authRegisterRateLimiter2,
+      req,
+      res,
+      "register",
+      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
+    )) {
+      return;
+    }
+    try {
+      const parsed = registerUserOnlySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Por favor completa tu nombre, correo v\xE1lido y contrase\xF1a (m\xEDn. 8 caracteres)." });
+      }
+      const result = await registerUserAccount({
+        prisma: prisma2,
+        req,
+        res,
+        body: parsed.data
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in /api/auth/register-user:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al registrar usuario" });
+    }
+  });
+  router.post("/api/auth/login", async (req, res) => {
+    if (!enforceIpRateLimit2(
+      authLoginRateLimiter2,
+      req,
+      res,
+      "login",
+      "Demasiados intentos de inicio de sesi\xF3n. Espera un minuto e intenta nuevamente."
+    )) {
+      return;
+    }
+    try {
+      const parsed = loginAuthRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Por favor ingresa tu e-mail y contrase\xF1a." });
+      }
+      const result = await loginUserAndLoadStore({
+        prisma: prisma2,
+        req,
+        res,
+        email: parsed.data.email,
+        password: parsed.data.password
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in /api/auth/login:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al iniciar sesi\xF3n" });
+    }
+  });
+  router.get("/api/auth/me", async (req, res) => {
     try {
       const tAuth0 = performance.now();
       const user = req._authChecked ? req.authUser : await extractVerifiedUser(req, res);
@@ -39474,7 +32821,7 @@ function createAuthRouter(deps) {
       });
     }
   });
-  router.post("/api/auth/google/start", googleOAuthHosts, (req, res) => {
+  router.post("/api/auth/google/start", (req, res) => {
     if (!enforceIpRateLimit2(
       authLoginRateLimiter2,
       req,
@@ -39485,20 +32832,17 @@ function createAuthRouter(deps) {
       return;
     }
     const clientOrigin = typeof req.body?.origin === "string" ? req.body.origin : void 0;
-    const isPopup = typeof req.body?.isPopup === "boolean" ? req.body.isPopup : false;
-    const purpose = req.body?.mode === "idp_oidc" ? "idp_oidc" : "merchant";
-    const idpReturnPath = typeof req.body?.redirectTo === "string" ? req.body.redirectTo : void 0;
-    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup, purpose, idpReturnPath });
+    const result = startDirectGoogleOAuth({ req, clientOrigin });
     return res.status(result.status).json(result.body);
   });
-  router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], googleOAuthHosts, async (req, res) => {
+  router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const result = await handleDirectGoogleOAuthCallback({ prisma: prisma2, req, res });
     return res.status(result.status).type("html").send(result.html);
   });
-  router.get(["/api/auth/oauth/callback", "/api/auth/oauth/callback/"], googleOAuthHosts, (req, res) => {
+  router.get(["/api/auth/oauth/callback", "/api/auth/oauth/callback/"], (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -39510,7 +32854,7 @@ function createAuthRouter(deps) {
     });
     return res.status(200).type("html").send(html);
   });
-  router.post("/api/auth/logout", appOrPreview, (req, res) => {
+  router.post("/api/auth/logout", (req, res) => {
     logoutAuthSession(req, res);
     return res.json({ success: true });
   });
@@ -39542,6 +32886,8 @@ var authModule = {
     isStoreAdminSuspended,
     redactStorePayloadForAccessRole,
     completePendingStoreForUser,
+    registerUserAndStore,
+    loginUserAndLoadStore,
     getCurrentAuthSession,
     logoutAuthSession,
     getStoreAccessSummaryForAgent
@@ -39762,7 +33108,7 @@ function createStoreSettingsRouter(deps) {
             }
           );
         }
-        const fullStore = await fetchFullStoreBySlug2(prisma2, cleanSlug);
+        const fullStore = await fetchFullStoreBySlug(prisma2, cleanSlug);
         if (!fullStore) {
           return res.status(404).json({ error: "Tienda no encontrada" });
         }
@@ -40047,9 +33393,9 @@ var storeSettingsModule = {
     invalidateStoreLookupCache,
     invalidateRubrosCache,
     getActiveRubros,
-    fetchFullStoreBySlug: fetchFullStoreBySlug2,
+    fetchFullStoreBySlug,
     fetchPublicStorefrontBySlug,
-    fetchFullStoreByOwner: fetchFullStoreByOwner2,
+    fetchFullStoreByOwner,
     updateStoreSettings,
     getStoreProfileSummary,
     updateStoreProfileForAgent
@@ -43319,9 +36665,6 @@ async function hardDeleteStoreGraphInTransaction(prisma2, params) {
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
       await tx.pushSubscription.deleteMany({ where: { storeId: params.storeId } });
-      await tx.customerOAuthCode.deleteMany({ where: { storeId: params.storeId } });
-      await tx.customerSession.deleteMany({ where: { storeId: params.storeId } });
-      await tx.customerOtpChallenge.deleteMany({ where: { storeId: params.storeId } });
       await tx.store.delete({ where: { id: params.storeId } });
       if (params.targetUserId && !params.isOwnerAdmin) {
         const remainingStores = await tx.store.count({
@@ -45262,6 +38605,2321 @@ async function updateAdminStoreModules(prisma2, params) {
   return updated;
 }
 
+// server/modules/orders/ordersService.ts
+import crypto12 from "node:crypto";
+
+// server/modules/orders/ordersRepo.ts
+async function generateNextStoreOrderNumberInRepo(prisma2, storeId) {
+  try {
+    const rows = await prisma2.$queryRawUnsafe(
+      `SELECT COALESCE(MAX(CASE WHEN "orderNumber" ~ '^\\d+$' THEN "orderNumber"::bigint ELSE 0 END), 0)::text AS maxnum
+       FROM "orders" WHERE "storeId" = $1`,
+      storeId
+    );
+    const maxNum = Number(rows?.[0]?.maxnum || 0);
+    return String(Math.max(177500, maxNum) + 1);
+  } catch {
+    return String(Math.floor(177500 + Math.random() * 8e4));
+  }
+}
+async function findOrderWithStoreForStatusInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    include: {
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
+      }
+    }
+  });
+}
+async function findOrdersWithStoreByIdsInRepo(prisma2, orderIds) {
+  return prisma2.order.findMany({
+    where: { id: { in: orderIds } },
+    include: {
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
+      }
+    }
+  });
+}
+async function findOrderWithItemsAndStoreByIdInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: true,
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      },
+      store: {
+        select: {
+          id: true,
+          userId: true,
+          isDisabled: true,
+          disabledReason: true,
+          suspensionReason: true
+        }
+      }
+    }
+  });
+}
+async function updateOrderWithHistoryInRepo(prisma2, params) {
+  return prisma2.order.update({
+    where: { id: params.orderId },
+    data: {
+      ...params.data,
+      history: {
+        create: params.historyEntry
+      }
+    },
+    include: {
+      items: true,
+      history: { orderBy: { createdAt: "desc" } },
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      }
+    }
+  });
+}
+async function bulkUpdateOrdersWithHistoryInRepo(prisma2, params) {
+  return prisma2.$transaction(async (tx) => {
+    for (const group of params.groups) {
+      if (group.orderIds.length === 0) continue;
+      await tx.order.updateMany({
+        where: { id: { in: group.orderIds } },
+        data: group.data
+      });
+    }
+    if (params.historyRows.length > 0 && typeof tx?.orderHistory?.createMany === "function") {
+      await tx.orderHistory.createMany({
+        data: params.historyRows
+      });
+    }
+    const fetched = await tx.order.findMany({
+      where: { id: { in: params.orderedIds } },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" } },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true
+          }
+        }
+      }
+    });
+    const byId = new Map(fetched.map((o) => [o.id, o]));
+    return params.orderedIds.map((id) => byId.get(id)).filter(Boolean);
+  });
+}
+async function findStorePromotionByIdInRepo(prisma2, storeId, promotionId) {
+  if (typeof prisma2?.promotion?.findFirst !== "function") return null;
+  return prisma2.promotion.findFirst({
+    where: { id: promotionId, storeId },
+    select: { id: true, name: true }
+  });
+}
+async function findStoreProductsImagesByIdsInRepo(prisma2, storeId, productIds) {
+  if (productIds.length === 0) return [];
+  return prisma2.product.findMany({
+    where: { id: { in: productIds }, storeId },
+    select: { id: true, images: true }
+  });
+}
+async function applyOrderPatchTransactionInRepo(prisma2, params) {
+  return prisma2.$transaction(async (tx) => {
+    if (params.replacementItems) {
+      await tx.orderItem.deleteMany({ where: { orderId: params.orderId } });
+    }
+    return tx.order.update({
+      where: { id: params.orderId },
+      data: {
+        ...params.updateData,
+        ...params.replacementItems ? { items: { create: params.replacementItems } } : {},
+        ...params.historyEvents.length > 0 ? {
+          history: {
+            create: params.historyEvents.map((ev) => ({
+              action: ev.action,
+              fromStage: ev.fromStage || null,
+              toStage: ev.toStage || null,
+              title: ev.title,
+              details: ev.details || null,
+              actor: "Tienda"
+            }))
+          }
+        } : {}
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" } },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true
+          }
+        }
+      }
+    });
+  });
+}
+async function findPublicAvailableStoreProductsInRepo(prisma2, storeId, productIds) {
+  return prisma2.product.findMany({
+    where: {
+      id: { in: productIds },
+      storeId,
+      isArchived: false
+    },
+    include: {
+      variants: {
+        include: {
+          options: true
+        }
+      },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
+      }
+    }
+  });
+}
+async function findStoreProductsWithVariantsByIdsInRepo(prisma2, storeId, productIds) {
+  if (productIds.length === 0 || typeof prisma2?.product?.findMany !== "function") return [];
+  return prisma2.product.findMany({
+    where: { id: { in: productIds }, storeId },
+    include: {
+      variants: {
+        include: {
+          options: true
+        }
+      },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }]
+      }
+    }
+  });
+}
+async function findActiveShippingZonesWithTypesInRepo(prisma2, storeId) {
+  return prisma2.shippingZone.findMany({
+    where: { storeId, isActive: true },
+    orderBy: { sortOrder: "asc" },
+    include: {
+      deliveryTypes: {
+        where: { isReady: true },
+        orderBy: { sortOrder: "asc" }
+      }
+    }
+  });
+}
+async function findStoreCustomerByIdInRepo(prisma2, storeId, customerId) {
+  return prisma2.storeCustomer.findFirst({
+    where: { id: customerId, storeId }
+  });
+}
+async function findStoreCustomerByPhoneOrNameInRepo(prisma2, storeId, phone, name) {
+  const custDelegate = prisma2?.storeCustomer;
+  if (!custDelegate || typeof custDelegate.findMany !== "function" && typeof custDelegate.findFirst !== "function") {
+    return null;
+  }
+  if (phone) {
+    if (phone.length >= 8 && typeof custDelegate.findMany === "function") {
+      const tail = phone.slice(-9);
+      const rows = await custDelegate.findMany({
+        where: {
+          storeId,
+          OR: [{ phone }, { phone: { endsWith: tail } }]
+        },
+        take: 5
+      });
+      if (!Array.isArray(rows) || rows.length === 0) return null;
+      return rows.find((r) => r.phone === phone) || rows[0];
+    }
+    const exact = await custDelegate.findFirst({
+      where: { storeId, phone }
+    });
+    if (exact) return exact;
+    if (phone.length >= 8) {
+      const tail = phone.slice(-9);
+      return custDelegate.findFirst({
+        where: { storeId, phone: { endsWith: tail } }
+      });
+    }
+    return null;
+  }
+  if (typeof custDelegate.findFirst !== "function") return null;
+  return custDelegate.findFirst({
+    where: {
+      storeId,
+      OR: [{ phone: null }, { phone: "" }],
+      name: { equals: name, mode: "insensitive" }
+    }
+  });
+}
+async function updateStoreCustomerActivityInRepo(prisma2, customerId, data) {
+  return prisma2.storeCustomer.update({
+    where: { id: customerId },
+    data
+  });
+}
+async function createStoreCustomerInRepo(prisma2, data) {
+  return prisma2.storeCustomer.create({ data });
+}
+async function createStoreCustomerEventSafeInRepo(prisma2, data) {
+  return prisma2.storeCustomerEvent.create({ data }).catch(() => {
+  });
+}
+async function findStoreConversationByIdInRepo(prisma2, storeId, conversationId) {
+  if (typeof prisma2?.chatbotConversation?.findFirst !== "function") return null;
+  return prisma2.chatbotConversation.findFirst({
+    where: { id: conversationId, storeId },
+    select: { id: true }
+  });
+}
+async function createOrderRecordInRepo(prisma2, data, options) {
+  if (options?.lightIncludes) {
+    return prisma2.order.create({
+      data,
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" } }
+      }
+    });
+  }
+  return prisma2.order.create({
+    data,
+    include: {
+      items: true,
+      history: { orderBy: { createdAt: "desc" } },
+      store: {
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          currency: true
+        }
+      },
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      }
+    }
+  });
+}
+async function deleteOrderAtomicSqlInRepo(prisma2, params) {
+  const cleanEmail = String(params.authUserEmail || "").trim().toLowerCase();
+  const rows = await prisma2.$queryRawUnsafe(
+    `WITH target AS (
+       SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
+       FROM "orders" o
+       JOIN "stores" s ON s.id = o."storeId"
+       WHERE o.id = $1
+     ),
+     del AS (
+       DELETE FROM "orders" o
+       USING target t
+       WHERE o.id = t.id
+         AND t."workflowStage" <> 'finalizado'
+         AND (
+           $2::boolean
+           OR t."userId" = $3
+           OR t."userId" = $5
+           OR EXISTS (
+             SELECT 1 FROM "store_members" sm
+             WHERE sm."storeId" = t."storeId"
+               AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+               AND LOWER(COALESCE(sm.role, '')) = 'admin'
+               AND (
+                 sm."userId" = $3
+                 OR sm."userId" = $5
+                 OR ($6 <> '' AND LOWER(sm.email) = $6)
+               )
+           )
+         )
+         AND (
+           $2::boolean
+           OR NOT (
+             t."isDisabled" = true
+             AND (
+               t."suspensionReason" IN ('admin_suspension', 'admin_deleted')
+               OR (t."suspensionReason" IS NULL AND LOWER(COALESCE(t."disabledReason", '')) <> $4)
+             )
+           )
+         )
+       RETURNING o.id
+     )
+     SELECT
+       (SELECT COUNT(*)::int FROM target) AS found,
+       (SELECT "storeId" FROM target LIMIT 1) AS "storeId",
+       (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
+       (SELECT "userId" FROM target LIMIT 1) AS "userId",
+       (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
+       (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
+       (SELECT "suspensionReason" FROM target LIMIT 1) AS "suspensionReason",
+       (SELECT id FROM del LIMIT 1) AS "deletedId"`,
+    params.orderId,
+    params.isAdmin,
+    params.authUserId,
+    params.selfPauseReasonLower,
+    params.resolvedDbUserId,
+    cleanEmail
+  );
+  return rows?.[0] || null;
+}
+async function findOrderForDeleteFallbackInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      storeId: true,
+      workflowStage: true,
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true }
+      }
+    }
+  });
+}
+async function deleteOrderByIdInRepo(prisma2, orderId) {
+  return prisma2.order.delete({ where: { id: orderId } });
+}
+async function findOrderForPublicTrackingInRepo(prisma2, orderId) {
+  return prisma2.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: true,
+      onlinePayments: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          status: true,
+          amount: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      },
+      store: {
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          whatsappNumber: true,
+          primaryColor: true,
+          logoUrl: true,
+          currency: true
+        }
+      }
+    }
+  });
+}
+async function resolveTargetStoreForOrderInRepo(prisma2, params) {
+  if (params.storeId) {
+    return prisma2.store.findUnique({
+      where: { id: String(params.storeId) },
+      select: {
+        id: true,
+        userId: true,
+        username: true,
+        businessName: true,
+        currency: true,
+        moduleMayoristas: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true
+      }
+    });
+  }
+  if (params.storeSlug) {
+    const cleanSlug = String(params.storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
+    return prisma2.store.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [{ username: cleanSlug }, { id: cleanSlug }]
+      },
+      select: {
+        id: true,
+        userId: true,
+        username: true,
+        businessName: true,
+        currency: true,
+        moduleMayoristas: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true
+      }
+    });
+  }
+  return null;
+}
+async function findStoreOrdersForAgentInRepo(prisma2, where, limit) {
+  return prisma2.order.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    include: {
+      items: true
+    }
+  });
+}
+async function findOrderByIdentifierInRepo(prisma2, storeId, identifier, includeDetails) {
+  if (includeDetails) {
+    return prisma2.order.findFirst({
+      where: {
+        storeId,
+        OR: [{ id: identifier }, { orderNumber: identifier }]
+      },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: "desc" }, take: 15 }
+      }
+    });
+  }
+  return prisma2.order.findFirst({
+    where: {
+      storeId,
+      OR: [{ id: identifier }, { orderNumber: identifier }]
+    },
+    select: {
+      id: true,
+      storeId: true,
+      orderNumber: true,
+      status: true,
+      workflowStage: true,
+      paymentCondition: true
+    }
+  });
+}
+async function findPaginatedOrdersByStoreIdInRepo(prisma2, storeId, opts) {
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(opts.limit || 30)));
+  const cleanSearch = String(opts.search || "").trim();
+  const cleanStage = String(opts.workflowStage || "").trim();
+  const cleanStatus = String(opts.status || "").trim();
+  const where = {
+    storeId,
+    ...cleanStage ? { workflowStage: cleanStage } : {},
+    ...cleanStatus ? { status: cleanStatus === "Hist\xF3rico" ? "Historico" : cleanStatus } : {},
+    ...cleanSearch ? {
+      OR: [
+        { orderNumber: { contains: cleanSearch, mode: "insensitive" } },
+        { customerName: { contains: cleanSearch, mode: "insensitive" } },
+        { customerPhone: { contains: cleanSearch, mode: "insensitive" } }
+      ]
+    } : {}
+  };
+  return measureDb("ordersRepo.findPaginatedOrdersByStoreId", async () => {
+    const rows = await prisma2.order.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: safeLimit + 1,
+      ...opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {},
+      include: {
+        items: {
+          include: {
+            product: { select: { images: true } }
+          }
+        },
+        onlinePayments: {
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true
+          }
+        }
+      }
+    });
+    const hasMore = rows.length > safeLimit;
+    const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
+    const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
+    return {
+      rows: sliced,
+      nextCursor,
+      hasMore
+    };
+  });
+}
+
+// server/modules/orders/ordersService.ts
+var VALID_WORKFLOW_STAGES = /* @__PURE__ */ new Set([
+  "en_validacion",
+  "en_preparacion",
+  "listo_para_envio",
+  "enviado",
+  "entregado",
+  "finalizado",
+  "rechazado",
+  "cancelado"
+]);
+var VALID_PAYMENT_CONDITIONS = /* @__PURE__ */ new Set([
+  "pendiente",
+  "parcial",
+  "completo",
+  "por_validar",
+  "contra_entrega"
+]);
+var STAGE_LABELS_ES = {
+  en_validacion: "En validaci\xF3n",
+  en_preparacion: "En preparaci\xF3n",
+  listo_para_envio: "Listo para env\xEDo",
+  enviado: "Enviado",
+  entregado: "Entregado",
+  finalizado: "Finalizado",
+  rechazado: "Rechazado",
+  cancelado: "Cancelado"
+};
+function mapStageToDbStatus(stage, paymentCondition) {
+  switch (stage) {
+    case "en_validacion":
+      return "Pendiente";
+    case "en_preparacion":
+    case "listo_para_envio":
+      return paymentCondition === "completo" ? "Cobrado" : "Confirmado";
+    case "enviado":
+      return "Enviado";
+    case "entregado":
+    case "finalizado":
+      return "Entregado";
+    case "rechazado":
+      return "Rechazado";
+    case "cancelado":
+      return "Cancelado";
+    default:
+      return "Pendiente";
+  }
+}
+function mapDbStatusToDefaultStage(status) {
+  switch (status) {
+    case "Pendiente":
+      return "en_validacion";
+    case "Confirmado":
+    case "Cobrado":
+      return "en_preparacion";
+    case "Enviado":
+      return "enviado";
+    case "Entregado":
+      return "entregado";
+    case "Rechazado":
+      return "rechazado";
+    case "Cancelado":
+      return "cancelado";
+    case "Historico":
+    case "Hist\xF3rico":
+      return "finalizado";
+    default:
+      return "en_validacion";
+  }
+}
+async function generateNextStoreOrderNumber(prisma2, storeId) {
+  return generateNextStoreOrderNumberInRepo(prisma2, storeId);
+}
+function serializeFullOrder(order) {
+  if (!order) return null;
+  return {
+    id: order.id,
+    storeId: order.storeId,
+    orderNumber: order.orderNumber || order.id,
+    amount: Number(order.amount || 0),
+    currency: order.currency || "PEN",
+    status: order.status === "Historico" ? "Hist\xF3rico" : order.status,
+    workflowStage: order.workflowStage || mapDbStatusToDefaultStage(order.status),
+    paymentCondition: order.paymentCondition || "pendiente",
+    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : null,
+    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : null,
+    salesChannel: order.salesChannel || "P\xE1gina web",
+    orderOrigin: order.orderOrigin || "Cat\xE1logo web",
+    isTestOrder: Boolean(order.isTestOrder),
+    customerId: order.customerId || void 0,
+    customerName: order.customerName || void 0,
+    customerPhone: order.customerPhone || void 0,
+    customerEmail: order.customerEmail || void 0,
+    customerDocType: order.customerDocType || void 0,
+    customerDocNumber: order.customerDocNumber || void 0,
+    paymentMethod: order.paymentMethod || void 0,
+    deliveryMethod: order.deliveryMethod || void 0,
+    shippingCarrier: order.shippingCarrier || void 0,
+    shippingCost: Number(order.shippingCost || 0),
+    trackingCode: order.trackingCode || void 0,
+    trackingStatus: order.trackingStatus || void 0,
+    trackingUrl: order.trackingUrl || void 0,
+    shippingAddress: order.shippingAddress || void 0,
+    shippingDistrict: order.shippingDistrict || void 0,
+    shippingCity: order.shippingCity || void 0,
+    shippingRegion: order.shippingRegion || void 0,
+    deliveryInstructions: order.deliveryInstructions || void 0,
+    billingType: order.billingType || void 0,
+    billingCountry: order.billingCountry || "Per\xFA",
+    billingName: order.billingName || void 0,
+    billingDocType: order.billingDocType || void 0,
+    billingDocNumber: order.billingDocNumber || void 0,
+    promotionId: order.promotionId || void 0,
+    promotionName: order.promotionName || void 0,
+    discountAmount: Number(order.discountAmount || 0),
+    rejectionReason: order.rejectionReason || void 0,
+    rejectionComment: order.rejectionComment || void 0,
+    notes: order.notes || void 0,
+    additionalFieldValues: order.additionalFieldValues || void 0,
+    stockCommitted: Boolean(order.stockCommitted),
+    chatbotConversationId: order.chatbotConversationId || void 0,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    items: (Array.isArray(order.items) ? order.items : Array.isArray(order.items?.create) ? order.items.create : []).map((it) => ({
+      id: it.id,
+      orderId: it.orderId,
+      name: it.name,
+      price: Number(it.price || 0),
+      quantity: it.quantity || 1,
+      productId: it.productId || null,
+      imageUrl: it.imageUrl || it.product?.images?.[0] || null,
+      variantOptionIds: it.variantOptionIds || []
+    })),
+    history: (Array.isArray(order.history) ? order.history : Array.isArray(order.history?.create) ? order.history.create : order.history?.create ? [order.history.create] : []).map((h) => ({
+      id: h.id,
+      orderId: h.orderId,
+      action: h.action,
+      fromStage: h.fromStage || void 0,
+      toStage: h.toStage || void 0,
+      title: h.title,
+      details: h.details || void 0,
+      actor: h.actor || "Tienda",
+      createdAt: h.createdAt
+    })),
+    onlinePayments: Array.isArray(order.onlinePayments) ? order.onlinePayments.map((op) => ({
+      id: op.id,
+      provider: op.provider || "mercadopago",
+      mpOrderId: op.mpOrderId,
+      checkoutUrl: op.checkoutUrl,
+      providerPaymentId: op.providerPaymentId || null,
+      status: op.status || "pending",
+      amount: Number(op.amount || 0),
+      statusDetail: op.statusDetail || null,
+      paidAt: op.paidAt || null,
+      createdAt: op.createdAt,
+      updatedAt: op.updatedAt
+    })) : []
+  };
+}
+var VALID_DB_STATUSES = /* @__PURE__ */ new Set([
+  "Pendiente",
+  "Confirmado",
+  "Cobrado",
+  "Enviado",
+  "Entregado",
+  "Cancelado",
+  "Rechazado",
+  "Historico"
+]);
+async function applyOrderStatusTransition(deps, params) {
+  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { existing, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment, actor } = params;
+  if (existing.workflowStage === "finalizado") {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Un pedido finalizado es de solo vista y no se puede editar."
+    };
+  }
+  let nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : existing.workflowStage;
+  let cleanStatus = "";
+  if (status) {
+    const normalizedStatus = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
+    cleanStatus = VALID_DB_STATUSES.has(normalizedStatus) ? normalizedStatus : "";
+    if (!cleanStatus) {
+      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
+    }
+    if (!VALID_WORKFLOW_STAGES.has(rawWorkflowStage)) {
+      if (cleanStatus === "Pendiente") nextStage = "en_validacion";
+      else if (cleanStatus === "Confirmado" || cleanStatus === "Cobrado") {
+        nextStage = existing.workflowStage === "listo_para_envio" ? "listo_para_envio" : "en_preparacion";
+      } else if (cleanStatus === "Enviado") nextStage = "enviado";
+      else if (cleanStatus === "Entregado") {
+        nextStage = "entregado";
+      } else if (cleanStatus === "Rechazado") nextStage = "rechazado";
+      else if (cleanStatus === "Cancelado") nextStage = "cancelado";
+      else if (cleanStatus === "Historico") nextStage = "finalizado";
+    }
+  } else {
+    cleanStatus = mapStageToDbStatus(nextStage, existing.paymentCondition);
+  }
+  const prevStage = existing.workflowStage || mapDbStatusToDefaultStage(existing.status);
+  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
+  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
+  const resolvedActor = typeof actor === "string" && actor.trim() ? actor.trim() : "Tienda";
+  const historyTitle = nextStage === "rechazado" ? `Pedido rechazado${cleanReason ? `: ${cleanReason}` : ""}` : nextStage === "cancelado" ? `Pedido cancelado${cleanReason ? `: ${cleanReason}` : ""}` : `Estado actualizado a ${STAGE_LABELS_ES[nextStage] || cleanStatus}`;
+  const historyDetails = cleanComment || (prevStage !== nextStage ? `${STAGE_LABELS_ES[prevStage] || existing.status} \u2192 ${STAGE_LABELS_ES[nextStage] || cleanStatus}` : `Estado: ${cleanStatus}`);
+  const updated = await updateOrderWithHistoryInRepo(prisma2, {
+    orderId: existing.id,
+    data: {
+      status: cleanStatus,
+      workflowStage: nextStage,
+      ...cleanReason ? { rejectionReason: cleanReason } : {},
+      ...cleanComment ? { rejectionComment: cleanComment } : {}
+    },
+    historyEntry: {
+      action: nextStage === "rechazado" ? "rejected" : nextStage === "cancelado" ? "cancelled" : "status_changed",
+      fromStage: prevStage,
+      toStage: nextStage,
+      title: historyTitle,
+      details: historyDetails,
+      actor: resolvedActor
+    }
+  });
+  invalidateStoreLookupCache(updated.storeId);
+  if (notifyOrderStatusChangeToWhatsapp) {
+    void notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
+  }
+  void domainEventBus.emit(
+    "order.status_changed",
+    {
+      storeId: updated.storeId,
+      orderId: updated.id,
+      orderNumber: updated.orderNumber ?? null,
+      fromStatus: existing.status,
+      toStatus: cleanStatus,
+      fromStage: prevStage,
+      toStage: nextStage,
+      actor: resolvedActor,
+      reason: cleanReason ?? null,
+      changedAt: (/* @__PURE__ */ new Date()).toISOString()
+    },
+    "orders"
+  );
+  return { ok: true, order: serializeFullOrder(updated), cleanStatus };
+}
+async function bulkApplyOrdersStatusTransition(deps, params) {
+  const { prisma: prisma2, notifyOrderStatusChangeToWhatsapp } = deps;
+  const { targetOrders, status, workflowStage: rawWorkflowStage, rejectionReason, rejectionComment } = params;
+  const nextStage = VALID_WORKFLOW_STAGES.has(rawWorkflowStage) ? rawWorkflowStage : null;
+  let normalizedBulkStatus = "";
+  if (status !== void 0 && status !== null && String(status).trim() !== "") {
+    const candidate = status === "Hist\xF3rico" ? "Historico" : status === "Cobrados" ? "Cobrado" : String(status).trim();
+    if (!VALID_DB_STATUSES.has(candidate)) {
+      return { ok: false, httpStatus: 400, error: "Estado de pedido inv\xE1lido" };
+    }
+    normalizedBulkStatus = candidate;
+  }
+  if (!nextStage && !normalizedBulkStatus) {
+    return { ok: false, httpStatus: 400, error: "Debes indicar un estado o etapa v\xE1lida" };
+  }
+  const editableOrders = targetOrders.filter((o) => o.workflowStage !== "finalizado");
+  if (editableOrders.length === 0) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Los pedidos finalizados son de solo vista y no se pueden editar."
+    };
+  }
+  const cleanReason = typeof rejectionReason === "string" && rejectionReason.trim() ? rejectionReason.trim() : void 0;
+  const cleanComment = typeof rejectionComment === "string" && rejectionComment.trim() ? rejectionComment.trim() : void 0;
+  const groupMap = /* @__PURE__ */ new Map();
+  const historyRows = [];
+  const metaByOrderId = /* @__PURE__ */ new Map();
+  const storeIds = /* @__PURE__ */ new Set();
+  for (const o of editableOrders) {
+    const resolvedStage = nextStage || mapDbStatusToDefaultStage(normalizedBulkStatus || o.status);
+    const resolvedStatus = normalizedBulkStatus || mapStageToDbStatus(resolvedStage, o.paymentCondition);
+    const prevStage = o.workflowStage || mapDbStatusToDefaultStage(o.status);
+    storeIds.add(o.storeId);
+    metaByOrderId.set(o.id, {
+      prevStatus: o.status,
+      prevStage,
+      resolvedStatus,
+      resolvedStage
+    });
+    const groupKey = `${resolvedStatus}::${resolvedStage}::${cleanReason || ""}::${cleanComment || ""}`;
+    let group = groupMap.get(groupKey);
+    if (!group) {
+      group = {
+        orderIds: [],
+        data: {
+          status: resolvedStatus,
+          workflowStage: resolvedStage,
+          ...cleanReason ? { rejectionReason: cleanReason } : {},
+          ...cleanComment ? { rejectionComment: cleanComment } : {}
+        }
+      };
+      groupMap.set(groupKey, group);
+    }
+    group.orderIds.push(o.id);
+    historyRows.push({
+      orderId: o.id,
+      action: resolvedStage === "rechazado" ? "rejected" : "status_changed",
+      fromStage: prevStage,
+      toStage: resolvedStage,
+      title: `Actualizaci\xF3n masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+      details: `${STAGE_LABELS_ES[prevStage] || o.status} \u2192 ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+      actor: "Tienda"
+    });
+  }
+  const updatedRaw = await bulkUpdateOrdersWithHistoryInRepo(prisma2, {
+    groups: Array.from(groupMap.values()),
+    historyRows,
+    orderedIds: editableOrders.map((o) => o.id)
+  });
+  for (const sid of storeIds) {
+    invalidateStoreLookupCache(sid);
+  }
+  const updatedOrders = updatedRaw.map((upd) => serializeFullOrder(upd));
+  setImmediate(() => {
+    for (const upd of updatedRaw) {
+      const meta = metaByOrderId.get(upd.id);
+      if (!meta) continue;
+      if (notifyOrderStatusChangeToWhatsapp) {
+        void notifyOrderStatusChangeToWhatsapp(upd.id, meta.resolvedStatus);
+      }
+      void domainEventBus.emit(
+        "order.status_changed",
+        {
+          storeId: upd.storeId,
+          orderId: upd.id,
+          orderNumber: upd.orderNumber ?? null,
+          fromStatus: meta.prevStatus,
+          toStatus: meta.resolvedStatus,
+          fromStage: meta.prevStage,
+          toStage: meta.resolvedStage,
+          actor: "Tienda",
+          reason: cleanReason ?? null,
+          changedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        "orders"
+      );
+    }
+  });
+  return { ok: true, orders: updatedOrders };
+}
+async function patchFullOrder(prisma2, params) {
+  const { orderId, existing, body } = params;
+  const updateData = {};
+  const historyEvents = [];
+  if (body.paymentCondition !== void 0) {
+    if (!VALID_PAYMENT_CONDITIONS.has(body.paymentCondition)) {
+      return { ok: false, httpStatus: 400, error: "Condici\xF3n de pago inv\xE1lida" };
+    }
+    updateData.paymentCondition = body.paymentCondition;
+    const condLabelMap = {
+      pendiente: "Pendiente",
+      parcial: "Pago parcial",
+      completo: "Pago completo",
+      por_validar: "Pago por validar",
+      contra_entrega: "Contra entrega"
+    };
+    historyEvents.push({
+      action: "payment_updated",
+      title: `Condici\xF3n de pago: ${condLabelMap[body.paymentCondition] || body.paymentCondition}`,
+      details: body.paymentCondition === "parcial" && body.pendingPaymentAmount != null ? `Saldo pendiente: S/ ${Number(body.pendingPaymentAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
+    });
+  }
+  if (body.pendingPaymentAmount !== void 0) {
+    updateData.pendingPaymentAmount = body.pendingPaymentAmount === null || body.pendingPaymentAmount === "" ? null : Math.max(0, Number(body.pendingPaymentAmount) || 0);
+  }
+  if (body.paidAmount !== void 0) {
+    updateData.paidAmount = body.paidAmount === null || body.paidAmount === "" ? null : Math.max(0, Number(body.paidAmount) || 0);
+  }
+  if (body.paymentMethod !== void 0) {
+    updateData.paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : null;
+  }
+  const strFields = [
+    "customerName",
+    "customerPhone",
+    "customerEmail",
+    "customerDocType",
+    "customerDocNumber",
+    "deliveryMethod",
+    "shippingCarrier",
+    "trackingCode",
+    "trackingStatus",
+    "trackingUrl",
+    "shippingAddress",
+    "shippingDistrict",
+    "shippingCity",
+    "shippingRegion",
+    "deliveryInstructions",
+    "billingType",
+    "billingCountry",
+    "billingName",
+    "billingDocType",
+    "billingDocNumber",
+    "salesChannel",
+    "orderOrigin",
+    "promotionId",
+    "promotionName",
+    "notes"
+  ];
+  let customerOrDeliveryEdited = false;
+  let shippingCarrierEdited = false;
+  for (const f of strFields) {
+    if (body[f] !== void 0) {
+      updateData[f] = body[f] === null || String(body[f]).trim() === "" ? null : String(body[f]).trim();
+      if ([
+        "customerName",
+        "customerPhone",
+        "customerEmail",
+        "customerDocType",
+        "customerDocNumber",
+        "shippingAddress",
+        "shippingDistrict",
+        "shippingCity",
+        "shippingRegion",
+        "deliveryInstructions"
+      ].includes(f)) {
+        customerOrDeliveryEdited = true;
+      }
+      if (["deliveryMethod", "shippingCarrier", "trackingCode"].includes(f)) {
+        shippingCarrierEdited = true;
+      }
+    }
+  }
+  if (body.isTestOrder !== void 0) {
+    updateData.isTestOrder = Boolean(body.isTestOrder);
+  }
+  if (customerOrDeliveryEdited) {
+    historyEvents.push({
+      action: "customer_updated",
+      title: "Datos de cliente y entrega actualizados",
+      details: updateData.shippingAddress || updateData.customerName || null
+    });
+  }
+  if (shippingCarrierEdited) {
+    historyEvents.push({
+      action: "shipping_updated",
+      title: `Env\xEDo actualizado: ${updateData.shippingCarrier || updateData.deliveryMethod || "Sin definir"}`,
+      details: updateData.trackingCode ? `Tracking: ${updateData.trackingCode}` : null
+    });
+  }
+  const nextShippingCost = body.shippingCost !== void 0 ? Math.max(0, Number(body.shippingCost) || 0) : Number(existing.shippingCost || 0);
+  const nextDiscountAmount = body.discountAmount !== void 0 ? Math.max(0, Number(body.discountAmount) || 0) : Number(existing.discountAmount || 0);
+  if (updateData.promotionId) {
+    const validPromo = await findStorePromotionByIdInRepo(
+      prisma2,
+      existing.storeId,
+      String(updateData.promotionId)
+    );
+    if (!validPromo) {
+      updateData.promotionId = null;
+    } else if (body.promotionName === void 0 && !existing.promotionName) {
+      updateData.promotionName = validPromo.name;
+    }
+  }
+  if (body.shippingCost !== void 0) {
+    updateData.shippingCost = nextShippingCost;
+  }
+  if (body.discountAmount !== void 0) {
+    updateData.discountAmount = nextDiscountAmount;
+  }
+  if (body.promotionName !== void 0 && body.promotionName) {
+    historyEvents.push({
+      action: "promotion_applied",
+      title: `Promoci\xF3n aplicada: ${String(body.promotionName)}`,
+      details: nextDiscountAmount > 0 ? `Descuento S/ ${nextDiscountAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null
+    });
+  }
+  let replacementItems = null;
+  if (Array.isArray(body.items)) {
+    if (body.items.length === 0) {
+      return { ok: false, httpStatus: 400, error: "Un pedido necesita al menos un producto." };
+    }
+    const pIds = Array.from(
+      new Set(
+        body.items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+      )
+    );
+    const dbProds = await findStoreProductsImagesByIdsInRepo(prisma2, existing.storeId, pIds);
+    const imgMap = /* @__PURE__ */ new Map();
+    for (const p of dbProds) {
+      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+    }
+    const builtItems = body.items.map((it) => {
+      const pid = it.productId ? String(it.productId).trim() : null;
+      return {
+        name: String(it.name || "Producto").trim(),
+        price: Math.max(0, Number(it.price) || 0),
+        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
+        productId: pid,
+        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
+        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : []
+      };
+    });
+    replacementItems = builtItems;
+    const itemsSubtotal = builtItems.reduce(
+      (sum, it) => sum + it.price * it.quantity,
+      0
+    );
+    updateData.amount = Math.max(
+      0,
+      Number((itemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
+    );
+    historyEvents.push({
+      action: "items_updated",
+      title: "Productos y env\xEDo editados",
+      details: `${builtItems.reduce((s, i) => s + i.quantity, 0)} unidad(es) \xB7 Total S/ ${Number(updateData.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    });
+  } else if (body.shippingCost !== void 0 || body.discountAmount !== void 0) {
+    const currentItemsSubtotal = existing.items.reduce(
+      (sum, it) => sum + Number(it.price) * it.quantity,
+      0
+    );
+    updateData.amount = Math.max(
+      0,
+      Number((currentItemsSubtotal - nextDiscountAmount + nextShippingCost).toFixed(2))
+    );
+  } else if (body.amount !== void 0 && Number.isFinite(Number(body.amount)) && Number(body.amount) >= 0) {
+    updateData.amount = Number(body.amount);
+  }
+  const finalAmt = Math.max(
+    0,
+    Number(updateData.amount !== void 0 ? updateData.amount : existing.amount) || 0
+  );
+  const effectivePayCond = updateData.paymentCondition ?? existing.paymentCondition;
+  const amountOrCondChanged = updateData.amount !== void 0 || updateData.paymentCondition !== void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.paidAmount !== void 0;
+  if (amountOrCondChanged) {
+    if (effectivePayCond === "completo") {
+      updateData.pendingPaymentAmount = 0;
+      updateData.paidAmount = finalAmt;
+    } else if (effectivePayCond === "pendiente" || effectivePayCond === "contra_entrega" || effectivePayCond === "por_validar") {
+      updateData.pendingPaymentAmount = finalAmt;
+      updateData.paidAmount = 0;
+    } else if (effectivePayCond === "parcial") {
+      const rawPending = updateData.pendingPaymentAmount !== void 0 ? Number(updateData.pendingPaymentAmount) : Number(existing.pendingPaymentAmount ?? 0);
+      const clampedPending = Math.min(
+        finalAmt,
+        Math.max(0, +(Number.isFinite(rawPending) ? rawPending : 0).toFixed(2))
+      );
+      updateData.pendingPaymentAmount = clampedPending;
+      if (updateData.paidAmount === void 0 || updateData.pendingPaymentAmount !== void 0 || updateData.amount !== void 0) {
+        updateData.paidAmount = Math.max(0, +(finalAmt - clampedPending).toFixed(2));
+      } else {
+        updateData.paidAmount = Math.min(finalAmt, Math.max(0, Number(updateData.paidAmount) || 0));
+      }
+    }
+  }
+  let stageChanged = false;
+  if (body.workflowStage && VALID_WORKFLOW_STAGES.has(body.workflowStage)) {
+    const nextStage = body.workflowStage;
+    updateData.workflowStage = nextStage;
+    updateData.status = mapStageToDbStatus(nextStage, effectivePayCond);
+    if (nextStage !== existing.workflowStage) {
+      stageChanged = true;
+      historyEvents.push({
+        action: "status_changed",
+        fromStage: existing.workflowStage,
+        toStage: nextStage,
+        title: `Estado actualizado a ${STAGE_LABELS_ES[nextStage]}`,
+        details: null
+      });
+    }
+  } else if (updateData.paymentCondition !== void 0 && (existing.workflowStage === "en_preparacion" || existing.workflowStage === "listo_para_envio")) {
+    updateData.status = mapStageToDbStatus(
+      existing.workflowStage,
+      effectivePayCond
+    );
+  }
+  const updatedOrder = await applyOrderPatchTransactionInRepo(prisma2, {
+    orderId,
+    updateData,
+    replacementItems,
+    historyEvents
+  });
+  if (stageChanged || updateData.status && updateData.status !== existing.status) {
+    void domainEventBus.emit(
+      "order.status_changed",
+      {
+        storeId: updatedOrder.storeId,
+        orderId: updatedOrder.id,
+        orderNumber: updatedOrder.orderNumber ?? null,
+        fromStatus: existing.status,
+        toStatus: updatedOrder.status,
+        fromStage: existing.workflowStage,
+        toStage: updatedOrder.workflowStage,
+        actor: "Tienda",
+        reason: null,
+        changedAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      "orders"
+    );
+  } else {
+    publishStoreInvalidate(updatedOrder.storeId, ["orders"], updatedOrder.id);
+  }
+  bumpStoreEtagVersion(`orders:${updatedOrder.storeId}`);
+  return { ok: true, order: serializeFullOrder(updatedOrder) };
+}
+function isMercadoPagoPaymentMethod(paymentMethod) {
+  const clean = String(paymentMethod || "").trim();
+  if (!clean) return false;
+  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
+}
+async function tryAutoGenerateMercadoPagoPaymentLink(params) {
+  const {
+    prisma: prisma2,
+    order,
+    fallbackStore,
+    req,
+    baseUrl,
+    prefetchedPayCfg,
+    prefetchedCredential,
+    skipExistingPaymentsCheck,
+    waitForOrderPersisted
+  } = params;
+  if (!order || order.isTestOrder) return null;
+  if (!isMercadoPagoPaymentMethod(order.paymentMethod)) return null;
+  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
+  if (order.status === "Cancelado" || effectiveStage === "cancelado" || effectiveStage === "rechazado" || order.paymentCondition === "completo" || Number(order.amount || 0) <= 0) {
+    return null;
+  }
+  let payCfg = prefetchedPayCfg;
+  let mpCred = prefetchedCredential;
+  if (payCfg === void 0 || mpCred === void 0) {
+    if (typeof prisma2?.storePaymentConfig?.findUnique !== "function" || typeof prisma2?.storeMercadoPagoCredential?.findUnique !== "function") {
+      return null;
+    }
+    const [fetchedPayCfg, fetchedMpCred] = await Promise.all([
+      payCfg !== void 0 ? Promise.resolve(payCfg) : prisma2.storePaymentConfig.findUnique({
+        where: { storeId: order.storeId },
+        select: { onlinePaymentEnabled: true }
+      }),
+      mpCred !== void 0 ? Promise.resolve(mpCred) : prisma2.storeMercadoPagoCredential.findUnique({
+        where: { storeId: order.storeId },
+        select: {
+          status: true,
+          accessTokenEnc: true,
+          expiresAt: true,
+          mpUserId: true,
+          accountLabel: true,
+          siteId: true
+        }
+      })
+    ]);
+    payCfg = fetchedPayCfg;
+    mpCred = fetchedMpCred;
+  }
+  if (!payCfg?.onlinePaymentEnabled || mpCred?.status !== "active") {
+    return null;
+  }
+  const storeSource = order.store || fallbackStore;
+  const orderCurrency = String(order.currency || storeSource?.currency || "PEN").trim().toUpperCase();
+  if (orderCurrency !== "PEN") {
+    return null;
+  }
+  let resolvedStore = storeSource;
+  if ((!resolvedStore?.username || !resolvedStore?.businessName) && typeof prisma2?.store?.findUnique === "function") {
+    resolvedStore = await prisma2.store.findUnique({
+      where: { id: order.storeId },
+      select: { id: true, username: true, businessName: true, currency: true }
+    }) || resolvedStore;
+  }
+  const link = await createMercadoPagoOrderPaymentLink({
+    prisma: prisma2,
+    order: {
+      id: order.id,
+      storeId: order.storeId,
+      orderNumber: order.orderNumber ?? null,
+      amount: order.amount,
+      currency: orderCurrency,
+      status: order.status,
+      workflowStage: effectiveStage,
+      paymentMethod: order.paymentMethod ?? null,
+      paymentCondition: order.paymentCondition || "pendiente",
+      pendingPaymentAmount: order.pendingPaymentAmount ?? null,
+      shippingCost: order.shippingCost ?? 0,
+      customerName: order.customerName ?? null,
+      customerEmail: order.customerEmail ?? null,
+      customerPhone: order.customerPhone ?? null,
+      customerDocType: order.customerDocType ?? null,
+      customerDocNumber: order.customerDocNumber ?? null,
+      items: (Array.isArray(order.items) ? order.items : []).map((it, idx) => ({
+        id: it.id || `item_${idx}`,
+        productId: it.productId ?? null,
+        name: it.name,
+        price: it.price,
+        quantity: it.quantity || 1
+      })),
+      store: {
+        id: resolvedStore?.id || order.storeId,
+        username: resolvedStore?.username || "",
+        businessName: resolvedStore?.businessName || resolvedStore?.username || "Tienda",
+        currency: resolvedStore?.currency || "PEN"
+      }
+    },
+    req,
+    baseUrl,
+    invalidateStoreLookupCache,
+    skipExistingPaymentsCheck,
+    prefetchedCredential: mpCred,
+    waitForOrderPersisted
+  });
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    id: link.paymentId,
+    provider: "mercadopago",
+    mpOrderId: link.mpOrderId,
+    checkoutUrl: link.checkoutUrl,
+    providerPaymentId: null,
+    status: link.status,
+    amount: link.amount,
+    statusDetail: null,
+    paidAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+}
+async function createFullOrder(prisma2, params) {
+  const { targetStore, isOwnerOrAdminCaller, body, req, baseUrl, deferBackgroundTasks } = params;
+  const targetStoreId = targetStore.id;
+  const {
+    id: providedOrderId,
+    orderNumber: providedOrderNumber,
+    amount,
+    currency = "PEN",
+    status: providedStatus,
+    workflowStage: providedWorkflowStage,
+    paymentCondition: providedPaymentCondition,
+    pendingPaymentAmount,
+    paidAmount,
+    salesChannel: providedSalesChannel,
+    orderOrigin: providedOrderOrigin,
+    isTestOrder,
+    customerId: providedCustomerId,
+    customerName,
+    customerPhone,
+    customerEmail,
+    customerDocType,
+    customerDocNumber,
+    paymentMethod,
+    deliveryMethod,
+    shippingCarrier,
+    shippingCost: providedShippingCost,
+    shippingAddress,
+    shippingDistrict,
+    shippingCity,
+    shippingRegion,
+    deliveryInstructions,
+    billingType,
+    billingCountry,
+    billingName,
+    billingDocType,
+    billingDocNumber,
+    promotionId,
+    promotionName,
+    chatbotConversationId,
+    discountAmount: providedDiscountAmount,
+    notes,
+    additionalFieldValues,
+    couponCode,
+    items
+  } = body;
+  const hasDatabase = Boolean(process.env.DATABASE_URL);
+  const publicProductIds = hasDatabase && !isOwnerOrAdminCaller ? Array.from(
+    new Set(
+      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+    )
+  ) : [];
+  if (hasDatabase && !isOwnerOrAdminCaller && (publicProductIds.length === 0 || items.some((it) => !it?.productId || typeof it.productId !== "string"))) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Cada producto del pedido debe incluir un productId v\xE1lido de la tienda."
+    };
+  }
+  const ownerProductIds = !hasDatabase || isOwnerOrAdminCaller ? Array.from(
+    new Set(
+      items.map((it) => typeof it?.productId === "string" ? it.productId.trim() : "").filter(Boolean)
+    )
+  ) : [];
+  const normalizeStr = (s) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const normalizedDelivery = normalizeStr(deliveryMethod);
+  const normalizedCarrier = normalizeStr(shippingCarrier);
+  const isPickupSelected = normalizedDelivery.includes("recojo") || normalizedDelivery.includes("retiro") || normalizedDelivery.includes("tienda");
+  const shouldLoadShippingZones = hasDatabase && !isOwnerOrAdminCaller && !isPickupSelected && Boolean(
+    normalizedDelivery.includes("envio") || normalizedDelivery.includes("domicilio") || normalizedCarrier || normalizedDelivery
+  );
+  const cleanCouponCode = typeof couponCode === "string" ? couponCode.trim() : "";
+  const cleanPromoId = typeof promotionId === "string" ? promotionId.trim() : "";
+  const cleanProvidedOrderNumber = typeof providedOrderNumber === "string" && providedOrderNumber.trim() ? providedOrderNumber.trim() : "";
+  const cleanProvidedCustomerId = typeof providedCustomerId === "string" && providedCustomerId.trim() ? providedCustomerId.trim() : "";
+  const cleanConversationId = typeof chatbotConversationId === "string" && chatbotConversationId.trim() ? chatbotConversationId.trim() : "";
+  const cleanCustName = customerName ? String(customerName).trim() : "";
+  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, "") : "";
+  const cleanCustPhone = rawCustDigits.length === 9 && rawCustDigits.startsWith("9") ? `51${rawCustDigits}` : rawCustDigits;
+  const cleanCustEmail = customerEmail ? String(customerEmail).trim() : "";
+  const isGenericCounterName = cleanCustName.toLowerCase() === "cliente mostrador";
+  const canLookupCustomerByPhoneOrName = Boolean(
+    cleanCustPhone.length >= 5 || cleanCustName && !isGenericCounterName
+  );
+  const payMethodLower = String(paymentMethod || "").toLowerCase();
+  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
+  const defaultPayCondition = isMpMethod ? "pendiente" : /yape|plin|transfer|tarjeta/.test(payMethodLower) ? "por_validar" : /efectivo|contra/.test(payMethodLower) ? "contra_entrega" : "pendiente";
+  const resolvedPayCondition = isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition) ? providedPaymentCondition : defaultPayCondition;
+  const resolvedStage = isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage) ? providedWorkflowStage : isOwnerOrAdminCaller && providedStatus && ["Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? mapDbStatusToDefaultStage(String(providedStatus)) : "en_validacion";
+  const resolvedStatus = isOwnerOrAdminCaller ? providedStatus && ["Pendiente", "Confirmado", "Cobrado", "Enviado", "Entregado"].includes(String(providedStatus)) ? String(providedStatus) : mapStageToDbStatus(resolvedStage, resolvedPayCondition) : "Pendiente";
+  const resolvedChannel = isOwnerOrAdminCaller && typeof providedSalesChannel === "string" && providedSalesChannel.trim() ? providedSalesChannel.trim() : "P\xE1gina web";
+  const resolvedOrigin = isOwnerOrAdminCaller && typeof providedOrderOrigin === "string" && providedOrderOrigin.trim() ? providedOrderOrigin.trim() : "Cat\xE1logo web";
+  const shouldPrefetchMp = !isTestOrder && isMpMethod && resolvedStatus !== "Cancelado" && resolvedStage !== "cancelado" && resolvedStage !== "rechazado" && resolvedPayCondition !== "completo" && typeof prisma2?.storePaymentConfig?.findUnique === "function" && typeof prisma2?.storeMercadoPagoCredential?.findUnique === "function";
+  const [
+    publicDbProducts,
+    ownerDbProducts,
+    prefetchedActiveZones,
+    generatedOrderNumber,
+    matchedCustomerById,
+    matchedCustomerByPhoneOrName,
+    prefetchedPromoById,
+    matchedConversation,
+    prefetchedMpPayCfg,
+    prefetchedMpCred
+  ] = await Promise.all([
+    hasDatabase && !isOwnerOrAdminCaller ? findPublicAvailableStoreProductsInRepo(prisma2, targetStoreId, publicProductIds) : Promise.resolve([]),
+    !hasDatabase || isOwnerOrAdminCaller ? findStoreProductsWithVariantsByIdsInRepo(prisma2, targetStoreId, ownerProductIds) : Promise.resolve([]),
+    shouldLoadShippingZones ? findActiveShippingZonesWithTypesInRepo(prisma2, targetStoreId) : Promise.resolve([]),
+    cleanProvidedOrderNumber ? Promise.resolve(cleanProvidedOrderNumber) : generateNextStoreOrderNumber(prisma2, targetStoreId),
+    hasDatabase && !isTestOrder && cleanProvidedCustomerId ? findStoreCustomerByIdInRepo(prisma2, targetStoreId, cleanProvidedCustomerId).catch(() => null) : Promise.resolve(null),
+    hasDatabase && !isTestOrder && !cleanProvidedCustomerId && canLookupCustomerByPhoneOrName ? findStoreCustomerByPhoneOrNameInRepo(
+      prisma2,
+      targetStoreId,
+      cleanCustPhone,
+      cleanCustName
+    ).catch(() => null) : Promise.resolve(null),
+    cleanPromoId ? findStorePromotionByIdInRepo(prisma2, targetStoreId, cleanPromoId).catch(() => null) : Promise.resolve(null),
+    cleanConversationId ? findStoreConversationByIdInRepo(prisma2, targetStoreId, cleanConversationId).catch(() => null) : Promise.resolve(null),
+    shouldPrefetchMp ? prisma2.storePaymentConfig.findUnique({
+      where: { storeId: targetStoreId },
+      select: { onlinePaymentEnabled: true }
+    }).catch(() => null) : Promise.resolve(void 0),
+    shouldPrefetchMp ? prisma2.storeMercadoPagoCredential.findUnique({
+      where: { storeId: targetStoreId },
+      select: {
+        status: true,
+        accessTokenEnc: true,
+        expiresAt: true,
+        mpUserId: true,
+        accountLabel: true,
+        siteId: true
+      }
+    }).catch(() => null) : Promise.resolve(void 0)
+  ]);
+  let normalizedItems = [];
+  let calculatedAmount = 0;
+  let resolvedShippingCost = Math.max(0, Number(providedShippingCost) || 0);
+  let resolvedDiscountAmount = Math.max(0, Number(providedDiscountAmount) || 0);
+  let evaluatedPromotionId = null;
+  let evaluatedPromotionName = null;
+  if (hasDatabase && !isOwnerOrAdminCaller) {
+    const productMap = /* @__PURE__ */ new Map();
+    for (const p of publicDbProducts) {
+      productMap.set(p.id, p);
+    }
+    const totalQtyByProduct = /* @__PURE__ */ new Map();
+    for (const it of items) {
+      const pid = String(it.productId).trim();
+      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
+      totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+    }
+    const isWholesaleEnabled = Boolean(targetStore?.moduleMayoristas);
+    const requestedProductTotals = /* @__PURE__ */ new Map();
+    const requestedOptionTotals = /* @__PURE__ */ new Map();
+    const evaluableItems = [];
+    let itemsSubtotal = 0;
+    for (const it of items) {
+      const pid = String(it.productId).trim();
+      const dbProduct = productMap.get(pid);
+      const disallowedType = dbProduct && (dbProduct.productType === "Oculto:" || dbProduct.productType === "Sin stock:" || dbProduct.productType === "A consultar:");
+      if (!dbProduct || disallowedType || !dbProduct.isAvailable && dbProduct.productType !== "Variante:") {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: `El producto "${String(it.name || pid)}" no est\xE1 disponible en esta tienda.`
+        };
+      }
+      const qty = Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1));
+      requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
+      const effectiveWholesaleQty = dbProduct.wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
+      const minWholesaleQty = Math.max(1, Number(dbProduct.wholesaleMinQuantity) || 1);
+      if (isWholesaleEnabled && !isTestOrder && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+        const customMsg = String(dbProduct.wholesaleMinMessage || "").trim();
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: customMsg || `El pedido m\xEDnimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`
+        };
+      }
+      const optionMap = /* @__PURE__ */ new Map();
+      for (const variant of dbProduct.variants || []) {
+        for (const opt of variant.options || []) {
+          if (opt.visible !== false) {
+            optionMap.set(opt.id, {
+              price: Number(opt.price) || 0,
+              name: opt.name,
+              hasStock: Boolean(opt.hasStock),
+              stockQuantity: typeof opt.stockQuantity === "number" ? opt.stockQuantity : null,
+              imageUrl: opt.imageUrl || null
+            });
+          }
+        }
+      }
+      const requestedOptionIds = Array.isArray(it.variantOptionIds) ? Array.from(
+        new Set(
+          it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))
+        )
+      ) : [];
+      for (const optId of requestedOptionIds) {
+        const prev = requestedOptionTotals.get(optId);
+        requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
+      }
+      const optionsDelta = requestedOptionIds.reduce(
+        (sum, id) => sum + (optionMap.get(id)?.price || 0),
+        0
+      );
+      let baseProductPrice = Number(dbProduct.price) || 0;
+      const rawTiers = Array.isArray(dbProduct.wholesaleTiers) ? dbProduct.wholesaleTiers : [];
+      if (isWholesaleEnabled && rawTiers.length > 0) {
+        let bestTierQty = 0;
+        for (const t of rawTiers) {
+          const tMin = Number(t?.minQuantity) || 0;
+          if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+            bestTierQty = tMin;
+            baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+          }
+        }
+      }
+      const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
+      const optionImageUrl = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+      itemsSubtotal += unitPrice * qty;
+      evaluableItems.push({
+        productId: dbProduct.id,
+        categoryId: dbProduct.categoryId ?? null,
+        price: unitPrice,
+        quantity: qty
+      });
+      normalizedItems.push({
+        name: String(it.name || dbProduct.name).trim(),
+        price: unitPrice,
+        quantity: qty,
+        productId: dbProduct.id,
+        imageUrl: optionImageUrl || (Array.isArray(dbProduct.images) && dbProduct.images.length > 0 ? dbProduct.images[0] : null),
+        variantOptionIds: requestedOptionIds
+      });
+    }
+    if (!isTestOrder) {
+      for (const [pid, reqQty] of requestedProductTotals.entries()) {
+        const dbProduct = productMap.get(pid);
+        if (dbProduct && dbProduct.manageStock && typeof dbProduct.stockQuantity === "number") {
+          if (reqQty > dbProduct.stockQuantity) {
+            return {
+              ok: false,
+              httpStatus: 400,
+              error: dbProduct.stockQuantity <= 0 ? `"${dbProduct.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`
+            };
+          }
+        }
+      }
+      for (const [optId, info] of requestedOptionTotals.entries()) {
+        const dbProduct = productMap.get(info.productId);
+        const optObj = (dbProduct?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
+        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number") {
+          if (info.qty > optObj.stockQuantity) {
+            return {
+              ok: false,
+              httpStatus: 400,
+              error: optObj.stockQuantity <= 0 ? `"${dbProduct?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbProduct?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
+            };
+          }
+        }
+      }
+    }
+    let discountAmount = 0;
+    let freeShippingFromPromo = false;
+    if (cleanCouponCode || cleanPromoId) {
+      const promoEval = await evaluatePromotionForOrder(prisma2, {
+        storeId: targetStoreId,
+        couponCode: cleanCouponCode || null,
+        promotionId: cleanPromoId || null,
+        items: evaluableItems,
+        itemsSubtotal,
+        customerId: cleanProvidedCustomerId || null,
+        customerPhone: customerPhone ? String(customerPhone).trim() : null
+      });
+      if (promoEval.applied) {
+        discountAmount = promoEval.discountAmount;
+        freeShippingFromPromo = promoEval.freeShipping;
+        evaluatedPromotionId = promoEval.promotionId;
+        evaluatedPromotionName = promoEval.promotionName;
+      }
+    }
+    resolvedDiscountAmount = discountAmount;
+    const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
+    let shippingCost = 0;
+    if (!freeShippingFromPromo && shouldLoadShippingZones) {
+      const allReadyTypes = prefetchedActiveZones.flatMap((z19) => z19.deliveryTypes || []);
+      const matchedDeliveryType = allReadyTypes.find((dt) => {
+        const tplName = normalizeStr(dt.template);
+        const customName = normalizeStr(dt.customName);
+        return normalizedCarrier && (tplName === normalizedCarrier || customName === normalizedCarrier || normalizedCarrier.includes(tplName)) || normalizedDelivery && (tplName === normalizedDelivery || customName && (normalizedDelivery === customName || normalizedDelivery.includes(customName)));
+      });
+      if (matchedDeliveryType) {
+        if (matchedDeliveryType.costMode === "gratis") {
+          shippingCost = 0;
+        } else if (matchedDeliveryType.costMode === "fijo") {
+          const freeFrom = Number(matchedDeliveryType.freeShippingFrom || 0);
+          if (freeFrom > 0 && discountedSubtotal >= freeFrom) {
+            shippingCost = 0;
+          } else {
+            shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
+          }
+        }
+      }
+    }
+    resolvedShippingCost = shippingCost;
+    calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
+  } else {
+    const imgMap = /* @__PURE__ */ new Map();
+    const ownerProductMap = /* @__PURE__ */ new Map();
+    for (const p of ownerDbProducts) {
+      ownerProductMap.set(p.id, p);
+      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+    }
+    normalizedItems = items.map((it) => {
+      const pid = it.productId ? String(it.productId).trim() : null;
+      return {
+        name: String(it.name || "Producto").trim(),
+        price: Math.max(0, Number(it.price) || 0),
+        quantity: Math.min(1e3, Math.max(1, parseInt(it.quantity, 10) || 1)),
+        productId: pid,
+        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
+        variantOptionIds: Array.isArray(it.variantOptionIds) ? Array.from(
+          new Set(
+            it.variantOptionIds.map((id) => String(id).trim()).filter(Boolean)
+          )
+        ) : []
+      };
+    });
+    if (hasDatabase && providedOrderOrigin === "Caja" && !isTestOrder) {
+      const reqProdTotals = /* @__PURE__ */ new Map();
+      const reqOptTotals = /* @__PURE__ */ new Map();
+      for (const it of normalizedItems) {
+        if (!it.productId) continue;
+        const dbP = ownerProductMap.get(it.productId);
+        if (!dbP || dbP.isArchived || dbP.productType === "Oculto:" || dbP.productType === "Sin stock:" || dbP.productType === "A consultar:") {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error: `El producto "${it.name}" ya no est\xE1 disponible para la venta en Caja.`
+          };
+        }
+        reqProdTotals.set(it.productId, (reqProdTotals.get(it.productId) || 0) + it.quantity);
+        for (const optId of it.variantOptionIds) {
+          const prev = reqOptTotals.get(optId);
+          reqOptTotals.set(optId, { qty: (prev?.qty || 0) + it.quantity, productId: it.productId });
+        }
+      }
+      for (const [pid, reqQty] of reqProdTotals.entries()) {
+        const dbP = ownerProductMap.get(pid);
+        if (dbP && dbP.manageStock && typeof dbP.stockQuantity === "number" && reqQty > dbP.stockQuantity) {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error: dbP.stockQuantity <= 0 ? `"${dbP.name}" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP.name}" (disponible: ${dbP.stockQuantity}).`
+          };
+        }
+      }
+      for (const [optId, info] of reqOptTotals.entries()) {
+        const dbP = ownerProductMap.get(info.productId);
+        const optObj = (dbP?.variants || []).flatMap((v) => v.options || []).find((o) => o.id === optId);
+        if (optObj && (optObj.manageStock ?? optObj.hasStock) && typeof optObj.stockQuantity === "number" && info.qty > optObj.stockQuantity) {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error: optObj.stockQuantity <= 0 ? `"${dbP?.name || "Producto"} (${optObj.name})" ya no tiene stock disponible.` : `Stock insuficiente para "${dbP?.name || "Producto"} (${optObj.name})" (disponible: ${optObj.stockQuantity}).`
+          };
+        }
+      }
+    }
+    const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+    const expectedAmount = Math.max(
+      0,
+      Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2))
+    );
+    const parsedAmount = Number(amount);
+    if (!isTestOrder && normalizedItems.length > 0 && Number.isFinite(parsedAmount) && parsedAmount >= 0 && Math.abs(parsedAmount - expectedAmount) > 0.5) {
+      if (!isOwnerOrAdminCaller) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: `El monto total del pedido (${parsedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) no coincide con el c\xE1lculo esperado (${expectedAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
+        };
+      }
+      calculatedAmount = parsedAmount;
+    } else {
+      calculatedAmount = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : expectedAmount;
+    }
+  }
+  const cleanOrderId = typeof providedOrderId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim()) ? providedOrderId.trim() : void 0;
+  const resolvedOrderId = cleanOrderId || crypto12.randomUUID();
+  const orderNumber = generatedOrderNumber;
+  let normalizedPaidAmount = 0;
+  let normalizedPendingPayment = calculatedAmount;
+  if (resolvedPayCondition === "completo") {
+    normalizedPaidAmount = calculatedAmount;
+    normalizedPendingPayment = 0;
+  } else if (resolvedPayCondition === "parcial") {
+    if (paidAmount != null && Number.isFinite(Number(paidAmount))) {
+      normalizedPaidAmount = Math.min(
+        calculatedAmount,
+        Math.max(0, +(Number(paidAmount) || 0).toFixed(2))
+      );
+      normalizedPendingPayment = Math.max(
+        0,
+        +(calculatedAmount - normalizedPaidAmount).toFixed(2)
+      );
+    } else if (pendingPaymentAmount != null && Number.isFinite(Number(pendingPaymentAmount))) {
+      normalizedPendingPayment = Math.min(
+        calculatedAmount,
+        Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2))
+      );
+      normalizedPaidAmount = Math.max(
+        0,
+        +(calculatedAmount - normalizedPendingPayment).toFixed(2)
+      );
+    } else {
+      normalizedPaidAmount = 0;
+      normalizedPendingPayment = calculatedAmount;
+    }
+  }
+  let resolvedCustomerId = null;
+  let deferredCustomerTouch = null;
+  const deferredCustomerEvents = [];
+  if (hasDatabase && !isTestOrder) {
+    try {
+      let existingCust = matchedCustomerById || matchedCustomerByPhoneOrName || null;
+      if (!existingCust && cleanProvidedCustomerId && canLookupCustomerByPhoneOrName) {
+        existingCust = await findStoreCustomerByPhoneOrNameInRepo(
+          prisma2,
+          targetStoreId,
+          cleanCustPhone,
+          cleanCustName
+        );
+      }
+      if (existingCust) {
+        resolvedCustomerId = existingCust.id;
+        const patch = {
+          lastActivityAt: /* @__PURE__ */ new Date(),
+          ...cleanCustName && !isGenericCounterName && (!existingCust.name || existingCust.name === existingCust.phone) ? { name: cleanCustName } : {},
+          ...cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}
+        };
+        deferredCustomerTouch = { id: existingCust.id, patch };
+      } else if (canLookupCustomerByPhoneOrName) {
+        const nowCust = /* @__PURE__ */ new Date();
+        const newCust = await createStoreCustomerInRepo(prisma2, {
+          storeId: targetStoreId,
+          name: isGenericCounterName ? "" : cleanCustName,
+          phone: cleanCustPhone || null,
+          countryCode: "+51",
+          email: cleanCustEmail || null,
+          docType: customerDocType ? String(customerDocType).trim() : null,
+          docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+          ordersCount: 0,
+          totalSpent: 0,
+          lastOrderAt: null,
+          lastActivityAt: nowCust
+        });
+        resolvedCustomerId = newCust.id;
+        deferredCustomerEvents.push({
+          storeId: targetStoreId,
+          customerId: newCust.id,
+          eventType: "contacto_creado",
+          title: "Contacto creado",
+          occurredAt: nowCust
+        });
+      }
+      if (resolvedCustomerId) {
+        deferredCustomerEvents.push({
+          storeId: targetStoreId,
+          customerId: resolvedCustomerId,
+          eventType: "compra",
+          title: "\xDAltima compra",
+          occurredAt: /* @__PURE__ */ new Date()
+        });
+      }
+    } catch (custErr) {
+      console.warn("No se pudo vincular store_customer en pedido:", custErr);
+    }
+  }
+  let validPromotionId = evaluatedPromotionId;
+  let resolvedPromotionName = evaluatedPromotionName || (promotionName ? String(promotionName).trim() : null);
+  if (!validPromotionId && prefetchedPromoById) {
+    validPromotionId = prefetchedPromoById.id;
+    if (!resolvedPromotionName) resolvedPromotionName = prefetchedPromoById.name;
+  }
+  const validConversationId = matchedConversation ? matchedConversation.id : null;
+  const orderCreateInput = {
+    id: resolvedOrderId,
+    storeId: targetStoreId,
+    orderNumber,
+    amount: calculatedAmount,
+    currency: currency || "PEN",
+    status: resolvedStatus,
+    workflowStage: resolvedStage,
+    paymentCondition: resolvedPayCondition,
+    pendingPaymentAmount: normalizedPendingPayment,
+    paidAmount: normalizedPaidAmount,
+    salesChannel: resolvedChannel,
+    orderOrigin: resolvedOrigin,
+    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
+    customerId: resolvedCustomerId,
+    customerName: cleanCustName || null,
+    customerPhone: customerPhone ? String(customerPhone).trim() : null,
+    customerEmail: cleanCustEmail || null,
+    customerDocType: customerDocType ? String(customerDocType).trim() : null,
+    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+    deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
+    shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
+    shippingCost: resolvedShippingCost,
+    shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
+    shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
+    shippingCity: shippingCity ? String(shippingCity).trim() : null,
+    shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
+    deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
+    billingType: billingType ? String(billingType).trim() : null,
+    billingCountry: billingCountry ? String(billingCountry).trim() : "Per\xFA",
+    billingName: billingName ? String(billingName).trim() : null,
+    billingDocType: billingDocType ? String(billingDocType).trim() : null,
+    billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
+    promotionId: validPromotionId,
+    promotionName: resolvedPromotionName,
+    chatbotConversationId: validConversationId,
+    discountAmount: resolvedDiscountAmount,
+    notes: notes ? String(notes).trim() : null,
+    additionalFieldValues: additionalFieldValues || null,
+    items: {
+      create: normalizedItems
+    },
+    history: {
+      create: {
+        action: "created",
+        fromStage: null,
+        toStage: resolvedStage,
+        title: "Pedido registrado",
+        details: `Pedido #${orderNumber} registrado v\xEDa ${resolvedChannel} (${resolvedOrigin}).`,
+        actor: resolvedOrigin
+      }
+    }
+  };
+  const orderCreatePromise = createOrderRecordInRepo(prisma2, orderCreateInput, {
+    lightIncludes: true
+  });
+  const shouldGenerateMpNow = shouldPrefetchMp && calculatedAmount > 0 && Boolean(prefetchedMpPayCfg?.onlinePaymentEnabled) && prefetchedMpCred?.status === "active";
+  const syntheticOrderForMp = shouldGenerateMpNow ? {
+    id: resolvedOrderId,
+    storeId: targetStoreId,
+    orderNumber,
+    amount: calculatedAmount,
+    currency: currency || "PEN",
+    status: resolvedStatus,
+    workflowStage: resolvedStage,
+    paymentCondition: resolvedPayCondition,
+    pendingPaymentAmount: normalizedPendingPayment,
+    shippingCost: resolvedShippingCost,
+    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
+    customerName: cleanCustName || null,
+    customerPhone: customerPhone ? String(customerPhone).trim() : null,
+    customerEmail: cleanCustEmail || null,
+    customerDocType: customerDocType ? String(customerDocType).trim() : null,
+    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+    items: normalizedItems,
+    store: targetStore
+  } : null;
+  const mpPromise = shouldGenerateMpNow ? tryAutoGenerateMercadoPagoPaymentLink({
+    prisma: prisma2,
+    order: syntheticOrderForMp,
+    fallbackStore: targetStore,
+    req,
+    baseUrl,
+    prefetchedPayCfg: prefetchedMpPayCfg,
+    prefetchedCredential: prefetchedMpCred,
+    skipExistingPaymentsCheck: true,
+    waitForOrderPersisted: orderCreatePromise
+  }) : Promise.resolve(null);
+  const [orderSettlement, mpSettlement] = await Promise.allSettled([
+    orderCreatePromise,
+    mpPromise
+  ]);
+  if (orderSettlement.status === "rejected") {
+    throw orderSettlement.reason;
+  }
+  const createdOrder = orderSettlement.value;
+  if (!createdOrder.store) {
+    createdOrder.store = {
+      id: targetStore.id,
+      username: targetStore.username || "",
+      businessName: targetStore.businessName || "",
+      currency: targetStore.currency || "PEN"
+    };
+  }
+  if (!Array.isArray(createdOrder.onlinePayments)) {
+    createdOrder.onlinePayments = [];
+  }
+  let orderForResponse = createdOrder;
+  if (mpSettlement.status === "fulfilled") {
+    const autoPayment = mpSettlement.value;
+    if (autoPayment) {
+      const existingList = Array.isArray(createdOrder.onlinePayments) ? createdOrder.onlinePayments : [];
+      const alreadyIncluded = existingList.some((p) => p.id === autoPayment.id);
+      if (!alreadyIncluded) {
+        orderForResponse = {
+          ...createdOrder,
+          onlinePayments: [autoPayment, ...existingList]
+        };
+      }
+    }
+  } else {
+    const mpErr = mpSettlement.reason;
+    console.warn("[Orders] No se pudo generar autom\xE1ticamente el link de Mercado Pago:", {
+      orderId: createdOrder.id,
+      storeId: targetStoreId,
+      error: mpErr?.message || mpErr
+    });
+  }
+  const runBackgroundTasks = () => {
+    if (!createdOrder.isTestOrder) {
+      invalidateStoreLookupCache(targetStoreId);
+    }
+    if (deferredCustomerTouch) {
+      void updateStoreCustomerActivityInRepo(
+        prisma2,
+        deferredCustomerTouch.id,
+        deferredCustomerTouch.patch
+      ).catch(() => {
+      });
+    }
+    for (const ev of deferredCustomerEvents) {
+      void createStoreCustomerEventSafeInRepo(prisma2, ev);
+    }
+    if (validConversationId && resolvedOrigin !== "Atenci\xF3n de IA") {
+      void (async () => {
+        try {
+          const cfg = await getOrCreateChatbotConfig(prisma2, targetStoreId);
+          const shouldPauseOnSale = cfg.rules.saleWhenOccurs === "El vendedor se pausa";
+          await updateConversationFields(prisma2, validConversationId, {
+            isSale: true,
+            ...shouldPauseOnSale ? {
+              mode: "PERSONAL",
+              pauseReason: "sale",
+              autoResumeAt: null
+            } : {}
+          });
+          if (shouldPauseOnSale) {
+            cancelAllChatbotDebounceForStore(targetStoreId);
+          }
+          publishStoreEvent({
+            type: "conversation:updated",
+            storeId: targetStoreId,
+            conversationId: validConversationId,
+            patch: {
+              isSale: true,
+              ...shouldPauseOnSale ? {
+                mode: "PERSONAL",
+                pauseReason: "sale",
+                autoResumeAt: null
+              } : {}
+            }
+          });
+        } catch {
+        }
+      })();
+    }
+    if (resolvedCustomerId) {
+      void domainEventBus.emit(
+        "contact.updated",
+        {
+          storeId: targetStoreId,
+          customerId: resolvedCustomerId,
+          changedFields: ["lastActivityAt", "lastOrder"],
+          source: resolvedOrigin === "Caja" ? "caja" : "orders",
+          actor: resolvedOrigin,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        "orders"
+      );
+    }
+    void domainEventBus.emit(
+      "order.created",
+      {
+        storeId: targetStoreId,
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.orderNumber ?? null,
+        amount: Number(createdOrder.amount || 0),
+        currency: createdOrder.currency || "PEN",
+        salesChannel: resolvedChannel,
+        orderOrigin: resolvedOrigin,
+        customerId: resolvedCustomerId,
+        customerName: createdOrder.customerName ?? null,
+        chatbotConversationId: validConversationId,
+        promotionId: validPromotionId,
+        itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
+        paymentCondition: String(createdOrder.paymentCondition || "pendiente"),
+        isTestOrder: Boolean(createdOrder.isTestOrder),
+        createdAt: createdOrder.createdAt instanceof Date ? createdOrder.createdAt.toISOString() : String(createdOrder.createdAt)
+      },
+      "orders"
+    );
+    if (String(createdOrder.paymentCondition || "") === "por_validar") {
+      void prisma2.storePaymentConfig.findUnique({
+        where: { storeId: targetStoreId },
+        select: { notifyNewReceipts: true }
+      }).then((payCfg) => {
+        if (!payCfg?.notifyNewReceipts) return;
+        publishStoreEvent({
+          type: "receipt:received",
+          storeId: targetStoreId,
+          conversationId: validConversationId,
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber ?? null,
+          customerName: createdOrder.customerName ?? null,
+          customerPhone: createdOrder.customerPhone ?? null,
+          receivedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }).catch(() => {
+      });
+    }
+  };
+  if (!deferBackgroundTasks) {
+    setImmediate(runBackgroundTasks);
+  }
+  return {
+    ok: true,
+    order: serializeFullOrder(orderForResponse),
+    ...deferBackgroundTasks ? { runBackgroundTasks } : {}
+  };
+}
+async function listStoreOrdersForAgent(prisma2, storeId, options) {
+  const limit = Math.min(100, Math.max(1, Number(options?.limit) || 25));
+  const where = {
+    storeId,
+    ...options?.includeTestOrders ? {} : { isTestOrder: false }
+  };
+  if (options?.status && VALID_DB_STATUSES.has(options.status)) {
+    where.status = options.status;
+  }
+  if (options?.workflowStage && VALID_WORKFLOW_STAGES.has(options.workflowStage)) {
+    where.workflowStage = options.workflowStage;
+  }
+  if (options?.onlyToday) {
+    const startOfDay = /* @__PURE__ */ new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    where.createdAt = { gte: startOfDay };
+  }
+  if (options?.search && options.search.trim()) {
+    const q = options.search.trim().replace(/^#/, "");
+    where.OR = [
+      { orderNumber: { contains: q, mode: "insensitive" } },
+      { id: { contains: q, mode: "insensitive" } },
+      { customerName: { contains: q, mode: "insensitive" } },
+      { customerPhone: { contains: q } }
+    ];
+  }
+  const rows = await findStoreOrdersForAgentInRepo(prisma2, where, limit);
+  return rows.map((o) => ({
+    id: o.id,
+    orderNumber: o.orderNumber || o.id,
+    amount: Number(o.amount || 0),
+    currency: o.currency || "PEN",
+    status: o.status === "Historico" ? "Hist\xF3rico" : o.status,
+    workflowStage: o.workflowStage,
+    paymentCondition: o.paymentCondition,
+    customerName: o.customerName || "Cliente",
+    customerPhone: o.customerPhone || null,
+    deliveryMethod: o.deliveryMethod || null,
+    salesChannel: o.salesChannel,
+    orderOrigin: o.orderOrigin,
+    itemsCount: o.items.reduce((s, it) => s + (it.quantity || 1), 0),
+    itemsSummary: o.items.map((it) => `${it.quantity}x ${it.name}`).join(", "),
+    createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : String(o.createdAt)
+  }));
+}
+async function getOrderDetailForAgent(prisma2, storeId, orderIdentifier) {
+  const clean = String(orderIdentifier || "").trim().replace(/^#/, "");
+  if (!clean) return null;
+  const order = await findOrderByIdentifierInRepo(prisma2, storeId, clean, true);
+  return serializeFullOrder(order);
+}
+async function updateOrderStatusForAgent(deps, params) {
+  const clean = String(params.orderIdentifier || "").trim().replace(/^#/, "");
+  if (!clean) {
+    return { ok: false, httpStatus: 400, error: "Falta identificador de pedido" };
+  }
+  const existing = await findOrderByIdentifierInRepo(deps.prisma, params.storeId, clean, false);
+  if (!existing) {
+    return { ok: false, httpStatus: 404, error: `Pedido "${params.orderIdentifier}" no encontrado` };
+  }
+  return applyOrderStatusTransition(deps, {
+    existing,
+    status: params.status,
+    workflowStage: params.workflowStage,
+    rejectionReason: params.rejectionReason,
+    rejectionComment: params.rejectionComment,
+    actor: params.actorLabel || "Agente IA"
+  });
+}
+async function deleteAuthorizedOrder(prisma2, params) {
+  const {
+    orderId,
+    auth,
+    selfPauseReason,
+    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreAdminSuspended: isStoreAdminSuspended2
+  } = params;
+  const managerCheck = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
+  const authEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
+  if (process.env.DATABASE_URL) {
+    const r = await deleteOrderAtomicSqlInRepo(prisma2, {
+      orderId,
+      isAdmin: auth.isAdmin,
+      authUserId: auth.user.id,
+      selfPauseReasonLower: selfPauseReason.toLowerCase(),
+      resolvedDbUserId: auth.dbUser?.id || auth.user.id,
+      authUserEmail: authEmail
+    });
+    if (!r || !r.found) {
+      return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
+    }
+    if (!managerCheck(auth, r.userId, r.storeId)) {
+      return {
+        ok: false,
+        httpStatus: 403,
+        error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
+      };
+    }
+    if (!auth.isAdmin && isStoreAdminSuspended2({
+      isDisabled: r.isDisabled,
+      disabledReason: r.disabledReason,
+      suspensionReason: r.suspensionReason
+    })) {
+      return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
+    }
+    if (r.workflowStage === "finalizado") {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: "Un pedido finalizado es de solo vista y no se puede eliminar."
+      };
+    }
+    if (r.storeId) {
+      invalidateStoreLookupCache(r.storeId);
+      publishStoreInvalidate(r.storeId, ["orders"], orderId);
+    }
+    return { ok: true };
+  }
+  const order = await findOrderForDeleteFallbackInRepo(prisma2, orderId);
+  if (!order) {
+    return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
+  }
+  if (!managerCheck(auth, order.store.userId, order.storeId)) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
+    };
+  }
+  if (order.workflowStage === "finalizado") {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: "Un pedido finalizado es de solo vista y no se puede eliminar."
+    };
+  }
+  if (!auth.isAdmin && isStoreAdminSuspended2(order.store)) {
+    return { ok: false, httpStatus: 403, error: "Cuenta suspendida por el administrador." };
+  }
+  await deleteOrderByIdInRepo(prisma2, orderId);
+  if (order.storeId) {
+    invalidateStoreLookupCache(order.storeId);
+    publishStoreInvalidate(order.storeId, ["orders"], orderId);
+  }
+  return { ok: true };
+}
+async function trackOrderPublic(prisma2, orderId, maskers) {
+  const order = await findOrderForPublicTrackingInRepo(prisma2, orderId);
+  if (!order) {
+    return null;
+  }
+  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
+  const stageProgression = {
+    en_validacion: 1,
+    en_preparacion: 2,
+    listo_para_envio: 3,
+    enviado: 4,
+    entregado: 5,
+    finalizado: 5,
+    cancelado: -1,
+    rechazado: -1
+  };
+  const currentStep = stageProgression[effectiveStage] ?? 1;
+  const stageLabel = STAGE_LABELS_ES[effectiveStage] || (order.status === "Historico" ? "Hist\xF3rico" : order.status);
+  const isCancelled = effectiveStage === "cancelado" || effectiveStage === "rechazado";
+  const isTerminal = isCancelled || effectiveStage === "entregado" || effectiveStage === "finalizado";
+  const rawOnlinePayments = Array.isArray(order.onlinePayments) ? order.onlinePayments : [];
+  let onlinePayments = rawOnlinePayments.map((op) => ({
+    id: op.id,
+    provider: op.provider || "mercadopago",
+    mpOrderId: op.mpOrderId || null,
+    checkoutUrl: op.checkoutUrl || null,
+    status: op.status || "pending",
+    amount: Number(op.amount || 0),
+    paidAt: op.paidAt || null,
+    createdAt: op.createdAt,
+    updatedAt: op.updatedAt
+  }));
+  const hasApprovedOnlinePayment = onlinePayments.some((op) => op.status === "approved");
+  const hasActivePendingLink = onlinePayments.some(
+    (op) => op.status === "pending" && Boolean(op.checkoutUrl)
+  );
+  if (!hasApprovedOnlinePayment && !hasActivePendingLink && !isCancelled && order.paymentCondition !== "completo" && isMercadoPagoPaymentMethod(order.paymentMethod)) {
+    try {
+      const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
+        prisma: prisma2,
+        order,
+        fallbackStore: order.store || void 0,
+        req: maskers.req
+      });
+      if (autoPayment) {
+        onlinePayments = [
+          {
+            id: autoPayment.id,
+            provider: autoPayment.provider,
+            mpOrderId: autoPayment.mpOrderId,
+            checkoutUrl: autoPayment.checkoutUrl,
+            status: autoPayment.status,
+            amount: autoPayment.amount,
+            paidAt: autoPayment.paidAt,
+            createdAt: autoPayment.createdAt,
+            updatedAt: autoPayment.updatedAt
+          },
+          ...onlinePayments
+        ];
+      }
+    } catch (mpErr) {
+      console.warn("[TrackOrder] No se pudo generar link autom\xE1tico de Mercado Pago:", {
+        orderId: order.id,
+        error: mpErr?.message || mpErr
+      });
+    }
+  }
+  const isMpOrder = isMercadoPagoPaymentMethod(order.paymentMethod);
+  const activePendingPayment = isMpOrder ? onlinePayments.find((op) => op.status === "pending" && Boolean(op.checkoutUrl)) || null : null;
+  return {
+    id: order.id,
+    status: stageLabel,
+    rawStatus: order.status,
+    workflowStage: effectiveStage,
+    stageLabel,
+    paymentCondition: order.paymentCondition || "pendiente",
+    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : 0,
+    pendingPaymentAmount: order.pendingPaymentAmount != null ? Number(order.pendingPaymentAmount) : Number(order.amount || 0),
+    step: currentStep,
+    isTerminal,
+    isCancelled,
+    amount: Number(order.amount),
+    currency: order.currency || "PEN",
+    customerName: maskers.maskPersonName(order.customerName),
+    customerPhone: maskers.maskPhoneNumber(order.customerPhone),
+    paymentMethod: order.paymentMethod,
+    deliveryMethod: order.deliveryMethod,
+    shippingAddress: maskers.maskShippingAddress(order.shippingAddress),
+    notes: order.notes,
+    additionalFieldValues: null,
+    createdAt: order.createdAt,
+    items: order.items.map((it) => ({
+      id: it.id,
+      name: it.name,
+      price: Number(it.price),
+      quantity: it.quantity,
+      productId: it.productId,
+      variantOptionIds: it.variantOptionIds
+    })),
+    onlinePayments,
+    onlinePayment: activePendingPayment || (isMpOrder ? onlinePayments[0] || null : onlinePayments.find((op) => op.status === "approved") || null),
+    checkoutUrl: activePendingPayment?.checkoutUrl || null,
+    store: order.store ? {
+      id: order.store.id,
+      username: order.store.username,
+      businessName: order.store.businessName,
+      whatsappNumber: order.store.whatsappNumber,
+      primaryColor: order.store.primaryColor,
+      logoUrl: order.store.logoUrl
+    } : null
+  };
+}
+
 // server/modules/orders/ordersSchemas.ts
 import { z as z10 } from "zod";
 var orderStatusValues = [
@@ -45378,11 +41036,11 @@ function createOrdersRouter(deps) {
     maskPersonName: maskPersonName2,
     maskPhoneNumber: maskPhoneNumber2,
     maskShippingAddress: maskShippingAddress2,
-    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2
+    notifyOrderStatusChangeToWhatsapp
   } = deps;
   const serviceDeps = {
     prisma: prisma2,
-    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2
+    notifyOrderStatusChangeToWhatsapp
   };
   router.get("/api/orders", async (req, res) => {
     try {
@@ -46022,7 +41680,7 @@ function sendConditionalFastifyJson(req, reply, payload, options) {
   }
   return reply.send(payload);
 }
-function getRequestClientIp2(req) {
+function getRequestClientIp(req) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   return forwarded || req.ip || req.socket?.remoteAddress || "unknown";
 }
@@ -46199,7 +41857,7 @@ async function createHotPublicFastifyRouter(deps) {
     }
   });
   fastify.get("/api/orders/track/:orderId", async (req, reply) => {
-    const clientIp = getRequestClientIp2(req);
+    const clientIp = getRequestClientIp(req);
     const rate = publicOrderTrackRateLimiter2.check(`track:${clientIp}`);
     if (!rate.allowed) {
       reply.header("Retry-After", String(rate.retryAfterSeconds));
@@ -46275,14 +41933,6 @@ async function createHotPublicFastifyRouter(deps) {
       if (method !== "GET" && method !== "HEAD") return false;
       const pathname = extractPathname(req.url);
       if (!pathname.startsWith("/api/")) return false;
-      const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "");
-      const hostCtx = parseHostHeader(rawHost);
-      if (hostCtx.group === "accounts" || hostCtx.group === "admin") {
-        return false;
-      }
-      if (hostCtx.group === "app" && pathname !== "/api/app-version") {
-        return false;
-      }
       if (pathname === "/api/app-version" || pathname === "/api/rubros" || pathname === "/api/plans" || pathname === "/api/saas/config" || pathname === "/api/news") {
         return true;
       }
@@ -46308,276 +41958,8 @@ async function createHotPublicFastifyRouter(deps) {
   };
 }
 
-// server/core/outbox.ts
-function hasOutboxDelegate(client) {
-  return Boolean(
-    process.env.DATABASE_URL && client?.outboxEvent && typeof client.outboxEvent.create === "function"
-  );
-}
-async function flushPendingOutboxEvents(prisma2, batchSize = 50) {
-  if (!hasOutboxDelegate(prisma2)) {
-    return { scanned: 0, published: 0, failed: 0 };
-  }
-  let rows = [];
-  try {
-    rows = await prisma2.outboxEvent.findMany({
-      where: {
-        publishedAt: null,
-        attempts: { lt: 10 }
-      },
-      orderBy: { createdAt: "asc" },
-      take: batchSize
-    });
-  } catch {
-    return { scanned: 0, published: 0, failed: 0 };
-  }
-  let published = 0;
-  let failed = 0;
-  for (const row of rows) {
-    try {
-      await domainEventBus.emit(
-        row.eventType,
-        row.payload,
-        row.emitterModule || "outbox-relay"
-      );
-      await prisma2.outboxEvent.update({
-        where: { id: row.id },
-        data: {
-          publishedAt: /* @__PURE__ */ new Date(),
-          attempts: Number(row.attempts || 0) + 1,
-          lastError: null
-        }
-      });
-      published += 1;
-    } catch (err) {
-      failed += 1;
-      await prisma2.outboxEvent.update({
-        where: { id: row.id },
-        data: {
-          attempts: Number(row.attempts || 0) + 1,
-          lastError: String(err?.message || err).slice(0, 500)
-        }
-      }).catch(() => {
-      });
-    }
-  }
-  return { scanned: rows.length, published, failed };
-}
-function startOutboxRelay(prisma2, intervalMs = 5e3) {
-  let stopped = false;
-  const tick = async () => {
-    if (stopped || !process.env.DATABASE_URL) return;
-    const lock = await acquireDistributedLock("lock:outbox-relay", Math.max(4e3, intervalMs - 500));
-    if (!lock.acquired) return;
-    try {
-      await flushPendingOutboxEvents(prisma2, 50);
-    } finally {
-      await lock.release();
-    }
-  };
-  const timer = setInterval(() => void tick(), intervalMs);
-  timer.unref?.();
-  return () => {
-    stopped = true;
-    clearInterval(timer);
-  };
-}
-
-// server/core/serviceAuth.ts
-import crypto16 from "node:crypto";
-var EPHEMERAL_DEV_SERVICE_SECRET = crypto16.randomBytes(32).toString("hex");
-function getInternalServiceSecret() {
-  const configured = String(process.env.INTERNAL_SERVICE_SECRET || "").trim();
-  if (configured) return configured;
-  if (process.env.NODE_ENV === "production") {
-    const fallback = String(
-      process.env.OIDC_ENCRYPTION_SECRET || process.env.PRIVATE_MEDIA_SECRET || ""
-    ).trim();
-    if (fallback) return fallback;
-  }
-  return EPHEMERAL_DEV_SERVICE_SECRET;
-}
-function base64UrlDecode2(input) {
-  const pad = input.length % 4 === 0 ? "" : "=".repeat(4 - input.length % 4);
-  const b64 = input.replace(/-/g, "+").replace(/_/g, "/") + pad;
-  return Buffer.from(b64, "base64");
-}
-function verifyInternalServiceToken(token, expectedAudience = "lidini-internal-api") {
-  try {
-    const parts = String(token || "").trim().split(".");
-    if (parts.length !== 3) {
-      return { ok: false, error: "INVALID_SERVICE_TOKEN_FORMAT" };
-    }
-    const [headerB64, payloadB64, sigB64] = parts;
-    const signingInput = `${headerB64}.${payloadB64}`;
-    const expectedSig = crypto16.createHmac("sha256", getInternalServiceSecret()).update(signingInput).digest();
-    const providedSig = base64UrlDecode2(sigB64);
-    if (providedSig.length !== expectedSig.length || !crypto16.timingSafeEqual(providedSig, expectedSig)) {
-      return { ok: false, error: "INVALID_SERVICE_TOKEN_SIGNATURE" };
-    }
-    const claims = JSON.parse(base64UrlDecode2(payloadB64).toString("utf8"));
-    const nowSec = Math.floor(Date.now() / 1e3);
-    if (claims.iss !== "lidini-internal" || claims.aud !== expectedAudience) {
-      return { ok: false, error: "INVALID_SERVICE_TOKEN_AUDIENCE" };
-    }
-    if (!claims.sub || typeof claims.exp !== "number" || claims.exp < nowSec - 5) {
-      return { ok: false, error: "EXPIRED_SERVICE_TOKEN" };
-    }
-    return { ok: true, claims };
-  } catch {
-    return { ok: false, error: "SERVICE_TOKEN_VERIFICATION_FAILED" };
-  }
-}
-function requireInternalServiceAuth(expectedAudience = "lidini-internal-api") {
-  return (req, res, next) => {
-    const rawHeader = String(req.headers["x-internal-service-token"] || "").trim() || String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-    if (!rawHeader) {
-      return res.status(401).json({
-        success: false,
-        error: "Se requiere token de autenticaci\xF3n interna entre servicios."
-      });
-    }
-    const verified = verifyInternalServiceToken(rawHeader, expectedAudience);
-    if (!verified.ok) {
-      return res.status(403).json({
-        success: false,
-        error: `Token interno inv\xE1lido: ${verified.error}`
-      });
-    }
-    req.internalService = verified.claims;
-    req.correlationId = String(req.headers["x-correlation-id"] || "").trim() || verified.claims.correlationId || crypto16.randomUUID();
-    res.setHeader("X-Correlation-Id", req.correlationId);
-    return next();
-  };
-}
-
-// server/modules/internal/internalRouter.ts
-import express8 from "express";
-function createInternalRouter(deps) {
-  const { prisma: prisma2 } = deps;
-  const router = express8.Router();
-  router.use("/internal/v1", requireInternalServiceAuth());
-  router.get("/internal/v1/health", (req, res) => {
-    return res.json({
-      ok: true,
-      caller: req.internalService?.sub || "unknown",
-      correlationId: req.correlationId,
-      distributed: getDistributedStoreStatus(),
-      eventBus: domainEventBus.getMetrics(),
-      timestamp: (/* @__PURE__ */ new Date()).toISOString()
-    });
-  });
-  router.get("/internal/v1/stores/:storeId/snapshot", async (req, res) => {
-    const storeId = String(req.params.storeId || "").trim();
-    if (!storeId) {
-      return res.status(400).json({ success: false, error: "storeId requerido" });
-    }
-    try {
-      const [store, planSnapshot] = await Promise.all([
-        prisma2.store.findUnique({
-          where: { id: storeId },
-          select: {
-            id: true,
-            userId: true,
-            username: true,
-            businessName: true,
-            isDisabled: true,
-            disabledReason: true,
-            country: true,
-            deletedAt: true
-          }
-        }),
-        resolveStorePlanSnapshot(prisma2, storeId)
-      ]);
-      if (!store || store.deletedAt) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      }
-      return res.json({
-        success: true,
-        store,
-        planSnapshot
-      });
-    } catch (err) {
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error consultando snapshot de tienda"
-      });
-    }
-  });
-  router.get("/internal/v1/catalog/:storeId/summary", async (req, res) => {
-    const storeId = String(req.params.storeId || "").trim();
-    if (!storeId) {
-      return res.status(400).json({ success: false, error: "storeId requerido" });
-    }
-    try {
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
-      const onlyAvailable = String(req.query.onlyAvailable || "true") !== "false";
-      const search = req.query.search ? String(req.query.search) : void 0;
-      const items = await listCatalogProducts(prisma2, storeId, {
-        search,
-        onlyAvailable,
-        limit
-      });
-      return res.json({ success: true, count: items.length, items });
-    } catch (err) {
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error consultando cat\xE1logo interno"
-      });
-    }
-  });
-  router.post("/internal/v1/orders/create", async (req, res) => {
-    const storeId = String(req.body?.storeId || "").trim();
-    const orderBody = req.body?.order;
-    if (!storeId || !orderBody || typeof orderBody !== "object") {
-      return res.status(400).json({
-        success: false,
-        error: "Se requieren storeId y order en el cuerpo."
-      });
-    }
-    try {
-      const store = await prisma2.store.findUnique({
-        where: { id: storeId },
-        select: {
-          id: true,
-          userId: true,
-          isDisabled: true,
-          username: true,
-          businessName: true
-        }
-      });
-      if (!store) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      }
-      const result = await createFullOrder(prisma2, {
-        targetStore: store,
-        isOwnerOrAdminCaller: Boolean(req.body?.isOwnerOrAdminCaller),
-        body: orderBody,
-        req,
-        baseUrl: typeof req.body?.baseUrl === "string" ? req.body.baseUrl : void 0
-      });
-      if (!result.ok) {
-        return res.status(result.httpStatus).json({
-          success: false,
-          error: result.error
-        });
-      }
-      return res.status(201).json({
-        success: true,
-        order: result.order
-      });
-    } catch (err) {
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error creando pedido interno"
-      });
-    }
-  });
-  return router;
-}
-
 // server/chatbot/chatbotRouter.ts
-import express9 from "express";
+import express8 from "express";
 
 // server/push/pushService.ts
 import * as webpushModule from "web-push";
@@ -50733,7 +46115,7 @@ ${JSON.stringify(userPayload)}`,
 }
 
 // server/modules/chatbot/webhookHandler.ts
-import crypto17 from "node:crypto";
+import crypto13 from "node:crypto";
 var EVOLUTION_MESSAGE_WRAPPER_KEYS = [
   "ephemeralMessage",
   "EphemeralMessage",
@@ -51013,7 +46395,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
     seenIncomingMediaTokens,
     seenIncomingMediaHashes,
     seenFallbackMediaKeys,
-    isDuplicateWebhookDeliveryAsync,
+    isDuplicateWebhookDelivery,
     cancelPendingDebounce,
     getStoreLiteBySlugOrId,
     enqueueCustomerMessage,
@@ -51037,7 +46419,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
       ).trim();
       const expectedBuf = Buffer.from(evoCfg.webhookSecret, "utf8");
       const incomingBuf = Buffer.from(incomingSecret, "utf8");
-      if (expectedBuf.length !== incomingBuf.length || !crypto17.timingSafeEqual(expectedBuf, incomingBuf)) {
+      if (expectedBuf.length !== incomingBuf.length || !crypto13.timingSafeEqual(expectedBuf, incomingBuf)) {
         return res.status(401).json({ success: false, error: "Invalid webhook secret" });
       }
       const body = req.body || {};
@@ -51314,7 +46696,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
         const cleanText = String(text || "").trim();
         const canonicalKey = getCanonicalQueueKey(store.id, customerPhone, realPhone);
         const dedupFingerprint = `${canonicalKey}:${isFromMe ? "me" : "in"}:${msgTimestampMs}:${mediaType || "text"}:${cleanText}`;
-        if (await isDuplicateWebhookDeliveryAsync(store.id, extMsgId, dedupFingerprint)) {
+        if (isDuplicateWebhookDelivery(store.id, extMsgId, dedupFingerprint)) {
           return res.status(200).json({ received: true, ignored: "duplicate_webhook" });
         }
         const editWrapper = rawMsg.editedMessage || rawMsg.EditedMessage || null;
@@ -51427,7 +46809,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
             }
           }
           if (buffer && buffer.length > 0) {
-            const mediaSha256 = crypto17.createHash("sha256").update(buffer).digest("hex");
+            const mediaSha256 = crypto13.createHash("sha256").update(buffer).digest("hex");
             const contentKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaSha256}:${cleanText}`;
             if (checkAndMarkTimedKey(
               seenIncomingMediaHashes,
@@ -51867,7 +47249,7 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
       return res.status(500).json({ success: false, error: err?.message || "Error al desconectar instancia WhatsApp" });
     }
   });
-  async function notifyOrderStatusChangeToWhatsapp2(orderId, newStatus) {
+  async function notifyOrderStatusChangeToWhatsapp(orderId, newStatus) {
     try {
       if (!process.env.DATABASE_URL) return;
       const isRejectionStatus = newStatus === "Rechazado";
@@ -51999,12 +47381,9 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
     }, 5e3);
     bootCleanupTimer.unref?.();
     const runCheck = async () => {
-      if (!process.env.DATABASE_URL) return;
-      const lock = await acquireDistributedLock("chatbot:health-check", 55e3);
-      if (!lock.acquired) return;
+      await runChatbotRetentionCleanup(true);
+      if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
       try {
-        await runChatbotRetentionCleanup(true);
-        if (!getEvolutionConfig().isConfigured) return;
         const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma2);
         for (const row of connectedConfigs) {
           if (!row.evolutionInstanceName) continue;
@@ -52052,8 +47431,6 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
         }
       } catch (err) {
         console.warn("[Chatbot HealthCheck]", err?.message || err);
-      } finally {
-        await lock.release();
       }
     };
     const timer = setInterval(() => {
@@ -52065,11 +47442,6 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
     const runAutoResumeSweep = async () => {
       if (autoResumeSweepRunning) return;
       autoResumeSweepRunning = true;
-      const lock = await acquireDistributedLock("chatbot:auto-resume", 5e4);
-      if (!lock.acquired) {
-        autoResumeSweepRunning = false;
-        return;
-      }
       try {
         const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma2, /* @__PURE__ */ new Date());
         for (const storeId of dueStoreIds) {
@@ -52092,7 +47464,6 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
       } catch (err) {
         console.warn("[Chatbot AutoResume]", err?.message || err);
       } finally {
-        await lock.release();
         autoResumeSweepRunning = false;
       }
     };
@@ -52102,7 +47473,7 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
     autoResumeTimer.unref?.();
   }
   return {
-    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2,
+    notifyOrderStatusChangeToWhatsapp,
     startChatbotHealthMonitor
   };
 }
@@ -52110,20 +47481,20 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
 // server/chatbot/chatbotRouter.ts
 function createChatbotModule(deps) {
   getAiProvider();
-  const router = express9.Router();
-  const adminRouter = express9.Router();
+  const router = express8.Router();
+  const adminRouter = express8.Router();
   const runtime = createChatbotRuntime(deps);
   const { processIncomingCustomerMessage } = createChatbotAiOrchestrator(runtime);
   registerChatbotChannelRoutes(router, runtime);
   registerChatbotInboxRoutes(router, runtime);
   registerChatbotAgentConfigRoutes(router, runtime);
   const handleWebhook = createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage);
-  const { notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2, startChatbotHealthMonitor } = registerChatbotAdminAndMonitor(adminRouter, runtime);
+  const { notifyOrderStatusChangeToWhatsapp, startChatbotHealthMonitor } = registerChatbotAdminAndMonitor(adminRouter, runtime);
   return {
     router,
     adminRouter,
     handleWebhook,
-    notifyOrderStatusChangeToWhatsapp: notifyOrderStatusChangeToWhatsapp2,
+    notifyOrderStatusChangeToWhatsapp,
     startChatbotHealthMonitor,
     cleanupStoreState: runtime.cleanupStoreState,
     invalidateStoreCache: runtime.invalidateStoreCache
@@ -54332,13 +49703,13 @@ var crmUpdateContactToolArgsSchema = z12.object({
 var crmListSegmentsAndTagsToolArgsSchema = z12.object({});
 
 // server/modules/crm/crmRouter.ts
-import express13 from "express";
+import express12 from "express";
 
 // server/modules/crm/contactsRoutes.ts
-import express10 from "express";
+import express9 from "express";
 function createCrmContactsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth, publishStoreEvent: publishStoreEvent2 } = shared;
-  const router = express10.Router();
+  const router = express9.Router();
   router.get("/", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res);
@@ -54505,10 +49876,10 @@ function createCrmContactsRoutes(shared) {
 }
 
 // server/modules/crm/customFieldsRoutes.ts
-import express11 from "express";
+import express10 from "express";
 function createCrmCustomFieldsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth } = shared;
-  const router = express11.Router();
+  const router = express10.Router();
   router.post("/columns", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
@@ -54559,10 +49930,10 @@ function createCrmCustomFieldsRoutes(shared) {
 }
 
 // server/modules/crm/segmentsRoutes.ts
-import express12 from "express";
+import express11 from "express";
 function createCrmSegmentsRoutes(shared) {
   const { prisma: prisma2, resolveStoreAndAuth } = shared;
-  const router = express12.Router();
+  const router = express11.Router();
   router.post("/segments", async (req, res) => {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
@@ -54608,7 +49979,7 @@ function createCrmRouter(deps) {
     publishStoreEvent: publishStoreEvent2
   } = deps;
   const requireCrmManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
-  const router = express13.Router();
+  const router = express12.Router();
   async function resolveStoreAndAuth(req, res, options = {}) {
     const rawSlug = String(req.query.storeSlug || req.body?.storeSlug || "").trim();
     if (!rawSlug) {
@@ -54910,9 +50281,9 @@ var cajaSalesSummaryToolArgsSchema = z13.object({
 });
 
 // server/modules/caja/cajaRouter.ts
-import express14 from "express";
+import express13 from "express";
 function createCajaRouter(deps) {
-  const router = express14.Router();
+  const router = express13.Router();
   const {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
@@ -55447,7 +50818,7 @@ var reportsTopSellingToolArgsSchema = z14.object({
 });
 
 // server/modules/reports/reportsRouter.ts
-import express15 from "express";
+import express14 from "express";
 function createReportsRouter(deps) {
   const {
     prisma: prisma2,
@@ -55457,7 +50828,7 @@ function createReportsRouter(deps) {
     enforceIpRateLimit: enforceIpRateLimit2,
     publicVisitRateLimiter: publicVisitRateLimiter2
   } = deps;
-  const router = express15.Router();
+  const router = express14.Router();
   router.post("/api/visits", async (req, res) => {
     if (!enforceIpRateLimit2(
       publicVisitRateLimiter2,
@@ -55814,7 +51185,7 @@ var updateAdminStoreModulesRequestSchema = z15.object({
 });
 
 // server/modules/admin_saas/adminSaasRouter.ts
-import express16 from "express";
+import express15 from "express";
 
 // server/modules/admin_saas/storesRoutes.ts
 function registerAdminStoresRoutes(router, ctx) {
@@ -56853,7 +52224,7 @@ function buildAuditContext(req, adminUser) {
   };
 }
 function createAdminSaasRouter(deps) {
-  const router = express16.Router();
+  const router = express15.Router();
   const ctx = {
     ...deps,
     buildAuditContext
@@ -56957,7 +52328,7 @@ var adminSaasModule = {
 // server/modules/media_r2/mediaR2Service.ts
 import path3 from "path";
 import fs2 from "fs";
-import crypto18 from "node:crypto";
+import crypto14 from "node:crypto";
 import {
   DeleteObjectCommand as DeleteObjectCommand2,
   DeleteObjectsCommand as DeleteObjectsCommand2,
@@ -57501,7 +52872,7 @@ async function deleteUnreferencedMediaUrls(prisma2, candidateUrls) {
 }
 async function uploadToStorage(prisma2, buffer, originalName, mimeType, folder, oldUrl, options) {
   const validated = validateUploadAsset(buffer, folder, mimeType, originalName);
-  const fileName = `${crypto18.randomUUID()}${validated.ext}`;
+  const fileName = `${crypto14.randomUUID()}${validated.ext}`;
   const key = validated.isPublic ? `${validated.folder}/${fileName}` : `private/${validated.folder}/${fileName}`;
   const { s3, config } = getS3Client();
   if (validated.isPublic) {
@@ -57955,7 +53326,7 @@ var privateMediaQuerySchema = z16.object({
 var mediaR2StatusToolArgsSchema = z16.object({});
 
 // server/modules/media_r2/mediaR2Router.ts
-import express17 from "express";
+import express16 from "express";
 import multer2 from "multer";
 var upload = multer2({
   storage: multer2.memoryStorage(),
@@ -57987,12 +53358,12 @@ var privateMediaUserRateLimiter = new SlidingWindowRateLimiter({
   maxHits: 120
 });
 function createMediaR2Router(deps) {
-  const router = express17.Router();
+  const router = express16.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3 } = deps;
-  router.use("/uploads/products", express17.static(localPublicProductsDir));
-  router.use("/uploads/design", express17.static(localPublicDesignDir));
-  router.use("/uploads/catalog", express17.static(localPublicCatalogDir));
-  router.use("/uploads/faq-media", express17.static(localPublicFaqMediaDir));
+  router.use("/uploads/products", express16.static(localPublicProductsDir));
+  router.use("/uploads/design", express16.static(localPublicDesignDir));
+  router.use("/uploads/catalog", express16.static(localPublicCatalogDir));
+  router.use("/uploads/faq-media", express16.static(localPublicFaqMediaDir));
   router.use("/uploads", (_req, res) => {
     return res.status(403).json({ success: false, error: "Acceso denegado" });
   });
@@ -58193,3428 +53564,6 @@ var mediaR2Module = {
   subscribesTo: {}
 };
 
-// server/modules/storefront_api/storefrontApiRouter.ts
-import express18 from "express";
-
-// server/modules/storefront_api/storefrontApiSchemas.ts
-import { z as z17 } from "zod";
-var storefrontOtpSendSchema = z17.object({
-  channel: z17.enum(["whatsapp", "email"]),
-  destination: z17.string().trim().min(4, "Ingresa un n\xFAmero o correo v\xE1lido.").max(160),
-  turnstileToken: z17.string().trim().max(2048).optional()
-});
-var storefrontOtpVerifySchema = z17.object({
-  channel: z17.enum(["whatsapp", "email"]),
-  destination: z17.string().trim().min(4).max(160),
-  code: z17.string().trim().regex(/^\d{6}$/, "El c\xF3digo debe tener exactamente 6 d\xEDgitos."),
-  fullName: z17.string().trim().max(120).optional()
-});
-var storefrontGoogleLoginSchema = z17.object({
-  idToken: z17.string().trim().min(20, "ID token de Google inv\xE1lido.").max(4096)
-});
-var storefrontRefreshSchema = z17.object({
-  refreshToken: z17.string().trim().min(20, "Refresh token requerido.").max(512)
-});
-var storefrontLogoutSchema = z17.object({
-  refreshToken: z17.string().trim().min(20).max(512).optional()
-});
-var storefrontPatchMeSchema = z17.object({
-  fullName: z17.string().trim().max(120).optional(),
-  email: z17.string().trim().email("Correo electr\xF3nico inv\xE1lido.").max(160).optional(),
-  phone: z17.union([z17.string().trim().max(30), z17.literal("")]).optional(),
-  docType: z17.string().trim().max(20).optional(),
-  docNumber: z17.string().trim().max(30).optional(),
-  marketingEmailOptIn: z17.boolean().optional()
-});
-var storefrontAddressCreateSchema = z17.object({
-  label: z17.string().trim().min(1).max(50).default("Casa"),
-  recipientName: z17.string().trim().max(120).default(""),
-  phone: z17.string().trim().max(30).default(""),
-  country: z17.string().trim().max(60).default("Per\xFA"),
-  department: z17.string().trim().max(80).default(""),
-  province: z17.string().trim().max(80).default(""),
-  district: z17.string().trim().max(80).default(""),
-  addressLine: z17.string().trim().min(3, "Ingresa la direcci\xF3n exacta.").max(240),
-  reference: z17.string().trim().max(240).default(""),
-  postalCode: z17.string().trim().max(20).default(""),
-  isDefault: z17.boolean().default(false)
-});
-var storefrontAddressPatchSchema = storefrontAddressCreateSchema.partial();
-var storefrontOrderItemSchema = z17.object({
-  productId: z17.string().trim().min(1, "Cada item requiere productId."),
-  quantity: z17.number().int().min(1).max(1e3),
-  variantOptionIds: z17.array(z17.string().trim().min(1)).max(30).optional()
-});
-var storefrontCreateOrderSchema = z17.object({
-  items: z17.array(storefrontOrderItemSchema).min(1, "El pedido debe contener al menos 1 producto.").max(100),
-  customerName: z17.string().trim().min(1, "Ingresa el nombre del comprador.").max(120).optional(),
-  customerPhone: z17.string().trim().max(30).optional(),
-  customerEmail: z17.string().trim().email("Correo inv\xE1lido.").max(160).optional(),
-  customerDocType: z17.string().trim().max(20).optional(),
-  customerDocNumber: z17.string().trim().max(30).optional(),
-  paymentMethod: z17.string().trim().max(80).optional(),
-  deliveryMethod: z17.string().trim().max(80).optional(),
-  shippingCarrier: z17.string().trim().max(80).optional(),
-  shippingAddress: z17.string().trim().max(240).optional(),
-  shippingDistrict: z17.string().trim().max(80).optional(),
-  shippingCity: z17.string().trim().max(80).optional(),
-  shippingRegion: z17.string().trim().max(80).optional(),
-  deliveryInstructions: z17.string().trim().max(300).optional(),
-  billingType: z17.string().trim().max(40).optional(),
-  billingCountry: z17.string().trim().max(60).optional(),
-  billingName: z17.string().trim().max(120).optional(),
-  billingDocType: z17.string().trim().max(20).optional(),
-  billingDocNumber: z17.string().trim().max(30).optional(),
-  couponCode: z17.string().trim().max(60).optional(),
-  promotionId: z17.string().trim().max(80).optional(),
-  notes: z17.string().trim().max(500).optional(),
-  marketingEmailOptIn: z17.boolean().optional(),
-  additionalFieldValues: z17.record(z17.string(), z17.any()).optional()
-});
-var storefrontCheckoutQuoteSchema = z17.object({
-  items: z17.array(storefrontOrderItemSchema).min(1, "Agrega al menos 1 producto al carrito.").max(100),
-  couponCode: z17.string().trim().max(60).optional(),
-  promotionId: z17.string().trim().max(80).optional(),
-  deliveryMethod: z17.string().trim().max(80).optional(),
-  shippingCarrier: z17.string().trim().max(80).optional(),
-  customerPhone: z17.string().trim().max(30).optional()
-});
-var oauthPkceBaseSchema = z17.object({
-  client_id: z17.string().trim().min(10).max(160),
-  redirect_uri: z17.string().trim().url("redirect_uri debe ser una URL v\xE1lida."),
-  code_challenge: z17.string().trim().min(43, "code_challenge PKCE inv\xE1lido.").max(128).regex(/^[A-Za-z0-9_-]+$/, "code_challenge debe estar en formato base64url."),
-  code_challenge_method: z17.literal("S256").default("S256"),
-  state: z17.string().trim().max(256).optional(),
-  scope: z17.string().trim().max(160).default("profile addresses orders")
-});
-var oauthOtpSendSchema = oauthPkceBaseSchema.extend({
-  channel: z17.enum(["whatsapp", "email"]),
-  destination: z17.string().trim().min(4).max(160)
-});
-var oauthOtpVerifySchema = oauthPkceBaseSchema.extend({
-  channel: z17.enum(["whatsapp", "email"]),
-  destination: z17.string().trim().min(4).max(160),
-  code: z17.string().trim().regex(/^\d{6}$/, "El c\xF3digo debe tener exactamente 6 d\xEDgitos."),
-  fullName: z17.string().trim().max(120).optional()
-});
-var oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
-  idToken: z17.string().trim().min(20).max(4096).optional(),
-  supabaseAccessToken: z17.string().trim().min(20).max(8192).optional()
-}).refine((val) => Boolean(val.idToken || val.supabaseAccessToken), {
-  message: "Token de Google requerido."
-});
-var oauthGoogleStartSchema = oauthPkceBaseSchema.extend({
-  origin: z17.string().trim().max(300).optional(),
-  isPopup: z17.boolean().optional()
-});
-var storefrontPasswordRegisterSchema = z17.object({
-  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
-  password: z17.string().min(8, "La contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga."),
-  fullName: z17.string().trim().max(120).optional()
-});
-var storefrontPasswordLoginSchema = z17.object({
-  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
-  password: z17.string().min(1, "Ingresa tu contrase\xF1a.").max(128)
-});
-var storefrontSetPasswordSchema = z17.object({
-  currentPassword: z17.string().min(1).max(128).optional(),
-  newPassword: z17.string().min(8, "La nueva contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga.")
-});
-var oauthPasswordRegisterSchema = oauthPkceBaseSchema.extend({
-  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
-  password: z17.string().min(8, "La contrase\xF1a debe tener al menos 8 caracteres.").max(128, "La contrase\xF1a es demasiado larga."),
-  fullName: z17.string().trim().max(120).optional()
-});
-var oauthPasswordLoginSchema = oauthPkceBaseSchema.extend({
-  identifier: z17.string().trim().min(4, "Ingresa tu correo o tel\xE9fono.").max(160),
-  password: z17.string().min(1, "Ingresa tu contrase\xF1a.").max(128)
-});
-var oauthTokenExchangeSchema = z17.object({
-  grant_type: z17.literal("authorization_code"),
-  code: z17.string().trim().min(16).max(256),
-  code_verifier: z17.string().trim().min(43, "code_verifier PKCE inv\xE1lido.").max(128).regex(/^[A-Za-z0-9._~-]+$/, "code_verifier contiene caracteres inv\xE1lidos."),
-  client_id: z17.string().trim().min(10).max(160),
-  redirect_uri: z17.string().trim().url("redirect_uri debe ser una URL v\xE1lida.")
-});
-
-// server/modules/storefront_api/storefrontSkillTemplate.ts
-function buildStorefrontSdkSource(defaultBaseUrl = "https://api.lidini.com", defaultAccountsUrl = "https://lidini.com") {
-  return `// lib/lidiniClient.ts \u2014 SDK para Storefronts Headless en Lidini
-export interface LidiniClientOptions {
-  baseUrl?: string;
-  accountsUrl?: string;
-  publishableKey: string;
-  getTokens?: () => { accessToken?: string | null; refreshToken?: string | null } | null;
-  setTokens?: (tokens: { accessToken: string; refreshToken: string } | null) => void;
-}
-
-export interface LidiniCustomerAddress {
-  id: string;
-  label: string;
-  recipientName: string;
-  phone: string;
-  country: string;
-  department: string;
-  province: string;
-  district: string;
-  addressLine: string;
-  reference: string;
-  postalCode: string;
-  isDefault: boolean;
-}
-
-export interface LidiniCreateOrderPayload {
-  items: Array<{
-    productId: string;
-    quantity: number;
-    variantOptionIds?: string[];
-  }>;
-  customerName?: string;
-  customerPhone?: string;
-  customerEmail?: string;
-  customerDocType?: string;
-  customerDocNumber?: string;
-  paymentMethod?: string;
-  deliveryMethod?: string;
-  shippingCarrier?: string;
-  shippingAddress?: string;
-  shippingDistrict?: string;
-  shippingCity?: string;
-  shippingRegion?: string;
-  deliveryInstructions?: string;
-  billingType?: string;
-  billingCountry?: string;
-  billingName?: string;
-  billingDocType?: string;
-  billingDocNumber?: string;
-  couponCode?: string;
-  promotionId?: string;
-  notes?: string;
-  additionalFieldValues?: Record<string, unknown>;
-}
-
-export function createLidiniClient(opts: LidiniClientOptions) {
-  const baseUrl = (opts.baseUrl || '${defaultBaseUrl}').replace(/\\/+$/, '');
-  const accountsUrl = (opts.accountsUrl || '${defaultAccountsUrl}').replace(/\\/+$/, '');
-  const publishableKey = opts.publishableKey;
-  let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
-
-  const readTokens = () => (opts.getTokens ? opts.getTokens() : memoryTokens) || {};
-  const writeTokens = (tokens: { accessToken: string; refreshToken: string } | null) => {
-    memoryTokens = tokens || {};
-    if (opts.setTokens) opts.setTokens(tokens);
-  };
-
-  async function request<T = any>(
-    path: string,
-    init: RequestInit & { auth?: boolean; retryOn401?: boolean } = {}
-  ): Promise<T> {
-    const { auth = false, retryOn401 = true, ...fetchInit } = init;
-    const headers = new Headers(fetchInit.headers || {});
-    headers.set('x-lidini-key', publishableKey);
-    if (fetchInit.body && !headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/json');
-    }
-    if (auth) {
-      const { accessToken } = readTokens();
-      if (accessToken) {
-        headers.set('Authorization', \`Bearer \${accessToken}\`);
-      }
-    }
-
-    const res = await fetch(\`\${baseUrl}/api/storefront/v1\${path}\`, {
-      ...fetchInit,
-      headers,
-    });
-
-    if (res.status === 401 && auth && retryOn401) {
-      const { refreshToken } = readTokens();
-      if (refreshToken) {
-        const refreshed = await fetch(\`\${baseUrl}/api/storefront/v1/auth/refresh\`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-lidini-key': publishableKey,
-          },
-          body: JSON.stringify({ refreshToken }),
-        });
-        if (refreshed.ok) {
-          const data = await refreshed.json();
-          if (data?.accessToken && data?.refreshToken) {
-            writeTokens({
-              accessToken: data.accessToken,
-              refreshToken: data.refreshToken,
-            });
-            return request<T>(path, { ...init, retryOn401: false });
-          }
-        }
-        writeTokens(null);
-      }
-    }
-
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(json?.error || \`HTTP \${res.status}\`);
-    }
-    return json as T;
-  }
-
-  return {
-    catalog: {
-      getStore: () => request('/store'),
-      listProducts: (params?: { category?: string; search?: string; featured?: boolean }) => {
-        const qs = new URLSearchParams();
-        if (params?.category) qs.set('category', params.category);
-        if (params?.search) qs.set('search', params.search);
-        if (params?.featured) qs.set('featured', 'true');
-        const q = qs.toString();
-        return request(\`/products\${q ? \`?\${q}\` : ''}\`);
-      },
-      getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
-    },
-    auth: {
-      registerWithPassword: async (params: {
-        identifier: string;
-        password: string;
-        fullName?: string;
-      }) => {
-        const data = await request('/auth/password/register', {
-          method: 'POST',
-          body: JSON.stringify(params),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
-      loginWithPassword: async (identifier: string, password: string) => {
-        const data = await request('/auth/password/login', {
-          method: 'POST',
-          body: JSON.stringify({ identifier, password }),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
-      setPassword: (newPassword: string, currentPassword?: string) =>
-        request('/auth/password/set', {
-          method: 'POST',
-          auth: true,
-          body: JSON.stringify({ newPassword, currentPassword }),
-        }),
-      loginWithGoogleIdToken: async (idToken: string) => {
-        const data = await request('/auth/google', {
-          method: 'POST',
-          body: JSON.stringify({ idToken }),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
-      exchangeOAuthCode: async (params: {
-        code: string;
-        codeVerifier: string;
-        redirectUri: string;
-      }) => {
-        const data = await request('/oauth/token', {
-          method: 'POST',
-          body: JSON.stringify({
-            grant_type: 'authorization_code',
-            code: params.code,
-            code_verifier: params.codeVerifier,
-            client_id: publishableKey,
-            redirect_uri: params.redirectUri,
-          }),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
-      buildContinueWithLidiniUrl: async (redirectUri: string, state?: string) => {
-        const bytes = new Uint8Array(32);
-        crypto.getRandomValues(bytes);
-        const toBase64Url = (buf: Uint8Array) =>
-          btoa(String.fromCharCode(...buf)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
-        const codeVerifier = toBase64Url(bytes);
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codeVerifier));
-        const codeChallenge = toBase64Url(new Uint8Array(digest));
-        const qs = new URLSearchParams({
-          client_id: publishableKey,
-          redirect_uri: redirectUri,
-          response_type: 'code',
-          code_challenge: codeChallenge,
-          code_challenge_method: 'S256',
-          ...(state ? { state } : {}),
-        });
-        return {
-          authorizeUrl: \`\${accountsUrl}/oauth/authorize?\${qs.toString()}\`,
-          codeVerifier,
-        };
-      },
-      logout: async () => {
-        const { refreshToken } = readTokens();
-        try {
-          await request('/auth/logout', {
-            method: 'POST',
-            body: JSON.stringify({ refreshToken }),
-          });
-        } finally {
-          writeTokens(null);
-        }
-      },
-    },
-    account: {
-      getProfile: () => request('/me', { auth: true }),
-      updateProfile: (patch: {
-        fullName?: string;
-        email?: string;
-        phone?: string;
-        docType?: string;
-        docNumber?: string;
-      }) =>
-        request('/me', {
-          method: 'PATCH',
-          auth: true,
-          body: JSON.stringify(patch),
-        }),
-      listAddresses: () => request<{ addresses: LidiniCustomerAddress[] }>('/me/addresses', { auth: true }),
-      createAddress: (payload: Omit<LidiniCustomerAddress, 'id'>) =>
-        request('/me/addresses', {
-          method: 'POST',
-          auth: true,
-          body: JSON.stringify(payload),
-        }),
-      updateAddress: (id: string, payload: Partial<LidiniCustomerAddress>) =>
-        request(\`/me/addresses/\${encodeURIComponent(id)}\`, {
-          method: 'PATCH',
-          auth: true,
-          body: JSON.stringify(payload),
-        }),
-      deleteAddress: (id: string) =>
-        request(\`/me/addresses/\${encodeURIComponent(id)}\`, {
-          method: 'DELETE',
-          auth: true,
-        }),
-      listMyOrders: (params?: { limit?: number; offset?: number }) => {
-        const qs = new URLSearchParams();
-        if (params?.limit) qs.set('limit', String(params.limit));
-        if (params?.offset) qs.set('offset', String(params.offset));
-        const q = qs.toString();
-        return request(\`/my-orders\${q ? \`?\${q}\` : ''}\`, { auth: true });
-      },
-      getMyOrder: (orderId: string) =>
-        request(\`/my-orders/\${encodeURIComponent(orderId)}\`, { auth: true }),
-    },
-    orders: {
-      createOrder: (payload: LidiniCreateOrderPayload) =>
-        request('/orders', {
-          method: 'POST',
-          auth: Boolean(readTokens().accessToken),
-          body: JSON.stringify(payload),
-        }),
-    },
-  };
-}
-`;
-}
-function buildStorefrontSkillMarkdown(ctx) {
-  const baseUrl = (ctx.baseUrl || "https://api.lidini.com").replace(/\/+$/, "");
-  const accountsUrl = (ctx.accountsUrl || "https://lidini.com").replace(/\/+$/, "");
-  const storeSlug = ctx.storeSlug || "mi-tienda";
-  const storeName = ctx.storeName || storeSlug;
-  const currency = ctx.currency || "PEN";
-  const pk = ctx.publishableKey || "pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA";
-  const includeSdk = ctx.includeSdk !== false;
-  const sdkSection = includeSdk ? `
-## 4. Mini-SDK (\`lib/lidiniClient.ts\`)
-
-\`\`\`ts
-${buildStorefrontSdkSource(baseUrl, accountsUrl)}\`\`\`
-` : "";
-  return `---
-name: lidini-headless-storefront
-description: Contrato API y SDK para storefronts headless conectados a Lidini (${storeName}).
----
-
-# Storefront Headless \u2014 ${storeName}
-
-Tienda: \`${storeSlug}\` \xB7 Moneda: \`${currency}\` \xB7 API URL: \`${baseUrl}\` \xB7 Identity URL: \`${accountsUrl}\`
-
-## 1. Reglas de Seguridad
-
-1. En el frontend usa solo la llave p\xFAblica \`pk_live_...\` en el header \`x-lidini-key\` (nunca \`sk_live_...\`).
-2. Gestiona tus claves API y or\xEDgenes CORS permitidos en **Configuraci\xF3n \u2192 Claves API** (disponible en **Plan Premium**).
-3. En \`POST /api/storefront/v1/orders\`, env\xEDa \xFAnicamente \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y datos de entrega/facturaci\xF3n; el servidor calcula precios, descuentos, env\xEDo y totales.
-4. Renueva sesiones expiradas (\`401\`) con \`POST /api/storefront/v1/auth/refresh\`.
-
-## 2. Variables de Entorno
-
-\`\`\`env
-VITE_LIDINI_API_URL=${baseUrl}
-VITE_LIDINI_ACCOUNTS_URL=${accountsUrl}
-VITE_LIDINI_PUBLISHABLE_KEY=${pk}
-
-NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
-NEXT_PUBLIC_LIDINI_ACCOUNTS_URL=${accountsUrl}
-NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
-\`\`\`
-
-## 3. Endpoints (\`${baseUrl}/api/storefront/v1/*\`)
-
-Header obligatorio: \`x-lidini-key: ${pk}\`
-
-### Cat\xE1logo
-- \`GET /api/storefront/v1/store\`
-- \`GET /api/storefront/v1/products?category=&search=&featured=\`
-- \`GET /api/storefront/v1/products/:id\`
-
-### Autenticaci\xF3n del Comprador
-- **OAuth PKCE (recomendado):** flujo alojado \xABContinuar con Lidini\xBB (Google y correo o WhatsApp con contrase\xF1a) en \`${accountsUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando el \`code\` en \`POST ${baseUrl}/api/storefront/v1/oauth/token\` \u2192 \`{ grant_type: 'authorization_code', code, code_verifier, client_id, redirect_uri }\`.
-- \`POST /api/storefront/v1/auth/password/register\` \u2192 \`{ identifier, password, fullName? }\` *(correo o WhatsApp; contrase\xF1a m\xEDn. 8 caracteres)*
-- \`POST /api/storefront/v1/auth/password/login\` \u2192 \`{ identifier, password }\`
-- \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* \u2192 \`{ newPassword, currentPassword? }\`
-- \`POST /api/storefront/v1/auth/google\` \u2192 \`{ idToken }\` *(login directo con Google ID Token)*
-- \`POST /api/storefront/v1/auth/refresh\` \u2192 \`{ refreshToken }\`
-- \`POST /api/storefront/v1/auth/logout\` \u2192 \`{ refreshToken? }\`
-
-### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
-- \`GET | PATCH /api/storefront/v1/me\` \u2192 \`{ fullName?, email?, phone?, docType?, docNumber? }\`
-- \`GET | POST /api/storefront/v1/me/addresses\` \xB7 \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
-- \`GET /api/storefront/v1/my-orders?limit=&offset=\` \xB7 \`GET /api/storefront/v1/my-orders/:orderId\`
-- \`POST /api/storefront/v1/orders\` *(Bearer opcional para compras como invitado)*
-${sdkSection}`;
-}
-
-// server/modules/storefront_api/storefrontApiRouter.ts
-function resolveRequestBaseUrl(req) {
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
-  if (envUrl) return envUrl.replace(/\/+$/, "");
-  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
-  const host = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim() || "lidini.com";
-  return `${proto}://${host}`;
-}
-function isSelfPlatformOrigin(req, requestOrigin) {
-  const normalized = normalizeAllowedOriginUrl(requestOrigin);
-  if (!normalized) return false;
-  const proto = req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim() : req.protocol || "https";
-  const candidateHosts = [req.headers["x-forwarded-host"], req.get("host")].flatMap((h) => typeof h === "string" ? h.split(",") : []).map((h) => h.trim()).filter(Boolean);
-  for (const host of candidateHosts) {
-    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
-    if (selfOrigin && selfOrigin === normalized) return true;
-    const httpsOrigin = normalizeAllowedOriginUrl(`https://${host}`);
-    if (httpsOrigin && httpsOrigin === normalized) return true;
-  }
-  const urls = resolvePlatformUrlsForRequest(req);
-  const appOrigins = [
-    process.env.APP_URL,
-    process.env.PUBLIC_APP_URL,
-    urls.accountsUrl,
-    urls.appUrl,
-    urls.adminUrl,
-    urls.apiUrl
-  ].map((u) => normalizeAllowedOriginUrl(u)).filter((v) => Boolean(v));
-  return appOrigins.includes(normalized);
-}
-function applyOAuthCors(res, origin) {
-  res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-lidini-key, Accept");
-  res.setHeader("Access-Control-Max-Age", "600");
-}
-function createStorefrontApiRouter(deps) {
-  const { prisma: prisma2 } = deps;
-  const router = express18.Router();
-  router.get("/api/storefront/skill.md", async (req, res) => {
-    try {
-      const storeQuery = String(req.query.store || "").trim().toLowerCase();
-      const pkQuery = String(req.query.pk || "").trim();
-      let storeInfo = null;
-      let resolvedPk = pkQuery.startsWith("pk_live_") ? pkQuery : "";
-      if (storeQuery) {
-        storeInfo = await prisma2.store.findFirst({
-          where: {
-            deletedAt: null,
-            OR: [{ username: storeQuery }, { id: storeQuery }]
-          },
-          select: {
-            businessName: true,
-            username: true,
-            currency: true
-          }
-        });
-      }
-      const urls = resolvePlatformUrlsForRequest(req);
-      const md = buildStorefrontSkillMarkdown({
-        baseUrl: urls.apiUrl || resolveRequestBaseUrl(req),
-        accountsUrl: urls.accountsUrl,
-        storeSlug: storeInfo?.username || storeQuery || null,
-        storeName: storeInfo?.businessName || null,
-        currency: storeInfo?.currency || "PEN",
-        publishableKey: resolvedPk || null
-      });
-      res.setHeader("Cache-Control", "no-store");
-      return res.type("text/markdown; charset=utf-8").send(md);
-    } catch (err) {
-      console.error("Error generando SKILL.md:", err);
-      return res.status(500).json({ success: false, error: "Error generando SKILL.md" });
-    }
-  });
-  router.options("/api/storefront/v1/oauth/token", (req, res) => {
-    const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-    if (origin && normalizeAllowedOriginUrl(origin)) {
-      applyOAuthCors(res, origin);
-      return res.status(204).end();
-    }
-    return res.status(403).json({ success: false, error: "Origen inv\xE1lido para OAuth token." });
-  });
-  router.get("/api/storefront/v1/oauth/client-info", async (req, res) => {
-    try {
-      const parsed = oauthPkceBaseSchema.safeParse({
-        client_id: req.query.client_id,
-        redirect_uri: req.query.redirect_uri,
-        code_challenge: req.query.code_challenge,
-        code_challenge_method: req.query.code_challenge_method || "S256",
-        state: typeof req.query.state === "string" ? req.query.state : void 0,
-        scope: typeof req.query.scope === "string" ? req.query.scope : "profile addresses orders"
-      });
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth PKCE inv\xE1lidos."
-        });
-      }
-      const check = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!check.ok) {
-        return res.status(check.status).json({ success: false, error: check.error });
-      }
-      const googleMode = getCustomerGoogleOAuthMode(req);
-      return res.json({
-        success: true,
-        store: {
-          id: check.store.id,
-          username: check.store.username,
-          businessName: check.store.businessName,
-          logoUrl: check.store.logoUrl,
-          currency: check.store.currency
-        },
-        redirectOrigin: check.redirectOrigin,
-        scope: parsed.data.scope,
-        googleEnabled: Boolean(googleMode),
-        ...googleMode ? { googleMode } : {}
-      });
-    } catch (err) {
-      console.error("Error en OAuth client-info:", err);
-      return res.status(500).json({ success: false, error: "Error validando aplicaci\xF3n OAuth." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/otp-send", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
-      }
-      const parsed = oauthOtpSendSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const result = await sendStorefrontOtp(prisma2, {
-        store: clientCheck.store,
-        channel: parsed.data.channel,
-        rawDestination: parsed.data.destination,
-        req
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en OAuth otp-send:", err);
-      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/otp-verify", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
-      }
-      const parsed = oauthOtpVerifySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const verifyRes = await verifyStorefrontOtpAndLogin(prisma2, {
-        store: clientCheck.store,
-        channel: parsed.data.channel,
-        rawDestination: parsed.data.destination,
-        code: parsed.data.code,
-        fullName: parsed.data.fullName,
-        req
-      });
-      if (verifyRes.status !== 200 || !verifyRes.account) {
-        return res.status(verifyRes.status).json(verifyRes.body);
-      }
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
-        storeId: clientCheck.store.id,
-        customerAccountId: verifyRes.account.id,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        codeChallengeMethod: parsed.data.code_challenge_method,
-        scope: parsed.data.scope,
-        state: parsed.data.state
-      });
-      return res.json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo
-      });
-    } catch (err) {
-      console.error("Error en OAuth otp-verify:", err);
-      return res.status(500).json({ success: false, error: "Error autorizando la sesi\xF3n." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/google", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
-      }
-      const parsed = oauthGoogleAuthorizeSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const loginRes = parsed.data.idToken ? await loginCustomerWithGoogleIdToken(prisma2, {
-        store: clientCheck.store,
-        idToken: parsed.data.idToken,
-        req
-      }) : await loginCustomerWithSupabaseGoogleToken(prisma2, {
-        store: clientCheck.store,
-        supabaseAccessToken: String(parsed.data.supabaseAccessToken || ""),
-        req
-      });
-      if (loginRes.status !== 200 || !loginRes.account) {
-        return res.status(loginRes.status).json(loginRes.body);
-      }
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
-        storeId: clientCheck.store.id,
-        customerAccountId: loginRes.account.id,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        codeChallengeMethod: parsed.data.code_challenge_method,
-        scope: parsed.data.scope,
-        state: parsed.data.state
-      });
-      return res.json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo
-      });
-    } catch (err) {
-      console.error("Error en OAuth google authorize:", err);
-      return res.status(500).json({ success: false, error: "Error autorizando con Google." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/google/start", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
-      }
-      const parsed = oauthGoogleStartSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Par\xE1metros OAuth inv\xE1lidos."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const started = startCustomerDirectGoogleOAuth({
-        req,
-        clientOrigin: parsed.data.origin || origin || void 0,
-        isPopup: Boolean(parsed.data.isPopup),
-        customerOAuth: {
-          storeId: clientCheck.store.id,
-          clientId: parsed.data.client_id,
-          redirectUri: parsed.data.redirect_uri,
-          codeChallenge: parsed.data.code_challenge,
-          codeChallengeMethod: parsed.data.code_challenge_method,
-          scope: parsed.data.scope,
-          state: parsed.data.state
-        }
-      });
-      if (!started.ok) {
-        return res.status(started.status).json({ success: false, error: started.error });
-      }
-      return res.json({
-        success: true,
-        mode: started.mode,
-        ...started.mode === "direct_google" ? { authUrl: started.authUrl } : {}
-      });
-    } catch (err) {
-      console.error("Error en OAuth google/start:", err);
-      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n con Google." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/password/register", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
-      }
-      const parsed = oauthPasswordRegisterSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const regRes = await registerCustomerAccountWithPassword(prisma2, {
-        store: clientCheck.store,
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        fullName: parsed.data.fullName,
-        req
-      });
-      if (regRes.status !== 201 || !regRes.account) {
-        return res.status(regRes.status).json(regRes.body);
-      }
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
-        storeId: clientCheck.store.id,
-        customerAccountId: regRes.account.id,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        codeChallengeMethod: parsed.data.code_challenge_method,
-        scope: parsed.data.scope,
-        state: parsed.data.state
-      });
-      return res.status(201).json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo
-      });
-    } catch (err) {
-      console.error("Error en OAuth password/register:", err);
-      return res.status(500).json({ success: false, error: "No se pudo crear la cuenta." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/authorize/password/login", async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: "Origen no permitido para autorizaci\xF3n." });
-      }
-      const parsed = oauthPasswordLoginSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Credenciales inv\xE1lidas."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const authRes = await authenticateCustomerWithPassword(prisma2, {
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        req
-      });
-      if (authRes.status !== 200 || !authRes.account) {
-        return res.status(authRes.status).json(authRes.body);
-      }
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma2, {
-        storeId: clientCheck.store.id,
-        customerAccountId: authRes.account.id,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        codeChallengeMethod: parsed.data.code_challenge_method,
-        scope: parsed.data.scope,
-        state: parsed.data.state
-      });
-      return res.json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo
-      });
-    } catch (err) {
-      console.error("Error en OAuth password/login:", err);
-      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
-    }
-  });
-  router.post("/api/storefront/v1/oauth/token", async (req, res) => {
-    try {
-      const parsed = oauthTokenExchangeSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Payload de token OAuth inv\xE1lido."
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma2,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-      const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-      if (origin) {
-        const normalizedOrigin = normalizeAllowedOriginUrl(origin);
-        if (!normalizedOrigin || !isSelfPlatformOrigin(req, origin) && !clientCheck.allowedOrigins.includes(normalizedOrigin)) {
-          return res.status(403).json({
-            success: false,
-            error: "Origen no autorizado para intercambiar este c\xF3digo OAuth."
-          });
-        }
-        applyOAuthCors(res, origin);
-      }
-      const exchanged = await exchangeCustomerOAuthCode(prisma2, {
-        clientId: parsed.data.client_id,
-        redirectUri: parsed.data.redirect_uri,
-        code: parsed.data.code,
-        codeVerifier: parsed.data.code_verifier,
-        req
-      });
-      return res.status(exchanged.status).json(exchanged.body);
-    } catch (err) {
-      console.error("Error en OAuth token exchange:", err);
-      return res.status(500).json({ success: false, error: "Error intercambiando c\xF3digo OAuth." });
-    }
-  });
-  const v1 = express18.Router();
-  v1.use(createRequirePublishableKeyMiddleware(prisma2));
-  v1.get("/store", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const store = await getPublicStoreOverviewForStorefront(prisma2, req.storefrontStore);
-      if (!store) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      return res.json({ success: true, store });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/store:", err);
-      return res.status(500).json({ success: false, error: "Error obteniendo configuraci\xF3n de tienda." });
-    }
-  });
-  v1.get("/products", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const category = typeof req.query.category === "string" ? req.query.category : void 0;
-      const search = typeof req.query.search === "string" ? req.query.search : void 0;
-      const featuredOnly = req.query.featured === "true" || req.query.featured === "1";
-      const data = await getStorefrontCatalog(prisma2, req.storefrontStore.id, {
-        category,
-        search,
-        featuredOnly
-      });
-      return res.json({ success: true, ...data });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/products:", err);
-      return res.status(500).json({ success: false, error: "Error listando productos." });
-    }
-  });
-  v1.get("/products/:id", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const product = await getStorefrontProductDetail(
-        prisma2,
-        req.storefrontStore.id,
-        String(req.params.id || "")
-      );
-      if (!product) {
-        return res.status(404).json({ success: false, error: "Producto no encontrado." });
-      }
-      return res.json({ success: true, product });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/products/:id:", err);
-      return res.status(500).json({ success: false, error: "Error obteniendo producto." });
-    }
-  });
-  v1.post("/auth/otp/send", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontOtpSendSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Solicitud OTP inv\xE1lida."
-        });
-      }
-      const result = await sendStorefrontOtp(prisma2, {
-        store: req.storefrontStore,
-        channel: parsed.data.channel,
-        rawDestination: parsed.data.destination,
-        req
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/otp/send:", err);
-      return res.status(500).json({ success: false, error: "No se pudo enviar el c\xF3digo." });
-    }
-  });
-  v1.post("/auth/otp/verify", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontOtpVerifySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "C\xF3digo o destino inv\xE1lido."
-        });
-      }
-      const result = await verifyStorefrontOtpAndLogin(prisma2, {
-        store: req.storefrontStore,
-        channel: parsed.data.channel,
-        rawDestination: parsed.data.destination,
-        code: parsed.data.code,
-        fullName: parsed.data.fullName,
-        req
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/otp/verify:", err);
-      return res.status(500).json({ success: false, error: "No se pudo verificar el c\xF3digo." });
-    }
-  });
-  v1.post("/auth/password/register", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontPasswordRegisterSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
-        });
-      }
-      const regRes = await registerCustomerAccountWithPassword(prisma2, {
-        store: req.storefrontStore,
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        fullName: parsed.data.fullName,
-        req
-      });
-      if (regRes.status !== 201 || !regRes.account) {
-        return res.status(regRes.status).json(regRes.body);
-      }
-      const sessionPayload = await issueCustomerSessionTokens(prisma2, {
-        account: regRes.account,
-        storeId: req.storefrontStore.id,
-        fullNameHint: parsed.data.fullName,
-        req
-      });
-      return res.status(201).json({ success: true, ...sessionPayload });
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/password/register:", err);
-      return res.status(500).json({ success: false, error: "No se pudo crear la cuenta." });
-    }
-  });
-  v1.post("/auth/password/login", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontPasswordLoginSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Credenciales inv\xE1lidas."
-        });
-      }
-      const authRes = await authenticateCustomerWithPassword(prisma2, {
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        req
-      });
-      if (authRes.status !== 200 || !authRes.account) {
-        return res.status(authRes.status).json(authRes.body);
-      }
-      const sessionPayload = await issueCustomerSessionTokens(prisma2, {
-        account: authRes.account,
-        storeId: req.storefrontStore.id,
-        req
-      });
-      return res.json({ success: true, ...sessionPayload });
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/password/login:", err);
-      return res.status(500).json({ success: false, error: "No se pudo iniciar sesi\xF3n." });
-    }
-  });
-  v1.post("/auth/password/set", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const parsed = storefrontSetPasswordSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Contrase\xF1a inv\xE1lida."
-        });
-      }
-      const result = await setCustomerAccountPassword(prisma2, {
-        customerAccountId: req.storefrontCustomer.customerAccountId,
-        currentPassword: parsed.data.currentPassword,
-        newPassword: parsed.data.newPassword
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/password/set:", err);
-      return res.status(500).json({ success: false, error: "No se pudo actualizar la contrase\xF1a." });
-    }
-  });
-  v1.post("/auth/google", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontGoogleLoginSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Token de Google inv\xE1lido."
-        });
-      }
-      const result = await loginCustomerWithGoogleIdToken(prisma2, {
-        store: req.storefrontStore,
-        idToken: parsed.data.idToken,
-        req
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/google:", err);
-      return res.status(500).json({ success: false, error: "Error autenticando con Google." });
-    }
-  });
-  v1.post("/auth/refresh", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontRefreshSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Refresh token requerido."
-        });
-      }
-      const result = await refreshCustomerSession(prisma2, {
-        store: req.storefrontStore,
-        refreshToken: parsed.data.refreshToken,
-        req
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/refresh:", err);
-      return res.status(500).json({ success: false, error: "No se pudo renovar la sesi\xF3n." });
-    }
-  });
-  v1.post("/auth/logout", async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontLogoutSchema.safeParse(req.body || {});
-      const refreshToken = parsed.success ? parsed.data.refreshToken : void 0;
-      const result = await logoutCustomerSession(prisma2, req.storefrontStore.id, refreshToken);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/auth/logout:", err);
-      return res.status(500).json({ success: false, error: "Error cerrando sesi\xF3n." });
-    }
-  });
-  v1.get("/me", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const customer = await getCustomerMe(prisma2, req.storefrontCustomer);
-      if (!customer) {
-        return res.status(404).json({ success: false, error: "Perfil de comprador no encontrado." });
-      }
-      return res.json({ success: true, customer });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/me:", err);
-      return res.status(500).json({ success: false, error: "Error obteniendo perfil." });
-    }
-  });
-  v1.patch("/me", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const parsed = storefrontPatchMeSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de perfil inv\xE1lidos."
-        });
-      }
-      const customer = await patchCustomerMe(prisma2, req.storefrontCustomer, parsed.data);
-      return res.json({ success: true, customer });
-    } catch (err) {
-      console.error("Error en PATCH /storefront/v1/me:", err);
-      return res.status(500).json({ success: false, error: "Error actualizando perfil." });
-    }
-  });
-  v1.get("/me/addresses", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const addresses = await listCustomerAddressesInRepo(
-        prisma2,
-        req.storefrontCustomer.customerAccountId
-      );
-      return res.json({ success: true, addresses });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/me/addresses:", err);
-      return res.status(500).json({ success: false, error: "Error listando direcciones." });
-    }
-  });
-  v1.post("/me/addresses", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const parsed = storefrontAddressCreateSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Direcci\xF3n inv\xE1lida."
-        });
-      }
-      const address = await createCustomerAddressInRepo(
-        prisma2,
-        req.storefrontCustomer.customerAccountId,
-        parsed.data
-      );
-      return res.status(201).json({ success: true, address });
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/me/addresses:", err);
-      return res.status(500).json({ success: false, error: "Error guardando direcci\xF3n." });
-    }
-  });
-  v1.patch("/me/addresses/:id", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const parsed = storefrontAddressPatchSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
-        });
-      }
-      const updated = await updateCustomerAddressInRepo(
-        prisma2,
-        req.storefrontCustomer.customerAccountId,
-        String(req.params.id || ""),
-        parsed.data
-      );
-      if (!updated) {
-        return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
-      }
-      return res.json({ success: true, address: updated });
-    } catch (err) {
-      console.error("Error en PATCH /storefront/v1/me/addresses/:id:", err);
-      return res.status(500).json({ success: false, error: "Error actualizando direcci\xF3n." });
-    }
-  });
-  v1.delete("/me/addresses/:id", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const deleted = await deleteCustomerAddressInRepo(
-        prisma2,
-        req.storefrontCustomer.customerAccountId,
-        String(req.params.id || "")
-      );
-      if (!deleted) {
-        return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
-      }
-      return res.json({ success: true });
-    } catch (err) {
-      console.error("Error en DELETE /storefront/v1/me/addresses/:id:", err);
-      return res.status(500).json({ success: false, error: "Error eliminando direcci\xF3n." });
-    }
-  });
-  v1.get("/my-orders", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const rawLimit = Number(req.query.limit);
-      const rawOffset = Number(req.query.offset);
-      const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
-      const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
-      const orders = await listMyStoreOrders(prisma2, req.storefrontCustomer, limit, offset);
-      return res.json({ success: true, orders });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/my-orders:", err);
-      return res.status(500).json({ success: false, error: "Error consultando tus pedidos." });
-    }
-  });
-  v1.get("/my-orders/:orderId", requireCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: "No autenticado." });
-      }
-      const order = await getMyStoreOrderDetail(
-        prisma2,
-        req.storefrontCustomer,
-        String(req.params.orderId || "")
-      );
-      if (!order) {
-        return res.status(404).json({ success: false, error: "Pedido no encontrado." });
-      }
-      return res.json({ success: true, order });
-    } catch (err) {
-      console.error("Error en GET /storefront/v1/my-orders/:orderId:", err);
-      return res.status(500).json({ success: false, error: "Error obteniendo detalle de pedido." });
-    }
-  });
-  v1.post("/orders", optionalCustomerAuth, async (req, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      const parsed = storefrontCreateOrderSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de pedido inv\xE1lidos."
-        });
-      }
-      const result = await createServerAuthoritativeStorefrontOrder(prisma2, {
-        store: req.storefrontStore,
-        customerClaims: req.storefrontCustomer,
-        body: parsed.data,
-        req
-      });
-      if (!result.ok) {
-        return res.status(result.httpStatus).json({ success: false, error: result.error });
-      }
-      bumpStoreEtagVersion(`orders:${req.storefrontStore.id}`);
-      return res.status(201).json({
-        success: true,
-        order: result.order
-      });
-    } catch (err) {
-      console.error("Error en POST /storefront/v1/orders:", err);
-      return res.status(500).json({ success: false, error: "Error creando pedido." });
-    }
-  });
-  router.use("/api/storefront/v1", v1);
-  return router;
-}
-
-// server/modules/storefront_api/index.ts
-var storefrontApiModule = {
-  key: "storefront_api",
-  name: "Storefront Headless API v1 y Customer Auth",
-  description: "Expone cat\xE1logo p\xFAblico, checkout server-authoritative, autenticaci\xF3n con contrase\xF1a y Google, OAuth 2.0 + PKCE y perfil/pedidos del comprador aislados por tienda mediante llaves pk_live_.",
-  version: "1.0.0",
-  requiresPlan: null,
-  defaultEnabled: true,
-  permissions: ["store:read", "catalog:read", "orders:write", "crm:read"],
-  services: {
-    signCustomerJwt,
-    verifyCustomerJwt,
-    buildStorefrontSdkSource,
-    buildStorefrontSkillMarkdown
-  },
-  tools: [],
-  emits: [],
-  subscribesTo: {}
-};
-
-// server/modules/mcp/mcpRouter.ts
-import express19 from "express";
-
-// server/modules/mcp/mcpSchemas.ts
-import { z as z18 } from "zod";
-var mcpJsonRpcRequestSchema = z18.object({
-  jsonrpc: z18.literal("2.0").default("2.0"),
-  id: z18.union([z18.string(), z18.number(), z18.null()]).optional(),
-  method: z18.string().trim().min(1),
-  params: z18.record(z18.string(), z18.any()).optional()
-});
-var mcpGetStoreOverviewInputSchema = z18.object({});
-var mcpListProductsInputSchema = z18.object({
-  search: z18.string().trim().max(120).optional(),
-  category: z18.string().trim().max(120).optional(),
-  includeUnavailable: z18.boolean().optional(),
-  limit: z18.number().int().min(1).max(200).optional()
-});
-var mcpGetOrCreatePublishableKeyInputSchema = z18.object({
-  name: z18.string().trim().min(1).max(80).optional(),
-  allowedOrigins: z18.array(z18.string().trim().min(1).max(240)).max(30).optional()
-});
-var mcpGetApiContractsInputSchema = z18.object({});
-var emptyStrToUndefined = (val) => {
-  if (typeof val !== "string") return val == null ? void 0 : val;
-  const trimmed = val.trim();
-  return trimmed.length > 0 ? trimmed : void 0;
-};
-var mcpOAuthRegisterSchema = z18.object({
-  client_name: z18.preprocess(emptyStrToUndefined, z18.string().trim().min(1).max(120).optional()),
-  client_uri: z18.preprocess(emptyStrToUndefined, z18.string().trim().max(500).optional()),
-  redirect_uris: z18.array(z18.string().trim().min(1).max(1e3)).min(1).max(10),
-  grant_types: z18.array(z18.string().trim().min(1).max(60)).max(10).optional(),
-  response_types: z18.array(z18.string().trim().min(1).max(40)).max(10).optional(),
-  token_endpoint_auth_method: z18.preprocess(
-    emptyStrToUndefined,
-    z18.enum(["none", "client_secret_post", "client_secret_basic"]).optional().default("none")
-  ),
-  scope: z18.preprocess(emptyStrToUndefined, z18.string().trim().max(500).optional())
-});
-var mcpOAuthTokenSchema = z18.object({
-  grant_type: z18.enum(["authorization_code", "refresh_token"]),
-  code: z18.string().trim().max(4e3).optional(),
-  code_verifier: z18.string().trim().max(256).optional(),
-  redirect_uri: z18.string().trim().max(1e3).optional(),
-  client_id: z18.string().trim().max(4e3).optional(),
-  client_secret: z18.string().trim().max(512).optional(),
-  refresh_token: z18.string().trim().max(4e3).optional(),
-  resource: z18.string().trim().max(1e3).optional()
-});
-var mcpOAuthRevokeSchema = z18.object({
-  token: z18.string().trim().min(1).max(4e3),
-  token_type_hint: z18.enum(["access_token", "refresh_token"]).optional(),
-  client_id: z18.string().trim().max(4e3).optional()
-});
-
-// server/modules/mcp/mcpService.ts
-import crypto21 from "node:crypto";
-
-// server/modules/mcp/mcpRepo.ts
-import crypto19 from "node:crypto";
-async function findSecretApiKeyInRepo(prisma2, keyHash) {
-  return measureDb(
-    "mcpRepo.findSecretApiKey",
-    () => prisma2.storeApiKey.findFirst({
-      where: {
-        keyType: "secret",
-        active: true,
-        keyHash
-      },
-      select: {
-        id: true,
-        storeId: true,
-        name: true,
-        prefix: true,
-        lastUsedAt: true,
-        store: {
-          select: {
-            id: true,
-            username: true,
-            userId: true,
-            businessName: true,
-            currency: true,
-            country: true,
-            isDisabled: true,
-            deletedAt: true,
-            suspensionReason: true,
-            moduleMayoristas: true
-          }
-        }
-      }
-    })
-  );
-}
-async function touchSecretApiKeyLastUsedInRepo(prisma2, keyId) {
-  await prisma2.storeApiKey.update({
-    where: { id: keyId },
-    data: { lastUsedAt: /* @__PURE__ */ new Date() }
-  }).catch(() => {
-  });
-}
-async function getStoreOverviewForMcpInRepo(prisma2, storeId) {
-  return measureDb(
-    "mcpRepo.getStoreOverview",
-    () => prisma2.store.findUnique({
-      where: { id: storeId },
-      select: {
-        id: true,
-        username: true,
-        businessName: true,
-        description: true,
-        category: true,
-        country: true,
-        currency: true,
-        hideDecimals: true,
-        whatsappNumber: true,
-        address: true,
-        primaryColor: true,
-        isDarkMode: true,
-        hasBusinessHours: true,
-        businessHoursTimezone: true,
-        minOrderGeneral: true,
-        minOrderPickup: true,
-        minOrderDelivery: true,
-        moduleMayoristas: true,
-        shippingZones: {
-          where: { isActive: true },
-          orderBy: { sortOrder: "asc" },
-          select: {
-            id: true,
-            name: true,
-            regions: true,
-            deliveryTypes: {
-              where: { isReady: true },
-              orderBy: { sortOrder: "asc" },
-              select: {
-                id: true,
-                template: true,
-                customName: true,
-                costMode: true,
-                fixedCost: true,
-                minCost: true,
-                maxCost: true,
-                freeShippingFrom: true,
-                carrierReference: true,
-                pickupPointName: true,
-                pickupAddress: true
-              }
-            }
-          }
-        },
-        paymentConfig: {
-          select: {
-            onlinePaymentEnabled: true,
-            mercadoPagoConnected: true,
-            paymentTiming: true,
-            qrAttachmentEnabled: true,
-            manualMethods: {
-              where: { isActive: true },
-              orderBy: { sortOrder: "asc" },
-              select: {
-                id: true,
-                name: true,
-                category: true,
-                instructions: true,
-                qrAttachmentEnabled: true
-              }
-            }
-          }
-        },
-        domains: {
-          orderBy: { creadoEn: "asc" },
-          select: {
-            id: true,
-            tipo: true,
-            hostname: true,
-            estado: true,
-            sslEstado: true,
-            canonicalRedirect: true
-          }
-        }
-      }
-    })
-  );
-}
-async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
-  return measureDb("mcpRepo.listProductsAndCategories", async () => {
-    const cleanSearch = (opts.search || "").trim();
-    const cleanCategory = (opts.category || "").trim();
-    const limit = Math.min(200, Math.max(1, opts.limit || 100));
-    const [categories, products] = await Promise.all([
-      prisma2.category.findMany({
-        where: { storeId },
-        orderBy: { sortOrder: "asc" },
-        select: {
-          id: true,
-          name: true,
-          sortOrder: true,
-          isVisible: true
-        }
-      }),
-      prisma2.product.findMany({
-        where: {
-          storeId,
-          isArchived: false,
-          productType: { not: "Oculto:" },
-          ...opts.includeUnavailable ? {} : { isAvailable: true },
-          ...cleanCategory ? { category: { name: { equals: cleanCategory, mode: "insensitive" } } } : {},
-          ...cleanSearch ? {
-            OR: [
-              { name: { contains: cleanSearch, mode: "insensitive" } },
-              { description: { contains: cleanSearch, mode: "insensitive" } },
-              { sku: { contains: cleanSearch, mode: "insensitive" } }
-            ]
-          } : {}
-        },
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        take: limit,
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          price: true,
-          previousPrice: true,
-          sku: true,
-          productType: true,
-          isAvailable: true,
-          isFeatured: true,
-          manageStock: true,
-          stockQuantity: true,
-          hasStock: true,
-          images: true,
-          wholesaleMinQuantity: true,
-          wholesaleSumVariants: true,
-          category: { select: { id: true, name: true } },
-          variants: {
-            orderBy: { sortOrder: "asc" },
-            select: {
-              id: true,
-              title: true,
-              isRequired: true,
-              selectionType: true,
-              minSelections: true,
-              maxSelections: true,
-              options: {
-                where: { visible: true },
-                orderBy: { sortOrder: "asc" },
-                select: {
-                  id: true,
-                  name: true,
-                  price: true,
-                  hasStock: true,
-                  stockQuantity: true,
-                  manageStock: true
-                }
-              }
-            }
-          },
-          wholesaleTiers: {
-            orderBy: [{ minQuantity: "asc" }, { sortOrder: "asc" }],
-            select: {
-              id: true,
-              minQuantity: true,
-              unitPrice: true
-            }
-          }
-        }
-      })
-    ]);
-    return { categories, products };
-  });
-}
-async function getOrCreatePublishableKeyInRepo(prisma2, storeId, params) {
-  return measureDb(
-    "mcpRepo.getOrCreatePublishableKey",
-    () => prisma2.$transaction(async (tx) => {
-      const existing = await tx.storeApiKey.findFirst({
-        where: {
-          storeId,
-          keyType: "publishable",
-          active: true
-        },
-        orderBy: { createdAt: "asc" }
-      });
-      if (existing) {
-        const mergedOrigins = Array.from(
-          /* @__PURE__ */ new Set([...existing.allowedOrigins || [], ...params.normalizedOrigins])
-        ).slice(0, 30);
-        let updated = existing;
-        let rawKey2 = existing.publicKey || "";
-        const needsNewRaw = !rawKey2.startsWith("pk_live_");
-        const originsChanged = mergedOrigins.length !== (existing.allowedOrigins || []).length || mergedOrigins.some((o, idx) => o !== (existing.allowedOrigins || [])[idx]);
-        if (needsNewRaw || originsChanged) {
-          if (needsNewRaw) {
-            rawKey2 = `pk_live_${crypto19.randomBytes(18).toString("hex")}`;
-          }
-          const keyHash2 = crypto19.createHash("sha256").update(rawKey2).digest("hex");
-          updated = await tx.storeApiKey.update({
-            where: { id: existing.id },
-            data: {
-              ...needsNewRaw ? {
-                publicKey: rawKey2,
-                keyHash: keyHash2,
-                secretPreview: `${rawKey2.slice(0, 12)}...${rawKey2.slice(-4)}`,
-                prefix: "pk_live_"
-              } : {},
-              allowedOrigins: mergedOrigins
-            }
-          });
-        }
-        return {
-          created: false,
-          mutated: needsNewRaw || originsChanged,
-          key: {
-            id: updated.id,
-            name: updated.name,
-            publishableKey: updated.publicKey || rawKey2,
-            allowedOrigins: updated.allowedOrigins || [],
-            scope: updated.scope,
-            createdAt: updated.createdAt
-          }
-        };
-      }
-      const rawKey = `pk_live_${crypto19.randomBytes(18).toString("hex")}`;
-      const keyHash = crypto19.createHash("sha256").update(rawKey).digest("hex");
-      const created = await tx.storeApiKey.create({
-        data: {
-          storeId,
-          keyType: "publishable",
-          name: params.name?.trim() || "Storefront Web (MCP)",
-          prefix: "pk_live_",
-          secretPreview: `${rawKey.slice(0, 12)}...${rawKey.slice(-4)}`,
-          publicKey: rawKey,
-          keyHash,
-          allowedOrigins: params.normalizedOrigins.slice(0, 30),
-          scope: "Storefront p\xFAblico",
-          active: true
-        }
-      });
-      return {
-        created: true,
-        mutated: true,
-        key: {
-          id: created.id,
-          name: created.name,
-          publishableKey: created.publicKey || rawKey,
-          allowedOrigins: created.allowedOrigins || [],
-          scope: created.scope,
-          createdAt: created.createdAt
-        }
-      };
-    })
-  );
-}
-async function listManageableStoresForUserInRepo(prisma2, params) {
-  return measureDb("mcpRepo.listManageableStoresForUser", async () => {
-    const userIds = Array.from(
-      new Set([params.userId, params.dbUserId || ""].map((v) => v.trim()).filter(Boolean))
-    );
-    const cleanEmail = params.cleanEmail.trim().toLowerCase();
-    const ownerOr = userIds.map((id) => ({ userId: id }));
-    if (cleanEmail) {
-      ownerOr.push({ emailNormalized: cleanEmail });
-      ownerOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
-    }
-    const memberOr = userIds.map((id) => ({ userId: id }));
-    if (cleanEmail) {
-      memberOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
-    }
-    const [ownedStores, memberRows] = await Promise.all([
-      ownerOr.length > 0 ? prisma2.store.findMany({
-        where: {
-          deletedAt: null,
-          isDisabled: false,
-          OR: ownerOr
-        },
-        orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          category: true,
-          logoUrl: true,
-          currency: true
-        }
-      }) : Promise.resolve([]),
-      memberOr.length > 0 ? prisma2.storeMember.findMany({
-        where: {
-          status: { equals: "active", mode: "insensitive" },
-          role: { equals: "Admin", mode: "insensitive" },
-          store: { deletedAt: null, isDisabled: false },
-          OR: memberOr
-        },
-        orderBy: { createdAt: "asc" },
-        select: {
-          store: {
-            select: {
-              id: true,
-              username: true,
-              businessName: true,
-              category: true,
-              logoUrl: true,
-              currency: true
-            }
-          }
-        }
-      }) : Promise.resolve([])
-    ]);
-    const byId = /* @__PURE__ */ new Map();
-    for (const s of ownedStores) {
-      byId.set(s.id, {
-        id: s.id,
-        username: s.username,
-        businessName: s.businessName,
-        category: s.category,
-        logoUrl: s.logoUrl,
-        currency: s.currency,
-        accessRole: "Propietario"
-      });
-    }
-    for (const row of memberRows) {
-      const s = row.store;
-      if (s && !byId.has(s.id)) {
-        byId.set(s.id, {
-          id: s.id,
-          username: s.username,
-          businessName: s.businessName,
-          category: s.category,
-          logoUrl: s.logoUrl,
-          currency: s.currency,
-          accessRole: "Admin"
-        });
-      }
-    }
-    if (byId.size === 0 && params.isAdmin) {
-      const adminFallback = await prisma2.store.findMany({
-        where: { deletedAt: null, isDisabled: false },
-        orderBy: { createdAt: "asc" },
-        take: 25,
-        select: {
-          id: true,
-          username: true,
-          businessName: true,
-          category: true,
-          logoUrl: true,
-          currency: true
-        }
-      });
-      for (const s of adminFallback) {
-        byId.set(s.id, {
-          id: s.id,
-          username: s.username,
-          businessName: s.businessName,
-          category: s.category,
-          logoUrl: s.logoUrl,
-          currency: s.currency,
-          accessRole: "Superadmin"
-        });
-      }
-    }
-    return Array.from(byId.values());
-  });
-}
-async function verifyUserStoreAccessForMcpTokenInRepo(prisma2, params) {
-  return measureDb("mcpRepo.verifyUserStoreAccessForMcpToken", async () => {
-    const [user, store] = await Promise.all([
-      prisma2.user.findUnique({
-        where: { id: params.userId },
-        select: { id: true, email: true, role: true, isActive: true }
-      }),
-      prisma2.store.findUnique({
-        where: { id: params.storeId },
-        select: {
-          id: true,
-          username: true,
-          userId: true,
-          email: true,
-          emailNormalized: true,
-          businessName: true,
-          currency: true,
-          country: true,
-          isDisabled: true,
-          deletedAt: true,
-          moduleMayoristas: true
-        }
-      })
-    ]);
-    if (!user || !user.isActive) {
-      return { ok: false, status: 401, error: "La cuenta de usuario ya no est\xE1 activa." };
-    }
-    if (!store || store.deletedAt) {
-      return { ok: false, status: 404, error: "Tienda no encontrada o eliminada." };
-    }
-    if (store.isDisabled) {
-      return { ok: false, status: 403, error: "La tienda se encuentra suspendida." };
-    }
-    const isPlatformAdmin = user.role === "admin" || user.role === "superadmin";
-    const cleanEmail = String(user.email || "").trim().toLowerCase();
-    const isOwner = store.userId === user.id || cleanEmail && (String(store.emailNormalized || "").toLowerCase() === cleanEmail || String(store.email || "").toLowerCase() === cleanEmail);
-    let isAdminMember = false;
-    if (!isPlatformAdmin && !isOwner) {
-      const memberOr = [{ userId: user.id }];
-      if (cleanEmail) {
-        memberOr.push({ email: { equals: cleanEmail, mode: "insensitive" } });
-      }
-      const member = await prisma2.storeMember.findFirst({
-        where: {
-          storeId: store.id,
-          status: { equals: "active", mode: "insensitive" },
-          role: { equals: "Admin", mode: "insensitive" },
-          OR: memberOr
-        },
-        select: { id: true }
-      });
-      isAdminMember = Boolean(member);
-    }
-    if (!isPlatformAdmin && !isOwner && !isAdminMember) {
-      return {
-        ok: false,
-        status: 403,
-        error: "El usuario ya no tiene permisos de administraci\xF3n sobre esta tienda."
-      };
-    }
-    return {
-      ok: true,
-      store: {
-        id: store.id,
-        username: store.username,
-        businessName: store.businessName,
-        currency: store.currency,
-        country: store.country,
-        moduleMayoristas: Boolean(store.moduleMayoristas)
-      }
-    };
-  });
-}
-
-// server/modules/mcp/mcpOAuthService.ts
-import crypto20 from "node:crypto";
-var EPHEMERAL_FALLBACK_SECRET2 = crypto20.randomBytes(32).toString("hex");
-var MCP_CLIENT_PREFIX = "ldn_mcp_cli_";
-var MCP_CLIENT_SECRET_PREFIX = "ldn_mcp_sec_";
-var MCP_AUTH_CODE_PREFIX = "ldn_mcp_ac_";
-var MCP_ACCESS_TOKEN_PREFIX = "ldn_mcp_at_";
-var MCP_REFRESH_TOKEN_PREFIX = "ldn_mcp_rt_";
-var MCP_ACCESS_TTL_SECONDS = 60 * 60;
-var MCP_REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
-var MCP_AUTH_CODE_TTL_SECONDS = 5 * 60;
-var MCP_SUPPORTED_SCOPES = ["mcp:read", "mcp:write"];
-var consumedAuthCodesCache = createDistributedCache({
-  namespace: "mcp_oauth_used_codes",
-  max: 1e4,
-  ttlMs: 10 * 6e4
-});
-var revokedMcpTokensCache = createDistributedCache({
-  namespace: "mcp_oauth_revoked",
-  max: 1e4,
-  ttlMs: 31 * 24 * 60 * 6e4
-});
-function getMcpSigningSecret() {
-  return String(process.env.MCP_OAUTH_SECRET || "").trim() || String(process.env.PRIVATE_MEDIA_SECRET || "").trim() || String(process.env.MP_TOKEN_ENCRYPTION_SECRET || "").trim() || String(process.env.CUSTOMER_JWT_SECRET || "").trim() || EPHEMERAL_FALLBACK_SECRET2;
-}
-function base64UrlEncode2(input) {
-  return Buffer.from(input).toString("base64url");
-}
-function signEnvelope(purpose, payload) {
-  const encoded = base64UrlEncode2(JSON.stringify(payload));
-  const sig = crypto20.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
-  return `${encoded}.${sig}`;
-}
-function verifyEnvelope(purpose, prefix, rawToken) {
-  if (!rawToken || !rawToken.startsWith(prefix)) return null;
-  const body = rawToken.slice(prefix.length);
-  const dotIdx = body.indexOf(".");
-  if (dotIdx <= 0 || dotIdx >= body.length - 1) return null;
-  const encoded = body.slice(0, dotIdx);
-  const providedSig = body.slice(dotIdx + 1);
-  const expectedSig = crypto20.createHmac("sha256", getMcpSigningSecret()).update(`${purpose}:${encoded}`).digest("base64url");
-  const a = Buffer.from(providedSig, "utf8");
-  const b = Buffer.from(expectedSig, "utf8");
-  if (a.length !== b.length || !crypto20.timingSafeEqual(a, b)) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-function verifyPkceS2563(codeVerifier, codeChallenge) {
-  if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
-  const computed = crypto20.createHash("sha256").update(codeVerifier).digest("base64url");
-  const normalizedChallenge = codeChallenge.replace(/=+$/, "");
-  const a = Buffer.from(computed, "utf8");
-  const b = Buffer.from(normalizedChallenge, "utf8");
-  return a.length === b.length && crypto20.timingSafeEqual(a, b);
-}
-function isPrivateOrReservedNonLoopbackIp(hostname) {
-  const h = hostname.toLowerCase();
-  if (h === "0.0.0.0" || h === "169.254.169.254") return true;
-  if (/^10\./.test(h)) return true;
-  if (/^192\.168\./.test(h)) return true;
-  if (/^169\.254\./.test(h)) return true;
-  const m172 = h.match(/^172\.(\d+)\./);
-  if (m172) {
-    const second = Number(m172[1]);
-    if (second >= 16 && second <= 31) return true;
-  }
-  return false;
-}
-function validateMcpRedirectUri(rawUri) {
-  try {
-    const url = new URL(rawUri.trim());
-    if (url.hash) {
-      return { ok: false, error: "redirect_uri no puede contener fragmentos (#)." };
-    }
-    if (url.username || url.password) {
-      return { ok: false, error: "redirect_uri no puede incluir credenciales embebidas." };
-    }
-    const host = url.hostname.toLowerCase();
-    const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-    if (url.protocol === "https:") {
-      if (isPrivateOrReservedNonLoopbackIp(host)) {
-        return { ok: false, error: "redirect_uri apunta a una direcci\xF3n privada no permitida." };
-      }
-      return { ok: true, normalized: url.toString(), origin: url.origin };
-    }
-    if (url.protocol === "http:" && isLoopback) {
-      return { ok: true, normalized: url.toString(), origin: url.origin };
-    }
-    return {
-      ok: false,
-      error: "redirect_uri debe usar HTTPS (o http://localhost / http://127.0.0.1 para clientes locales)."
-    };
-  } catch {
-    return { ok: false, error: "redirect_uri no es una URL v\xE1lida." };
-  }
-}
-function resolveMcpOrigin(req) {
-  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
-  const isValidHost = /^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:\d{1,5})?$/.test(rawHost);
-  if (rawHost && isValidHost) {
-    const rawProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-    const proto = rawProto === "http" || rawProto === "https" ? rawProto : req.protocol === "http" || req.protocol === "https" ? req.protocol : "https";
-    return `${proto}://${rawHost}`.replace(/\/+$/, "");
-  }
-  const envUrl = String(process.env.API_URL || process.env.APP_URL || process.env.PUBLIC_APP_URL || "").trim();
-  if (envUrl) return envUrl.replace(/\/+$/, "");
-  return "https://api.lidini.com";
-}
-function normalizeMcpScopes(rawScope) {
-  const requested = String(rawScope || "").split(/\s+/).map((s) => s.trim()).filter(Boolean);
-  const allowed = requested.filter(
-    (s) => MCP_SUPPORTED_SCOPES.includes(s)
-  );
-  if (allowed.length === 0) {
-    return "mcp:read mcp:write";
-  }
-  return Array.from(new Set(allowed)).join(" ");
-}
-function deriveClientSecret(clientId) {
-  const mac = crypto20.createHmac("sha256", getMcpSigningSecret()).update(`mcp_client_secret:${clientId}`).digest("base64url");
-  return `${MCP_CLIENT_SECRET_PREFIX}${mac}`;
-}
-function registerMcpOAuthClient(input) {
-  const normalizedUris = [];
-  for (const rawUri of input.redirect_uris) {
-    const check = validateMcpRedirectUri(rawUri);
-    if (!check.ok || !check.normalized) {
-      return {
-        ok: false,
-        errorCode: "invalid_redirect_uri",
-        error: check.error || "redirect_uri inv\xE1lida."
-      };
-    }
-    normalizedUris.push(check.normalized);
-  }
-  const uniqueUris = Array.from(new Set(normalizedUris));
-  const grantTypes = input.grant_types?.length ? input.grant_types : ["authorization_code", "refresh_token"];
-  if (!grantTypes.includes("authorization_code")) {
-    return {
-      ok: false,
-      errorCode: "invalid_client_metadata",
-      error: "grant_types debe incluir authorization_code."
-    };
-  }
-  const responseTypes = input.response_types?.length ? input.response_types : ["code"];
-  if (!responseTypes.includes("code")) {
-    return {
-      ok: false,
-      errorCode: "invalid_client_metadata",
-      error: "response_types debe incluir code."
-    };
-  }
-  const nowSec = Math.floor(Date.now() / 1e3);
-  const authMethod = input.token_endpoint_auth_method || "none";
-  const clientName = (input.client_name || "Cliente MCP").trim().slice(0, 120);
-  const scope = normalizeMcpScopes(input.scope);
-  const payload = {
-    v: 1,
-    jti: crypto20.randomBytes(12).toString("base64url"),
-    name: clientName,
-    uris: uniqueUris,
-    authMethod,
-    scope,
-    iat: nowSec
-  };
-  const clientId = `${MCP_CLIENT_PREFIX}${signEnvelope("mcp_client", payload)}`;
-  const registration = {
-    client_id: clientId,
-    client_id_issued_at: nowSec,
-    client_name: clientName,
-    redirect_uris: uniqueUris,
-    grant_types: ["authorization_code", "refresh_token"],
-    response_types: ["code"],
-    token_endpoint_auth_method: authMethod,
-    scope
-  };
-  if (authMethod !== "none") {
-    registration.client_secret = deriveClientSecret(clientId);
-    registration.client_secret_expires_at = 0;
-  }
-  return { ok: true, registration };
-}
-function verifyRegisteredMcpClient(clientId, redirectUri) {
-  const payload = verifyEnvelope(
-    "mcp_client",
-    MCP_CLIENT_PREFIX,
-    clientId.trim()
-  );
-  if (!payload || payload.v !== 1 || !Array.isArray(payload.uris) || payload.uris.length === 0) {
-    return { ok: false, error: "client_id MCP inv\xE1lido o no reconocido." };
-  }
-  let redirectOrigin;
-  if (redirectUri !== void 0) {
-    const check = validateMcpRedirectUri(redirectUri);
-    if (!check.ok || !check.normalized) {
-      return { ok: false, error: check.error || "redirect_uri inv\xE1lida." };
-    }
-    const matched = payload.uris.includes(check.normalized);
-    if (!matched) {
-      return {
-        ok: false,
-        error: "redirect_uri no coincide con las URLs registradas para este cliente."
-      };
-    }
-    redirectOrigin = check.origin;
-  }
-  return {
-    ok: true,
-    client: {
-      ...payload,
-      clientId: clientId.trim(),
-      redirectOrigin
-    }
-  };
-}
-function parseClientBasicAuthHeader(req) {
-  const auth = String(req.headers.authorization || "").trim();
-  if (!auth.toLowerCase().startsWith("basic ")) return {};
-  try {
-    const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8");
-    const sep = decoded.indexOf(":");
-    if (sep === -1) return {};
-    return {
-      clientId: decodeURIComponent(decoded.slice(0, sep)),
-      clientSecret: decodeURIComponent(decoded.slice(sep + 1))
-    };
-  } catch {
-    return {};
-  }
-}
-function verifyMcpClientAuthentication(client, providedSecret) {
-  if (client.authMethod === "none") {
-    return !providedSecret;
-  }
-  if (!providedSecret) return false;
-  const expected = deriveClientSecret(client.clientId);
-  const a = Buffer.from(providedSecret, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  return a.length === b.length && crypto20.timingSafeEqual(a, b);
-}
-async function consumeAndVerifyMcpAuthorizationCode(params) {
-  const payload = verifyEnvelope(
-    "mcp_code",
-    MCP_AUTH_CODE_PREFIX,
-    params.code.trim()
-  );
-  if (!payload || payload.v !== 1) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "C\xF3digo de autorizaci\xF3n inv\xE1lido."
-    };
-  }
-  const nowSec = Math.floor(Date.now() / 1e3);
-  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "El c\xF3digo de autorizaci\xF3n ha expirado."
-    };
-  }
-  if (payload.cid !== params.clientId.trim()) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "client_id no coincide con el c\xF3digo emitido."
-    };
-  }
-  const ruCheck = validateMcpRedirectUri(params.redirectUri);
-  if (!ruCheck.ok || ruCheck.normalized !== payload.ru) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "redirect_uri no coincide con la solicitud de autorizaci\xF3n."
-    };
-  }
-  if (payload.ccm !== "S256" || !verifyPkceS2563(params.codeVerifier.trim(), payload.cc)) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "Verificaci\xF3n PKCE (code_verifier) fallida."
-    };
-  }
-  const alreadyUsed = await consumedAuthCodesCache.get(payload.jti);
-  if (alreadyUsed) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "El c\xF3digo de autorizaci\xF3n ya fue utilizado."
-    };
-  }
-  await consumedAuthCodesCache.set(payload.jti, { usedAt: Date.now() });
-  return {
-    ok: true,
-    userId: payload.uid,
-    storeId: payload.sid,
-    clientId: payload.cid,
-    scope: payload.sc,
-    resource: payload.res
-  };
-}
-function issueMcpTokens(params) {
-  const nowSec = Math.floor(Date.now() / 1e3);
-  const scope = normalizeMcpScopes(params.scope);
-  const familyId = params.familyId || crypto20.randomBytes(12).toString("base64url");
-  const accessPayload = {
-    v: 1,
-    typ: "access",
-    aud: "lidini-mcp",
-    jti: crypto20.randomBytes(16).toString("base64url"),
-    fam: familyId,
-    uid: params.userId,
-    sid: params.storeId,
-    cid: params.clientId,
-    sc: scope,
-    ...params.resource ? { res: params.resource } : {},
-    iat: nowSec,
-    exp: nowSec + MCP_ACCESS_TTL_SECONDS
-  };
-  const refreshPayload = {
-    v: 1,
-    typ: "refresh",
-    aud: "lidini-mcp",
-    jti: crypto20.randomBytes(16).toString("base64url"),
-    fam: familyId,
-    uid: params.userId,
-    sid: params.storeId,
-    cid: params.clientId,
-    sc: scope,
-    ...params.resource ? { res: params.resource } : {},
-    iat: nowSec,
-    exp: nowSec + MCP_REFRESH_TTL_SECONDS
-  };
-  const accessToken = `${MCP_ACCESS_TOKEN_PREFIX}${signEnvelope("mcp_at", accessPayload)}`;
-  const refreshToken = `${MCP_REFRESH_TOKEN_PREFIX}${signEnvelope("mcp_rt", refreshPayload)}`;
-  return {
-    access_token: accessToken,
-    token_type: "Bearer",
-    expires_in: MCP_ACCESS_TTL_SECONDS,
-    refresh_token: refreshToken,
-    scope
-  };
-}
-async function verifyMcpAccessToken(rawToken) {
-  const payload = verifyEnvelope(
-    "mcp_at",
-    MCP_ACCESS_TOKEN_PREFIX,
-    rawToken.trim()
-  );
-  if (!payload || payload.v !== 1 || payload.typ !== "access" || payload.aud !== "lidini-mcp") {
-    return { ok: false, error: "Token OAuth MCP inv\xE1lido." };
-  }
-  const nowSec = Math.floor(Date.now() / 1e3);
-  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
-    return { ok: false, error: "Token OAuth MCP expirado." };
-  }
-  const [jtiRevoked, famRevoked] = await Promise.all([
-    revokedMcpTokensCache.get(payload.jti),
-    revokedMcpTokensCache.get(`fam:${payload.fam}`)
-  ]);
-  if (jtiRevoked || famRevoked) {
-    return { ok: false, error: "Token OAuth MCP revocado." };
-  }
-  return { ok: true, payload };
-}
-async function verifyAndRotateMcpRefreshToken(rawToken, expectedClientId) {
-  const payload = verifyEnvelope(
-    "mcp_rt",
-    MCP_REFRESH_TOKEN_PREFIX,
-    rawToken.trim()
-  );
-  if (!payload || payload.v !== 1 || payload.typ !== "refresh" || payload.aud !== "lidini-mcp") {
-    return { ok: false, errorCode: "invalid_grant", error: "refresh_token inv\xE1lido." };
-  }
-  const nowSec = Math.floor(Date.now() / 1e3);
-  if (typeof payload.exp !== "number" || payload.exp < nowSec) {
-    return { ok: false, errorCode: "invalid_grant", error: "refresh_token expirado." };
-  }
-  if (expectedClientId && payload.cid !== expectedClientId.trim()) {
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "refresh_token no pertenece a este client_id."
-    };
-  }
-  const [jtiRevoked, famRevoked, alreadyRotated] = await Promise.all([
-    revokedMcpTokensCache.get(payload.jti),
-    revokedMcpTokensCache.get(`fam:${payload.fam}`),
-    revokedMcpTokensCache.get(`rot:${payload.jti}`)
-  ]);
-  if (alreadyRotated) {
-    if (payload.fam) {
-      await revokedMcpTokensCache.set(`fam:${payload.fam}`, { revokedAt: Date.now() });
-    }
-    return {
-      ok: false,
-      errorCode: "invalid_grant",
-      error: "refresh_token reutilizado; sesi\xF3n revocada por seguridad."
-    };
-  }
-  if (jtiRevoked || famRevoked) {
-    return { ok: false, errorCode: "invalid_grant", error: "refresh_token revocado." };
-  }
-  await revokedMcpTokensCache.set(`rot:${payload.jti}`, { revokedAt: Date.now() });
-  return { ok: true, payload };
-}
-async function revokeMcpToken(rawToken) {
-  const clean = rawToken.trim();
-  const accessPayload = verifyEnvelope(
-    "mcp_at",
-    MCP_ACCESS_TOKEN_PREFIX,
-    clean
-  );
-  if (accessPayload?.jti) {
-    await revokedMcpTokensCache.set(accessPayload.jti, { revokedAt: Date.now() });
-    return;
-  }
-  const refreshPayload = verifyEnvelope(
-    "mcp_rt",
-    MCP_REFRESH_TOKEN_PREFIX,
-    clean
-  );
-  if (refreshPayload?.jti) {
-    await revokedMcpTokensCache.set(refreshPayload.jti, { revokedAt: Date.now() });
-    if (refreshPayload.fam) {
-      await revokedMcpTokensCache.set(`fam:${refreshPayload.fam}`, { revokedAt: Date.now() });
-    }
-  }
-}
-
-// server/modules/mcp/mcpService.ts
-var MCP_PROTOCOL_VERSION = "2025-03-26";
-var SUPPORTED_MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-var secretLastUsedCache = /* @__PURE__ */ new Map();
-var MCP_TOOL_DEFINITIONS = [
-  {
-    name: "lidini_get_store_overview",
-    description: "Obtiene la configuraci\xF3n general de la tienda en Lidini: moneda, m\xE9todos de pago activos, zonas/tarifas de env\xEDo, dominios y datos p\xFAblicos del negocio.",
-    inputSchema: {
-      type: "object",
-      properties: {},
-      additionalProperties: false
-    }
-  },
-  {
-    name: "lidini_list_products_and_categories",
-    description: "Lista categor\xEDas, productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para dise\xF1ar el storefront con datos reales.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
-        category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
-        includeUnavailable: {
-          type: "boolean",
-          description: "Si es true incluye productos temporalmente no disponibles."
-        },
-        limit: {
-          type: "number",
-          description: "M\xE1ximo de productos a devolver (1 a 200, por defecto 100)."
-        }
-      },
-      additionalProperties: false
-    }
-  },
-  {
-    name: "lidini_get_or_create_publishable_key",
-    description: "Obtiene la llave p\xFAblica pk_live_ activa de la tienda o crea una autom\xE1ticamente, agregando los or\xEDgenes CORS permitidos (ej. http://localhost:3000, https://mitienda.com).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        name: { type: "string", description: "Nombre descriptivo si se crea una nueva llave." },
-        allowedOrigins: {
-          type: "array",
-          items: { type: "string", description: "Origen permitido https://... o http://localhost:puerto" },
-          description: "Or\xEDgenes CORS a habilitar (https://... o http://localhost:puerto). Se agregan sin borrar or\xEDgenes existentes."
-        }
-      },
-      additionalProperties: false
-    }
-  },
-  {
-    name: "lidini_get_api_contracts",
-    description: "Devuelve el contrato actualizado de endpoints /api/storefront/v1/*, reglas de seguridad, el SKILL.md completo y el mini-SDK TypeScript (lib/lidiniClient.ts).",
-    inputSchema: {
-      type: "object",
-      properties: {},
-      additionalProperties: false
-    }
-  }
-];
-function extractSecretKeyCandidate(req) {
-  const headerKey = String(req.headers["x-lidini-secret-key"] || req.headers["x-lidini-key"] || "").trim();
-  if (headerKey) return headerKey;
-  const auth = String(req.headers.authorization || "").trim();
-  if (auth.toLowerCase().startsWith("bearer ")) {
-    return auth.slice(7).trim();
-  }
-  return "";
-}
-async function authenticateMcpRequest(deps, req, res) {
-  const { prisma: prisma2 } = deps;
-  const candidate = extractSecretKeyCandidate(req);
-  if (candidate.startsWith("pk_live_")) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Las llaves p\xFAblicas (pk_live_) no pueden usarse para conectar al servidor MCP. Usa OAuth 2.1 o una llave secreta (sk_live_)."
-    };
-  }
-  if (candidate && verifyCustomerJwt(candidate)) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Los tokens de comprador no tienen acceso al servidor MCP."
-    };
-  }
-  if (candidate && candidate.split(".").length === 3) {
-    const oidcCheck = await verifyOidcBearerToken(prisma2, candidate);
-    if (oidcCheck.ok) {
-      const scopes = String(oidcCheck.claims.scope || "").split(/\s+/).filter(Boolean);
-      if (!scopes.includes("mcp:read") && !scopes.includes("mcp:write") && !scopes.includes("store:read")) {
-        return {
-          ok: false,
-          status: 403,
-          error: "El token OAuth no incluye alcances mcp:read o mcp:write."
-        };
-      }
-      let targetStoreId = String(oidcCheck.claims.sid || req.headers["x-lidini-store"] || "").trim();
-      if (!targetStoreId) {
-        const manageable = await listManageableStoresForUserInRepo(prisma2, {
-          userId: oidcCheck.claims.sub,
-          dbUserId: oidcCheck.claims.sub,
-          cleanEmail: "",
-          isAdmin: oidcCheck.claims.role === "super_admin"
-        });
-        if (manageable.length === 1) {
-          targetStoreId = manageable[0].id;
-        }
-      }
-      if (!targetStoreId) {
-        return {
-          ok: false,
-          status: 400,
-          error: "El token no tiene una tienda asociada ni se indic\xF3 el header x-lidini-store."
-        };
-      }
-      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma2, {
-        userId: oidcCheck.claims.sub,
-        storeId: targetStoreId
-      });
-      if (!accessCheck.ok) {
-        return { ok: false, status: accessCheck.status, error: accessCheck.error };
-      }
-      return {
-        ok: true,
-        authMode: "oauth_token",
-        scope: oidcCheck.claims.scope,
-        store: accessCheck.store
-      };
-    }
-  }
-  if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
-    const tokenCheck = await verifyMcpAccessToken(candidate);
-    if (!tokenCheck.ok) {
-      return { ok: false, status: 401, error: tokenCheck.error };
-    }
-    const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma2, {
-      userId: tokenCheck.payload.uid,
-      storeId: tokenCheck.payload.sid
-    });
-    if (!accessCheck.ok) {
-      return { ok: false, status: accessCheck.status, error: accessCheck.error };
-    }
-    return {
-      ok: true,
-      authMode: "oauth_token",
-      scope: tokenCheck.payload.sc,
-      store: accessCheck.store
-    };
-  }
-  if (candidate.startsWith("sk_live_") || candidate.startsWith("ldn_live_")) {
-    const keyHash = crypto21.createHash("sha256").update(candidate).digest("hex");
-    const keyRecord = await findSecretApiKeyInRepo(prisma2, keyHash);
-    if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt) {
-      return { ok: false, status: 401, error: "Llave secreta inv\xE1lida o revocada." };
-    }
-    if (keyRecord.store.isDisabled) {
-      return { ok: false, status: 403, error: "La tienda asociada se encuentra suspendida." };
-    }
-    const planSnap = await resolveStorePlanSnapshot(prisma2, keyRecord.store.id);
-    if (planSnap.planKey !== "premium") {
-      return {
-        ok: false,
-        status: 403,
-        error: "Las integraciones con clave API est\xE1n disponibles solo en el Plan Premium."
-      };
-    }
-    const nowMs = Date.now();
-    const prev = secretLastUsedCache.get(keyRecord.id) || 0;
-    if (nowMs - prev > 6e4) {
-      secretLastUsedCache.set(keyRecord.id, nowMs);
-      void touchSecretApiKeyLastUsedInRepo(prisma2, keyRecord.id);
-    }
-    return {
-      ok: true,
-      authMode: "secret_key",
-      scope: "mcp:read mcp:write",
-      store: {
-        id: keyRecord.store.id,
-        username: keyRecord.store.username,
-        businessName: keyRecord.store.businessName,
-        currency: keyRecord.store.currency,
-        country: keyRecord.store.country,
-        moduleMayoristas: Boolean(keyRecord.store.moduleMayoristas)
-      }
-    };
-  }
-  if (deps.getVerifiedAuth && deps.isStoreManagerOrAdmin) {
-    const auth = await deps.getVerifiedAuth(req, res);
-    if (auth?.authenticated && auth.user) {
-      const storeKey = String(
-        req.headers["x-lidini-store"] || req.query.store || ""
-      ).trim().toLowerCase();
-      if (!storeKey) {
-        return {
-          ok: false,
-          status: 400,
-          error: "Indica tu tienda con el header x-lidini-store o autent\xEDcate con tu llave sk_live_."
-        };
-      }
-      const summary = await getCachedStoreSummary(prisma2, storeKey);
-      if (!summary) {
-        return { ok: false, status: 404, error: "Tienda no encontrada." };
-      }
-      if (!deps.isStoreManagerOrAdmin(auth, summary.userId, summary.id)) {
-        return { ok: false, status: 403, error: "No tienes permisos para administrar esta tienda." };
-      }
-      if (!auth.isAdmin && deps.isStoreAdminSuspended?.(summary)) {
-        return { ok: false, status: 403, error: "La tienda se encuentra suspendida." };
-      }
-      const overview = await getStoreOverviewForMcpInRepo(prisma2, summary.id);
-      if (!overview) {
-        return { ok: false, status: 404, error: "Tienda no encontrada." };
-      }
-      return {
-        ok: true,
-        authMode: "merchant_session",
-        store: {
-          id: overview.id,
-          username: overview.username,
-          businessName: overview.businessName,
-          currency: overview.currency,
-          country: overview.country,
-          moduleMayoristas: Boolean(overview.moduleMayoristas)
-        }
-      };
-    }
-  }
-  return {
-    ok: false,
-    status: 401,
-    error: "Autenticaci\xF3n requerida. Usa OAuth 2.1 o env\xEDa Authorization: Bearer sk_live_... (o header x-lidini-secret-key)."
-  };
-}
-function resolveBaseUrlForMcp(req) {
-  return resolvePlatformUrlsForRequest(req).apiUrl.replace(/\/+$/, "");
-}
-function resolveAccountsUrlForMcp(req) {
-  return resolvePlatformUrlsForRequest(req).accountsUrl.replace(/\/+$/, "");
-}
-async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl, accountsUrl = (process.env.ACCOUNTS_URL || process.env.OAUTH_ISSUER || "https://lidini.com").replace(/\/+$/, "")) {
-  if (toolName === "lidini_get_store_overview") {
-    const parsed = mcpGetStoreOverviewInputSchema.safeParse(rawArgs || {});
-    if (!parsed.success) {
-      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
-    }
-    const overview = await getStoreOverviewForMcpInRepo(prisma2, store.id);
-    if (!overview) {
-      return { ok: false, code: -32004, message: "Tienda no encontrada." };
-    }
-    const serialized = {
-      ...overview,
-      minOrderGeneral: Number(overview.minOrderGeneral || 0)
-    };
-    return {
-      ok: true,
-      data: serialized,
-      summaryText: JSON.stringify(serialized, null, 2)
-    };
-  }
-  if (toolName === "lidini_list_products_and_categories") {
-    const parsed = mcpListProductsInputSchema.safeParse(rawArgs || {});
-    if (!parsed.success) {
-      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
-    }
-    const raw = await listProductsAndCategoriesForMcpInRepo(prisma2, store.id, parsed.data);
-    const data = {
-      currency: store.currency,
-      moduleMayoristas: store.moduleMayoristas,
-      categories: raw.categories,
-      products: raw.products.map((p) => ({
-        ...p,
-        price: Number(p.price),
-        previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
-        categoryName: p.category?.name || "General",
-        variants: (p.variants || []).map((v) => ({
-          ...v,
-          options: (v.options || []).map((o) => ({
-            id: o.id,
-            name: o.name,
-            priceDelta: Number(o.price),
-            hasStock: o.hasStock,
-            stockQuantity: o.stockQuantity,
-            manageStock: o.manageStock
-          }))
-        })),
-        wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
-          ...t,
-          unitPrice: Number(t.unitPrice)
-        }))
-      }))
-    };
-    return {
-      ok: true,
-      data,
-      summaryText: JSON.stringify(data, null, 2)
-    };
-  }
-  if (toolName === "lidini_get_or_create_publishable_key") {
-    const parsed = mcpGetOrCreatePublishableKeyInputSchema.safeParse(rawArgs || {});
-    if (!parsed.success) {
-      return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || "Argumentos inv\xE1lidos." };
-    }
-    const planSnap = await resolveStorePlanSnapshot(prisma2, store.id);
-    if (planSnap.planKey !== "premium") {
-      return {
-        ok: false,
-        code: -32003,
-        message: "Las claves API (pk_live_) y Storefront Headless est\xE1n disponibles solo en el Plan Premium."
-      };
-    }
-    const rawOrigins = parsed.data.allowedOrigins || [];
-    const normalizedOrigins = [];
-    const rejectedOrigins = [];
-    for (const orig of rawOrigins) {
-      const clean = normalizeAllowedOriginUrl(orig);
-      if (clean) normalizedOrigins.push(clean);
-      else rejectedOrigins.push(orig);
-    }
-    const res = await getOrCreatePublishableKeyInRepo(prisma2, store.id, {
-      name: parsed.data.name,
-      normalizedOrigins: Array.from(new Set(normalizedOrigins))
-    });
-    if (res.mutated) {
-      invalidateStoreLookupCache(store.id);
-      invalidateStoreLookupCache(store.username);
-      publishStoreInvalidate(store.id, ["workspace", "settings", "core"]);
-    }
-    const payload = {
-      created: res.created,
-      key: res.key,
-      rejectedOrigins,
-      envSnippet: {
-        VITE_LIDINI_API_URL: baseUrl,
-        VITE_LIDINI_ACCOUNTS_URL: accountsUrl,
-        VITE_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
-        NEXT_PUBLIC_LIDINI_API_URL: baseUrl,
-        NEXT_PUBLIC_LIDINI_ACCOUNTS_URL: accountsUrl,
-        NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey
-      }
-    };
-    return {
-      ok: true,
-      data: payload,
-      summaryText: JSON.stringify(payload, null, 2)
-    };
-  }
-  if (toolName === "lidini_get_api_contracts") {
-    const parsed = mcpGetApiContractsInputSchema.safeParse(rawArgs || {});
-    if (!parsed.success) {
-      return { ok: false, code: -32602, message: "Argumentos inv\xE1lidos." };
-    }
-    const keyRes = await prisma2.storeApiKey.findFirst({
-      where: { storeId: store.id, keyType: "publishable", active: true },
-      orderBy: { createdAt: "asc" },
-      select: { publicKey: true, allowedOrigins: true }
-    });
-    const pk = keyRes?.publicKey || null;
-    const contracts = {
-      baseUrl,
-      accountsUrl,
-      storefrontApiBase: `${baseUrl}/api/storefront/v1`,
-      oauthAuthorizeUrl: `${accountsUrl}/oauth/authorize`,
-      publishableKey: pk,
-      allowedOrigins: keyRes?.allowedOrigins || [],
-      requiredHeaders: {
-        "x-lidini-key": pk || "pk_live_...",
-        Authorization: "Bearer <customerJwt> (solo en rutas autenticadas del comprador)"
-      },
-      securityRules: [
-        "Nunca exponer sk_live_ ni credenciales de administrador en el navegador.",
-        "Totales, env\xEDo y descuentos en POST /api/storefront/v1/orders los calcula el servidor.",
-        "Los pedidos del comprador se consultan mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT."
-      ],
-      endpoints: [
-        { method: "GET", path: "/api/storefront/v1/store", auth: "pk_live_" },
-        { method: "GET", path: "/api/storefront/v1/products", auth: "pk_live_", query: ["category", "search", "featured"] },
-        { method: "GET", path: "/api/storefront/v1/products/:id", auth: "pk_live_" },
-        { method: "POST", path: "/api/storefront/v1/auth/password/register", auth: "pk_live_", body: { identifier: "email | phone", password: "string (min 8)", fullName: "string?" } },
-        { method: "POST", path: "/api/storefront/v1/auth/password/login", auth: "pk_live_", body: { identifier: "email | phone", password: "string" } },
-        { method: "POST", path: "/api/storefront/v1/auth/password/set", auth: "pk_live_ + Bearer customerJwt", body: { newPassword: "string (min 8)", currentPassword: "string?" } },
-        { method: "POST", path: "/api/storefront/v1/auth/google", auth: "pk_live_", body: { idToken: "string" } },
-        { method: "POST", path: "/api/storefront/v1/auth/refresh", auth: "pk_live_", body: { refreshToken: "string" } },
-        { method: "POST", path: "/api/storefront/v1/auth/logout", auth: "pk_live_", body: { refreshToken: "string?" } },
-        { method: "POST", path: "/api/storefront/v1/oauth/token", auth: "PKCE (Google, Contrase\xF1a)", body: { grant_type: "authorization_code", code: "string", code_verifier: "string", client_id: "pk_live_...", redirect_uri: "url" } },
-        { method: "GET", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "PATCH", path: "/api/storefront/v1/me", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "GET", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "POST", path: "/api/storefront/v1/me/addresses", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "PATCH", path: "/api/storefront/v1/me/addresses/:id", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "DELETE", path: "/api/storefront/v1/me/addresses/:id", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "GET", path: "/api/storefront/v1/my-orders", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "GET", path: "/api/storefront/v1/my-orders/:orderId", auth: "pk_live_ + Bearer customerJwt" },
-        { method: "POST", path: "/api/storefront/v1/orders", auth: "pk_live_ (+ Bearer customerJwt opcional)" }
-      ],
-      sdkSource: buildStorefrontSdkSource(baseUrl, accountsUrl),
-      skillMarkdown: buildStorefrontSkillMarkdown({
-        baseUrl,
-        accountsUrl,
-        storeSlug: store.username,
-        storeName: store.businessName,
-        currency: store.currency,
-        publishableKey: pk,
-        includeSdk: false
-      })
-    };
-    return {
-      ok: true,
-      data: contracts,
-      summaryText: JSON.stringify(contracts, null, 2)
-    };
-  }
-  return { ok: false, code: -32601, message: `Herramienta MCP desconocida: ${toolName}` };
-}
-async function handleMcpJsonRpc(prisma2, store, rpc, req, authScope) {
-  const id = rpc.id ?? null;
-  const method = rpc.method;
-  if (method === "notifications/initialized" || method.startsWith("notifications/")) {
-    return { status: 202 };
-  }
-  if (method === "initialize") {
-    const requestedVersion = String(rpc.params?.protocolVersion || "").trim();
-    const protocolVersion = SUPPORTED_MCP_PROTOCOL_VERSIONS.includes(requestedVersion) ? requestedVersion : MCP_PROTOCOL_VERSION;
-    return {
-      status: 200,
-      body: {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          protocolVersion,
-          capabilities: {
-            tools: { listChanged: false }
-          },
-          serverInfo: {
-            name: "lidini-mcp-server",
-            version: "1.0.0"
-          },
-          instructions: "Usa lidini_get_store_overview, lidini_list_products_and_categories, lidini_get_or_create_publishable_key y lidini_get_api_contracts para construir storefronts headless conectados a Lidini."
-        }
-      }
-    };
-  }
-  if (method === "ping") {
-    return {
-      status: 200,
-      body: { jsonrpc: "2.0", id, result: {} }
-    };
-  }
-  if (method === "tools/list") {
-    return {
-      status: 200,
-      body: {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          tools: MCP_TOOL_DEFINITIONS
-        }
-      }
-    };
-  }
-  if (method === "tools/call") {
-    const toolName = String(rpc.params?.name || "").trim();
-    const args = rpc.params?.arguments && typeof rpc.params.arguments === "object" ? rpc.params.arguments : {};
-    if (!toolName) {
-      return {
-        status: 200,
-        body: {
-          jsonrpc: "2.0",
-          id,
-          error: { code: -32602, message: "Falta params.name en tools/call." }
-        }
-      };
-    }
-    if (toolName === "lidini_get_or_create_publishable_key" && authScope) {
-      const scopes = authScope.split(/\s+/).filter(Boolean);
-      if (!scopes.includes("mcp:write")) {
-        return {
-          status: 200,
-          body: {
-            jsonrpc: "2.0",
-            id,
-            error: {
-              code: -32003,
-              message: "Esta herramienta requiere el permiso mcp:write."
-            }
-          }
-        };
-      }
-    }
-    const baseUrl = resolveBaseUrlForMcp(req);
-    const accountsUrl = resolveAccountsUrlForMcp(req);
-    const exec = await executeMcpTool(prisma2, store, toolName, args, baseUrl, accountsUrl);
-    if (!exec.ok) {
-      return {
-        status: 200,
-        body: {
-          jsonrpc: "2.0",
-          id,
-          error: { code: exec.code, message: exec.message }
-        }
-      };
-    }
-    return {
-      status: 200,
-      body: {
-        jsonrpc: "2.0",
-        id,
-        result: {
-          content: [{ type: "text", text: exec.summaryText }],
-          structuredContent: exec.data,
-          isError: false
-        }
-      }
-    };
-  }
-  return {
-    status: 200,
-    body: {
-      jsonrpc: "2.0",
-      id,
-      error: { code: -32601, message: `M\xE9todo MCP no soportado: ${method}` }
-    }
-  };
-}
-
-// server/modules/mcp/mcpRouter.ts
-var mcpOAuthRegisterRateLimiter = new SlidingWindowRateLimiter({
-  windowMs: 6e4,
-  maxHits: 20
-});
-var mcpOAuthTokenRateLimiter = new SlidingWindowRateLimiter({
-  windowMs: 6e4,
-  maxHits: 60
-});
-function getClientIp2(req) {
-  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return forwarded || req.socket?.remoteAddress || "unknown";
-}
-function setDiscoveryCorsHeaders(res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, Accept, MCP-Protocol-Version, Mcp-Session-Id"
-  );
-  res.setHeader("Access-Control-Max-Age", "600");
-}
-function setMcpEndpointCorsHeaders(req, res) {
-  const origin = req.headers.origin;
-  res.setHeader("Access-Control-Allow-Origin", origin || "*");
-  if (origin) {
-    res.setHeader("Vary", "Origin");
-  }
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version, x-lidini-secret-key, x-lidini-key, x-lidini-store"
-  );
-  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
-}
-function setWwwAuthenticateHeader(req, res) {
-  const urls = resolvePlatformUrlsForRequest(req);
-  res.setHeader(
-    "WWW-Authenticate",
-    `Bearer realm="lidini-mcp", resource_metadata="${urls.apiUrl}/.well-known/oauth-protected-resource", scope="${MCP_SUPPORTED_SCOPES.join(" ")}"`
-  );
-}
-function createMcpRouter(deps) {
-  const router = express19.Router();
-  const apiOnly = requireHostGroups(["api", "preview"]);
-  const protectedResourcePaths = [
-    "/.well-known/oauth-protected-resource",
-    "/.well-known/oauth-protected-resource/mcp",
-    "/.well-known/oauth-protected-resource/api/mcp"
-  ];
-  router.options(protectedResourcePaths, apiOnly, (_req, res) => {
-    setDiscoveryCorsHeaders(res);
-    return res.status(204).end();
-  });
-  router.get(protectedResourcePaths, apiOnly, (req, res) => {
-    setDiscoveryCorsHeaders(res);
-    res.setHeader("Cache-Control", "no-store");
-    return res.json(getProtectedResourceMetadata(req));
-  });
-  const authServerMetadataPaths = [
-    "/.well-known/oauth-authorization-server",
-    "/.well-known/oauth-authorization-server/api/mcp"
-  ];
-  router.options(authServerMetadataPaths, apiOnly, (_req, res) => {
-    setDiscoveryCorsHeaders(res);
-    return res.status(204).end();
-  });
-  router.get(authServerMetadataPaths, apiOnly, (req, res) => {
-    setDiscoveryCorsHeaders(res);
-    res.setHeader("Cache-Control", "no-store");
-    return res.json(getDiscoveryMetadata(req));
-  });
-  router.options("/api/mcp/oauth/register", apiOnly, (_req, res) => {
-    setDiscoveryCorsHeaders(res);
-    return res.status(204).end();
-  });
-  router.post("/api/mcp/oauth/register", apiOnly, (req, res) => {
-    setDiscoveryCorsHeaders(res);
-    res.setHeader("Cache-Control", "no-store");
-    const rl = mcpOAuthRegisterRateLimiter.check(`mcp-dcr:${getClientIp2(req)}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({
-        error: "too_many_requests",
-        error_description: "Demasiados registros de clientes MCP. Intenta nuevamente en un minuto."
-      });
-    }
-    const parsed = mcpOAuthRegisterSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({
-        error: "invalid_client_metadata",
-        error_description: parsed.error.issues[0]?.message || "Metadatos de cliente inv\xE1lidos."
-      });
-    }
-    const registered = registerMcpOAuthClient(parsed.data);
-    if (!registered.ok) {
-      return res.status(400).json({
-        error: registered.errorCode,
-        error_description: registered.error
-      });
-    }
-    return res.status(201).json(registered.registration);
-  });
-  router.options(["/api/mcp/oauth/token", "/api/mcp/oauth/revoke"], apiOnly, (_req, res) => {
-    setDiscoveryCorsHeaders(res);
-    return res.status(204).end();
-  });
-  router.post("/api/mcp/oauth/token", apiOnly, async (req, res) => {
-    setDiscoveryCorsHeaders(res);
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Pragma", "no-cache");
-    const rl = mcpOAuthTokenRateLimiter.check(`mcp-token:${getClientIp2(req)}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({
-        error: "too_many_requests",
-        error_description: "Demasiadas solicitudes de token. Intenta en un minuto."
-      });
-    }
-    try {
-      const basicAuth = parseClientBasicAuthHeader(req);
-      const rawBody = req.body && typeof req.body === "object" ? req.body : {};
-      if (basicAuth.clientId && typeof rawBody.client_id === "string" && rawBody.client_id.trim() && basicAuth.clientId !== rawBody.client_id.trim()) {
-        return res.status(400).json({
-          error: "invalid_request",
-          error_description: "client_id en Authorization Basic no coincide con el cuerpo."
-        });
-      }
-      const parsed = mcpOAuthTokenSchema.safeParse({
-        ...rawBody,
-        client_id: rawBody.client_id || basicAuth.clientId,
-        client_secret: rawBody.client_secret || basicAuth.clientSecret
-      });
-      if (!parsed.success) {
-        return res.status(400).json({
-          error: "invalid_request",
-          error_description: parsed.error.issues[0]?.message || "Par\xE1metros de token OAuth inv\xE1lidos."
-        });
-      }
-      const data = parsed.data;
-      if (!data.client_id) {
-        return res.status(400).json({
-          error: "invalid_client",
-          error_description: "Falta client_id."
-        });
-      }
-      const clientCheck = verifyRegisteredMcpClient(data.client_id);
-      if (!clientCheck.ok) {
-        return res.status(401).json({
-          error: "invalid_client",
-          error_description: clientCheck.error
-        });
-      }
-      if (!verifyMcpClientAuthentication(clientCheck.client, data.client_secret)) {
-        return res.status(401).json({
-          error: "invalid_client",
-          error_description: "Autenticaci\xF3n de cliente inv\xE1lida."
-        });
-      }
-      if (data.grant_type === "authorization_code") {
-        if (!data.code || !data.code_verifier || !data.redirect_uri) {
-          return res.status(400).json({
-            error: "invalid_request",
-            error_description: "authorization_code requiere code, code_verifier y redirect_uri."
-          });
-        }
-        const codeCheck = await consumeAndVerifyMcpAuthorizationCode({
-          code: data.code,
-          clientId: clientCheck.client.clientId,
-          redirectUri: data.redirect_uri,
-          codeVerifier: data.code_verifier
-        });
-        if (!codeCheck.ok) {
-          return res.status(400).json({
-            error: codeCheck.errorCode,
-            error_description: codeCheck.error
-          });
-        }
-        const accessCheck2 = await verifyUserStoreAccessForMcpTokenInRepo(deps.prisma, {
-          userId: codeCheck.userId,
-          storeId: codeCheck.storeId
-        });
-        if (!accessCheck2.ok) {
-          return res.status(403).json({
-            error: "access_denied",
-            error_description: accessCheck2.error
-          });
-        }
-        const tokens2 = issueMcpTokens({
-          userId: codeCheck.userId,
-          storeId: codeCheck.storeId,
-          clientId: codeCheck.clientId,
-          scope: codeCheck.scope,
-          resource: data.resource || codeCheck.resource
-        });
-        return res.status(200).json(tokens2);
-      }
-      if (!data.refresh_token) {
-        return res.status(400).json({
-          error: "invalid_request",
-          error_description: "Falta refresh_token."
-        });
-      }
-      const rtCheck = await verifyAndRotateMcpRefreshToken(
-        data.refresh_token,
-        clientCheck.client.clientId
-      );
-      if (!rtCheck.ok) {
-        return res.status(400).json({
-          error: rtCheck.errorCode,
-          error_description: rtCheck.error
-        });
-      }
-      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(deps.prisma, {
-        userId: rtCheck.payload.uid,
-        storeId: rtCheck.payload.sid
-      });
-      if (!accessCheck.ok) {
-        return res.status(403).json({
-          error: "access_denied",
-          error_description: accessCheck.error
-        });
-      }
-      const tokens = issueMcpTokens({
-        userId: rtCheck.payload.uid,
-        storeId: rtCheck.payload.sid,
-        clientId: rtCheck.payload.cid,
-        scope: rtCheck.payload.sc,
-        resource: data.resource || rtCheck.payload.res,
-        familyId: rtCheck.payload.fam
-      });
-      return res.status(200).json(tokens);
-    } catch (err) {
-      console.error("Error en POST /api/mcp/oauth/token:", err);
-      return res.status(500).json({
-        error: "server_error",
-        error_description: "Error interno emitiendo tokens OAuth MCP."
-      });
-    }
-  });
-  router.post("/api/mcp/oauth/revoke", apiOnly, async (req, res) => {
-    setDiscoveryCorsHeaders(res);
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const parsed = mcpOAuthRevokeSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          error: "invalid_request",
-          error_description: "Par\xE1metros de revocaci\xF3n inv\xE1lidos."
-        });
-      }
-      await revokeMcpToken(parsed.data.token);
-      return res.status(200).json({ success: true });
-    } catch {
-      return res.status(200).json({ success: true });
-    }
-  });
-  router.options("/api/mcp", apiOnly, (req, res) => {
-    setMcpEndpointCorsHeaders(req, res);
-    return res.status(204).end();
-  });
-  router.get("/api/mcp", apiOnly, async (req, res) => {
-    setMcpEndpointCorsHeaders(req, res);
-    res.setHeader("Cache-Control", "no-store");
-    const accept = String(req.headers.accept || "").toLowerCase();
-    const hasAuthHeader = Boolean(
-      req.headers.authorization || req.headers["x-lidini-secret-key"] || req.headers["x-lidini-key"]
-    );
-    if (hasAuthHeader || accept.includes("text/event-stream")) {
-      const auth = await authenticateMcpRequest(deps, req, res);
-      if (!auth.ok) {
-        if (auth.status === 401) {
-          setWwwAuthenticateHeader(req, res);
-        }
-        return res.status(auth.status).json({
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32001, message: auth.error }
-        });
-      }
-      if (accept.includes("text/event-stream") && !accept.includes("application/json")) {
-        return res.status(405).json({
-          jsonrpc: "2.0",
-          id: null,
-          error: {
-            code: -32e3,
-            message: "Usa POST /api/mcp para solicitudes Streamable HTTP."
-          }
-        });
-      }
-    }
-    const origin = resolveMcpOrigin(req);
-    return res.json({
-      name: "lidini-mcp-server",
-      version: "1.0.0",
-      protocolVersion: MCP_PROTOCOL_VERSION,
-      transport: "streamable-http",
-      endpoint: "/api/mcp",
-      authentication: ["OAuth 2.1 (PKCE + DCR)", "Authorization: Bearer sk_live_..."],
-      oauth: {
-        protectedResourceMetadata: `${origin}/.well-known/oauth-protected-resource/api/mcp`,
-        authorizationServerMetadata: `${origin}/.well-known/oauth-authorization-server`
-      },
-      tools: MCP_TOOL_DEFINITIONS.map((t) => ({ name: t.name, description: t.description }))
-    });
-  });
-  router.delete("/api/mcp", apiOnly, (req, res) => {
-    setMcpEndpointCorsHeaders(req, res);
-    return res.status(204).end();
-  });
-  router.post("/api/mcp", apiOnly, async (req, res) => {
-    setMcpEndpointCorsHeaders(req, res);
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const auth = await authenticateMcpRequest(deps, req, res);
-      if (!auth.ok) {
-        if (auth.status === 401) {
-          setWwwAuthenticateHeader(req, res);
-        }
-        return res.status(auth.status).json({
-          jsonrpc: "2.0",
-          id: req.body?.id ?? null,
-          error: {
-            code: -32001,
-            message: auth.error
-          }
-        });
-      }
-      const parsed = mcpJsonRpcRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          jsonrpc: "2.0",
-          id: req.body?.id ?? null,
-          error: {
-            code: -32600,
-            message: parsed.error.issues[0]?.message || "Solicitud JSON-RPC 2.0 inv\xE1lida."
-          }
-        });
-      }
-      const out = await handleMcpJsonRpc(
-        deps.prisma,
-        auth.store,
-        parsed.data,
-        req,
-        auth.scope
-      );
-      if (!out.body) {
-        return res.status(out.status).end();
-      }
-      return res.status(out.status).json(out.body);
-    } catch (err) {
-      console.error("Error en POST /api/mcp:", err);
-      return res.status(500).json({
-        jsonrpc: "2.0",
-        id: req.body?.id ?? null,
-        error: {
-          code: -32603,
-          message: "Error interno ejecutando solicitud MCP."
-        }
-      });
-    }
-  });
-  return router;
-}
-
-// server/modules/mcp/index.ts
-var mcpModule = {
-  key: "mcp",
-  name: "Servidor MCP Remoto para IA Builders",
-  description: "Expone /api/mcp (JSON-RPC 2.0) autenticado con OAuth 2.1 (PKCE + DCR para Claude.ai) o sk_live_ para inspeccionar cat\xE1logo, tienda, contratos API y gestionar llaves pk_live_.",
-  version: "1.0.0",
-  requiresPlan: null,
-  defaultEnabled: true,
-  permissions: ["store:read", "catalog:read", "store:write"],
-  services: {
-    authenticateMcpRequest,
-    executeMcpTool,
-    handleMcpJsonRpc
-  },
-  tools: [
-    {
-      name: "lidini_get_store_overview",
-      description: MCP_TOOL_DEFINITIONS[0].description,
-      parameters: { type: "object", properties: {} },
-      inputSchema: mcpGetStoreOverviewInputSchema,
-      requiredPermissions: ["store:read"],
-      isMutating: false,
-      execute: async (ctx) => {
-        const res = await executeMcpTool(
-          ctx.prisma,
-          {
-            id: ctx.storeId,
-            username: "",
-            businessName: "",
-            currency: "PEN",
-            country: "Per\xFA",
-            moduleMayoristas: false
-          },
-          "lidini_get_store_overview",
-          {},
-          process.env.API_URL || "https://api.lidini.com"
-        );
-        return res.ok ? { success: true, data: res.data, summary: "Resumen de tienda obtenido." } : { success: false, summary: res.message, error: "MCP_ERROR" };
-      }
-    },
-    {
-      name: "lidini_list_products_and_categories",
-      description: MCP_TOOL_DEFINITIONS[1].description,
-      parameters: {
-        type: "object",
-        properties: {
-          search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
-          category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
-          includeUnavailable: {
-            type: "boolean",
-            description: "Si es true incluye productos temporalmente no disponibles."
-          },
-          limit: {
-            type: "number",
-            description: "M\xE1ximo de productos a devolver (1 a 200, por defecto 100)."
-          }
-        }
-      },
-      inputSchema: mcpListProductsInputSchema,
-      requiredPermissions: ["catalog:read"],
-      isMutating: false,
-      execute: async (ctx, args) => {
-        const res = await executeMcpTool(
-          ctx.prisma,
-          {
-            id: ctx.storeId,
-            username: "",
-            businessName: "",
-            currency: "PEN",
-            country: "Per\xFA",
-            moduleMayoristas: false
-          },
-          "lidini_list_products_and_categories",
-          args,
-          process.env.API_URL || "https://api.lidini.com"
-        );
-        return res.ok ? { success: true, data: res.data, summary: "Cat\xE1logo listado." } : { success: false, summary: res.message, error: "MCP_ERROR" };
-      }
-    },
-    {
-      name: "lidini_get_or_create_publishable_key",
-      description: MCP_TOOL_DEFINITIONS[2].description,
-      parameters: {
-        type: "object",
-        properties: {
-          name: { type: "string", description: "Nombre descriptivo si se crea una nueva llave." },
-          allowedOrigins: {
-            type: "array",
-            items: {
-              type: "string",
-              description: "Origen permitido https://... o http://localhost:puerto"
-            },
-            description: "Or\xEDgenes CORS a habilitar (https://... o http://localhost:puerto). Se agregan sin borrar or\xEDgenes existentes."
-          }
-        }
-      },
-      inputSchema: mcpGetOrCreatePublishableKeyInputSchema,
-      requiredPermissions: ["store:write"],
-      isMutating: true,
-      requiresConfirmation: false,
-      execute: async (ctx, args) => {
-        const res = await executeMcpTool(
-          ctx.prisma,
-          {
-            id: ctx.storeId,
-            username: "",
-            businessName: "",
-            currency: "PEN",
-            country: "Per\xFA",
-            moduleMayoristas: false
-          },
-          "lidini_get_or_create_publishable_key",
-          args,
-          process.env.API_URL || "https://api.lidini.com"
-        );
-        return res.ok ? { success: true, data: res.data, summary: "Llave p\xFAblica pk_live_ lista." } : { success: false, summary: res.message, error: "MCP_ERROR" };
-      }
-    },
-    {
-      name: "lidini_get_api_contracts",
-      description: MCP_TOOL_DEFINITIONS[3].description,
-      parameters: { type: "object", properties: {} },
-      inputSchema: mcpGetApiContractsInputSchema,
-      requiredPermissions: ["store:read"],
-      isMutating: false,
-      execute: async (ctx) => {
-        const res = await executeMcpTool(
-          ctx.prisma,
-          {
-            id: ctx.storeId,
-            username: "",
-            businessName: "",
-            currency: "PEN",
-            country: "Per\xFA",
-            moduleMayoristas: false
-          },
-          "lidini_get_api_contracts",
-          {},
-          process.env.API_URL || "https://api.lidini.com"
-        );
-        return res.ok ? { success: true, data: res.data, summary: "Contratos API y SKILL.md generados." } : { success: false, summary: res.message, error: "MCP_ERROR" };
-      }
-    }
-  ],
-  emits: [],
-  subscribesTo: {}
-};
-
 // server/modules/index.ts
 var initialized = false;
 function registerAllPlatformModules() {
@@ -61633,8 +53582,6 @@ function registerAllPlatformModules() {
     moduleRegistry.register(adminSaasModule);
     moduleRegistry.register(mediaR2Module);
     moduleRegistry.register(storeSettingsModule);
-    moduleRegistry.register(storefrontApiModule);
-    moduleRegistry.register(mcpModule);
     domainEventBus.subscribe("order.created", (p) => {
       publishStoreInvalidate(p.storeId, ["orders", "contacts"], p.orderId);
     }, "sse_order_created");
@@ -61843,7 +53790,7 @@ async function searchPlatformHelp(params) {
 }
 
 // server/agent/confirmationStore.ts
-import crypto22 from "node:crypto";
+import crypto15 from "node:crypto";
 var CONFIRMATION_TTL_MS = 15 * 60 * 1e3;
 var pendingConfirmations = /* @__PURE__ */ new Map();
 var pendingConfirmationsCache = createDistributedCache({
@@ -61885,7 +53832,7 @@ function resolveActorRoleForMode(mode) {
 }
 async function recordAiActionLog(prisma2, input) {
   const record = {
-    id: input.id || crypto22.randomUUID(),
+    id: input.id || crypto15.randomUUID(),
     storeId: input.storeId,
     userId: input.userId || null,
     actorRole: input.actorRole,
@@ -62138,7 +54085,7 @@ async function buildToolImpactPreview(params) {
       const data = spRes.data || null;
       if (toolName === "shipping_toggle_zone") {
         const zone = (data?.shippingZones || []).find(
-          (z23) => z23.id === args.zoneIdentifier || String(z23.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
+          (z19) => z19.id === args.zoneIdentifier || String(z19.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
         );
         const beforeJson2 = zone ? {
           kind: "shipping_zone",
@@ -62276,7 +54223,7 @@ async function createPendingConfirmation(params) {
   const preview = await buildToolImpactPreview(params);
   const createdAt = /* @__PURE__ */ new Date();
   const expiresAtMs = createdAt.getTime() + CONFIRMATION_TTL_MS;
-  const confirmationId = crypto22.randomUUID();
+  const confirmationId = crypto15.randomUUID();
   const publicEntry = {
     confirmationId,
     storeId: params.storeId,
@@ -63353,23 +55300,23 @@ ${sanitized.cleanText}` : sanitized.cleanText;
 }
 
 // server/agent/agentRouter.ts
-import express20 from "express";
-import { z as z19 } from "zod";
-var agentChatBodySchema = z19.object({
-  mode: z19.enum(["ventas", "administracion"]).default("administracion"),
-  message: z19.string().trim().min(1).max(4e3),
-  storeId: z19.string().trim().optional(),
-  history: z19.array(
-    z19.object({
-      role: z19.enum(["user", "assistant"]),
-      text: z19.string()
+import express17 from "express";
+import { z as z17 } from "zod";
+var agentChatBodySchema = z17.object({
+  mode: z17.enum(["ventas", "administracion"]).default("administracion"),
+  message: z17.string().trim().min(1).max(4e3),
+  storeId: z17.string().trim().optional(),
+  history: z17.array(
+    z17.object({
+      role: z17.enum(["user", "assistant"]),
+      text: z17.string()
     })
   ).max(20).optional()
 });
-var agentConfirmBodySchema = z19.object({
-  confirmationId: z19.string().trim().min(1),
-  approve: z19.boolean().default(true),
-  storeId: z19.string().trim().optional()
+var agentConfirmBodySchema = z17.object({
+  confirmationId: z17.string().trim().min(1),
+  approve: z17.boolean().default(true),
+  storeId: z17.string().trim().optional()
 });
 var OWNER_PERMISSIONS = [
   "store:read",
@@ -63411,7 +55358,7 @@ var STAFF_READONLY_PERMISSIONS = [
   "auth:read"
 ];
 function createAgentRouter(deps) {
-  const router = express20.Router();
+  const router = express17.Router();
   const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
   async function resolveOwnerStore(req, res, requestedStoreId, options = {}) {
     const cleanRequestedId = String(
@@ -63638,30 +55585,30 @@ function createAgentRouter(deps) {
 }
 
 // server/push/pushRouter.ts
-import express21 from "express";
-import { z as z20 } from "zod";
-var subscribeBodySchema = z20.object({
-  storeId: z20.string().trim().min(1).optional(),
-  storeSlug: z20.string().trim().min(1).optional(),
-  deviceLabel: z20.string().trim().max(120).optional(),
-  subscription: z20.object({
-    endpoint: z20.string().trim().url().max(2e3),
-    expirationTime: z20.number().nullable().optional(),
-    keys: z20.object({
-      p256dh: z20.string().trim().min(8).max(512),
-      auth: z20.string().trim().min(4).max(256)
+import express18 from "express";
+import { z as z18 } from "zod";
+var subscribeBodySchema = z18.object({
+  storeId: z18.string().trim().min(1).optional(),
+  storeSlug: z18.string().trim().min(1).optional(),
+  deviceLabel: z18.string().trim().max(120).optional(),
+  subscription: z18.object({
+    endpoint: z18.string().trim().url().max(2e3),
+    expirationTime: z18.number().nullable().optional(),
+    keys: z18.object({
+      p256dh: z18.string().trim().min(8).max(512),
+      auth: z18.string().trim().min(4).max(256)
     })
   })
 });
-var unsubscribeBodySchema = z20.object({
-  storeId: z20.string().trim().min(1).optional(),
-  storeSlug: z20.string().trim().min(1).optional(),
-  endpoint: z20.string().trim().url().max(2e3).optional()
+var unsubscribeBodySchema = z18.object({
+  storeId: z18.string().trim().min(1).optional(),
+  storeSlug: z18.string().trim().min(1).optional(),
+  endpoint: z18.string().trim().url().max(2e3).optional()
 });
-var testPushBodySchema = z20.object({
-  storeId: z20.string().trim().min(1).optional(),
-  storeSlug: z20.string().trim().min(1).optional(),
-  endpoint: z20.string().trim().url().max(2e3).optional()
+var testPushBodySchema = z18.object({
+  storeId: z18.string().trim().min(1).optional(),
+  storeSlug: z18.string().trim().min(1).optional(),
+  endpoint: z18.string().trim().url().max(2e3).optional()
 });
 async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   const cleanTarget = String(storeIdOrSlug || "").trim();
@@ -63710,7 +55657,7 @@ async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   });
 }
 function createPushRouter(deps) {
-  const router = express21.Router();
+  const router = express18.Router();
   const { prisma: prisma2, getVerifiedAuth: getVerifiedAuth3, getCachedStoreSummary: getCachedStoreSummary3, isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2 } = deps;
   router.get("/api/push/vapid-public-key", async (req, res) => {
     try {
@@ -63916,2244 +55863,6 @@ function createPushRouter(deps) {
   return router;
 }
 
-// server/modules/public_storefront/publicStorefrontRouter.ts
-import express22 from "express";
-var REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1e3;
-function getRefreshCookieName(storeId) {
-  const safeId = String(storeId || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 20);
-  return `lidini_crt_${safeId || "store"}`;
-}
-function isHttpsRequest2(req) {
-  if (req.secure) return true;
-  const proto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
-  return proto.split(",").some((p) => p.trim() === "https");
-}
-function setCustomerRefreshCookie(req, res, storeId, refreshToken) {
-  const isHttps = isHttpsRequest2(req);
-  const name = getRefreshCookieName(storeId);
-  res.cookie(name, refreshToken, {
-    httpOnly: true,
-    secure: isHttps,
-    sameSite: isHttps ? "none" : "lax",
-    ...isHttps ? { partitioned: true } : {},
-    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
-    path: "/"
-  });
-}
-function clearCustomerRefreshCookie(req, res, storeId) {
-  const isHttps = isHttpsRequest2(req);
-  const name = getRefreshCookieName(storeId);
-  res.clearCookie(name, {
-    httpOnly: true,
-    secure: isHttps,
-    sameSite: isHttps ? "none" : "lax",
-    ...isHttps ? { partitioned: true } : {},
-    path: "/"
-  });
-}
-function passesSameOriginCookieGuard(req) {
-  const xRequestedWith = String(req.headers["x-requested-with"] || "").trim();
-  if (xRequestedWith === "XMLHttpRequest") return true;
-  const originHeader = String(req.headers.origin || "").trim();
-  if (!originHeader) return false;
-  try {
-    const originHost = new URL(originHeader).host.toLowerCase();
-    const requestHosts = [req.headers["x-forwarded-host"], req.get("host")].flatMap((v) => typeof v === "string" ? v.split(",") : []).map((v) => v.trim().toLowerCase()).filter(Boolean);
-    return requestHosts.includes(originHost);
-  } catch {
-    return false;
-  }
-}
-function createPublicStorefrontRouter(deps) {
-  const { prisma: prisma2, publicOrderCreateRateLimiter: publicOrderCreateRateLimiter2 } = deps;
-  const router = express22.Router();
-  const resolvePublicStore = async (req, res, next) => {
-    try {
-      const rawSlug = String(req.params.slug || "").trim().toLowerCase();
-      if (!rawSlug) {
-        return res.status(400).json({ success: false, error: "Tienda no especificada." });
-      }
-      const store = await prisma2.store.findFirst({
-        where: {
-          deletedAt: null,
-          OR: [{ username: rawSlug }, { id: rawSlug }]
-        },
-        select: {
-          id: true,
-          username: true,
-          userId: true,
-          businessName: true,
-          logoUrl: true,
-          currency: true,
-          country: true,
-          isDisabled: true,
-          moduleMayoristas: true
-        }
-      });
-      if (!store) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      if (store.isDisabled) {
-        return res.status(403).json({
-          success: false,
-          error: "Esta tienda se encuentra temporalmente inactiva."
-        });
-      }
-      req.storefrontStore = {
-        id: store.id,
-        username: store.username,
-        userId: store.userId,
-        businessName: store.businessName,
-        logoUrl: store.logoUrl,
-        currency: store.currency || "PEN",
-        country: store.country || "Per\xFA",
-        isDisabled: store.isDisabled,
-        moduleMayoristas: Boolean(store.moduleMayoristas)
-      };
-      next();
-    } catch (err) {
-      console.error("[PublicStorefront] Error resolviendo tienda:", err);
-      return res.status(500).json({ success: false, error: "Error cargando la tienda." });
-    }
-  };
-  router.use("/api/public/store/:slug", resolvePublicStore);
-  router.get("/api/public/store/:slug/overview", async (req, res) => {
-    try {
-      const store = await getPublicStoreOverviewForStorefront(prisma2, req.storefrontStore);
-      if (!store) {
-        return res.status(404).json({ success: false, error: "Tienda no encontrada." });
-      }
-      res.setHeader("Cache-Control", "no-cache");
-      return res.json({ success: true, store });
-    } catch (err) {
-      console.error("[PublicStorefront] overview error:", err);
-      return res.status(500).json({ success: false, error: "Error cargando datos de la tienda." });
-    }
-  });
-  router.get("/api/public/store/:slug/catalog", async (req, res) => {
-    try {
-      const category = typeof req.query.category === "string" ? req.query.category : void 0;
-      const search = typeof req.query.search === "string" ? req.query.search : void 0;
-      const featuredOnly = req.query.featured === "true" || req.query.featured === "1";
-      const catalog = await getStorefrontCatalog(prisma2, req.storefrontStore.id, {
-        category,
-        search,
-        featuredOnly
-      });
-      return res.json({ success: true, ...catalog });
-    } catch (err) {
-      console.error("[PublicStorefront] catalog error:", err);
-      return res.status(500).json({ success: false, error: "Error cargando el cat\xE1logo." });
-    }
-  });
-  router.post("/api/public/store/:slug/auth/register", async (req, res) => {
-    try {
-      const parsed = storefrontPasswordRegisterSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de registro inv\xE1lidos."
-        });
-      }
-      const regRes = await registerCustomerAccountWithPassword(prisma2, {
-        store: req.storefrontStore,
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        fullName: parsed.data.fullName,
-        req
-      });
-      if (regRes.status !== 201 || !regRes.account) {
-        return res.status(regRes.status).json(regRes.body);
-      }
-      const session = await issueCustomerSessionTokens(prisma2, {
-        account: regRes.account,
-        storeId: req.storefrontStore.id,
-        fullNameHint: parsed.data.fullName,
-        req
-      });
-      setCustomerRefreshCookie(req, res, req.storefrontStore.id, session.refreshToken);
-      return res.status(201).json({
-        success: true,
-        accessToken: session.accessToken,
-        expiresIn: session.expiresIn,
-        customer: session.customer
-      });
-    } catch (err) {
-      console.error("[PublicStorefront] auth/register error:", err);
-      return res.status(500).json({ success: false, error: "No se pudo completar el registro." });
-    }
-  });
-  router.post("/api/public/store/:slug/auth/login", async (req, res) => {
-    try {
-      const parsed = storefrontPasswordLoginSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Ingresa tu correo/tel\xE9fono y contrase\xF1a."
-        });
-      }
-      const authRes = await authenticateCustomerWithPassword(prisma2, {
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        req
-      });
-      if (authRes.status !== 200 || !authRes.account) {
-        return res.status(authRes.status).json(authRes.body);
-      }
-      const session = await issueCustomerSessionTokens(prisma2, {
-        account: authRes.account,
-        storeId: req.storefrontStore.id,
-        req
-      });
-      setCustomerRefreshCookie(req, res, req.storefrontStore.id, session.refreshToken);
-      return res.json({
-        success: true,
-        accessToken: session.accessToken,
-        expiresIn: session.expiresIn,
-        customer: session.customer
-      });
-    } catch (err) {
-      console.error("[PublicStorefront] auth/login error:", err);
-      return res.status(500).json({ success: false, error: "Error iniciando sesi\xF3n." });
-    }
-  });
-  router.post("/api/public/store/:slug/auth/refresh", async (req, res) => {
-    try {
-      if (!passesSameOriginCookieGuard(req)) {
-        return res.status(403).json({ success: false, error: "Origen no autorizado." });
-      }
-      const storeId = req.storefrontStore.id;
-      const cookieName = getRefreshCookieName(storeId);
-      const rawRefresh = String((req.cookies || {})[cookieName] || "").trim();
-      if (!rawRefresh) {
-        return res.json({ success: false, authenticated: false });
-      }
-      const rotated = await refreshCustomerSession(prisma2, {
-        store: req.storefrontStore,
-        refreshToken: rawRefresh,
-        req
-      });
-      if (rotated.status !== 200 || !rotated.body?.refreshToken) {
-        clearCustomerRefreshCookie(req, res, storeId);
-        return res.json({ success: false, authenticated: false });
-      }
-      setCustomerRefreshCookie(req, res, storeId, rotated.body.refreshToken);
-      return res.json({
-        success: true,
-        authenticated: true,
-        accessToken: rotated.body.accessToken,
-        expiresIn: rotated.body.expiresIn,
-        customer: rotated.body.customer
-      });
-    } catch (err) {
-      console.error("[PublicStorefront] auth/refresh error:", err);
-      return res.status(500).json({ success: false, error: "Error renovando sesi\xF3n." });
-    }
-  });
-  router.post("/api/public/store/:slug/auth/logout", async (req, res) => {
-    try {
-      if (!passesSameOriginCookieGuard(req)) {
-        return res.status(403).json({ success: false, error: "Origen no autorizado." });
-      }
-      const storeId = req.storefrontStore.id;
-      const cookieName = getRefreshCookieName(storeId);
-      const rawRefresh = String((req.cookies || {})[cookieName] || "").trim();
-      await logoutCustomerSession(prisma2, storeId, rawRefresh || void 0);
-      clearCustomerRefreshCookie(req, res, storeId);
-      return res.json({ success: true });
-    } catch (err) {
-      console.error("[PublicStorefront] auth/logout error:", err);
-      return res.status(500).json({ success: false, error: "Error cerrando sesi\xF3n." });
-    }
-  });
-  router.post(
-    "/api/public/store/:slug/auth/logout-all",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const result = await logoutAllCustomerSessions(prisma2, req.storefrontCustomer);
-        clearCustomerRefreshCookie(req, res, req.storefrontStore.id);
-        return res.status(result.status).json(result.body);
-      } catch (err) {
-        console.error("[PublicStorefront] auth/logout-all error:", err);
-        return res.status(500).json({ success: false, error: "Error cerrando sesiones." });
-      }
-    }
-  );
-  router.get("/api/public/store/:slug/me", requireCustomerAuth, async (req, res) => {
-    try {
-      const profile = await getCustomerMe(prisma2, req.storefrontCustomer);
-      if (!profile) {
-        return res.status(404).json({ success: false, error: "Perfil no encontrado." });
-      }
-      return res.json({ success: true, customer: profile });
-    } catch (err) {
-      console.error("[PublicStorefront] GET /me error:", err);
-      return res.status(500).json({ success: false, error: "Error cargando perfil." });
-    }
-  });
-  router.patch("/api/public/store/:slug/me", requireCustomerAuth, async (req, res) => {
-    try {
-      const parsed = storefrontPatchMeSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Datos de perfil inv\xE1lidos."
-        });
-      }
-      const patchData = { ...parsed.data };
-      if (patchData.phone !== void 0) {
-        const trimmedPhone = patchData.phone.trim();
-        if (trimmedPhone) {
-          const norm = normalizePhoneE164(trimmedPhone);
-          if (!norm) {
-            return res.status(400).json({
-              success: false,
-              error: "Ingresa un n\xFAmero de tel\xE9fono v\xE1lido con c\xF3digo de pa\xEDs (ej. +51999888777)."
-            });
-          }
-          patchData.phone = norm;
-        } else {
-          patchData.phone = "";
-        }
-      }
-      const customer = await patchCustomerMe(prisma2, req.storefrontCustomer, patchData);
-      return res.json({ success: true, customer });
-    } catch (err) {
-      if (err?.code === "EMAIL_IN_USE" || err?.code === "PHONE_IN_USE") {
-        return res.status(409).json({ success: false, error: err.message });
-      }
-      console.error("[PublicStorefront] PATCH /me error:", err);
-      return res.status(500).json({ success: false, error: "No se pudo actualizar el perfil." });
-    }
-  });
-  router.get(
-    "/api/public/store/:slug/me/addresses",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const addresses = await listCustomerAddressesInRepo(
-          prisma2,
-          req.storefrontCustomer.customerAccountId
-        );
-        return res.json({ success: true, addresses });
-      } catch (err) {
-        console.error("[PublicStorefront] GET /me/addresses error:", err);
-        return res.status(500).json({ success: false, error: "Error cargando direcciones." });
-      }
-    }
-  );
-  router.post(
-    "/api/public/store/:slug/me/addresses",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const parsed = storefrontAddressCreateSchema.safeParse(req.body || {});
-        if (!parsed.success) {
-          return res.status(400).json({
-            success: false,
-            error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
-          });
-        }
-        const address = await createCustomerAddressInRepo(
-          prisma2,
-          req.storefrontCustomer.customerAccountId,
-          parsed.data
-        );
-        return res.status(201).json({ success: true, address });
-      } catch (err) {
-        console.error("[PublicStorefront] POST /me/addresses error:", err);
-        return res.status(500).json({ success: false, error: "No se pudo guardar la direcci\xF3n." });
-      }
-    }
-  );
-  router.patch(
-    "/api/public/store/:slug/me/addresses/:addressId",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const parsed = storefrontAddressPatchSchema.safeParse(req.body || {});
-        if (!parsed.success) {
-          return res.status(400).json({
-            success: false,
-            error: parsed.error.issues[0]?.message || "Datos de direcci\xF3n inv\xE1lidos."
-          });
-        }
-        const address = await updateCustomerAddressInRepo(
-          prisma2,
-          req.storefrontCustomer.customerAccountId,
-          String(req.params.addressId),
-          parsed.data
-        );
-        if (!address) {
-          return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
-        }
-        return res.json({ success: true, address });
-      } catch (err) {
-        console.error("[PublicStorefront] PATCH /me/addresses error:", err);
-        return res.status(500).json({ success: false, error: "No se pudo actualizar la direcci\xF3n." });
-      }
-    }
-  );
-  router.delete(
-    "/api/public/store/:slug/me/addresses/:addressId",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const deleted = await deleteCustomerAddressInRepo(
-          prisma2,
-          req.storefrontCustomer.customerAccountId,
-          String(req.params.addressId)
-        );
-        if (!deleted) {
-          return res.status(404).json({ success: false, error: "Direcci\xF3n no encontrada." });
-        }
-        return res.json({ success: true });
-      } catch (err) {
-        console.error("[PublicStorefront] DELETE /me/addresses error:", err);
-        return res.status(500).json({ success: false, error: "No se pudo eliminar la direcci\xF3n." });
-      }
-    }
-  );
-  router.get(
-    "/api/public/store/:slug/my-orders",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
-        const offset = Math.max(0, Number(req.query.offset) || 0);
-        const orders = await listMyStoreOrders(prisma2, req.storefrontCustomer, limit, offset);
-        return res.json({ success: true, orders });
-      } catch (err) {
-        console.error("[PublicStorefront] GET /my-orders error:", err);
-        return res.status(500).json({ success: false, error: "Error cargando tus pedidos." });
-      }
-    }
-  );
-  router.get(
-    "/api/public/store/:slug/my-orders/:orderId",
-    requireCustomerAuth,
-    async (req, res) => {
-      try {
-        const order = await getMyStoreOrderDetail(
-          prisma2,
-          req.storefrontCustomer,
-          String(req.params.orderId)
-        );
-        if (!order) {
-          return res.status(404).json({ success: false, error: "Pedido no encontrado." });
-        }
-        return res.json({ success: true, order });
-      } catch (err) {
-        console.error("[PublicStorefront] GET /my-orders/:orderId error:", err);
-        return res.status(500).json({ success: false, error: "Error cargando el pedido." });
-      }
-    }
-  );
-  router.post(
-    "/api/public/store/:slug/checkout/quote",
-    optionalCustomerAuth,
-    async (req, res) => {
-      try {
-        const parsed = storefrontCheckoutQuoteSchema.safeParse(req.body || {});
-        if (!parsed.success) {
-          return res.status(400).json({
-            success: false,
-            error: parsed.error.issues[0]?.message || "Carrito inv\xE1lido para cotizar."
-          });
-        }
-        const quoteRes = await quoteStorefrontCheckout(prisma2, {
-          store: req.storefrontStore,
-          customerClaims: req.storefrontCustomer,
-          body: parsed.data
-        });
-        if (!quoteRes.ok) {
-          return res.status(quoteRes.status).json({ success: false, error: quoteRes.error });
-        }
-        return res.json({ success: true, quote: quoteRes.quote });
-      } catch (err) {
-        console.error("[PublicStorefront] checkout/quote error:", err);
-        return res.status(500).json({ success: false, error: "Error calculando resumen del pedido." });
-      }
-    }
-  );
-  router.post(
-    "/api/public/store/:slug/orders",
-    optionalCustomerAuth,
-    async (req, res) => {
-      try {
-        if (publicOrderCreateRateLimiter2) {
-          const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-          const ip = forwarded || req.socket?.remoteAddress || "unknown";
-          const rateCheck = publicOrderCreateRateLimiter2.check(`pub-order:${ip}`);
-          if (!rateCheck.allowed) {
-            res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
-            return res.status(429).json({
-              success: false,
-              error: "Demasiadas solicitudes. Intenta de nuevo en unos segundos."
-            });
-          }
-        }
-        const parsed = storefrontCreateOrderSchema.safeParse(req.body || {});
-        if (!parsed.success) {
-          return res.status(400).json({
-            success: false,
-            error: parsed.error.issues[0]?.message || "Datos del pedido inv\xE1lidos."
-          });
-        }
-        const result = await createServerAuthoritativeStorefrontOrder(prisma2, {
-          store: req.storefrontStore,
-          customerClaims: req.storefrontCustomer,
-          body: parsed.data,
-          req
-        });
-        if (!result.ok) {
-          return res.status(result.httpStatus || 400).json({
-            success: false,
-            error: result.error
-          });
-        }
-        bumpStoreEtagVersion(`orders:${req.storefrontStore.id}`);
-        bumpStoreEtagVersion(`customers:${req.storefrontStore.id}`);
-        const latestPayment = Array.isArray(result.order?.onlinePayments) ? result.order.onlinePayments[0] || null : null;
-        return res.status(201).json({
-          success: true,
-          order: result.order,
-          checkoutUrl: latestPayment?.checkoutUrl || null,
-          onlinePayment: latestPayment
-        });
-      } catch (err) {
-        console.error("[PublicStorefront] POST /orders error:", err);
-        return res.status(500).json({
-          success: false,
-          error: "No se pudo procesar el pedido. Intenta nuevamente."
-        });
-      }
-    }
-  );
-  return router;
-}
-
-// server/modules/oidc/oidcShared.ts
-import crypto23 from "node:crypto";
-function parseBasicAuth(req) {
-  const auth = String(req.headers.authorization || "").trim();
-  if (!auth.toLowerCase().startsWith("basic ")) return {};
-  try {
-    const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8");
-    const idx = decoded.indexOf(":");
-    if (idx === -1) return {};
-    return {
-      clientId: decodeURIComponent(decoded.slice(0, idx)),
-      clientSecret: decodeURIComponent(decoded.slice(idx + 1))
-    };
-  } catch {
-    return {};
-  }
-}
-function isOriginInCorsWhitelist(req, originHeader) {
-  if (!originHeader) return true;
-  let parsedOrigin;
-  try {
-    parsedOrigin = new URL(originHeader);
-  } catch {
-    return false;
-  }
-  const normalizedOrigin = parsedOrigin.origin.toLowerCase();
-  const urls = getEnvUrls(getRequestOrigin(req));
-  const builtinAllowed = new Set(
-    [urls.accountsUrl, urls.appUrl, urls.adminUrl, urls.apiUrl].map((u) => {
-      try {
-        return new URL(u).origin.toLowerCase();
-      } catch {
-        return "";
-      }
-    }).filter(Boolean)
-  );
-  if (builtinAllowed.has(normalizedOrigin)) return true;
-  const envList = String(process.env.ALLOWED_CORS_ORIGINS || "").split(",").map((s) => s.trim().toLowerCase().replace(/\/+$/, "")).filter(Boolean);
-  if (envList.includes(normalizedOrigin)) return true;
-  const host = parsedOrigin.hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost") || host === "lidini.com" || host.endsWith(".lidini.com") || host.endsWith(".run.app") || host.endsWith(".aistudio.dev")) {
-    return true;
-  }
-  return false;
-}
-function applyApiOAuthCors(req, res) {
-  const origin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
-  if (!origin) return true;
-  if (!isOriginInCorsWhitelist(req, origin)) {
-    return false;
-  }
-  res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, Accept, X-Requested-With"
-  );
-  res.setHeader("Access-Control-Max-Age", "600");
-  return true;
-}
-function isSafeRedirectUriForDcr(rawUri) {
-  try {
-    const u = new URL(rawUri.trim());
-    if (u.hash || u.username || u.password) return null;
-    const h = u.hostname.toLowerCase();
-    const isLoopback = h === "localhost" || h === "127.0.0.1" || h === "[::1]";
-    if (u.protocol === "https:" || u.protocol === "http:" && isLoopback) {
-      return u.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-function createFirstPartyOidcHandlers(cfg) {
-  const { prisma: prisma2, group, clientId, callbackPath, defaultNextPath, txCookieName, sessionCookieName, scope } = cfg;
-  const handleLogin = (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const urls = resolvePlatformUrlsForRequest(req);
-    const currentOrigin = getRequestOrigin(req);
-    const redirectUri = `${currentOrigin.replace(/\/+$/, "")}${callbackPath}`;
-    const rawNext = typeof req.query.next === "string" ? req.query.next.trim() : "";
-    const nextPath = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : defaultNextPath;
-    const codeVerifier = crypto23.randomBytes(32).toString("base64url");
-    const codeChallenge = crypto23.createHash("sha256").update(codeVerifier).digest("base64url");
-    const state = crypto23.randomBytes(24).toString("base64url");
-    const nonce = crypto23.randomBytes(24).toString("base64url");
-    const txSealed = sealOidcTxCookie({
-      clientId,
-      redirectUri,
-      codeVerifier,
-      state,
-      nonce,
-      nextPath,
-      exp: Math.floor(Date.now() / 1e3) + 600
-    });
-    setHostOnlyCookie(req, res, txCookieName, txSealed, 6e5);
-    const authorizeUrl = new URL(`${urls.accountsUrl}/authorize`);
-    authorizeUrl.searchParams.set("client_id", clientId);
-    authorizeUrl.searchParams.set("redirect_uri", redirectUri);
-    authorizeUrl.searchParams.set("response_type", "code");
-    authorizeUrl.searchParams.set("scope", scope);
-    authorizeUrl.searchParams.set("code_challenge", codeChallenge);
-    authorizeUrl.searchParams.set("code_challenge_method", "S256");
-    authorizeUrl.searchParams.set("state", state);
-    authorizeUrl.searchParams.set("nonce", nonce);
-    if (group === "admin") {
-      authorizeUrl.searchParams.set("acr_values", "urn:lidini:mfa");
-      if (req.query.reauth === "1") {
-        authorizeUrl.searchParams.set("prompt", "login");
-      }
-    }
-    return res.redirect(302, authorizeUrl.toString());
-  };
-  const renderOidcCallbackErrorHtml = (req, title, description) => {
-    const urls = resolvePlatformUrlsForRequest(req);
-    const loginPath = group === "admin" ? "/api/admin/oidc/login" : "/api/auth/oidc/login";
-    const retryUrl = `${loginPath}?next=${encodeURIComponent(defaultNextPath)}`;
-    const accountsSigninUrl = `${urls.accountsUrl.replace(/\/+$/, "")}/signin`;
-    const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${esc(title)} \xB7 Lidini</title>
-  <style>
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f0f4f9; color: #1f1f1f; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; }
-    .card { max-width: 420px; width: 100%; background: #ffffff; border: 1px solid #dadce0; border-radius: 16px; padding: 28px 24px; text-align: center; }
-    .logo { width: 40px; height: 40px; border-radius: 10px; background: #164e43; color: #ffffff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; font-size: 16px; }
-    h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
-    p { font-size: 14px; color: #444746; line-height: 1.5; margin: 0 0 20px; }
-    .actions { display: flex; flex-direction: column; gap: 10px; }
-    a.primary { display: inline-flex; align-items: center; justify-content: center; height: 40px; border-radius: 9999px; background: #0b57d0; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 500; padding: 0 20px; }
-    a.secondary { display: inline-flex; align-items: center; justify-content: center; height: 38px; border-radius: 9999px; color: #0b57d0; text-decoration: none; font-size: 13px; font-weight: 500; padding: 0 16px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="logo">L</div>
-    <h1>${esc(title)}</h1>
-    <p>${esc(description)}</p>
-    <div class="actions">
-      <a class="primary" href="${esc(retryUrl)}">Reintentar inicio de sesi\xF3n</a>
-      <a class="secondary" href="${esc(accountsSigninUrl)}">Ir a Lidini Accounts</a>
-    </div>
-  </div>
-</body>
-</html>`;
-  };
-  const handleCallback = async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const error = typeof req.query.error === "string" ? req.query.error : "";
-      const code = typeof req.query.code === "string" ? req.query.code : "";
-      const state = typeof req.query.state === "string" ? req.query.state : "";
-      const tx = openOidcTxCookie(req, txCookieName);
-      clearHostOnlyCookie(req, res, txCookieName);
-      if (error) {
-        return res.status(403).type("html").send(
-          renderOidcCallbackErrorHtml(
-            req,
-            "Acceso no completado",
-            `No se pudo completar el inicio de sesi\xF3n (${error}).`
-          )
-        );
-      }
-      if (!tx || !code || !state || tx.clientId !== clientId) {
-        return res.status(400).type("html").send(
-          renderOidcCallbackErrorHtml(
-            req,
-            "Solicitud vencida",
-            "Tu solicitud de inicio de sesi\xF3n venci\xF3 o fue abierta en otra pesta\xF1a. Int\xE9ntalo nuevamente."
-          )
-        );
-      }
-      const a = Buffer.from(state, "utf8");
-      const b = Buffer.from(tx.state, "utf8");
-      if (a.length !== b.length || !crypto23.timingSafeEqual(a, b)) {
-        return res.status(400).type("html").send(
-          renderOidcCallbackErrorHtml(
-            req,
-            "Sesi\xF3n de acceso inv\xE1lida",
-            "La verificaci\xF3n de seguridad no coincide. Intenta iniciar sesi\xF3n otra vez."
-          )
-        );
-      }
-      const client = await findOAuthClientByIdInRepo(prisma2, tx.clientId);
-      if (!client) {
-        return res.status(400).type("html").send(
-          renderOidcCallbackErrorHtml(
-            req,
-            "Aplicaci\xF3n no disponible",
-            "No encontramos la configuraci\xF3n de acceso para esta aplicaci\xF3n."
-          )
-        );
-      }
-      const exchanged = await exchangeCodeGrant({
-        prisma: prisma2,
-        req,
-        client,
-        code,
-        redirectUri: tx.redirectUri,
-        codeVerifier: tx.codeVerifier
-      });
-      if (!exchanged.ok || !exchanged.tokens.id_token) {
-        return res.status(401).type("html").send(
-          renderOidcCallbackErrorHtml(
-            req,
-            "No se pudo validar tu acceso",
-            exchanged.ok ? "No se pudo completar la verificaci\xF3n." : exchanged.description
-          )
-        );
-      }
-      const keys = await getOrCreateSigningKeysInRepo(prisma2);
-      const byKid = new Map(keys.map((k) => [k.kid, k.publicJwk]));
-      const idClaims = verifyRs256Jwt(exchanged.tokens.id_token, byKid);
-      if (!idClaims || idClaims.iss !== getOidcIssuer() || idClaims.nonce !== tx.nonce) {
-        return res.status(401).type("html").send(
-          renderOidcCallbackErrorHtml(
-            req,
-            "Verificaci\xF3n inv\xE1lida",
-            "La validaci\xF3n de tu sesi\xF3n expir\xF3. Int\xE9ntalo nuevamente."
-          )
-        );
-      }
-      const amr = Array.isArray(idClaims.amr) ? idClaims.amr : ["pwd"];
-      const mfaVerified = amr.includes("otp");
-      const authTime = typeof idClaims.auth_time === "number" ? idClaims.auth_time : Math.floor(Date.now() / 1e3);
-      const sessionPayload = {
-        sid: crypto23.randomBytes(12).toString("hex"),
-        sub: idClaims.sub,
-        email: idClaims.email,
-        name: idClaims.name || idClaims.email,
-        role: idClaims.role,
-        clientId: tx.clientId,
-        amr,
-        mfaVerified,
-        authTime,
-        idToken: exchanged.tokens.id_token,
-        exp: Math.floor(Date.now() / 1e3) + 12 * 3600
-      };
-      if (group === "admin" || clientId === FIRST_PARTY_CLIENTS.ADMIN) {
-        if (idClaims.role !== "super_admin") {
-          return res.status(403).type("html").send(
-            renderOidcCallbackErrorHtml(
-              req,
-              "Acceso restringido",
-              "Esta cuenta no tiene permisos de administrador."
-            )
-          );
-        }
-        if (!isAdminSessionReauthFresh(sessionPayload)) {
-          return res.status(403).type("html").send(
-            renderOidcCallbackErrorHtml(
-              req,
-              "Verificaci\xF3n requerida",
-              "Necesitas completar la verificaci\xF3n en dos pasos para acceder."
-            )
-          );
-        }
-      }
-      const sealed = buildLocalOidcSessionCookieValue(group, sessionPayload);
-      setHostOnlyCookie(req, res, sessionCookieName, sealed, 12 * 3600 * 1e3);
-      await insertOAuthAuditLogInRepo(prisma2, {
-        actorUserId: idClaims.sub,
-        clientId: tx.clientId,
-        action: group === "admin" ? "ADMIN_OIDC_SESSION_CREATED" : "APP_OIDC_SESSION_CREATED",
-        ip: getRequestClientIp(req),
-        userAgent: req.headers["user-agent"] || null,
-        metadata: { role: idClaims.role, amr }
-      });
-      const target = tx.nextPath.startsWith("/") && !tx.nextPath.startsWith("//") ? tx.nextPath : defaultNextPath;
-      return res.redirect(302, target);
-    } catch (err) {
-      console.error(`[OIDC Callback Error:${group}]`, err);
-      return res.status(500).type("html").send(
-        renderOidcCallbackErrorHtml(
-          req,
-          "Error iniciando sesi\xF3n",
-          "Ocurri\xF3 un problema temporal al completar tu acceso. Intenta nuevamente."
-        )
-      );
-    }
-  };
-  const handleSession = (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const session = readLocalOidcSessionFromReq(req, group);
-    if (!session) {
-      return res.json({ authenticated: false, user: null, group });
-    }
-    const reauthRequired = group === "admin" ? !isAdminSessionReauthFresh(session) : false;
-    return res.json({
-      authenticated: true,
-      group,
-      user: {
-        id: session.sub,
-        email: session.email,
-        fullName: session.name,
-        accountRole: session.role
-      },
-      mfaVerified: session.mfaVerified,
-      amr: session.amr,
-      authTime: session.authTime,
-      reauthRequired
-    });
-  };
-  const handleLogout = (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const hostCtx = parseHostGroupFromReq(req);
-    clearHostOnlyCookie(req, res, sessionCookieName);
-    clearHostOnlyCookie(req, res, txCookieName);
-    const urls = resolvePlatformUrlsForRequest(req);
-    const postLogout = group === "admin" ? hostCtx.group === "preview" ? `${urls.accountsUrl}/signin` : urls.adminUrl : hostCtx.group === "preview" ? `${urls.accountsUrl}/signin` : urls.appUrl;
-    const endSessionUrl = `${urls.accountsUrl}/oauth/end_session?post_logout_redirect_uri=${encodeURIComponent(postLogout)}`;
-    return res.json({ success: true, endSessionUrl });
-  };
-  return { handleLogin, handleCallback, handleSession, handleLogout };
-}
-
-// server/modules/oidc/accountsIdpRouter.ts
-import express23 from "express";
-import { z as z21 } from "zod";
-var idpAuthRateLimiter = new SlidingWindowRateLimiter({
-  windowMs: 6e4,
-  maxHits: 20
-});
-var signinSchema = z21.object({
-  email: z21.string().email().max(255),
-  password: z21.string().min(1).max(255),
-  totpCode: z21.string().max(12).optional(),
-  redirect_to: z21.string().max(2048).optional()
-});
-var signinMfaSchema = z21.object({
-  challengeToken: z21.string().min(10).max(2048),
-  totpCode: z21.string().min(6).max(12)
-});
-var supabaseExchangeSchema = z21.object({
-  accessToken: z21.string().min(20).max(8192)
-});
-var registerSchema = z21.object({
-  fullName: z21.string().min(2).max(120),
-  email: z21.string().email().max(255),
-  password: z21.string().min(8).max(255),
-  redirect_to: z21.string().max(2048).optional()
-});
-var forgotPasswordSchema = z21.object({
-  email: z21.string().email().max(255)
-});
-var resetPasswordSchema = z21.object({
-  accessToken: z21.string().min(10).max(4096),
-  newPassword: z21.string().min(8).max(255)
-});
-var verifyEmailSchema = z21.object({
-  tokenHash: z21.string().min(6).max(512).optional(),
-  token: z21.string().min(6).max(512).optional(),
-  email: z21.string().email().max(255).optional(),
-  type: z21.enum(["signup", "email", "magiclink", "recovery", "email_change"]).optional()
-});
-var mfaCodeSchema = z21.object({
-  code: z21.string().min(6).max(12)
-});
-var authorizeDecisionSchema = z21.object({
-  action: z21.enum(["approve", "deny"]),
-  client_id: z21.string().min(1).max(512),
-  redirect_uri: z21.string().url().max(2048),
-  code_challenge: z21.string().min(43).max(256),
-  code_challenge_method: z21.literal("S256").default("S256"),
-  state: z21.string().max(512).optional(),
-  nonce: z21.string().max(512).optional(),
-  scope: z21.string().max(1024).optional(),
-  resource: z21.string().max(1024).optional(),
-  acr_values: z21.string().max(256).optional(),
-  storeId: z21.string().max(128).optional()
-});
-function createAccountsIdpRouter(deps) {
-  const { prisma: prisma2 } = deps;
-  const router = express23.Router();
-  const accountsOnly = requireHostGroups(["accounts", "preview"]);
-  void ensureFirstPartyClientsInRepo(prisma2).catch(() => {
-  });
-  router.options("/.well-known/openid-configuration", (req, res) => {
-    applyApiOAuthCors(req, res);
-    return res.status(204).end();
-  });
-  router.get("/.well-known/openid-configuration", (req, res) => {
-    const hostCtx = parseHostGroupFromReq(req);
-    if (hostCtx.group !== "accounts" && hostCtx.group !== "api" && hostCtx.group !== "preview") {
-      return res.status(404).json({ error: "not_found" });
-    }
-    applyApiOAuthCors(req, res);
-    res.setHeader("Cache-Control", "no-store");
-    return res.json(getDiscoveryMetadata(req));
-  });
-  router.get("/api/idp/session", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const ctx = await getActiveIdpContext(prisma2, req);
-      if (!ctx) {
-        return res.json({ authenticated: false, user: null, session: null });
-      }
-      return res.json({
-        authenticated: true,
-        user: {
-          id: ctx.user.id,
-          email: ctx.user.email,
-          fullName: ctx.user.fullName,
-          accountRole: ctx.user.accountRole,
-          mfaEnabled: ctx.user.mfaEnabled,
-          emailVerifiedAt: ctx.user.emailVerifiedAt
-        },
-        session: {
-          id: ctx.session.id,
-          authTime: ctx.session.authTime.toISOString(),
-          mfaVerified: Boolean(ctx.session.mfaVerifiedAt),
-          amr: ctx.session.amr
-        }
-      });
-    } catch (err) {
-      console.error("[IdP] Error in GET /api/idp/session:", err);
-      return res.json({ authenticated: false, user: null, session: null });
-    }
-  });
-  router.post("/api/idp/session/exchange-supabase", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ip = getRequestClientIp(req);
-    const rl = idpAuthRateLimiter.check(`idp-sb-exchange:${ip}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({ success: false, error: "Demasiados intentos. Espera un minuto." });
-    }
-    const parsed = supabaseExchangeSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ success: false, error: "Token de sesi\xF3n inv\xE1lido." });
-    }
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    const { data: userData, error: userErr } = await supabaseClient.auth.getUser(parsed.data.accessToken);
-    const authUser = userData?.user;
-    if (userErr || !authUser || !authUser.email) {
-      return res.status(401).json({
-        success: false,
-        error: "No se pudo validar tu sesi\xF3n con Google. Int\xE9ntalo nuevamente."
-      });
-    }
-    const cleanEmail = authUser.email.trim().toLowerCase();
-    const fullName = String(
-      authUser.user_metadata?.full_name || authUser.user_metadata?.name || ""
-    ).trim();
-    const dbUser = await upsertDbUserSafe(prisma2, authUser.id, cleanEmail, fullName).catch(() => null);
-    if (dbUser) {
-      invalidateUserCache(authUser.id);
-      primeUserCache(dbUser, authUser.id);
-    }
-    const identity = await findUserIdentityByIdInRepo(prisma2, dbUser?.id || authUser.id) || {
-      id: dbUser?.id || authUser.id,
-      email: cleanEmail,
-      fullName: fullName || cleanEmail,
-      phone: "",
-      phoneCountryCode: "+51",
-      isActive: true,
-      role: dbUser?.role || "user",
-      accountRole: dbUser?.role === "superadmin" || dbUser?.role === "admin" ? "super_admin" : "owner",
-      mfaEnabled: false,
-      mfaSecretEncrypted: null,
-      mfaVerifiedAt: null,
-      emailVerifiedAt: authUser.email_confirmed_at ? new Date(authUser.email_confirmed_at) : /* @__PURE__ */ new Date()
-    };
-    await updateUserMfaInRepo(prisma2, identity.id, {
-      email: identity.email,
-      fullName: identity.fullName,
-      role: identity.role,
-      accountRole: identity.accountRole
-    });
-    if (!identity.isActive) {
-      return res.status(403).json({ success: false, error: "Tu cuenta se encuentra deshabilitada." });
-    }
-    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
-    await createIdpSessionInRepo(prisma2, {
-      rawToken: rawSessionToken,
-      userId: identity.id,
-      amr: ["google"],
-      mfaVerifiedAt: null,
-      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
-      ipHash: hashOidcToken(ip),
-      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
-    });
-    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: identity.id,
-      action: "IDP_SIGNIN_GOOGLE_SUPABASE",
-      ip,
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.json({
-      success: true,
-      user: {
-        id: identity.id,
-        email: identity.email,
-        fullName: identity.fullName,
-        accountRole: identity.accountRole,
-        mfaEnabled: identity.mfaEnabled
-      }
-    });
-  });
-  router.get("/api/idp/google/complete", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    const urls = resolvePlatformUrlsForRequest(req);
-    const signinFallback = `${urls.accountsUrl.replace(/\/+$/, "")}/signin?error=google_session_expired`;
-    const rawTicket = typeof req.query.ticket === "string" ? req.query.ticket.trim() : "";
-    const ticket = openSignedEnvelope(IDP_GOOGLE_HANDOFF_PURPOSE, rawTicket);
-    if (!ticket || !ticket.jti || !ticket.userId || typeof ticket.exp !== "number" || ticket.exp <= Math.floor(Date.now() / 1e3)) {
-      return res.redirect(302, signinFallback);
-    }
-    const isReplay = await checkAndSetDistributedDedupKey(
-      "idp_google_handoff",
-      ticket.jti,
-      12e4
-    ).catch(() => true);
-    if (isReplay) {
-      return res.redirect(302, signinFallback);
-    }
-    const identity = await findUserIdentityByIdInRepo(prisma2, ticket.userId);
-    if (!identity || !identity.isActive) {
-      return res.redirect(302, signinFallback);
-    }
-    const ip = getRequestClientIp(req);
-    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
-    await createIdpSessionInRepo(prisma2, {
-      rawToken: rawSessionToken,
-      userId: identity.id,
-      amr: ["pwd", "google"],
-      mfaVerifiedAt: null,
-      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
-      ipHash: hashOidcToken(ip),
-      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
-    });
-    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: identity.id,
-      action: "IDP_GOOGLE_SIGNIN",
-      ip,
-      userAgent: req.headers["user-agent"] || null
-    });
-    const safeNext = validateRedirectToWhitelist(ticket.next, req) || "/settings";
-    return res.redirect(302, safeNext);
-  });
-  router.post("/api/idp/signin", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ip = getRequestClientIp(req);
-    const rl = idpAuthRateLimiter.check(`idp-signin:${ip}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({ success: false, error: "Demasiados intentos. Espera un minuto." });
-    }
-    const parsed = signinSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ success: false, error: "Ingresa un correo y contrase\xF1a v\xE1lidos." });
-    }
-    const cleanEmail = parsed.data.email.trim().toLowerCase();
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    const { data: authData, error: authErr } = await supabaseClient.auth.signInWithPassword({
-      email: cleanEmail,
-      password: parsed.data.password
-    });
-    if (authErr || !authData?.user) {
-      return res.status(401).json({
-        success: false,
-        error: "Credenciales inv\xE1lidas. Verifica tu correo y contrase\xF1a."
-      });
-    }
-    const fullName = String(
-      authData.user.user_metadata?.full_name || authData.user.user_metadata?.name || ""
-    ).trim();
-    const dbUser = await upsertDbUserSafe(prisma2, authData.user.id, cleanEmail, fullName).catch(() => null);
-    if (dbUser) {
-      invalidateUserCache(authData.user.id);
-      primeUserCache(dbUser, authData.user.id);
-    }
-    const identity = await findUserIdentityByIdInRepo(prisma2, dbUser?.id || authData.user.id) || {
-      id: dbUser?.id || authData.user.id,
-      email: cleanEmail,
-      fullName: fullName || cleanEmail,
-      phone: "",
-      phoneCountryCode: "+51",
-      isActive: true,
-      role: dbUser?.role || "user",
-      accountRole: dbUser?.role === "superadmin" || dbUser?.role === "admin" ? "super_admin" : "owner",
-      mfaEnabled: false,
-      mfaSecretEncrypted: null,
-      mfaVerifiedAt: null,
-      emailVerifiedAt: authData.user.email_confirmed_at ? new Date(authData.user.email_confirmed_at) : null
-    };
-    await updateUserMfaInRepo(prisma2, identity.id, {
-      email: identity.email,
-      fullName: identity.fullName,
-      role: identity.role,
-      accountRole: identity.accountRole
-    });
-    if (!identity.isActive) {
-      return res.status(403).json({ success: false, error: "Tu cuenta se encuentra deshabilitada." });
-    }
-    let amr = ["pwd"];
-    let mfaVerifiedAt = null;
-    if (identity.mfaEnabled && identity.mfaSecretEncrypted) {
-      if (!parsed.data.totpCode) {
-        const challengeToken = sealSignedEnvelope("lidini_mfa_challenge_v1", {
-          userId: identity.id,
-          exp: Math.floor(Date.now() / 1e3) + 300
-        });
-        return res.json({
-          success: true,
-          mfaRequired: true,
-          challengeToken
-        });
-      }
-      let secret = "";
-      try {
-        secret = decryptOidcSecret(identity.mfaSecretEncrypted);
-      } catch {
-      }
-      if (!secret || !verifyTotpCode(secret, parsed.data.totpCode)) {
-        await insertOAuthAuditLogInRepo(prisma2, {
-          actorUserId: identity.id,
-          action: "IDP_SIGNIN_MFA_FAILED",
-          ip,
-          userAgent: req.headers["user-agent"] || null
-        });
-        return res.status(401).json({ success: false, error: "El c\xF3digo de verificaci\xF3n no es v\xE1lido." });
-      }
-      amr = ["pwd", "otp"];
-      mfaVerifiedAt = /* @__PURE__ */ new Date();
-    }
-    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
-    await createIdpSessionInRepo(prisma2, {
-      rawToken: rawSessionToken,
-      userId: identity.id,
-      amr,
-      mfaVerifiedAt,
-      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
-      ipHash: hashOidcToken(ip),
-      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
-    });
-    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: identity.id,
-      action: "IDP_SIGNIN",
-      ip,
-      userAgent: req.headers["user-agent"] || null,
-      metadata: { amr }
-    });
-    const safeRedirect = validateRedirectToWhitelist(parsed.data.redirect_to, req);
-    return res.json({
-      success: true,
-      mfaRequired: false,
-      user: {
-        id: identity.id,
-        email: identity.email,
-        fullName: identity.fullName,
-        accountRole: identity.accountRole,
-        mfaEnabled: identity.mfaEnabled
-      },
-      redirectTo: safeRedirect || "/"
-    });
-  });
-  router.post("/api/idp/signin/mfa", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ip = getRequestClientIp(req);
-    const parsed = signinMfaSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ success: false, error: "C\xF3digo de 6 d\xEDgitos requerido." });
-    }
-    const challenge = openSignedEnvelope(
-      "lidini_mfa_challenge_v1",
-      parsed.data.challengeToken
-    );
-    if (!challenge || challenge.exp <= Math.floor(Date.now() / 1e3)) {
-      return res.status(401).json({ success: false, error: "La verificaci\xF3n expir\xF3. Vuelve a iniciar sesi\xF3n." });
-    }
-    const identity = await findUserIdentityByIdInRepo(prisma2, challenge.userId);
-    if (!identity || !identity.isActive || !identity.mfaSecretEncrypted) {
-      return res.status(401).json({ success: false, error: "Usuario no v\xE1lido." });
-    }
-    let secret = "";
-    try {
-      secret = decryptOidcSecret(identity.mfaSecretEncrypted);
-    } catch {
-    }
-    if (!secret || !verifyTotpCode(secret, parsed.data.totpCode)) {
-      await insertOAuthAuditLogInRepo(prisma2, {
-        actorUserId: identity.id,
-        action: "IDP_SIGNIN_MFA_FAILED",
-        ip,
-        userAgent: req.headers["user-agent"] || null
-      });
-      return res.status(401).json({ success: false, error: "El c\xF3digo de verificaci\xF3n no es v\xE1lido o expir\xF3." });
-    }
-    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
-    await createIdpSessionInRepo(prisma2, {
-      rawToken: rawSessionToken,
-      userId: identity.id,
-      amr: ["pwd", "otp"],
-      mfaVerifiedAt: /* @__PURE__ */ new Date(),
-      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
-      ipHash: hashOidcToken(ip),
-      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
-    });
-    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: identity.id,
-      action: "IDP_SIGNIN_MFA",
-      ip,
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.json({
-      success: true,
-      user: {
-        id: identity.id,
-        email: identity.email,
-        fullName: identity.fullName,
-        accountRole: identity.accountRole,
-        mfaEnabled: identity.mfaEnabled
-      }
-    });
-  });
-  router.post("/api/idp/register", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ip = getRequestClientIp(req);
-    const rl = idpAuthRateLimiter.check(`idp-reg:${ip}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({ success: false, error: "Demasiados intentos de registro." });
-    }
-    const parsed = registerSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({
-        success: false,
-        error: "Completa nombre, correo v\xE1lido y contrase\xF1a de al menos 8 caracteres."
-      });
-    }
-    const cleanName = parsed.data.fullName.trim();
-    const cleanEmail = parsed.data.email.trim().toLowerCase();
-    const urls = resolvePlatformUrlsForRequest(req);
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
-      email: cleanEmail,
-      password: parsed.data.password,
-      options: {
-        emailRedirectTo: `${urls.accountsUrl}/verify-email`,
-        data: {
-          full_name: cleanName,
-          name: cleanName
-        }
-      }
-    });
-    if (authErr || !authData?.user) {
-      return res.status(400).json({
-        success: false,
-        error: authErr?.message || "No se pudo registrar la cuenta."
-      });
-    }
-    if (!authData.session) {
-      await confirmAuthUserEmailById(prisma2, authData.user.id).catch(() => {
-      });
-    }
-    const dbUser = await upsertDbUserSafe(prisma2, authData.user.id, cleanEmail, cleanName).catch(() => null);
-    const userId = dbUser?.id || authData.user.id;
-    await updateUserMfaInRepo(prisma2, userId, {
-      email: cleanEmail,
-      fullName: cleanName,
-      accountRole: "owner"
-    });
-    const rawSessionToken = generateRandomToken("ldn_idp_", 36);
-    await createIdpSessionInRepo(prisma2, {
-      rawToken: rawSessionToken,
-      userId,
-      amr: ["pwd"],
-      userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null,
-      ipHash: hashOidcToken(ip),
-      expiresAt: new Date(Date.now() + IDP_SESSION_TTL_MS)
-    });
-    setHostOnlyCookie(req, res, IDP_SESSION_COOKIE, rawSessionToken, IDP_SESSION_TTL_MS);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: userId,
-      action: "IDP_REGISTER",
-      ip,
-      userAgent: req.headers["user-agent"] || null
-    });
-    const safeRedirect = validateRedirectToWhitelist(parsed.data.redirect_to, req);
-    return res.status(201).json({
-      success: true,
-      needsEmailConfirmation: !authData.session && !authData.user.email_confirmed_at,
-      redirectTo: safeRedirect || "/"
-    });
-  });
-  router.post("/api/idp/forgot-password", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ip = getRequestClientIp(req);
-    const rl = idpAuthRateLimiter.check(`idp-forgot:${ip}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({ success: false, error: "Espera un minuto antes de reintentar." });
-    }
-    const parsed = forgotPasswordSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ success: false, error: "Ingresa un correo v\xE1lido." });
-    }
-    const urls = resolvePlatformUrlsForRequest(req);
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    await supabaseClient.auth.resetPasswordForEmail(parsed.data.email.trim().toLowerCase(), {
-      redirectTo: `${urls.accountsUrl}/reset-password`
-    }).catch(() => {
-    });
-    return res.json({
-      success: true,
-      message: "Si el correo est\xE1 registrado, enviaremos instrucciones para restablecer tu contrase\xF1a."
-    });
-  });
-  router.post("/api/idp/reset-password", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const parsed = resetPasswordSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({
-        success: false,
-        error: "La nueva contrase\xF1a debe tener al menos 8 caracteres."
-      });
-    }
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    const { data: userData, error: userErr } = await supabaseClient.auth.getUser(parsed.data.accessToken);
-    if (userErr || !userData?.user) {
-      return res.status(401).json({
-        success: false,
-        error: "El enlace de recuperaci\xF3n expir\xF3 o no es v\xE1lido."
-      });
-    }
-    if (typeof supabaseClient.auth.setSession === "function") {
-      await supabaseClient.auth.setSession({ access_token: parsed.data.accessToken, refresh_token: parsed.data.accessToken }).catch(() => {
-      });
-    }
-    const { error: updErr } = await supabaseClient.auth.updateUser({
-      password: parsed.data.newPassword
-    });
-    if (updErr) {
-      return res.status(400).json({
-        success: false,
-        error: updErr.message || "No se pudo actualizar la contrase\xF1a."
-      });
-    }
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: userData.user.id,
-      action: "IDP_PASSWORD_RESET",
-      ip: getRequestClientIp(req),
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.json({ success: true });
-  });
-  router.post("/api/idp/verify-email", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const parsed = verifyEmailSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ success: false, error: "Par\xE1metros de verificaci\xF3n inv\xE1lidos." });
-    }
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    if (parsed.data.tokenHash) {
-      const { data, error } = await supabaseClient.auth.verifyOtp({
-        token_hash: parsed.data.tokenHash,
-        type: parsed.data.type || "email"
-      });
-      if (error || !data?.user) {
-        return res.status(400).json({
-          success: false,
-          error: error?.message || "No se pudo verificar el correo electr\xF3nico."
-        });
-      }
-      await prisma2.user.updateMany({
-        where: { id: data.user.id },
-        data: { emailVerifiedAt: /* @__PURE__ */ new Date() }
-      }).catch(() => {
-      });
-      return res.json({ success: true, email: data.user.email });
-    }
-    if (parsed.data.token && parsed.data.email) {
-      const { data, error } = await supabaseClient.auth.verifyOtp({
-        email: parsed.data.email.trim().toLowerCase(),
-        token: parsed.data.token,
-        type: parsed.data.type || "email"
-      });
-      if (error || !data?.user) {
-        return res.status(400).json({
-          success: false,
-          error: error?.message || "C\xF3digo de verificaci\xF3n inv\xE1lido."
-        });
-      }
-      await prisma2.user.updateMany({
-        where: { id: data.user.id },
-        data: { emailVerifiedAt: /* @__PURE__ */ new Date() }
-      }).catch(() => {
-      });
-      return res.json({ success: true, email: data.user.email });
-    }
-    return res.status(400).json({ success: false, error: "Falta token_hash o c\xF3digo de verificaci\xF3n." });
-  });
-  router.get("/api/idp/settings", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ctx = await getActiveIdpContext(prisma2, req);
-    if (!ctx) {
-      return res.status(401).json({ success: false, error: "Inicia sesi\xF3n para continuar." });
-    }
-    const [sessions, consents] = await Promise.all([
-      listUserIdpSessionsInRepo(prisma2, ctx.user.id),
-      listUserConsentsInRepo(prisma2, ctx.user.id)
-    ]);
-    return res.json({
-      success: true,
-      user: {
-        id: ctx.user.id,
-        email: ctx.user.email,
-        fullName: ctx.user.fullName,
-        accountRole: ctx.user.accountRole,
-        mfaEnabled: ctx.user.mfaEnabled,
-        mfaVerifiedAt: ctx.user.mfaVerifiedAt,
-        emailVerifiedAt: ctx.user.emailVerifiedAt
-      },
-      sessions: sessions.map((s) => ({
-        id: s.id,
-        current: s.id === ctx.session.id,
-        userAgent: s.userAgent,
-        authTime: s.authTime,
-        mfaVerifiedAt: s.mfaVerifiedAt,
-        expiresAt: s.expiresAt
-      })),
-      consents
-    });
-  });
-  router.post("/api/idp/mfa/enroll", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ctx = await getActiveIdpContext(prisma2, req);
-    if (!ctx) {
-      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
-    }
-    const bundle = await generateMfaEnrollmentBundle(prisma2, ctx.user);
-    return res.json({
-      success: true,
-      secret: bundle.secret,
-      otpauthUri: bundle.otpauthUri,
-      qrDataUrl: bundle.qrDataUrl
-    });
-  });
-  router.post("/api/idp/mfa/verify", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ctx = await getActiveIdpContext(prisma2, req);
-    if (!ctx) {
-      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
-    }
-    const parsed = mfaCodeSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ success: false, error: "Ingresa el c\xF3digo de 6 d\xEDgitos." });
-    }
-    const verified = await verifyAndActivateUserTotp({
-      prisma: prisma2,
-      user: ctx.user,
-      code: parsed.data.code,
-      idpSessionToken: ctx.token,
-      req
-    });
-    if (!verified.ok) {
-      return res.status(400).json({ success: false, error: verified.error });
-    }
-    return res.json({ success: true, mfaEnabled: true });
-  });
-  router.post("/api/idp/mfa/disable", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ctx = await getActiveIdpContext(prisma2, req);
-    if (!ctx) {
-      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
-    }
-    if (ctx.user.accountRole === "super_admin") {
-      return res.status(403).json({
-        success: false,
-        error: "Las cuentas de administraci\xF3n requieren verificaci\xF3n en dos pasos activa."
-      });
-    }
-    const parsed = mfaCodeSchema.safeParse(req.body || {});
-    if (!parsed.success || !ctx.user.mfaSecretEncrypted) {
-      return res.status(400).json({ success: false, error: "Confirma con tu c\xF3digo de verificaci\xF3n actual." });
-    }
-    let secret = "";
-    try {
-      secret = decryptOidcSecret(ctx.user.mfaSecretEncrypted);
-    } catch {
-    }
-    if (!secret || !verifyTotpCode(secret, parsed.data.code)) {
-      return res.status(401).json({ success: false, error: "C\xF3digo de verificaci\xF3n inv\xE1lido." });
-    }
-    await updateUserMfaInRepo(prisma2, ctx.user.id, {
-      mfaEnabled: false,
-      mfaSecretEncrypted: null,
-      mfaVerifiedAt: null
-    });
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: ctx.user.id,
-      action: "MFA_DISABLED",
-      ip: getRequestClientIp(req),
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.json({ success: true, mfaEnabled: false });
-  });
-  router.post("/api/idp/sessions/:sessionId/revoke", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ctx = await getActiveIdpContext(prisma2, req);
-    if (!ctx) {
-      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
-    }
-    const sessionId = String(req.params.sessionId || "").trim();
-    if (!sessionId) {
-      return res.status(400).json({ success: false, error: "Falta sessionId." });
-    }
-    await revokeIdpSessionByIdInRepo(prisma2, sessionId, ctx.user.id);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: ctx.user.id,
-      action: "IDP_SESSION_REVOKED",
-      targetType: "idp_session",
-      targetId: sessionId,
-      ip: getRequestClientIp(req),
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.json({ success: true });
-  });
-  router.post("/api/idp/consents/:clientId/revoke", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const ctx = await getActiveIdpContext(prisma2, req);
-    if (!ctx) {
-      return res.status(401).json({ success: false, error: "Sesi\xF3n requerida." });
-    }
-    const clientId = String(req.params.clientId || "").trim();
-    if (!clientId) {
-      return res.status(400).json({ success: false, error: "Falta clientId." });
-    }
-    await revokeUserConsentInRepo(prisma2, ctx.user.id, clientId);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: ctx.user.id,
-      clientId,
-      action: "OAUTH_CONSENT_REVOKED",
-      targetType: "oauth_client",
-      targetId: clientId,
-      ip: getRequestClientIp(req),
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.json({ success: true });
-  });
-  router.get("/api/idp/authorize/context", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const clientId = String(req.query.client_id || "").trim();
-      const redirectUri = String(req.query.redirect_uri || "").trim();
-      const responseType = String(req.query.response_type || "code").trim();
-      const codeChallenge = String(req.query.code_challenge || "").trim();
-      const codeChallengeMethod = String(req.query.code_challenge_method || "S256").trim();
-      const state = typeof req.query.state === "string" ? req.query.state : "";
-      const nonce = typeof req.query.nonce === "string" ? req.query.nonce : "";
-      const rawScope = typeof req.query.scope === "string" ? req.query.scope : "openid profile email";
-      const resource = typeof req.query.resource === "string" ? req.query.resource : "";
-      const acrValues = typeof req.query.acr_values === "string" ? req.query.acr_values : "";
-      const prompt = typeof req.query.prompt === "string" ? req.query.prompt.trim() : "";
-      if (!clientId || !redirectUri || responseType !== "code") {
-        return res.status(400).json({
-          success: false,
-          error: "La solicitud de acceso est\xE1 incompleta o no es v\xE1lida."
-        });
-      }
-      if (!codeChallenge || codeChallengeMethod !== "S256") {
-        return res.status(400).json({
-          success: false,
-          error: "La solicitud de acceso no es v\xE1lida."
-        });
-      }
-      const client = await findOAuthClientByIdInRepo(prisma2, clientId);
-      if (!client || !client.isActive) {
-        return res.status(400).json({ success: false, error: "La aplicaci\xF3n solicitante no est\xE1 disponible." });
-      }
-      if (!validateExactClientRedirectUri(client, redirectUri, req)) {
-        return res.status(400).json({
-          success: false,
-          error: "La direcci\xF3n de retorno no est\xE1 autorizada para esta aplicaci\xF3n."
-        });
-      }
-      const requestedScopes = normalizeRequestedScopes(rawScope, client);
-      const scopeStr = requestedScopes.join(" ");
-      const clientSummary = {
-        clientId: client.clientId,
-        name: client.name,
-        logoUrl: client.logoUrl,
-        firstParty: client.firstParty,
-        redirectOrigin: new URL(redirectUri).origin
-      };
-      const ctx = await getActiveIdpContext(prisma2, req);
-      if (!ctx || prompt === "login") {
-        return res.json({
-          success: true,
-          authenticated: false,
-          requiresLogin: true,
-          client: clientSummary,
-          requestedScopes
-        });
-      }
-      const isAdminFlow = client.clientId === FIRST_PARTY_CLIENTS.ADMIN || requestedScopes.includes("admin:super") || acrValues.includes("urn:lidini:mfa");
-      if ((client.clientId === FIRST_PARTY_CLIENTS.ADMIN || requestedScopes.includes("admin:super")) && ctx.user.accountRole !== "super_admin") {
-        return res.status(403).json({
-          success: false,
-          error: "No tienes permisos de administrador para acceder a esta secci\xF3n.",
-          user: { email: ctx.user.email, accountRole: ctx.user.accountRole }
-        });
-      }
-      if (isAdminFlow) {
-        if (!ctx.user.mfaEnabled) {
-          return res.json({
-            success: true,
-            authenticated: true,
-            requiresMfaSetup: true,
-            client: clientSummary,
-            requestedScopes,
-            user: {
-              id: ctx.user.id,
-              email: ctx.user.email,
-              fullName: ctx.user.fullName,
-              accountRole: ctx.user.accountRole,
-              mfaEnabled: false
-            }
-          });
-        }
-        const ageSec = Math.floor((Date.now() - ctx.session.authTime.getTime()) / 1e3);
-        const hasMfaInSession = Boolean(ctx.session.mfaVerifiedAt && ctx.session.amr.includes("otp"));
-        if (!hasMfaInSession || ageSec > ADMIN_REAUTH_MAX_AGE_SECONDS) {
-          return res.json({
-            success: true,
-            authenticated: true,
-            requiresReauth: true,
-            client: clientSummary,
-            requestedScopes,
-            user: {
-              id: ctx.user.id,
-              email: ctx.user.email,
-              fullName: ctx.user.fullName,
-              accountRole: ctx.user.accountRole,
-              mfaEnabled: true
-            }
-          });
-        }
-      }
-      if (client.firstParty && prompt !== "select_account") {
-        const issued = await createAuthorizeCodeForSession({
-          prisma: prisma2,
-          client,
-          user: ctx.user,
-          idpSession: ctx.session,
-          redirectUri,
-          codeChallenge,
-          state: state || null,
-          nonce: nonce || null,
-          scope: scopeStr,
-          resource: resource || null,
-          acrValues: acrValues || null
-        });
-        await insertOAuthAuditLogInRepo(prisma2, {
-          actorUserId: ctx.user.id,
-          clientId: client.clientId,
-          action: "AUTHORIZATION_CODE_ISSUED",
-          targetType: "oauth_client",
-          targetId: client.clientId,
-          ip: getRequestClientIp(req),
-          userAgent: req.headers["user-agent"] || null,
-          metadata: { firstParty: true, scope: scopeStr }
-        });
-        return res.json({
-          success: true,
-          authenticated: true,
-          autoApprove: true,
-          redirectTo: issued.redirectTo,
-          client: clientSummary,
-          requestedScopes
-        });
-      }
-      const needsStore = !client.firstParty && isScopeRequiringStore(requestedScopes);
-      const stores = needsStore ? await listManageableStoresForUserInRepo(prisma2, {
-        userId: ctx.user.id,
-        dbUserId: ctx.user.id,
-        cleanEmail: ctx.user.email,
-        isAdmin: ctx.user.accountRole === "super_admin"
-      }) : [];
-      if (!client.firstParty && prompt !== "consent" && !needsStore) {
-        const existingConsent = await findActiveConsentInRepo(prisma2, ctx.user.id, client.clientId);
-        if (existingConsent && requestedScopes.every((s) => existingConsent.scopes.includes(s))) {
-          const issued = await createAuthorizeCodeForSession({
-            prisma: prisma2,
-            client,
-            user: ctx.user,
-            idpSession: ctx.session,
-            redirectUri,
-            codeChallenge,
-            state: state || null,
-            nonce: nonce || null,
-            scope: scopeStr,
-            storeId: existingConsent.storeId || null,
-            resource: resource || null,
-            acrValues: acrValues || null
-          });
-          return res.json({
-            success: true,
-            authenticated: true,
-            autoApprove: true,
-            redirectTo: issued.redirectTo,
-            client: clientSummary,
-            requestedScopes
-          });
-        }
-      }
-      return res.json({
-        success: true,
-        authenticated: true,
-        requiresConsent: !client.firstParty,
-        selectAccountOnly: client.firstParty && prompt === "select_account",
-        client: clientSummary,
-        requestedScopes,
-        needsStore,
-        stores,
-        user: {
-          id: ctx.user.id,
-          email: ctx.user.email,
-          fullName: ctx.user.fullName,
-          accountRole: ctx.user.accountRole,
-          mfaEnabled: ctx.user.mfaEnabled
-        }
-      });
-    } catch (err) {
-      console.error("[IdP] Error in GET /api/idp/authorize/context:", err);
-      return res.status(500).json({
-        success: false,
-        error: "Ocurri\xF3 un error al verificar tu solicitud de acceso. Int\xE9ntalo nuevamente."
-      });
-    }
-  });
-  router.post("/api/idp/authorize/decision", accountsOnly, async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    try {
-      const ctx = await getActiveIdpContext(prisma2, req);
-      if (!ctx) {
-        return res.status(401).json({ success: false, error: "Inicia sesi\xF3n para autorizar." });
-      }
-      const parsed = authorizeDecisionSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || "Par\xE1metros de autorizaci\xF3n inv\xE1lidos."
-        });
-      }
-      const client = await findOAuthClientByIdInRepo(prisma2, parsed.data.client_id);
-      if (!client || !client.isActive) {
-        return res.status(400).json({ success: false, error: "La aplicaci\xF3n solicitante no es v\xE1lida." });
-      }
-      if (!validateExactClientRedirectUri(client, parsed.data.redirect_uri, req)) {
-        return res.status(400).json({ success: false, error: "La direcci\xF3n de retorno no est\xE1 autorizada." });
-      }
-      if (parsed.data.action === "deny") {
-        const denyUrl = new URL(parsed.data.redirect_uri);
-        denyUrl.searchParams.set("error", "access_denied");
-        denyUrl.searchParams.set("error_description", "El usuario rechaz\xF3 la solicitud.");
-        if (parsed.data.state) denyUrl.searchParams.set("state", parsed.data.state);
-        return res.json({ success: true, redirectTo: denyUrl.toString() });
-      }
-      const requestedScopes = normalizeRequestedScopes(parsed.data.scope, client);
-      const scopeStr = requestedScopes.join(" ");
-      let selectedStoreId = null;
-      if (!client.firstParty && isScopeRequiringStore(requestedScopes)) {
-        const stores = await listManageableStoresForUserInRepo(prisma2, {
-          userId: ctx.user.id,
-          dbUserId: ctx.user.id,
-          cleanEmail: ctx.user.email,
-          isAdmin: ctx.user.accountRole === "super_admin"
-        });
-        if (stores.length === 0) {
-          return res.status(403).json({
-            success: false,
-            error: "No tienes una tienda activa para conceder permisos."
-          });
-        }
-        const chosen = parsed.data.storeId ? stores.find((s) => s.id === parsed.data.storeId) : stores.length === 1 ? stores[0] : void 0;
-        if (!chosen) {
-          return res.status(400).json({
-            success: false,
-            error: "Selecciona una tienda v\xE1lida para autorizar este acceso."
-          });
-        }
-        selectedStoreId = chosen.id;
-      }
-      if (!client.firstParty) {
-        await upsertConsentInRepo(prisma2, {
-          userId: ctx.user.id,
-          clientId: client.clientId,
-          storeId: selectedStoreId,
-          scopes: requestedScopes
-        });
-      }
-      const issued = await createAuthorizeCodeForSession({
-        prisma: prisma2,
-        client,
-        user: ctx.user,
-        idpSession: ctx.session,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        state: parsed.data.state || null,
-        nonce: parsed.data.nonce || null,
-        scope: scopeStr,
-        storeId: selectedStoreId,
-        resource: parsed.data.resource || null,
-        acrValues: parsed.data.acr_values || null
-      });
-      await insertOAuthAuditLogInRepo(prisma2, {
-        actorUserId: ctx.user.id,
-        clientId: client.clientId,
-        action: "AUTHORIZATION_CODE_ISSUED",
-        targetType: "oauth_client",
-        targetId: client.clientId,
-        ip: getRequestClientIp(req),
-        userAgent: req.headers["user-agent"] || null,
-        metadata: { firstParty: client.firstParty, scope: scopeStr, storeId: selectedStoreId }
-      });
-      return res.json({ success: true, redirectTo: issued.redirectTo });
-    } catch (err) {
-      console.error("[IdP] Error in POST /api/idp/authorize/decision:", err);
-      return res.status(500).json({
-        success: false,
-        error: "No se pudo completar la autorizaci\xF3n. Int\xE9ntalo nuevamente."
-      });
-    }
-  });
-  const handleEndSession = async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const rawToken = resolveIdpSessionTokenFromReq(req);
-    const ctx = await getActiveIdpContext(prisma2, req).catch(() => null);
-    if (rawToken) {
-      await revokeIdpSessionByTokenInRepo(prisma2, rawToken);
-    }
-    clearHostOnlyCookie(req, res, IDP_SESSION_COOKIE);
-    if (ctx) {
-      await insertOAuthAuditLogInRepo(prisma2, {
-        actorUserId: ctx.user.id,
-        action: "IDP_END_SESSION",
-        ip: getRequestClientIp(req),
-        userAgent: req.headers["user-agent"] || null
-      });
-    }
-    const postLogout = String(
-      req.query.post_logout_redirect_uri || req.body?.post_logout_redirect_uri || ""
-    ).trim();
-    const safeWhitelisted = validateRedirectToWhitelist(postLogout, req);
-    const urls = resolvePlatformUrlsForRequest(req);
-    const target = safeWhitelisted || `${urls.accountsUrl}/signin`;
-    if (req.method === "POST" && req.headers.accept?.includes("application/json")) {
-      return res.json({ success: true, redirectTo: target });
-    }
-    return res.redirect(302, target);
-  };
-  router.get("/oauth/end_session", accountsOnly, handleEndSession);
-  router.post("/oauth/end_session", accountsOnly, handleEndSession);
-  router.post("/api/idp/signout", accountsOnly, handleEndSession);
-  return router;
-}
-
-// server/modules/oidc/apiOAuthRouter.ts
-import crypto24 from "node:crypto";
-import express24 from "express";
-import { z as z22 } from "zod";
-var oauthTokenIpRateLimiter = new SlidingWindowRateLimiter({
-  windowMs: 6e4,
-  maxHits: 60
-});
-var oauthTokenClientRateLimiter = new SlidingWindowRateLimiter({
-  windowMs: 6e4,
-  maxHits: 90
-});
-var oauthRegisterIpRateLimiter = new SlidingWindowRateLimiter({
-  windowMs: 6e4,
-  maxHits: 20
-});
-var registerClientSchema = z22.object({
-  client_name: z22.string().min(1).max(120).optional(),
-  logo_uri: z22.string().url().max(1024).optional(),
-  redirect_uris: z22.array(z22.string().min(1).max(2048)).min(1).max(20),
-  post_logout_redirect_uris: z22.array(z22.string().min(1).max(2048)).max(20).optional(),
-  grant_types: z22.array(z22.string().max(64)).optional(),
-  response_types: z22.array(z22.string().max(64)).optional(),
-  token_endpoint_auth_method: z22.enum(["none", "client_secret_post", "client_secret_basic"]).optional(),
-  scope: z22.string().max(1024).optional()
-});
-var tokenRequestSchema = z22.object({
-  grant_type: z22.enum(["authorization_code", "refresh_token"]),
-  code: z22.string().max(2048).optional(),
-  redirect_uri: z22.string().max(2048).optional(),
-  code_verifier: z22.string().max(256).optional(),
-  refresh_token: z22.string().max(2048).optional(),
-  client_id: z22.string().max(512).optional(),
-  client_secret: z22.string().max(512).optional(),
-  resource: z22.string().max(1024).optional()
-});
-var revokeRequestSchema = z22.object({
-  token: z22.string().min(1).max(4096),
-  token_type_hint: z22.enum(["access_token", "refresh_token"]).optional()
-});
-function createApiOAuthRouter(deps) {
-  const { prisma: prisma2 } = deps;
-  const router = express24.Router();
-  const apiOnly = requireHostGroups(["api", "preview"]);
-  const oauthTechCorsPaths = [
-    "/api/oauth/jwks",
-    "/api/oauth/token",
-    "/api/oauth/userinfo",
-    "/api/oauth/register",
-    "/api/oauth/revoke"
-  ];
-  router.options(oauthTechCorsPaths, apiOnly, (req, res) => {
-    if (!applyApiOAuthCors(req, res)) {
-      return res.status(403).json({ error: "origin_not_allowed" });
-    }
-    return res.status(204).end();
-  });
-  router.get("/api/oauth/jwks", apiOnly, async (req, res) => {
-    applyApiOAuthCors(req, res);
-    res.setHeader("Cache-Control", "public, max-age=300");
-    const jwks = await getJwksDocument(prisma2);
-    return res.json(jwks);
-  });
-  router.post("/api/oauth/register", apiOnly, async (req, res) => {
-    if (!applyApiOAuthCors(req, res)) {
-      return res.status(403).json({ error: "origin_not_allowed" });
-    }
-    res.setHeader("Cache-Control", "no-store");
-    const ip = getRequestClientIp(req);
-    const rl = oauthRegisterIpRateLimiter.check(`oidc-dcr:${ip}`);
-    if (!rl.allowed) {
-      res.setHeader("Retry-After", String(rl.retryAfterSeconds));
-      return res.status(429).json({ error: "too_many_requests" });
-    }
-    const parsed = registerClientSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({
-        error: "invalid_client_metadata",
-        error_description: parsed.error.issues[0]?.message || "Metadatos de cliente inv\xE1lidos."
-      });
-    }
-    const normalizedUris = [];
-    for (const raw of parsed.data.redirect_uris) {
-      const safe = isSafeRedirectUriForDcr(raw);
-      if (!safe) {
-        return res.status(400).json({
-          error: "invalid_redirect_uri",
-          error_description: "Las redirect_uris deben usar HTTPS (o loopback localhost/127.0.0.1)."
-        });
-      }
-      normalizedUris.push(safe);
-    }
-    const normalizedPostLogout = [];
-    for (const raw of parsed.data.post_logout_redirect_uris || []) {
-      const safe = isSafeRedirectUriForDcr(raw);
-      if (safe) normalizedPostLogout.push(safe);
-    }
-    const grantTypes = parsed.data.grant_types?.length ? parsed.data.grant_types : ["authorization_code", "refresh_token"];
-    if (!grantTypes.includes("authorization_code")) {
-      return res.status(400).json({
-        error: "invalid_client_metadata",
-        error_description: "grant_types debe incluir authorization_code."
-      });
-    }
-    const authMethod = parsed.data.token_endpoint_auth_method || "none";
-    const clientId = `ldn_cli_${crypto24.randomBytes(12).toString("base64url")}`;
-    const plainSecret = authMethod === "none" ? null : generateRandomToken("ldn_sec_", 24);
-    const requestedScopes = String(parsed.data.scope || "openid profile email mcp:read mcp:write").split(/\s+/).filter((s) => s !== "admin:super");
-    const created = await createDynamicOAuthClientInRepo(prisma2, {
-      clientId,
-      plainClientSecret: plainSecret,
-      name: (parsed.data.client_name || "Aplicaci\xF3n OAuth").trim(),
-      logoUrl: parsed.data.logo_uri || null,
-      redirectUris: Array.from(new Set(normalizedUris)),
-      postLogoutRedirectUris: Array.from(new Set(normalizedPostLogout)),
-      allowedScopes: Array.from(new Set(requestedScopes))
-    });
-    await insertOAuthAuditLogInRepo(prisma2, {
-      clientId: created.clientId,
-      action: "OAUTH_CLIENT_REGISTERED",
-      targetType: "oauth_client",
-      targetId: created.clientId,
-      ip,
-      userAgent: req.headers["user-agent"] || null,
-      metadata: { name: created.name, redirectUris: created.redirectUris }
-    });
-    const issuedAt = Math.floor(Date.now() / 1e3);
-    return res.status(201).json({
-      client_id: created.clientId,
-      client_id_issued_at: issuedAt,
-      ...plainSecret ? { client_secret: plainSecret, client_secret_expires_at: 0 } : {},
-      client_name: created.name,
-      ...created.logoUrl ? { logo_uri: created.logoUrl } : {},
-      redirect_uris: created.redirectUris,
-      post_logout_redirect_uris: created.postLogoutRedirectUris,
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: authMethod,
-      scope: created.allowedScopes.join(" ")
-    });
-  });
-  router.post("/api/oauth/token", apiOnly, async (req, res) => {
-    if (!applyApiOAuthCors(req, res)) {
-      return res.status(403).json({ error: "origin_not_allowed" });
-    }
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Pragma", "no-cache");
-    const ip = getRequestClientIp(req);
-    const ipRl = oauthTokenIpRateLimiter.check(`oidc-tok-ip:${ip}`);
-    if (!ipRl.allowed) {
-      res.setHeader("Retry-After", String(ipRl.retryAfterSeconds));
-      return res.status(429).json({ error: "too_many_requests" });
-    }
-    const basic = parseBasicAuth(req);
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const parsed = tokenRequestSchema.safeParse({
-      ...body,
-      client_id: body.client_id || basic.clientId,
-      client_secret: body.client_secret || basic.clientSecret
-    });
-    if (!parsed.success) {
-      return res.status(400).json({
-        error: "invalid_request",
-        error_description: parsed.error.issues[0]?.message || "Par\xE1metros de token inv\xE1lidos."
-      });
-    }
-    const data = parsed.data;
-    if (!data.client_id) {
-      return res.status(400).json({ error: "invalid_client", error_description: "Falta client_id." });
-    }
-    const cliRl = oauthTokenClientRateLimiter.check(`oidc-tok-cli:${data.client_id}`);
-    if (!cliRl.allowed) {
-      res.setHeader("Retry-After", String(cliRl.retryAfterSeconds));
-      return res.status(429).json({ error: "too_many_requests" });
-    }
-    const client = await findOAuthClientByIdInRepo(prisma2, data.client_id);
-    if (!client || !client.isActive) {
-      return res.status(401).json({ error: "invalid_client", error_description: "Cliente OAuth no v\xE1lido." });
-    }
-    if (!authenticateOAuthClient(client, data.client_secret)) {
-      return res.status(401).json({ error: "invalid_client", error_description: "Credenciales de cliente inv\xE1lidas." });
-    }
-    if (data.grant_type === "authorization_code") {
-      if (!data.code || !data.redirect_uri || !data.code_verifier) {
-        return res.status(400).json({
-          error: "invalid_request",
-          error_description: "authorization_code requiere code, redirect_uri y code_verifier."
-        });
-      }
-      const exchanged = await exchangeCodeGrant({
-        prisma: prisma2,
-        req,
-        client,
-        code: data.code,
-        redirectUri: data.redirect_uri,
-        codeVerifier: data.code_verifier,
-        resource: data.resource
-      });
-      if (!exchanged.ok) {
-        return res.status(400).json({
-          error: exchanged.error,
-          error_description: exchanged.description
-        });
-      }
-      return res.status(200).json(exchanged.tokens);
-    }
-    if (!data.refresh_token) {
-      return res.status(400).json({
-        error: "invalid_request",
-        error_description: "Falta refresh_token."
-      });
-    }
-    const refreshed = await exchangeRefreshGrant({
-      prisma: prisma2,
-      req,
-      client,
-      refreshToken: data.refresh_token,
-      resource: data.resource
-    });
-    if (!refreshed.ok) {
-      return res.status(400).json({
-        error: refreshed.error,
-        error_description: refreshed.description
-      });
-    }
-    return res.status(200).json(refreshed.tokens);
-  });
-  const handleUserInfo = async (req, res) => {
-    if (!applyApiOAuthCors(req, res)) {
-      return res.status(403).json({ error: "origin_not_allowed" });
-    }
-    res.setHeader("Cache-Control", "no-store");
-    const authHeader = String(req.headers.authorization || "").trim();
-    const token = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
-    if (!token) {
-      const urls = resolvePlatformUrlsForRequest(req);
-      res.setHeader(
-        "WWW-Authenticate",
-        `Bearer realm="lidini", resource_metadata="${urls.apiUrl}/.well-known/oauth-protected-resource"`
-      );
-      return res.status(401).json({ error: "invalid_token", error_description: "Falta Bearer token." });
-    }
-    const verified = await verifyOidcBearerToken(prisma2, token);
-    if (!verified.ok) {
-      return res.status(401).json({ error: "invalid_token", error_description: verified.error });
-    }
-    const user = await findUserIdentityByIdInRepo(prisma2, verified.claims.sub);
-    if (!user || !user.isActive) {
-      return res.status(401).json({ error: "invalid_token", error_description: "Usuario no encontrado." });
-    }
-    const scopes = String(verified.claims.scope || "").split(/\s+/);
-    return res.json({
-      sub: user.id,
-      ...scopes.includes("email") ? { email: user.email, email_verified: Boolean(user.emailVerifiedAt) } : {},
-      ...scopes.includes("profile") ? {
-        name: user.fullName || user.email,
-        role: user.accountRole,
-        mfa_enabled: user.mfaEnabled
-      } : {}
-    });
-  };
-  router.get("/api/oauth/userinfo", apiOnly, handleUserInfo);
-  router.post("/api/oauth/userinfo", apiOnly, handleUserInfo);
-  router.post("/api/oauth/revoke", apiOnly, async (req, res) => {
-    if (!applyApiOAuthCors(req, res)) {
-      return res.status(403).json({ error: "origin_not_allowed" });
-    }
-    res.setHeader("Cache-Control", "no-store");
-    const parsed = revokeRequestSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      return res.status(400).json({ error: "invalid_request" });
-    }
-    const revoked = await revokeSingleOAuthTokenInRepo(prisma2, parsed.data.token);
-    await insertOAuthAuditLogInRepo(prisma2, {
-      actorUserId: revoked?.userId || null,
-      clientId: revoked?.clientId || null,
-      action: "TOKEN_REVOKED",
-      targetType: "oauth_token",
-      targetId: revoked?.id || null,
-      ip: getRequestClientIp(req),
-      userAgent: req.headers["user-agent"] || null
-    });
-    return res.status(200).json({ success: true });
-  });
-  return router;
-}
-
-// server/modules/oidc/appOidcClientRouter.ts
-import express25 from "express";
-function createAppOidcClientRouter(deps) {
-  const { prisma: prisma2 } = deps;
-  const router = express25.Router();
-  const appOnly = requireHostGroups(["app", "preview"]);
-  const handlers = createFirstPartyOidcHandlers({
-    prisma: prisma2,
-    group: "app",
-    clientId: FIRST_PARTY_CLIENTS.APP,
-    callbackPath: "/api/auth/oidc/callback",
-    defaultNextPath: "/dashboard/inicio",
-    txCookieName: OIDC_TX_COOKIE,
-    sessionCookieName: APP_SESSION_COOKIE,
-    scope: "openid profile email offline_access"
-  });
-  router.get("/api/auth/oidc/login", appOnly, handlers.handleLogin);
-  router.get("/api/auth/oidc/callback", appOnly, handlers.handleCallback);
-  router.get("/api/auth/oidc/session", appOnly, handlers.handleSession);
-  router.post("/api/auth/oidc/logout", appOnly, handlers.handleLogout);
-  return router;
-}
-
-// server/modules/oidc/adminOidcClientRouter.ts
-import express26 from "express";
-function createAdminOidcClientRouter(deps) {
-  const { prisma: prisma2 } = deps;
-  const router = express26.Router();
-  const adminOrPreview = requireHostGroups(["admin", "preview"]);
-  const dedicatedHandlers = createFirstPartyOidcHandlers({
-    prisma: prisma2,
-    group: "admin",
-    clientId: FIRST_PARTY_CLIENTS.ADMIN,
-    callbackPath: "/api/admin/oidc/callback",
-    defaultNextPath: "/admin",
-    txCookieName: ADMIN_OIDC_TX_COOKIE,
-    sessionCookieName: ADMIN_SESSION_COOKIE,
-    scope: "openid profile email offline_access admin:super"
-  });
-  router.get("/api/admin/oidc/login", adminOrPreview, dedicatedHandlers.handleLogin);
-  router.get("/api/admin/oidc/callback", adminOrPreview, dedicatedHandlers.handleCallback);
-  router.get("/api/admin/oidc/session", adminOrPreview, dedicatedHandlers.handleSession);
-  router.post("/api/admin/oidc/logout", adminOrPreview, dedicatedHandlers.handleLogout);
-  return router;
-}
-
 // server.ts
 var runtimeNodeEnv = process.env.NODE_ENV;
 var runtimePort = process.env.PORT;
@@ -66253,17 +55962,12 @@ if (!normalizedDatabaseUrl) {
     prisma = createMockPrisma();
   }
 }
-var app = express27();
+var app = express19();
 app.set("etag", "weak");
 var portArgIdx = process.argv.indexOf("--port");
 var cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
-var isNginxSharedPort = Boolean(process.env.NGINX_PORT) && process.env.PORT === process.env.NGINX_PORT;
-var envPort = !isProductionEnv || isNginxSharedPort ? Number(process.env.DEFAULT_APP_PORT || 3e3) : Number(process.env.PORT);
-var port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : envPort) || 3e3;
+var port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3e3;
 app.use((req, res, next) => {
-  if (req.path.startsWith("/api/storefront/v1") || req.path === "/api/mcp" || req.path.startsWith("/api/mcp/") || req.path === "/mcp" || req.path.startsWith("/mcp/") || req.path.startsWith("/api/oauth/") || req.path.startsWith("/oauth/") || req.path.startsWith("/.well-known/oauth-") || req.path === "/.well-known/openid-configuration") {
-    return next();
-  }
   const origin = req.headers.origin;
   if (origin) {
     res.setHeader("Access-Control-Allow-Origin", origin);
@@ -66282,8 +55986,8 @@ app.use((req, res, next) => {
   next();
 });
 var getCachedStoreSummary2 = (slugOrId) => getCachedStoreSummary(prisma, slugOrId);
-var fetchFullStoreBySlug3 = (cleanSlug) => fetchFullStoreBySlug2(prisma, cleanSlug);
-var fetchFullStoreByOwner3 = (userId, cleanEmail, extraUserId) => fetchFullStoreByOwner2(prisma, userId, cleanEmail, extraUserId);
+var fetchFullStoreBySlug2 = (cleanSlug) => fetchFullStoreBySlug(prisma, cleanSlug);
+var fetchFullStoreByOwner2 = (userId, cleanEmail, extraUserId) => fetchFullStoreByOwner(prisma, userId, cleanEmail, extraUserId);
 var getVerifiedAuth2 = (req, res) => getVerifiedAuth(prisma, req, res);
 var getVerifiedAdminUser2 = (req, res) => getVerifiedAdminUser(prisma, req, res);
 var chatbotModule2 = createChatbotModule({
@@ -66292,76 +55996,30 @@ var chatbotModule2 = createChatbotModule({
   getVerifiedAdminUser: getVerifiedAdminUser2,
   isStoreOwnerOrAdmin,
   isStoreManagerOrAdmin,
-  fetchFullStoreBySlug: fetchFullStoreBySlug3,
-  fetchFullStoreByOwner: fetchFullStoreByOwner3,
+  fetchFullStoreBySlug: fetchFullStoreBySlug2,
+  fetchFullStoreByOwner: fetchFullStoreByOwner2,
   uploadMediaBuffer: (buffer, originalName, mimeType) => uploadToStorage(prisma, buffer, originalName, mimeType, "chatbot-media"),
   deleteMediaUrl: (urlOrKey) => deleteFromStorage(urlOrKey),
   promoteMediaToReceipt: (urlOrKey, ownerUserId) => promoteChatbotMediaToReceipt(prisma, urlOrKey, ownerUserId),
   cleanupExpiredMediaStorage: (cutoffDate) => cleanupExpiredChatbotStorage(prisma, cutoffDate)
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule2.invalidateStoreCache?.(keyOrId));
-var enableChatbotWorker = process.env.ENABLE_CHATBOT_WORKER !== "false";
-var notifyOrderStatusChangeToWhatsapp = async (orderId, newStatus) => {
-  if (enableChatbotWorker) {
-    await chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus);
-    return;
-  }
-  await Promise.allSettled([
-    distributedPubSub.publish("lidini:chatbot:outbound-order-status", { orderId, newStatus }),
-    enqueueDistributedJob("chatbot:outbound-order-status", { orderId, newStatus })
-  ]);
-};
-app.use(createHostRouterMiddleware());
-app.get("/healthz", (_req, res) => {
-  return res.json({
-    ok: true,
-    service: process.env.SERVICE_NAME || "lidini-api",
-    enableChatbotWorker,
-    distributed: getDistributedStoreStatus(),
-    timestamp: (/* @__PURE__ */ new Date()).toISOString()
-  });
-});
-app.get("/readyz", async (_req, res) => {
-  let dbReady = !normalizedDatabaseUrl;
-  if (normalizedDatabaseUrl) {
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      dbReady = true;
-    } catch {
-      dbReady = false;
-    }
-  }
-  const statusCode = dbReady ? 200 : 503;
-  return res.status(statusCode).json({
-    ok: dbReady,
-    service: process.env.SERVICE_NAME || "lidini-api",
-    dbReady,
-    enableChatbotWorker,
-    distributed: getDistributedStoreStatus(),
-    eventBus: domainEventBus.getMetrics(),
-    timestamp: (/* @__PURE__ */ new Date()).toISOString()
-  });
-});
-if (enableChatbotWorker) {
-  const webhookJsonParser = express27.json({ limit: "30mb" });
-  app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
-  app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
-} else {
-  console.log("[server.ts] ENABLE_CHATBOT_WORKER=false: webhooks y monitor delegados a worker-chatbot.");
-}
-app.use("/api/r2/upload", express27.json({ limit: "25mb" }));
-var mpWebhookJsonParser = express27.json({ limit: "1mb" });
+var webhookJsonParser = express19.json({ limit: "30mb" });
+app.post("/api/chatbot/webhook", webhookJsonParser, chatbotModule2.handleWebhook);
+app.post("/api/chatbot/webhook/:storeId", webhookJsonParser, chatbotModule2.handleWebhook);
+app.use("/api/r2/upload", express19.json({ limit: "25mb" }));
+var mpWebhookJsonParser = express19.json({ limit: "1mb" });
 app.post(
   "/api/webhooks/mercadopago",
   mpWebhookJsonParser,
   createMercadoPagoWebhookHandler({
     prisma,
     invalidateStoreLookupCache,
-    notifyOrderStatusChangeToWhatsapp
+    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
   })
 );
-app.use(express27.json({ limit: "1mb" }));
-app.use(express27.urlencoded({ extended: true, limit: "1mb" }));
+app.use(express19.json({ limit: "1mb" }));
+app.use(express19.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(createHostResolutionMiddleware({ prisma }));
 app.use("/api", createRouteTimingMiddleware(200));
@@ -66444,12 +56102,12 @@ function getAppVersionInfo() {
   };
 }
 app.use("/api", createApiAuthContextMiddleware());
-function getClientIp3(req) {
+function getClientIp(req) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   return forwarded || req.socket?.remoteAddress || "unknown";
 }
 function enforceIpRateLimit(limiter, req, res, prefix, errorMessage) {
-  const clientIp = getClientIp3(req);
+  const clientIp = getClientIp(req);
   const check = limiter.check(`${prefix}:${clientIp}`);
   if (!check.allowed) {
     res.setHeader("Retry-After", String(check.retryAfterSeconds));
@@ -66555,7 +56213,7 @@ app.use(
     maskPersonName,
     maskPhoneNumber,
     maskShippingAddress,
-    notifyOrderStatusChangeToWhatsapp
+    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) => chatbotModule2.notifyOrderStatusChangeToWhatsapp(orderId, newStatus)
   })
 );
 app.use(
@@ -66601,14 +56259,10 @@ app.use(
     isStoreOwnerOnly,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
-    fetchFullStoreBySlug: fetchFullStoreBySlug3,
+    fetchFullStoreBySlug: fetchFullStoreBySlug2,
     selfPauseReason: SELF_PAUSE_REASON
   })
 );
-app.use(createAccountsIdpRouter({ prisma }));
-app.use(createApiOAuthRouter({ prisma }));
-app.use(createAppOidcClientRouter({ prisma }));
-app.use(createAdminOidcClientRouter({ prisma }));
 app.use(
   createAuthRouter({
     prisma,
@@ -66692,17 +56346,6 @@ app.use(
     fetchPublicStorefrontBySlug
   })
 );
-app.use(createStorefrontApiRouter({ prisma }));
-app.use(createPublicStorefrontRouter({ prisma, publicOrderCreateRateLimiter }));
-app.use(
-  createMcpRouter({
-    prisma,
-    getVerifiedAuth: getVerifiedAuth2,
-    isStoreManagerOrAdmin,
-    isStoreAdminSuspended
-  })
-);
-app.use(createInternalRouter({ prisma }));
 app.all("/api/{*splat}", (_req, res) => {
   res.status(404).json({ success: false, error: "Ruta API no encontrada" });
 });
@@ -66728,10 +56371,7 @@ async function startServer() {
     }
   }).catch(() => {
   });
-  if (enableChatbotWorker) {
-    chatbotModule2.startChatbotHealthMonitor();
-  }
-  const stopOutboxRelay = startOutboxRelay(prisma);
+  chatbotModule2.startChatbotHealthMonitor();
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
@@ -66791,7 +56431,7 @@ async function startServer() {
       "version.json"
     ]);
     app.use(
-      express27.static(distDir, {
+      express19.static(distDir, {
         setHeaders(res, filePath) {
           const base = path5.basename(filePath);
           if (NO_CACHE_FILES.has(base) || /^workbox-.*\.js$/i.test(base)) {
@@ -66818,7 +56458,6 @@ async function startServer() {
     console.log(`Lidini app and R2 storage API running on http://0.0.0.0:${port}`);
   });
   const gracefulShutdown = async () => {
-    stopOutboxRelay();
     stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);

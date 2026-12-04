@@ -16,7 +16,6 @@ import {
   domainEventBus,
   invalidateStoreFeatureFlagsCache,
   notifyAuthMeStoreInvalidator,
-  resolveStorePlanSnapshot,
   type DistributedCacheAdapter,
 } from '../../core';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
@@ -1927,42 +1926,6 @@ export async function saveStoreWorkspaceSettings(params: {
         })
         .filter((si: any) => Boolean(si.providerKey) && !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey))
     : undefined;
-
-  if (apiKeys !== undefined) {
-    const planSnap = await resolveStorePlanSnapshot(prisma, store.id, { skipCache: true });
-    if (planSnap.planKey !== 'premium') {
-      const existingKeys = await prisma.storeApiKey.findMany({
-        where: { storeId: store.id },
-        select: { id: true, keyHash: true, active: true, allowedOrigins: true },
-      });
-      const existingById = new Map(existingKeys.map((k) => [k.id, k]));
-      const existingByHash = new Map(existingKeys.map((k) => [k.keyHash, k]));
-      const attemptsRestrictedChange = apiKeys.some((ak: any) => {
-        const prev =
-          (ak.id && existingById.get(ak.id)) ||
-          (ak.keyHash && existingByHash.get(ak.keyHash)) ||
-          undefined;
-        if (!prev) return true;
-        if (ak.active && !prev.active) return true;
-        if (ak.allowedOrigins !== undefined) {
-          const prevOrigins = [...(prev.allowedOrigins || [])].sort().join('|');
-          const nextOrigins = [...(ak.allowedOrigins || [])].sort().join('|');
-          if (prevOrigins !== nextOrigins) return true;
-        }
-        return false;
-      });
-      if (attemptsRestrictedChange) {
-        return {
-          status: 403,
-          body: {
-            success: false,
-            code: 'PREMIUM_REQUIRED',
-            error: 'Las integraciones con clave API están disponibles solo en el Plan Premium.',
-          },
-        };
-      }
-    }
-  }
 
   const syncRes = await saveWorkspaceSettingsInRepo(prisma, {
     storeId: store.id,

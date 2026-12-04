@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response, NextFunction } from 'express';
-import { resolveStorePlanSnapshot } from '../../core';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
 import { createFullOrder } from '../orders/ordersService';
@@ -9,22 +8,14 @@ import {
   fetchPublicStorefrontBySlug,
   normalizeAllowedOriginUrl,
 } from '../store_settings';
-import { evaluatePromotionForOrder } from '../promotions';
-import {
-  findActiveShippingZonesWithTypesInRepo,
-  findPublicAvailableStoreProductsInRepo,
-} from '../orders/ordersRepo';
 import {
   consumeCustomerOAuthCodeAtomicInRepo,
-  createCustomerAccountWithPasswordInRepo,
   createCustomerAddressInRepo,
   createCustomerOAuthCodeInRepo,
   createCustomerSessionInRepo,
   createOtpChallengeInRepo,
   deleteCustomerAddressInRepo,
   ensureStoreCustomerLinkedInRepo,
-  findCustomerAccountByIdInRepo,
-  findCustomerAccountByIdentifierInRepo,
   findCustomerOrderByIdForStoreInRepo,
   findCustomerProfileInRepo,
   findPublishableApiKeyInRepo,
@@ -34,11 +25,9 @@ import {
   listCustomerAddressesInRepo,
   listCustomerOrdersForStoreInRepo,
   listStorefrontProductsInRepo,
-  revokeAllCustomerSessionsInRepo,
   revokeCustomerSessionByHashInRepo,
   rotateCustomerSessionAtomicInRepo,
   touchApiKeyLastUsedInRepo,
-  updateCustomerAccountPasswordInRepo,
   updateCustomerAddressInRepo,
   updateCustomerProfileInRepo,
   upsertCustomerAccountFromAuthInRepo,
@@ -252,13 +241,7 @@ function isOriginAllowedForKey(
       return { allowed: true, normalizedOrigin: normalized };
     }
   }
-  const appOrigins = [
-    process.env.APP_URL,
-    process.env.PUBLIC_APP_URL,
-    process.env.ACCOUNTS_URL,
-    process.env.API_URL,
-    process.env.ADMIN_URL,
-  ]
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
     .map((u) => normalizeAllowedOriginUrl(u))
     .filter((v): v is string => Boolean(v));
   if (appOrigins.includes(normalized)) {
@@ -334,15 +317,6 @@ export function createRequirePublishableKeyMiddleware(prisma: PrismaClient) {
       });
     }
 
-    const planSnap = await resolveStorePlanSnapshot(prisma, keyRecord.store.id);
-    if (planSnap.planKey !== 'premium') {
-      return res.status(403).json({
-        success: false,
-        code: 'PREMIUM_REQUIRED',
-        error: 'Las integraciones con clave API están disponibles solo en el Plan Premium.',
-      });
-    }
-
     const originCheck = isOriginAllowedForKey(
       req,
       requestOrigin,
@@ -352,7 +326,7 @@ export function createRequirePublishableKeyMiddleware(prisma: PrismaClient) {
       return res.status(403).json({
         success: false,
         error:
-          'Origen no autorizado para esta llave pública. Agrégalo en Integraciones → Storefront Headless → Orígenes permitidos.',
+          'Origen no autorizado para esta llave pública. Agrégalo en Configuración → Claves API → Orígenes permitidos.',
       });
     }
     if (originCheck.normalizedOrigin && requestOrigin) {
@@ -841,153 +815,6 @@ export async function loginCustomerWithGoogleIdToken(
   };
 }
 
-export async function verifySupabaseGoogleAccessTokenForCustomer(
-  accessToken: string
-): Promise<
-  | {
-      ok: true;
-      sub: string;
-      emailNormalized: string;
-      fullName: string;
-      avatarUrl: string | null;
-    }
-  | { ok: false; status: number; error: string }
-> {
-  const supabaseUrl = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '')
-    .trim()
-    .replace(/\/+$/, '');
-  const supabaseKey = String(
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.VITE_SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_ANON_KEY ||
-      ''
-  ).trim();
-  if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
-    return { ok: false, status: 503, error: 'Autenticación con Google no configurada.' };
-  }
-
-  try {
-    const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      method: 'GET',
-      headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!resp.ok) {
-      return { ok: false, status: 401, error: 'Sesión de Google inválida o expirada.' };
-    }
-
-    const user: any = await resp.json().catch(() => null);
-    const identities = Array.isArray(user?.identities) ? user.identities : [];
-    const googleIdentity = identities.find(
-      (i: any) => String(i?.provider || '').toLowerCase() === 'google'
-    );
-    const appProvider = String(user?.app_metadata?.provider || '').toLowerCase();
-    const appProviders = Array.isArray(user?.app_metadata?.providers)
-      ? user.app_metadata.providers.map((p: any) => String(p).toLowerCase())
-      : [];
-
-    if (!googleIdentity && appProvider !== 'google' && !appProviders.includes('google')) {
-      return {
-        ok: false,
-        status: 401,
-        error: 'La sesión verificada no corresponde a una cuenta de Google.',
-      };
-    }
-
-    const cleanEmail = normalizeEmailDestination(user?.email || '');
-    const emailVerified = Boolean(
-      user?.email_confirmed_at ||
-        user?.confirmed_at ||
-        user?.user_metadata?.email_verified === true ||
-        googleIdentity?.identity_data?.email_verified === true
-    );
-    const sub = String(
-      googleIdentity?.id ||
-        googleIdentity?.identity_data?.sub ||
-        user?.user_metadata?.sub ||
-        user?.id ||
-        ''
-    ).trim();
-
-    if (!sub || !cleanEmail || !emailVerified) {
-      return {
-        ok: false,
-        status: 401,
-        error: 'Tu cuenta de Google debe tener un correo verificado.',
-      };
-    }
-
-    const fullName = String(
-      user?.user_metadata?.full_name ||
-        user?.user_metadata?.name ||
-        googleIdentity?.identity_data?.full_name ||
-        googleIdentity?.identity_data?.name ||
-        ''
-    ).trim();
-    const avatarUrl =
-      typeof user?.user_metadata?.avatar_url === 'string'
-        ? user.user_metadata.avatar_url
-        : typeof user?.user_metadata?.picture === 'string'
-          ? user.user_metadata.picture
-          : null;
-
-    return {
-      ok: true,
-      sub,
-      emailNormalized: cleanEmail,
-      fullName,
-      avatarUrl,
-    };
-  } catch {
-    return { ok: false, status: 502, error: 'No se pudo verificar la sesión con Google.' };
-  }
-}
-
-export async function loginCustomerWithSupabaseGoogleToken(
-  prisma: PrismaClient,
-  params: {
-    store: StorefrontStoreContext;
-    supabaseAccessToken: string;
-    req: Request;
-  }
-): Promise<{
-  status: number;
-  body: Record<string, any>;
-  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
-}> {
-  const verified = await verifySupabaseGoogleAccessTokenForCustomer(params.supabaseAccessToken);
-  if (!verified.ok) {
-    return { status: verified.status, body: { success: false, error: verified.error } };
-  }
-
-  const account = await upsertCustomerAccountFromAuthInRepo(prisma, {
-    googleSub: verified.sub,
-    emailNormalized: verified.emailNormalized,
-    markEmailVerified: true,
-    fullName: verified.fullName,
-    avatarUrl: verified.avatarUrl,
-  });
-
-  const sessionPayload = await issueCustomerSessionTokens(prisma, {
-    account,
-    storeId: params.store.id,
-    fullNameHint: verified.fullName,
-    req: params.req,
-  });
-
-  return {
-    status: 200,
-    account,
-    body: {
-      success: true,
-      ...sessionPayload,
-    },
-  };
-}
-
 export async function refreshCustomerSession(
   prisma: PrismaClient,
   params: {
@@ -1058,18 +885,6 @@ export async function logoutCustomerSession(
     await revokeCustomerSessionByHashInRepo(prisma, hashTokenSha256(refreshToken), storeId);
   }
   return { status: 200, body: { success: true } };
-}
-
-export async function logoutAllCustomerSessions(
-  prisma: PrismaClient,
-  claims: StorefrontCustomerClaims
-) {
-  const revokedCount = await revokeAllCustomerSessionsInRepo(
-    prisma,
-    claims.customerAccountId,
-    claims.storeId
-  );
-  return { status: 200, body: { success: true, revokedCount } };
 }
 
 export async function getPublicStoreOverviewForStorefront(
@@ -1234,7 +1049,6 @@ export async function getCustomerMe(
     avatarUrl: account.avatarUrl,
     docType: storeCustomer.docType || null,
     docNumber: storeCustomer.docNumber || null,
-    marketingEmailOptIn: storeCustomer.optInStatus === 'confirmado',
     ordersCount: storeCustomer.ordersCount,
     totalSpent: Number(storeCustomer.totalSpent || 0),
     lastOrderAt: storeCustomer.lastOrderAt,
@@ -1250,7 +1064,6 @@ export async function patchCustomerMe(
     phone?: string;
     docType?: string;
     docNumber?: string;
-    marketingEmailOptIn?: boolean;
   }
 ) {
   await updateCustomerProfileInRepo(prisma, {
@@ -1380,7 +1193,7 @@ export async function createServerAuthoritativeStorefrontOrder(
     process.env.PUBLIC_APP_URL ||
     `${params.req.protocol}://${params.req.get('host')}`;
 
-  const res = await createFullOrder(prisma, {
+  return createFullOrder(prisma, {
     targetStore: {
       id: params.store.id,
       userId: params.store.userId,
@@ -1395,261 +1208,6 @@ export async function createServerAuthoritativeStorefrontOrder(
     req: params.req,
     baseUrl,
   });
-
-  if (
-    res.ok &&
-    typeof params.body.marketingEmailOptIn === 'boolean' &&
-    params.customerClaims?.storeCustomerId
-  ) {
-    await prisma.storeCustomer
-      .updateMany({
-        where: {
-          id: params.customerClaims.storeCustomerId,
-          storeId: params.store.id,
-        },
-        data: {
-          optInStatus: params.body.marketingEmailOptIn ? 'confirmado' : 'de_baja',
-          optInSource: 'storefront_checkout',
-          optInAt: new Date(),
-        },
-      })
-      .catch(() => {});
-  }
-
-  return res;
-}
-
-const PROMO_REASON_LABELS: Record<string, string> = {
-  PROMOTION_NOT_FOUND: 'El código promocional no existe o ya no está activo.',
-  PROMOTION_NOT_STARTED: 'Esta promoción aún no ha iniciado.',
-  PROMOTION_EXPIRED: 'Este código promocional ha expirado.',
-  FIRST_PURCHASE_ONLY: 'Este código solo aplica para tu primera compra.',
-  MAX_TOTAL_USES_REACHED: 'Este código alcanzó el límite máximo de usos.',
-  MAX_CUSTOMER_USES_REACHED: 'Ya utilizaste este código el máximo de veces permitido.',
-  NO_ELIGIBLE_ITEMS: 'Ningún producto de tu carrito aplica para este código.',
-  MIN_PURCHASE_NOT_MET: 'Tu compra aún no alcanza el monto mínimo requerido para este cupón.',
-};
-
-export async function quoteStorefrontCheckout(
-  prisma: PrismaClient,
-  params: {
-    store: StorefrontStoreContext;
-    customerClaims?: StorefrontCustomerClaims;
-    body: {
-      items: Array<{ productId: string; quantity: number; variantOptionIds?: string[] }>;
-      couponCode?: string;
-      promotionId?: string;
-      deliveryMethod?: string;
-      shippingCarrier?: string;
-      customerPhone?: string;
-    };
-  }
-) {
-  const productIds = Array.from(new Set(params.body.items.map((it) => String(it.productId).trim())));
-  const [dbProducts, activeZones] = await Promise.all([
-    findPublicAvailableStoreProductsInRepo(prisma, params.store.id, productIds),
-    findActiveShippingZonesWithTypesInRepo(prisma, params.store.id),
-  ]);
-
-  const productMap = new Map<string, (typeof dbProducts)[number]>();
-  for (const p of dbProducts) productMap.set(p.id, p);
-
-  const totalQtyByProduct = new Map<string, number>();
-  for (const it of params.body.items) {
-    const pid = String(it.productId).trim();
-    const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
-    totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
-  }
-
-  const isWholesaleEnabled = Boolean(params.store.moduleMayoristas);
-  let subtotal = 0;
-  const lineItems: Array<{
-    productId: string;
-    name: string;
-    unitPrice: number;
-    lineTotal: number;
-    quantity: number;
-    imageUrl: string | null;
-    variantLabels: string[];
-  }> = [];
-  const evaluableItems: Array<{
-    productId: string | null;
-    categoryId: string | null;
-    price: number;
-    quantity: number;
-  }> = [];
-
-  for (const it of params.body.items) {
-    const pid = String(it.productId).trim();
-    const dbProduct = productMap.get(pid);
-    if (
-      !dbProduct ||
-      dbProduct.productType === 'Oculto:' ||
-      dbProduct.productType === 'Sin stock:' ||
-      dbProduct.productType === 'A consultar:' ||
-      (!dbProduct.isAvailable && dbProduct.productType !== 'Variante:')
-    ) {
-      return {
-        ok: false as const,
-        status: 400,
-        error: `Uno de los productos de tu carrito ya no está disponible.`,
-      };
-    }
-
-    const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
-    const effectiveWholesaleQty =
-      (dbProduct as any).wholesaleSumVariants !== false ? totalQtyByProduct.get(pid) || qty : qty;
-    const minWholesaleQty = Math.max(1, Number((dbProduct as any).wholesaleMinQuantity) || 1);
-    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
-      const customMsg = String((dbProduct as any).wholesaleMinMessage || '').trim();
-      return {
-        ok: false as const,
-        status: 400,
-        error: customMsg || `El pedido mínimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`,
-      };
-    }
-
-    const optionMap = new Map<string, { price: number; name: string; imageUrl: string | null }>();
-    for (const v of dbProduct.variants || []) {
-      for (const opt of v.options || []) {
-        if (opt.visible !== false) {
-          optionMap.set(opt.id, {
-            price: Number(opt.price) || 0,
-            name: opt.name,
-            imageUrl: (opt as any).imageUrl || null,
-          });
-        }
-      }
-    }
-
-    const requestedOptionIds = Array.isArray(it.variantOptionIds)
-      ? Array.from(new Set(it.variantOptionIds.map((id) => String(id).trim()).filter((id) => optionMap.has(id))))
-      : [];
-
-    const optionsDelta = requestedOptionIds.reduce((s, id) => s + (optionMap.get(id)?.price || 0), 0);
-    let baseProductPrice = Number(dbProduct.price) || 0;
-    const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
-      ? (dbProduct as any).wholesaleTiers
-      : [];
-    if (isWholesaleEnabled && rawTiers.length > 0) {
-      let bestTierQty = 0;
-      for (const t of rawTiers) {
-        const tMin = Number(t?.minQuantity) || 0;
-        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
-          bestTierQty = tMin;
-          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
-        }
-      }
-    }
-
-    const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
-    const lineTotal = Number((unitPrice * qty).toFixed(2));
-    subtotal += lineTotal;
-
-    const optionImage = requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
-    lineItems.push({
-      productId: dbProduct.id,
-      name: dbProduct.name,
-      unitPrice,
-      lineTotal,
-      quantity: qty,
-      imageUrl: optionImage || (Array.isArray(dbProduct.images) && dbProduct.images[0]) || null,
-      variantLabels: requestedOptionIds.map((id) => optionMap.get(id)?.name || '').filter(Boolean),
-    });
-    evaluableItems.push({
-      productId: dbProduct.id,
-      categoryId: dbProduct.categoryId ?? null,
-      price: unitPrice,
-      quantity: qty,
-    });
-  }
-
-  subtotal = Number(subtotal.toFixed(2));
-  let discountAmount = 0;
-  let freeShippingFromPromo = false;
-  let promotionId: string | null = null;
-  let promotionName: string | null = null;
-  let couponError: string | null = null;
-  let giftDescription: string | null = null;
-
-  const cleanCode = String(params.body.couponCode || '').trim();
-  const cleanPromoId = String(params.body.promotionId || '').trim();
-  if (cleanCode || cleanPromoId) {
-    const promoEval = await evaluatePromotionForOrder(prisma, {
-      storeId: params.store.id,
-      couponCode: cleanCode || null,
-      promotionId: cleanPromoId || null,
-      items: evaluableItems,
-      itemsSubtotal: subtotal,
-      customerId: params.customerClaims?.storeCustomerId || null,
-      customerPhone: params.body.customerPhone ? String(params.body.customerPhone).trim() : null,
-    });
-    if (promoEval.applied) {
-      discountAmount = Number(promoEval.discountAmount.toFixed(2));
-      freeShippingFromPromo = promoEval.freeShipping;
-      promotionId = promoEval.promotionId;
-      promotionName = promoEval.promotionName;
-      giftDescription = promoEval.giftDescription;
-    } else if (promoEval.reason) {
-      couponError = PROMO_REASON_LABELS[promoEval.reason] || 'No se pudo aplicar el código promocional.';
-    }
-  }
-
-  const discountedSubtotal = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
-  const normalizeStr = (v: unknown) =>
-    String(v || '')
-      .trim()
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-
-  const normalizedDelivery = normalizeStr(params.body.deliveryMethod);
-  const normalizedCarrier = normalizeStr(params.body.shippingCarrier);
-
-  let shippingCost = 0;
-  if (!freeShippingFromPromo && normalizedDelivery !== 'retiro en tienda') {
-    const allTypes = activeZones.flatMap((z) => z.deliveryTypes || []);
-    const matched = allTypes.find((dt) => {
-      const tpl = normalizeStr(dt.template);
-      const custom = normalizeStr(dt.customName);
-      return (
-        (normalizedCarrier &&
-          (tpl === normalizedCarrier || custom === normalizedCarrier || normalizedCarrier.includes(tpl))) ||
-        (normalizedDelivery &&
-          (tpl === normalizedDelivery || (custom && (normalizedDelivery === custom || normalizedDelivery.includes(custom)))))
-      );
-    });
-    if (matched) {
-      if (matched.costMode === 'gratis') {
-        shippingCost = 0;
-      } else if (matched.costMode === 'fijo') {
-        const freeFrom = Number(matched.freeShippingFrom || 0);
-        shippingCost =
-          freeFrom > 0 && discountedSubtotal >= freeFrom
-            ? 0
-            : Math.max(0, Number(matched.fixedCost) || 0);
-      }
-    }
-  }
-
-  const total = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
-
-  return {
-    ok: true as const,
-    quote: {
-      currency: params.store.currency || 'PEN',
-      items: lineItems,
-      subtotal,
-      discountAmount,
-      promotionId,
-      promotionName,
-      freeShipping: freeShippingFromPromo,
-      giftDescription,
-      couponError,
-      shippingCost,
-      total,
-    },
-  };
 }
 
 export async function validateOAuthClientAndRedirectUri(
@@ -1671,14 +1229,6 @@ export async function validateOAuthClientAndRedirectUri(
   const keyRecord = await findPublishableApiKeyInRepo(prisma, clientId, hashTokenSha256(clientId));
   if (!keyRecord || !keyRecord.store || keyRecord.store.deletedAt || keyRecord.store.isDisabled) {
     return { ok: false, status: 404, error: 'Tienda o client_id no encontrado o deshabilitado.' };
-  }
-  const planSnap = await resolveStorePlanSnapshot(prisma, keyRecord.store.id);
-  if (planSnap.planKey !== 'premium') {
-    return {
-      ok: false,
-      status: 403,
-      error: 'Storefront Headless y sus claves API están disponibles solo en el Plan Premium.',
-    };
   }
   const normalizedRedirectOrigin = normalizeAllowedOriginUrl(redirectUri);
   if (!normalizedRedirectOrigin) {
@@ -1800,207 +1350,6 @@ export async function exchangeCustomerOAuthCode(
       scope: codeRow.scope,
     },
   };
-}
-
-export function hashCustomerPassword(password: string): string {
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
-  return `scrypt$16384$8$1$${salt.toString('base64url')}$${derived.toString('base64url')}`;
-}
-
-const DUMMY_CUSTOMER_PASSWORD_HASH = hashCustomerPassword('lidini-timing-guard-placeholder');
-
-export function verifyCustomerPassword(password: string, storedHash: string | null | undefined): boolean {
-  try {
-    if (!storedHash || !storedHash.startsWith('scrypt$')) {
-      // Ejecutar scrypt dummy para igualar tiempo de respuesta
-      const [, nStr, rStr, pStr, saltStr, hashStr] = DUMMY_CUSTOMER_PASSWORD_HASH.split('$');
-      const salt = Buffer.from(saltStr, 'base64url');
-      const expected = Buffer.from(hashStr, 'base64url');
-      crypto.scryptSync(password, salt, expected.length, {
-        N: Number(nStr),
-        r: Number(rStr),
-        p: Number(pStr),
-      });
-      return false;
-    }
-    const parts = storedHash.split('$');
-    if (parts.length !== 6) return false;
-    const [, nStr, rStr, pStr, saltStr, hashStr] = parts;
-    const N = Number(nStr);
-    const r = Number(rStr);
-    const p = Number(pStr);
-    if (!N || !r || !p) return false;
-    const salt = Buffer.from(saltStr, 'base64url');
-    const expected = Buffer.from(hashStr, 'base64url');
-    const actual = crypto.scryptSync(password, salt, expected.length, { N, r, p });
-    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
-  } catch {
-    return false;
-  }
-}
-
-export function parseCustomerIdentifier(raw: string):
-  | { ok: true; kind: 'email'; emailNormalized: string }
-  | { ok: true; kind: 'phone'; phone: string }
-  | { ok: false; error: string } {
-  const trimmed = String(raw || '').trim();
-  if (!trimmed) {
-    return { ok: false, error: 'Ingresa tu correo electrónico o número de WhatsApp.' };
-  }
-  if (trimmed.includes('@')) {
-    const emailNormalized = normalizeEmailDestination(trimmed);
-    if (!emailNormalized) {
-      return { ok: false, error: 'Ingresa un correo electrónico válido.' };
-    }
-    return { ok: true, kind: 'email', emailNormalized };
-  }
-  const phone = normalizePhoneE164(trimmed);
-  if (!phone) {
-    return {
-      ok: false,
-      error: 'Ingresa un correo electrónico válido o un número de WhatsApp con código de país (ej. +51999888777).',
-    };
-  }
-  return { ok: true, kind: 'phone', phone };
-}
-
-export async function registerCustomerAccountWithPassword(
-  prisma: PrismaClient,
-  params: {
-    store: StorefrontStoreContext;
-    identifier: string;
-    password: string;
-    fullName?: string;
-    req: Request;
-  }
-): Promise<{
-  status: number;
-  body: Record<string, any>;
-  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
-}> {
-  const ipCheck = storefrontAuthLimiter.check(`pwd:reg:ip:${getClientIp(params.req)}`);
-  if (!ipCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: 'Demasiados intentos. Espera unos segundos.' },
-    };
-  }
-
-  const parsedId = parseCustomerIdentifier(params.identifier);
-  if (!parsedId.ok) {
-    return { status: 400, body: { success: false, error: parsedId.error } };
-  }
-
-  const passwordHash = hashCustomerPassword(params.password);
-  const created = await createCustomerAccountWithPasswordInRepo(prisma, {
-    ...(parsedId.kind === 'email'
-      ? { emailNormalized: parsedId.emailNormalized }
-      : { phone: parsedId.phone }),
-    passwordHash,
-    fullName: params.fullName,
-  });
-
-  if (created.conflict) {
-    return {
-      status: 409,
-      body: {
-        success: false,
-        error: created.hasPassword
-          ? 'Ya existe una cuenta con ese correo o teléfono. Inicia sesión con tu contraseña.'
-          : 'Ya existe una cuenta asociada a ese correo o teléfono. Inicia sesión con Google.',
-      },
-    };
-  }
-
-  return {
-    status: 201,
-    account: created.account,
-    body: { success: true },
-  };
-}
-
-export async function authenticateCustomerWithPassword(
-  prisma: PrismaClient,
-  params: {
-    identifier: string;
-    password: string;
-    req: Request;
-  }
-): Promise<{
-  status: number;
-  body: Record<string, any>;
-  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
-}> {
-  const ip = getClientIp(params.req);
-  const ipCheck = storefrontAuthLimiter.check(`pwd:login:ip:${ip}`);
-  if (!ipCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: 'Demasiados intentos. Espera unos segundos.' },
-    };
-  }
-
-  const parsedId = parseCustomerIdentifier(params.identifier);
-  if (!parsedId.ok) {
-    return { status: 400, body: { success: false, error: parsedId.error } };
-  }
-
-  const destKey = parsedId.kind === 'email' ? parsedId.emailNormalized : parsedId.phone;
-  const destCheck = storefrontAuthLimiter.check(`pwd:login:dest:${destKey}`);
-  if (!destCheck.allowed) {
-    return {
-      status: 429,
-      body: { success: false, error: 'Demasiados intentos para esta cuenta. Espera un minuto.' },
-    };
-  }
-
-  const account = await findCustomerAccountByIdentifierInRepo(
-    prisma,
-    parsedId.kind === 'email'
-      ? { emailNormalized: parsedId.emailNormalized }
-      : { phone: parsedId.phone }
-  );
-
-  const valid = verifyCustomerPassword(params.password, account?.passwordHash);
-  if (!account || !valid) {
-    return {
-      status: 401,
-      body: {
-        success: false,
-        error:
-          'Correo/teléfono o contraseña incorrectos. Si creaste tu cuenta con Google, usa esa opción.',
-      },
-    };
-  }
-
-  return {
-    status: 200,
-    account,
-    body: { success: true },
-  };
-}
-
-export async function setCustomerAccountPassword(
-  prisma: PrismaClient,
-  params: {
-    customerAccountId: string;
-    currentPassword?: string;
-    newPassword: string;
-  }
-): Promise<{ status: number; body: Record<string, any> }> {
-  const account = await findCustomerAccountByIdInRepo(prisma, params.customerAccountId);
-  if (!account) {
-    return { status: 404, body: { success: false, error: 'Cuenta de comprador no encontrada.' } };
-  }
-  if (account.passwordHash) {
-    if (!params.currentPassword || !verifyCustomerPassword(params.currentPassword, account.passwordHash)) {
-      return { status: 401, body: { success: false, error: 'La contraseña actual es incorrecta.' } };
-    }
-  }
-  const newHash = hashCustomerPassword(params.newPassword);
-  await updateCustomerAccountPasswordInRepo(prisma, account.id, newHash);
-  return { status: 200, body: { success: true } };
 }
 
 export {

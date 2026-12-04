@@ -67,10 +67,6 @@ function attachRedisErrorHandler(client: Redis, role: string) {
   client.on('ready', () => {
     redisErrorLogged = false;
   });
-  client.on('end', () => {
-    if (client === pubClient) pubClient = null;
-    if (client === subClient) subClient = null;
-  });
 }
 
 function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
@@ -81,20 +77,17 @@ function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
   }
   redisInitAttempted = true;
   try {
-    const retryStrategy = (times: number) => (times > 1 ? null : 250);
     pubClient = new Redis(url, {
       lazyConnect: true,
-      connectTimeout: 2000,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
-      retryStrategy,
+      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
     });
     subClient = new Redis(url, {
       lazyConnect: true,
-      connectTimeout: 2000,
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      retryStrategy,
+      maxRetriesPerRequest: null,
+      enableOfflineQueue: true,
+      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
     });
     attachRedisErrorHandler(pubClient, 'pub');
     attachRedisErrorHandler(subClient, 'sub');
@@ -112,14 +105,8 @@ function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
       }
     });
 
-    void pubClient.connect().catch(() => {
-      pubClient?.disconnect();
-      pubClient = null;
-    });
-    void subClient.connect().catch(() => {
-      subClient?.disconnect();
-      subClient = null;
-    });
+    void pubClient.connect().catch(() => {});
+    void subClient.connect().catch(() => {});
   } catch (err: any) {
     console.warn('[DistributedStore] No se pudo inicializar Redis; usando memoria local:', err?.message || err);
     pubClient = null;
@@ -389,140 +376,6 @@ export function createDistributedRateLimiter(options: {
         return checkLocal(bucketKey, now);
       }
     },
-  };
-}
-
-export interface DistributedLockHandle {
-  acquired: boolean;
-  release: () => Promise<void>;
-}
-
-const localLocks = new Map<string, number>();
-const localDedupKeys = new Map<string, number>();
-
-/**
- * Lock distribuido con `SET ... NX PX` en Redis (con liberación segura vía Lua)
- * y respaldo en memoria cuando Redis no está configurado.
- */
-export async function acquireDistributedLock(
-  lockKey: string,
-  ttlMs: number
-): Promise<DistributedLockHandle> {
-  const safeTtl = Math.max(1_000, Math.round(ttlMs));
-  const fullKey = `lidini:lock:${lockKey}`;
-  const token = `${INSTANCE_ID}:${crypto.randomUUID()}`;
-  const { pub } = ensureRedisClients();
-
-  if (pub && pub.status === 'ready') {
-    try {
-      const ok = await pub.set(fullKey, token, 'PX', safeTtl, 'NX');
-      if (ok !== 'OK') {
-        return { acquired: false, release: async () => {} };
-      }
-      return {
-        acquired: true,
-        release: async () => {
-          try {
-            await pub.eval(
-              `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`,
-              1,
-              fullKey,
-              token
-            );
-          } catch {
-            // expire handles cleanup automatically
-          }
-        },
-      };
-    } catch {
-      // fall through to local lock
-    }
-  }
-
-  const now = Date.now();
-  const existingExp = localLocks.get(fullKey) || 0;
-  if (existingExp > now) {
-    return { acquired: false, release: async () => {} };
-  }
-  localLocks.set(fullKey, now + safeTtl);
-  return {
-    acquired: true,
-    release: async () => {
-      localLocks.delete(fullKey);
-    },
-  };
-}
-
-/**
- * Marca una clave atómicamente si no existe (NX + PX).
- * Retorna `true` si la clave ya existía (duplicado), `false` si es nueva.
- */
-export async function checkAndSetDistributedDedupKey(
-  namespace: string,
-  key: string,
-  ttlMs: number
-): Promise<boolean> {
-  const safeTtl = Math.max(500, Math.round(ttlMs));
-  const fullKey = `lidini:dedup:${namespace}:${key}`;
-  const { pub } = ensureRedisClients();
-
-  if (pub && pub.status === 'ready') {
-    try {
-      const res = await pub.set(fullKey, '1', 'PX', safeTtl, 'NX');
-      return res !== 'OK';
-    } catch {
-      // fall through to local map
-    }
-  }
-
-  const now = Date.now();
-  if (localDedupKeys.size > 5000) {
-    for (const [k, exp] of localDedupKeys.entries()) {
-      if (exp <= now) localDedupKeys.delete(k);
-    }
-  }
-  const existing = localDedupKeys.get(fullKey) || 0;
-  if (existing > now) {
-    return true;
-  }
-  localDedupKeys.set(fullKey, now + safeTtl);
-  return false;
-}
-
-export async function enqueueDistributedJob(queueName: string, payload: unknown): Promise<boolean> {
-  const { pub } = ensureRedisClients();
-  if (!pub || pub.status !== 'ready') return false;
-  try {
-    await pub.rpush(`lidini:queue:${queueName}`, JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function dequeueDistributedJob<T = any>(queueName: string): Promise<T | null> {
-  const { pub } = ensureRedisClients();
-  if (!pub || pub.status !== 'ready') return null;
-  try {
-    const raw = await pub.lpop(`lidini:queue:${queueName}`);
-    if (!raw) return null;
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
-export function getDistributedStoreStatus(): {
-  redisConfigured: boolean;
-  pubStatus: string;
-  subStatus: string;
-  instanceId: string;
-} {
-  return {
-    redisConfigured: Boolean(getRedisUrl()),
-    pubStatus: pubClient?.status || 'disabled',
-    subStatus: subClient?.status || 'disabled',
-    instanceId: INSTANCE_ID,
   };
 }
 

@@ -5,18 +5,22 @@ import {
   IoCheckmarkOutline,
   IoChevronDownOutline,
   IoCloseOutline,
+  IoCodeWorkingOutline,
   IoCopyOutline,
   IoCubeOutline,
+  IoDownloadOutline,
   IoEyeOffOutline,
   IoEyeOutline,
   IoGlobeOutline,
   IoKeyOutline,
   IoLogoWhatsapp,
   IoNotificationsOutline,
+  IoOpenOutline,
   IoPeopleOutline,
   IoPhonePortraitOutline,
   IoRefreshOutline,
   IoShieldCheckmarkOutline,
+  IoSparklesOutline,
   IoStorefrontOutline,
   IoTrashOutline,
   IoVolumeHighOutline,
@@ -125,8 +129,6 @@ interface BusinessConfigViewProps {
   onTabChange?: (tab: BusinessConfigTabId) => void;
   onSyncModulesState?: (patch: Partial<Pick<StoreSettings, 'moduleMayoristas'>>) => void;
   onNavigateToProducts?: () => void;
-  isPremiumPlan?: boolean;
-  onNavigateToPlans?: () => void;
   collapseSignal?: number;
 }
 
@@ -159,8 +161,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   onTabChange,
   onSyncModulesState,
   onNavigateToProducts,
-  isPremiumPlan = false,
-  onNavigateToPlans,
   collapseSignal = 0,
 }) => {
   const [dangerZoneOpen, setDangerZoneOpen] = useState(false);
@@ -180,8 +180,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   useEffect(() => {
     if (!collapseSignal) return;
     setDangerZoneOpen(false);
-    setExpandedCorsIds({});
-    setOriginFormKeyId(null);
   }, [collapseSignal]);
 
   const activeSession = getActiveSession();
@@ -284,16 +282,23 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
 
-  // API keys tab (all Lidini API integrations: pk_live_ Storefront + sk_live_ Backend/MCP CLI)
+  // API keys tab
   const [createKeyModalOpen, setCreateKeyModalOpen] = useState(false);
-  const [newKeyType, setNewKeyType] = useState<'publishable' | 'secret'>('publishable');
   const [newKeyName, setNewKeyName] = useState('');
+  const [newKeyType, setNewKeyType] = useState<'publishable' | 'secret'>('publishable');
   const [newKeyScope, setNewKeyScope] = useState<BusinessApiKeyItem['scope']>('Lectura y escritura');
+  const [newKeyOrigins, setNewKeyOrigins] = useState<string[]>([
+    'http://localhost:3000',
+    'http://localhost:5173',
+  ]);
+  const [newKeyOriginInput, setNewKeyOriginInput] = useState('');
+  const [newKeyShowOriginForm, setNewKeyShowOriginForm] = useState(false);
+  const [originDraftByKeyId, setOriginDraftByKeyId] = useState<Record<string, string>>({});
+  const [originFormKeyId, setOriginFormKeyId] = useState<string | null>(null);
   const [revealedKeyIds, setRevealedKeyIds] = useState<Record<string, boolean>>({});
   const [sessionPlaintextKeys, setSessionPlaintextKeys] = useState<Record<string, string>>({});
-  const [originFormKeyId, setOriginFormKeyId] = useState<string | null>(null);
-  const [originDraftByKeyId, setOriginDraftByKeyId] = useState<Record<string, string>>({});
-  const [expandedCorsIds, setExpandedCorsIds] = useState<Record<string, boolean>>({});
+  const [skillDownloading, setSkillDownloading] = useState(false);
+  const [apiDocsModalOpen, setApiDocsModalOpen] = useState(false);
 
   const tabsListRef = useRef<HTMLDivElement | null>(null);
 
@@ -524,15 +529,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     notifyAction('Tarjeta guardada correctamente', 'success');
   };
 
-  const generateHexToken = (bytesLen = 18): string => {
-    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-      const arr = new Uint8Array(bytesLen);
-      window.crypto.getRandomValues(arr);
-      return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
-    }
-    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
-  };
-
   const normalizeClientOrigin = (raw: string): string | null => {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.includes('*')) return null;
@@ -556,15 +552,66 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     }
   };
 
-  const handleAddOriginToKey = (keyId: string, rawOrigin: string) => {
-    if (!isPremiumPlan) {
-      notifyAction('Las integraciones con clave API están disponibles solo en el Plan Premium.', 'error');
-      return;
+  const generateHexToken = (bytesLen = 18): string => {
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      const arr = new Uint8Array(bytesLen);
+      window.crypto.getRandomValues(arr);
+      return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
     }
+    return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  };
+
+  const handleCreateApiKey = () => {
     if (!perms.canManageApiKeys) {
-      notifyAction('Solo propietarios o administradores pueden modificar orígenes CORS.', 'error');
+      notifyAction('Solo propietarios o administradores pueden crear claves API.', 'error');
       return;
     }
+    const isPublishable = newKeyType === 'publishable';
+    const name =
+      newKeyName.trim() || (isPublishable ? 'Storefront Headless' : 'Integración Backend / MCP');
+    const rand = generateHexToken(18);
+    const full = isPublishable ? `pk_live_${rand}` : `sk_live_${rand}`;
+    const maskedPreview = `${full.slice(0, 10)}...${full.slice(-4)}`;
+    const newId = `key-${Date.now()}`;
+    const cleanOrigins = isPublishable
+      ? Array.from(
+          new Set(
+            [...newKeyOrigins, ...(newKeyOriginInput.trim() ? [newKeyOriginInput] : [])]
+              .map((o) => normalizeClientOrigin(o))
+              .filter((o): o is string => Boolean(o))
+          )
+        )
+      : [];
+    const item: BusinessApiKeyItem = {
+      id: newId,
+      name,
+      prefix: full.slice(0, 12),
+      secretPreview: maskedPreview,
+      rawKey: full,
+      keyType: isPublishable ? 'publishable' : 'secret',
+      publicKey: isPublishable ? full : null,
+      allowedOrigins: cleanOrigins,
+      scope: isPublishable ? 'Storefront público' : newKeyScope,
+      createdAt: new Date().toLocaleDateString('es-PE'),
+      lastUsedAt: 'Sin uso aún',
+      active: true,
+    };
+    setSessionPlaintextKeys((prev) => ({ ...prev, [newId]: full }));
+    updateBusiness({ apiKeys: [item, ...biz.apiKeys] });
+    setRevealedKeyIds((prev) => ({ ...prev, [newId]: true }));
+    setNewKeyName('');
+    setNewKeyOriginInput('');
+    setNewKeyShowOriginForm(false);
+    setCreateKeyModalOpen(false);
+    notifyAction(
+      isPublishable
+        ? 'Llave pública (pk_live_) creada para tu storefront.'
+        : 'Llave secreta (sk_live_) creada. Guárdala ahora, no se volverá a mostrar completa.',
+      'success'
+    );
+  };
+
+  const handleAddOriginToKey = (keyId: string, rawOrigin: string) => {
     const normalized = normalizeClientOrigin(rawOrigin);
     if (!normalized) {
       notifyAction(
@@ -587,10 +634,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   };
 
   const handleRemoveOriginFromKey = (keyId: string, originToRemove: string) => {
-    if (!isPremiumPlan) {
-      notifyAction('Las integraciones con clave API están disponibles solo en el Plan Premium.', 'error');
-      return;
-    }
     updateBusiness({
       apiKeys: biz.apiKeys.map((k) =>
         k.id === keyId
@@ -604,47 +647,52 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     notifyAction('Origen eliminado', 'info');
   };
 
-  const handleCreateApiKey = () => {
-    if (!isPremiumPlan) {
-      notifyAction('Las claves API están disponibles solo en el Plan Premium.', 'error');
-      return;
+  const fetchOfficialSkillMarkdown = async (): Promise<string> => {
+    const activePubKey =
+      biz.apiKeys.find((k) => k.keyType === 'publishable' && k.active && k.publicKey)?.publicKey ||
+      '';
+    const qs = new URLSearchParams();
+    if (settings.username) qs.set('store', settings.username);
+    if (activePubKey) qs.set('pk', activePubKey);
+    const resp = await fetch(`/api/storefront/skill.md?${qs.toString()}`);
+    if (!resp.ok) {
+      throw new Error('No se pudo obtener la guía SKILL.md');
     }
-    if (!perms.canManageApiKeys) {
-      notifyAction('Solo propietarios o administradores pueden crear claves API.', 'error');
-      return;
+    return resp.text();
+  };
+
+  const handleCopySkillMd = async () => {
+    setSkillDownloading(true);
+    try {
+      const md = await fetchOfficialSkillMarkdown();
+      await navigator.clipboard?.writeText(md);
+      notifyAction('SKILL.md copiada al portapapeles', 'success');
+    } catch {
+      notifyAction('No se pudo copiar SKILL.md en este momento', 'error');
+    } finally {
+      setSkillDownloading(false);
     }
-    const isPub = newKeyType === 'publishable';
-    const name =
-      newKeyName.trim() || (isPub ? 'Storefront Headless' : 'Backend / MCP CLI');
-    const rand = generateHexToken(18);
-    const full = isPub ? `pk_live_${rand}` : `sk_live_${rand}`;
-    const maskedPreview = `${full.slice(0, 10)}...${full.slice(-4)}`;
-    const newId = `key-${Date.now()}`;
-    const item: BusinessApiKeyItem = {
-      id: newId,
-      name,
-      prefix: full.slice(0, 12),
-      secretPreview: maskedPreview,
-      rawKey: full,
-      keyType: isPub ? 'publishable' : 'secret',
-      publicKey: isPub ? full : null,
-      allowedOrigins: isPub ? ['http://localhost:3000', 'http://localhost:5173'] : [],
-      scope: isPub ? 'Storefront público' : newKeyScope,
-      createdAt: new Date().toLocaleDateString('es-PE'),
-      lastUsedAt: 'Sin uso aún',
-      active: true,
-    };
-    setSessionPlaintextKeys((prev) => ({ ...prev, [newId]: full }));
-    updateBusiness({ apiKeys: [item, ...biz.apiKeys] });
-    setRevealedKeyIds((prev) => ({ ...prev, [newId]: true }));
-    setNewKeyName('');
-    setCreateKeyModalOpen(false);
-    notifyAction(
-      isPub
-        ? 'Llave pública (pk_live_) creada para tu storefront.'
-        : 'Clave API secreta (sk_live_) creada. Guárdala ahora, no se volverá a mostrar completa.',
-      'success'
-    );
+  };
+
+  const handleDownloadSkillMd = async () => {
+    setSkillDownloading(true);
+    try {
+      const md = await fetchOfficialSkillMarkdown();
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LIDINI_STOREFRONT_SKILL_${settings.username || 'tienda'}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notifyAction('SKILL.md descargada', 'success');
+    } catch {
+      notifyAction('No se pudo descargar SKILL.md en este momento', 'error');
+    } finally {
+      setSkillDownloading(false);
+    }
   };
 
   return (
@@ -1738,72 +1786,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         </div>
       )}
 
-      {/* TAB 7: Claves API (Compacto · Solo Plan Premium) */}
+      {/* TAB 7: Claves API */}
       {activeTab === 'api_keys' && (
         <div className="space-y-3 animate-fade-in">
           {!perms.canManageApiKeys ? (
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[0.8125rem] md:text-[0.78125rem] text-amber-900">
-              Tienes rol <strong>Usuario</strong>. Solo propietarios y administradores pueden gestionar claves API.
-            </div>
-          ) : !isPremiumPlan ? (
-            <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
-              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#164e43] flex items-center justify-center shrink-0">
-                    <IoKeyOutline className="w-4.5 h-4.5" />
-                  </div>
-                  <div className="space-y-0.5 min-w-0">
-                    <h2 className="text-sm sm:text-[0.9375rem] font-bold text-slate-900">
-                      Claves API disponibles en Plan Premium
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Crea claves <code className="font-mono text-slate-700">pk_live_</code> y <code className="font-mono text-slate-700">sk_live_</code> al activar el Plan Premium.
-                    </p>
-                  </div>
-                </div>
-                {onNavigateToPlans && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={onNavigateToPlans}
-                    className="h-9 px-4 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap shrink-0"
-                  >
-                    Ver Plan Premium
-                  </Button>
-                )}
-              </div>
-
-              {biz.apiKeys.length > 0 && (
-                <div className="border-t border-slate-100 divide-y divide-slate-100 bg-slate-50/50">
-                  {biz.apiKeys.map((k) => (
-                    <div
-                      key={k.id}
-                      className="px-4 py-2 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0 flex items-center gap-2">
-                        <span className="font-semibold text-slate-700 truncate">{k.name}</span>
-                        <code className="font-mono text-slate-500">{k.prefix}••••</code>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => {
-                          updateBusiness({
-                            apiKeys: biz.apiKeys.filter((x) => x.id !== k.id),
-                          });
-                          notifyAction('Clave revocada', 'info');
-                        }}
-                        className="text-slate-400 hover:text-rose-600"
-                        title="Revocar"
-                        aria-label="Revocar"
-                      >
-                        <IoTrashOutline className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[0.8125rem] md:text-[0.78125rem] text-amber-900">
+              Tienes rol <strong>Usuario</strong>. Por seguridad, las claves API solo están disponibles para propietarios y administradores.
             </div>
           ) : (
             <>
@@ -1813,9 +1801,8 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   variant="outline"
                   size="icon-sm"
                   onClick={() => notifyAction('Lista de claves actualizada', 'info')}
-                  className="h-9 w-9 md:h-8 md:w-8 rounded-lg bg-white"
+                  className="h-11 w-11 md:h-8 md:w-8 rounded-full"
                   aria-label="Actualizar"
-                  title="Actualizar"
                 >
                   <IoRefreshOutline className="w-4 h-4" />
                 </Button>
@@ -1824,10 +1811,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   size="sm"
                   onClick={() => {
                     setNewKeyType('publishable');
-                    setNewKeyName('');
                     setCreateKeyModalOpen(true);
                   }}
-                  className="h-9 md:h-8 rounded-lg px-3.5 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold whitespace-nowrap shrink-0 select-none active:scale-[0.98]"
+                  className="rounded-full px-4 bg-[#164e43] hover:bg-[#123e35] text-white select-none active:scale-[0.98]"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Crear API Key</span>
@@ -1835,65 +1821,61 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
 
               {biz.apiKeys.length === 0 ? (
-                <Empty className="bg-white rounded-xl border border-slate-200/90 py-8">
+                <Empty className="bg-white rounded-2xl border border-slate-200/85 py-5">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <IoKeyOutline className="size-5 text-slate-400" />
                     </EmptyMedia>
                     <EmptyTitle className="text-sm font-semibold text-slate-700">
-                      Sin claves API
+                      Sin API Keys configuradas
                     </EmptyTitle>
                   </EmptyHeader>
                 </Empty>
               ) : (
-                <div className="space-y-2.5">
+                <div className="bg-white rounded-2xl border border-slate-200/85 divide-y divide-slate-100">
                   {biz.apiKeys.map((k) => {
                     const isPub =
                       k.keyType === 'publishable' || String(k.prefix || '').startsWith('pk_live_');
                     const revealed = Boolean(revealedKeyIds[k.id]);
-                    const recoverable = sessionPlaintextKeys[k.id] || (isPub ? k.publicKey || '' : '');
+                    const recoverableValue =
+                      sessionPlaintextKeys[k.id] || (isPub ? k.publicKey || '' : '');
                     const origins = Array.isArray(k.allowedOrigins) ? k.allowedOrigins : [];
-                    const corsOpen = Boolean(expandedCorsIds[k.id]) || originFormKeyId === k.id;
-
                     return (
-                      <div
-                        key={k.id}
-                        className="bg-white rounded-xl border border-slate-200/90 overflow-hidden"
-                      >
-                        <div className="px-4 py-3 flex items-start sm:items-center justify-between gap-3">
-                          <div className="min-w-0 space-y-0.5">
+                      <div key={k.id} className="p-3 sm:p-3.5 space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               {isPub ? (
                                 <IoGlobeOutline className="w-4 h-4 text-[#164e43] shrink-0" />
                               ) : (
-                                <IoShieldCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                                <IoShieldCheckmarkOutline className="w-4 h-4 text-slate-700 shrink-0" />
                               )}
-                              <span className="text-sm font-semibold text-slate-900 truncate">
+                              <span className="text-sm md:text-[0.84375rem] font-bold text-slate-900">
                                 {k.name}
                               </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded-md text-[0.6875rem] font-semibold ${
+                              <Badge
+                                variant={isPub ? 'success' : 'secondary'}
+                                size="xs"
+                                className={
                                   isPub
-                                    ? 'bg-emerald-50 text-[#164e43]'
-                                    : 'bg-slate-100 text-slate-700'
-                                }`}
+                                    ? 'rounded-full bg-[#ecfdf5] text-[#164e43]'
+                                    : 'rounded-full bg-slate-100 text-slate-700'
+                                }
                               >
                                 {isPub ? 'Pública (pk_live_)' : 'Secreta (sk_live_)'}
-                              </span>
+                              </Badge>
                               {!isPub && k.scope && (
-                                <span className="text-[0.6875rem] text-slate-500">
-                                  · {k.scope}
-                                </span>
+                                <Badge variant="outline" size="xs" className="rounded-full">
+                                  {k.scope}
+                                </Badge>
                               )}
                             </div>
-
-                            <p className="text-xs font-mono text-slate-600 break-all">
+                            <p className="text-xs md:text-[0.71875rem] font-mono text-slate-600 break-all">
                               {revealed
-                                ? recoverable || k.secretPreview
+                                ? recoverableValue || k.secretPreview
                                 : `${k.prefix}••••••••••••••••`}
                             </p>
-
-                            <p className="text-[0.71875rem] text-slate-400 tabular-nums">
+                            <p className="text-xs md:text-[0.6875rem] text-slate-400">
                               Creada: {k.createdAt || 'Reciente'} · Último uso: {k.lastUsedAt || 'Sin uso aún'}
                             </p>
                           </div>
@@ -1906,7 +1888,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                               onClick={() =>
                                 setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
                               }
-                              className="h-8 w-8 rounded-lg"
+                              className="h-11 w-11 md:h-8 md:w-8"
                               title={revealed ? 'Ocultar' : 'Mostrar'}
                               aria-label={revealed ? 'Ocultar' : 'Mostrar'}
                             >
@@ -1921,14 +1903,18 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                               variant="outline"
                               size="icon-sm"
                               onClick={() => {
-                                const toCopy = recoverable || k.secretPreview;
+                                const toCopy = recoverableValue || k.secretPreview;
                                 navigator.clipboard?.writeText(toCopy);
                                 notifyAction(
-                                  recoverable ? 'Clave API copiada' : 'Vista previa copiada',
-                                  recoverable ? 'success' : 'info'
+                                  recoverableValue
+                                    ? isPub
+                                      ? 'Llave pública pk_live_ copiada'
+                                      : 'API Key secreta copiada'
+                                    : 'Vista previa copiada',
+                                  'success'
                                 );
                               }}
-                              className="h-8 w-8 rounded-lg"
+                              className="h-11 w-11 md:h-8 md:w-8"
                               title="Copiar"
                               aria-label="Copiar"
                             >
@@ -1939,12 +1925,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                               variant="outline"
                               size="icon-sm"
                               onClick={() => {
-                                updateBusiness({
-                                  apiKeys: biz.apiKeys.filter((x) => x.id !== k.id),
-                                });
-                                notifyAction('Clave API revocada', 'info');
+                                updateBusiness({ apiKeys: biz.apiKeys.filter((x) => x.id !== k.id) });
+                                notifyAction('API Key revocada', 'info');
                               }}
-                              className="h-8 w-8 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
+                              className="h-11 w-11 md:h-8 md:w-8 text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
                               title="Revocar"
                               aria-label="Revocar"
                             >
@@ -1954,39 +1938,25 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         </div>
 
                         {isPub && (
-                          <div className="border-t border-slate-100 bg-slate-50/55">
-                            <div className="px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedCorsIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
-                                }
-                                className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
-                              >
-                                <IoChevronDownOutline
-                                  className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
-                                    corsOpen ? 'rotate-0' : '-rotate-90'
-                                  }`}
-                                />
-                                <span className="font-semibold text-slate-800">
+                          <div className="rounded-xl bg-slate-50 border border-slate-200/75 p-2.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[0.71875rem] font-semibold text-slate-700">
                                   Orígenes permitidos (CORS)
                                 </span>
-                                <span className="text-slate-400">·</span>
-                                <span className="tabular-nums text-slate-500">
-                                  {origins.length} {origins.length === 1 ? 'origen' : 'orígenes'}
-                                </span>
-                              </button>
-
+                                {origins.length === 0 && (
+                                  <span className="text-[0.6875rem] font-medium text-amber-700">
+                                    Sin orígenes autorizados
+                                  </span>
+                                )}
+                              </div>
                               {originFormKeyId !== k.id && (
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="xs"
-                                  onClick={() => {
-                                    setExpandedCorsIds((prev) => ({ ...prev, [k.id]: true }));
-                                    setOriginFormKeyId(k.id);
-                                  }}
-                                  className="h-7 rounded-lg bg-white text-xs font-semibold whitespace-nowrap shrink-0"
+                                  onClick={() => setOriginFormKeyId(k.id)}
+                                  className="h-7 rounded-lg bg-white text-[0.6875rem] font-semibold"
                                 >
                                   <IoAddOutline className="w-3.5 h-3.5" />
                                   <span>Agregar origen</span>
@@ -1994,78 +1964,70 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                               )}
                             </div>
 
-                            {corsOpen && (
-                              <div className="px-4 pb-3 pt-1 space-y-2">
-                                {origins.length > 0 ? (
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {origins.map((orig) => (
-                                      <span
-                                        key={orig}
-                                        className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[0.6875rem] font-mono text-slate-700"
-                                      >
-                                        {orig}
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveOriginFromKey(k.id, orig)}
-                                          className="text-slate-400 hover:text-rose-600"
-                                          aria-label={`Quitar ${orig}`}
-                                        >
-                                          <IoCloseOutline className="w-3 h-3" />
-                                        </button>
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <p className="text-[0.6875rem] text-amber-700">
-                                    Sin orígenes autorizados aún.
-                                  </p>
-                                )}
+                            {origins.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {origins.map((orig) => (
+                                  <span
+                                    key={orig}
+                                    className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[0.71875rem] font-mono text-slate-700"
+                                  >
+                                    {orig}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveOriginFromKey(k.id, orig)}
+                                      className="text-slate-400 hover:text-rose-600 ml-0.5"
+                                      aria-label={`Quitar ${orig}`}
+                                    >
+                                      <IoCloseOutline className="w-3.5 h-3.5" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
 
-                                {originFormKeyId === k.id && (
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <Input
-                                      type="text"
-                                      autoFocus
-                                      value={originDraftByKeyId[k.id] || ''}
-                                      data-dirty-ignore
-                                      onChange={(e) =>
-                                        setOriginDraftByKeyId((prev) => ({
-                                          ...prev,
-                                          [k.id]: e.target.value,
-                                        }))
-                                      }
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                          e.preventDefault();
-                                          handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
-                                        } else if (e.key === 'Escape') {
-                                          setOriginFormKeyId(null);
-                                        }
-                                      }}
-                                      placeholder="https://mitienda.com o http://localhost:3000"
-                                      className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white text-xs font-mono"
-                                    />
-                                    <Button
-                                      type="button"
-                                      size="xs"
-                                      onClick={() =>
-                                        handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
-                                      }
-                                      className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
-                                    >
-                                      Guardar
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="xs"
-                                      onClick={() => setOriginFormKeyId(null)}
-                                      className="h-8 rounded-lg text-xs text-slate-500"
-                                    >
-                                      Cancelar
-                                    </Button>
-                                  </div>
-                                )}
+                            {originFormKeyId === k.id && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <Input
+                                  type="text"
+                                  data-dirty-ignore
+                                  autoFocus
+                                  value={originDraftByKeyId[k.id] || ''}
+                                  onChange={(e) =>
+                                    setOriginDraftByKeyId((prev) => ({
+                                      ...prev,
+                                      [k.id]: e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '');
+                                    } else if (e.key === 'Escape') {
+                                      setOriginFormKeyId(null);
+                                    }
+                                  }}
+                                  placeholder="https://mitienda.com o http://localhost:3000"
+                                  className="h-8 flex-1 min-w-[12rem] rounded-lg bg-white border-slate-200 text-xs font-mono"
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleAddOriginToKey(k.id, originDraftByKeyId[k.id] || '')
+                                  }
+                                  className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                                >
+                                  Guardar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setOriginFormKeyId(null)}
+                                  className="h-8 rounded-lg text-xs text-slate-500"
+                                >
+                                  Cancelar
+                                </Button>
                               </div>
                             )}
                           </div>
@@ -2075,6 +2037,104 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   })}
                 </div>
               )}
+
+              {/* Ecosistema Headless + MCP + SKILL.md */}
+              {(() => {
+                const activePub = biz.apiKeys.find(
+                  (k) => k.keyType === 'publishable' && k.active && (k.publicKey || sessionPlaintextKeys[k.id])
+                );
+                const samplePubKey =
+                  (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
+                  'pk_live_tu_llave_publica';
+                const originUrl =
+                  typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
+                const mcpEndpoint = `${originUrl}/api/mcp`;
+                const snippet = `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePubKey}' }\n});`;
+
+                return (
+                  <div className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-3.5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <IoSparklesOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                        <h3 className="text-sm md:text-[0.84375rem] font-bold text-[#164e43]">
+                          Storefront Headless, MCP y Skill (IA)
+                        </h3>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={skillDownloading}
+                          onClick={handleCopySkillMd}
+                          className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
+                        >
+                          <IoCopyOutline className="w-3.5 h-3.5" />
+                          <span>Copiar SKILL.md</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={skillDownloading}
+                          onClick={handleDownloadSkillMd}
+                          className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
+                        >
+                          <IoDownloadOutline className="w-3.5 h-3.5" />
+                          <span>Descargar SKILL.md</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setApiDocsModalOpen(true)}
+                          className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
+                        >
+                          <span>Contratos API</span>
+                          <IoOpenOutline className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <div className="rounded-xl bg-white/90 border border-[#bbf7d0] p-2.5 space-y-1 min-w-0">
+                        <div className="text-[0.71875rem] font-bold text-[#164e43]">
+                          Endpoint MCP (OAuth 2.1 / JSON-RPC)
+                        </div>
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <code
+                            title={mcpEndpoint}
+                            className="text-[0.71875rem] font-mono text-slate-800 truncate flex-1 min-w-0"
+                          >
+                            {mcpEndpoint}
+                          </code>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            className="shrink-0"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(mcpEndpoint);
+                              notifyAction('URL MCP copiada', 'success');
+                            }}
+                            title="Copiar URL MCP"
+                          >
+                            <IoCopyOutline className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                        <p className="text-[0.6875rem] text-slate-500">
+                          Compatible con <strong>OAuth 2.1 (Claude.ai)</strong> o{' '}
+                          <code>Bearer sk_live_...</code>
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-slate-900 text-emerald-300 p-2.5 text-[0.6875rem] font-mono whitespace-pre-wrap break-all min-w-0">
+                        {snippet}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           )}
         </div>
@@ -2429,74 +2489,162 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         <DialogContent className="h-dvh w-full max-w-none rounded-none md:h-auto md:max-w-md md:rounded-2xl flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-base md:text-lg">Crear API Key</DialogTitle>
+            <DialogDescription className="sr-only">
+              Selecciona el tipo de clave API a generar.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 flex-1">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">Tipo</Label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setNewKeyType('publishable')}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                    newKeyType === 'publishable'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Pública (pk_live_)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewKeyType('secret')}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                    newKeyType === 'secret'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Secreta (sk_live_)
-                </button>
-              </div>
-              <p className="text-[0.6875rem] text-slate-500">
-                {newKeyType === 'publishable'
-                  ? 'Storefront Headless con CORS'
-                  : 'Backend, ERP, webhooks y CLI'}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">Nombre</Label>
-              <Input
-                type="text"
-                value={newKeyName}
-                data-dirty-ignore
-                onChange={(e) => setNewKeyName(e.target.value)}
-                placeholder={
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setNewKeyType('publishable')}
+                className={`rounded-xl border p-2.5 text-left transition-colors ${
                   newKeyType === 'publishable'
-                    ? 'Ej: Web Next.js'
-                    : 'Ej: ERP / Webhooks / Cursor'
-                }
-                className="h-11 md:h-9 rounded-xl border-slate-200 text-base md:text-[0.8125rem]"
-              />
+                    ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">Pública (pk_live_)</div>
+                <div className="text-[0.6875rem] opacity-80 mt-0.5">
+                  Storefront web, React, Next.js e IA
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewKeyType('secret')}
+                className={`rounded-xl border p-2.5 text-left transition-colors ${
+                  newKeyType === 'secret'
+                    ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">Secreta (sk_live_)</div>
+                <div className="text-[0.6875rem] opacity-80 mt-0.5">
+                  Solo servidor backend y MCP
+                </div>
+              </button>
             </div>
 
-            {newKeyType === 'secret' && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700">Permisos</Label>
-                <Select
-                  value={newKeyScope}
-                  onValueChange={(v) => setNewKeyScope(v as BusinessApiKeyItem['scope'])}
-                >
-                  <SelectTrigger className="h-11 md:h-9 rounded-xl border-slate-200 text-base md:text-[0.8125rem] font-normal">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Lectura y escritura">Lectura y escritura</SelectItem>
-                    <SelectItem value="Solo lectura">Solo lectura</SelectItem>
-                    <SelectItem value="Webhooks y pedidos">Webhooks y pedidos</SelectItem>
-                  </SelectContent>
-                </Select>
+            <Input
+              type="text"
+              value={newKeyName}
+              data-dirty-ignore
+              onChange={(e) => setNewKeyName(e.target.value)}
+              placeholder={
+                newKeyType === 'publishable'
+                  ? 'Nombre (Ej: Web Principal Next.js)'
+                  : 'Nombre (Ej: MCP Claude / Backend ERP)'
+              }
+              className="h-11 md:h-9 rounded-xl border-slate-200 text-base md:text-[0.8125rem]"
+            />
+
+            {newKeyType === 'publishable' ? (
+              <div className="space-y-2 rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold text-slate-700">
+                    Orígenes permitidos (CORS)
+                  </Label>
+                  {!newKeyShowOriginForm && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => setNewKeyShowOriginForm(true)}
+                      className="h-7 rounded-lg bg-white text-[0.6875rem] font-semibold"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                      <span>Agregar origen</span>
+                    </Button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {newKeyOrigins.map((orig) => (
+                    <span
+                      key={orig}
+                      className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2 py-0.5 text-[0.6875rem] font-mono text-slate-700"
+                    >
+                      {orig}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewKeyOrigins((prev) => prev.filter((item) => item !== orig))
+                        }
+                        className="text-slate-400 hover:text-rose-600"
+                      >
+                        <IoCloseOutline className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                {newKeyShowOriginForm && (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="text"
+                      autoFocus
+                      value={newKeyOriginInput}
+                      data-dirty-ignore
+                      onChange={(e) => setNewKeyOriginInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const norm = normalizeClientOrigin(newKeyOriginInput);
+                          if (!norm) {
+                            notifyAction('Origen inválido (usa https://... o http://localhost:...)', 'error');
+                            return;
+                          }
+                          setNewKeyOrigins((prev) => (prev.includes(norm) ? prev : [...prev, norm]));
+                          setNewKeyOriginInput('');
+                          setNewKeyShowOriginForm(false);
+                        } else if (e.key === 'Escape') {
+                          setNewKeyShowOriginForm(false);
+                        }
+                      }}
+                      placeholder="https://mitienda.com"
+                      className="h-8 rounded-lg bg-white border-slate-200 text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        const norm = normalizeClientOrigin(newKeyOriginInput);
+                        if (!norm) {
+                          notifyAction('Origen inválido (usa https://... o http://localhost:...)', 'error');
+                          return;
+                        }
+                        setNewKeyOrigins((prev) => (prev.includes(norm) ? prev : [...prev, norm]));
+                        setNewKeyOriginInput('');
+                        setNewKeyShowOriginForm(false);
+                      }}
+                      className="h-8 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                    >
+                      Guardar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setNewKeyShowOriginForm(false)}
+                      className="h-8 rounded-lg text-xs text-slate-500"
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                )}
               </div>
+            ) : (
+              <Select
+                value={newKeyScope}
+                onValueChange={(v) => setNewKeyScope(v as BusinessApiKeyItem['scope'])}
+              >
+                <SelectTrigger className="h-11 md:h-9 rounded-xl border-slate-200 text-base md:text-[0.8125rem] font-normal">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Lectura y escritura">Lectura y escritura</SelectItem>
+                  <SelectItem value="Solo lectura">Solo lectura</SelectItem>
+                  <SelectItem value="Webhooks y pedidos">Webhooks y pedidos</SelectItem>
+                </SelectContent>
+              </Select>
             )}
           </div>
           <DialogFooter className="mt-auto sm:mt-0 flex-col-reverse sm:flex-row gap-2 sm:gap-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-0">
@@ -2511,9 +2659,64 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <Button
               type="button"
               onClick={handleCreateApiKey}
-              className="w-full sm:w-auto h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold"
             >
               Crear clave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={apiDocsModalOpen} onOpenChange={setApiDocsModalOpen}>
+        <DialogContent className="w-[calc(100%-2rem)] max-w-lg rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base md:text-lg">
+              Storefront API v1, OAuth PKCE &amp; MCP
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Lista de endpoints disponibles para Storefront API y servidor MCP.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="bg-slate-900 text-emerald-300 rounded-xl p-3 text-xs font-mono overflow-x-auto space-y-1.5">
+            <div className="text-slate-400"># Catálogo y Tienda (Header x-lidini-key: pk_live_...)</div>
+            <div>GET /api/storefront/v1/store</div>
+            <div>GET /api/storefront/v1/products</div>
+            <div>GET /api/storefront/v1/products/:id</div>
+            <div className="text-slate-400 pt-1"># Autenticación de Compradores (OTP / Google / PKCE)</div>
+            <div>POST /api/storefront/v1/auth/otp/send</div>
+            <div>POST /api/storefront/v1/auth/otp/verify</div>
+            <div>POST /api/storefront/v1/auth/google</div>
+            <div>POST /api/storefront/v1/auth/refresh</div>
+            <div>GET  /oauth/authorize  &amp;&amp;  POST /api/storefront/v1/oauth/token</div>
+            <div className="text-slate-400 pt-1"># Perfil, Direcciones y Pedidos (Bearer customerJwt)</div>
+            <div>GET/PATCH /api/storefront/v1/me</div>
+            <div>CRUD /api/storefront/v1/me/addresses</div>
+            <div>GET /api/storefront/v1/my-orders</div>
+            <div>POST /api/storefront/v1/orders</div>
+            <div className="text-slate-400 pt-1"># MCP Server (OAuth 2.1 o Bearer sk_live_...)</div>
+            <div>POST /api/mcp</div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={skillDownloading}
+              onClick={handleCopySkillMd}
+              className="rounded-xl"
+            >
+              <IoCopyOutline className="w-3.5 h-3.5" />
+              <span>Copiar SKILL.md</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={skillDownloading}
+              onClick={handleDownloadSkillMd}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white"
+            >
+              <IoDownloadOutline className="w-3.5 h-3.5" />
+              <span>Descargar SKILL.md</span>
             </Button>
           </DialogFooter>
         </DialogContent>

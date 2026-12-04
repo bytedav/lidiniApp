@@ -31,6 +31,10 @@ const SETTINGS_SUBTAB_LOADERS: Record<string, () => Promise<unknown>> = {
 export function preloadActiveRouteChunk(pathname: string): void {
   try {
     const clean = pathname.toLowerCase();
+    if (clean === '/mcp/oauth/authorize' || clean.startsWith('/mcp/oauth/authorize/')) {
+      void import('../views/McpOAuthAuthorizeView').catch(() => {});
+      return;
+    }
     if (clean === '/track' || clean.startsWith('/track/')) {
       void import('../views/OrderTrackingView').catch(() => {});
       return;

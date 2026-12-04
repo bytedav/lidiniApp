@@ -1,11 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { requireHostGroups } from '../../middleware/hostRouter';
 import type { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import {
   acceptStoreInvitationTokenSchema,
   capturePhoneSchema,
   completeStoreRequestSchema,
+  loginAuthRequestSchema,
+  registerAuthRequestSchema,
+  registerUserOnlySchema,
   respondStoreInvitationSchema,
   saveOnboardingProfileSchema,
 } from './authSchemas';
@@ -19,7 +21,10 @@ import {
   getOnboardingStateForUser,
   getStoreInvitationPreviewByToken,
   getVerifiedAuth,
+  loginUserAndLoadStore,
   logoutAuthSession,
+  registerUserAccount,
+  registerUserAndStore,
   respondStoreInvitationForUser,
   saveOnboardingProgressForUser,
 } from './authService';
@@ -45,14 +50,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   const {
     prisma,
     enforceIpRateLimit,
+    authRegisterRateLimiter,
     authLoginRateLimiter,
   } = deps;
 
   const router = Router();
-  const appOrPreview = requireHostGroups(['app', 'preview']);
-  const googleOAuthHosts = requireHostGroups(['accounts', 'app', 'preview']);
 
-  router.get('/api/auth/onboarding', appOrPreview, async (req, res) => {
+  router.get('/api/auth/onboarding', async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma, req, res);
       if (!auth.authenticated) {
@@ -68,7 +72,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
-  router.post('/api/auth/capture-phone', appOrPreview, async (req, res) => {
+  router.post('/api/auth/capture-phone', async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma, req, res);
       if (!auth.authenticated) {
@@ -90,7 +94,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
-  router.post('/api/auth/onboarding', appOrPreview, async (req, res) => {
+  router.post('/api/auth/onboarding', async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma, req, res);
       if (!auth.authenticated) {
@@ -112,7 +116,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
-  router.post('/api/auth/complete-store', appOrPreview, async (req, res) => {
+  router.post('/api/auth/complete-store', async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma, req, res);
       if (!auth.authenticated) {
@@ -140,7 +144,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
-  router.get('/api/auth/store-invitations/preview', appOrPreview, async (req, res) => {
+  router.get('/api/auth/store-invitations/preview', async (req, res) => {
     try {
       const token = String(req.query.token || '').trim();
       if (!token || token.length > 2048) {
@@ -157,7 +161,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
-  router.post('/api/auth/store-invitations/accept-token', appOrPreview, async (req, res) => {
+  router.post('/api/auth/store-invitations/accept-token', async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma, req, res);
       if (!auth.authenticated) {
@@ -178,7 +182,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
-  router.post('/api/auth/store-invitations/:memberId/respond', appOrPreview, async (req, res) => {
+  router.post('/api/auth/store-invitations/:memberId/respond', async (req, res) => {
     try {
       const auth = await getVerifiedAuth(prisma, req, res);
       if (!auth.authenticated) {
@@ -204,8 +208,117 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
   });
 
+  // Auth API: Registro atómico de usuario y tienda con verificación y auto-activación
+  router.post('/api/auth/register', async (req, res) => {
+    if (
+      !enforceIpRateLimit(
+        authRegisterRateLimiter,
+        req,
+        res,
+        'register',
+        'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
+      )
+    ) {
+      return;
+    }
+    try {
+      const parsed = registerAuthRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Por favor completa todos los campos requeridos.' });
+      }
+
+      const result = await registerUserAndStore({
+        prisma,
+        req,
+        res,
+        body: parsed.data,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in /api/auth/register:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al registrar comercio' });
+    }
+  });
+
+  // Auth API: Registro exclusivo de usuario (sin crear tienda; la tienda se crea aparte)
+  router.post('/api/auth/register-user', async (req, res) => {
+    if (
+      !enforceIpRateLimit(
+        authRegisterRateLimiter,
+        req,
+        res,
+        'register',
+        'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
+      )
+    ) {
+      return;
+    }
+    try {
+      const parsed = registerUserOnlySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Por favor completa tu nombre, correo válido y contraseña (mín. 8 caracteres).' });
+      }
+
+      const result = await registerUserAccount({
+        prisma,
+        req,
+        res,
+        body: parsed.data,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in /api/auth/register-user:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al registrar usuario' });
+    }
+  });
+
+  // Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL (y carga completa de tienda en 1 paso)
+  router.post('/api/auth/login', async (req, res) => {
+    if (
+      !enforceIpRateLimit(
+        authLoginRateLimiter,
+        req,
+        res,
+        'login',
+        'Demasiados intentos de inicio de sesión. Espera un minuto e intenta nuevamente.'
+      )
+    ) {
+      return;
+    }
+    try {
+      const parsed = loginAuthRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Por favor ingresa tu e-mail y contraseña.' });
+      }
+
+      const result = await loginUserAndLoadStore({
+        prisma,
+        req,
+        res,
+        email: parsed.data.email,
+        password: parsed.data.password,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in /api/auth/login:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al iniciar sesión' });
+    }
+  });
+
   // Auth API: Verificar usuario actual usando supabase.auth.getUser() y rol en DB
-  router.get('/api/auth/me', appOrPreview, async (req, res) => {
+  router.get('/api/auth/me', async (req, res) => {
     try {
       const tAuth0 = performance.now();
       const user = (req as any)._authChecked
@@ -241,7 +354,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   });
 
   // Auth API: Inicio directo de Google OAuth (Opción B -> id_token en Supabase; fallback si falta env)
-  router.post('/api/auth/google/start', googleOAuthHosts, (req, res) => {
+  router.post('/api/auth/google/start', (req, res) => {
     if (
       !enforceIpRateLimit(
         authLoginRateLimiter,
@@ -255,15 +368,12 @@ export function createAuthRouter(deps: AuthRouterDeps) {
     }
     const clientOrigin =
       typeof req.body?.origin === 'string' ? req.body.origin : undefined;
-    const isPopup = typeof req.body?.isPopup === 'boolean' ? req.body.isPopup : false;
-    const purpose = req.body?.mode === 'idp_oidc' ? 'idp_oidc' : 'merchant';
-    const idpReturnPath = typeof req.body?.redirectTo === 'string' ? req.body.redirectTo : undefined;
-    const result = startDirectGoogleOAuth({ req, clientOrigin, isPopup, purpose, idpReturnPath });
+    const result = startDirectGoogleOAuth({ req, clientOrigin });
     return res.status(result.status).json(result.body);
   });
 
   // Auth API: Callback directo de Google OAuth (intercambio code -> id_token -> Supabase signInWithIdToken)
-  router.get(['/api/auth/google/callback', '/api/auth/google/callback/'], googleOAuthHosts, async (req, res) => {
+  router.get(['/api/auth/google/callback', '/api/auth/google/callback/'], async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -272,7 +382,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   });
 
   // Auth API: Puente HTML ligero para callback de Google OAuth (popup en iframe o redirección SPA)
-  router.get(['/api/auth/oauth/callback', '/api/auth/oauth/callback/'], googleOAuthHosts, (req, res) => {
+  router.get(['/api/auth/oauth/callback', '/api/auth/oauth/callback/'], (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -287,7 +397,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   });
 
   // Auth API: Cerrar sesión en el servidor y limpiar de inmediato todas las cookies de autenticación
-  router.post('/api/auth/logout', appOrPreview, (req, res) => {
+  router.post('/api/auth/logout', (req, res) => {
     logoutAuthSession(req, res);
     return res.json({ success: true });
   });

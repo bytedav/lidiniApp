@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
-import { resolveStorePlanSnapshot } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   getCachedStoreSummary,
@@ -17,12 +16,10 @@ import {
   findSecretApiKeyInRepo,
   getOrCreatePublishableKeyInRepo,
   getStoreOverviewForMcpInRepo,
-  listManageableStoresForUserInRepo,
   listProductsAndCategoriesForMcpInRepo,
   touchSecretApiKeyLastUsedInRepo,
   verifyUserStoreAccessForMcpTokenInRepo,
 } from './mcpRepo';
-import { resolvePlatformUrlsForRequest, verifyOidcBearerToken } from '../oidc/oidcService';
 import {
   MCP_ACCESS_TOKEN_PREFIX,
   verifyMcpAccessToken,
@@ -35,7 +32,7 @@ import {
 } from './mcpSchemas';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
-const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const SUPPORTED_MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 export interface McpStoreContext {
   id: string;
@@ -161,53 +158,6 @@ export async function authenticateMcpRequest(
     };
   }
 
-  // Token OAuth 2.1 unificado emitido por lidini.com / api.lidini.com/oauth/token
-  if (candidate && candidate.split('.').length === 3) {
-    const oidcCheck = await verifyOidcBearerToken(prisma, candidate);
-    if (oidcCheck.ok) {
-      const scopes = String(oidcCheck.claims.scope || '').split(/\s+/).filter(Boolean);
-      if (!scopes.includes('mcp:read') && !scopes.includes('mcp:write') && !scopes.includes('store:read')) {
-        return {
-          ok: false,
-          status: 403,
-          error: 'El token OAuth no incluye alcances mcp:read o mcp:write.',
-        };
-      }
-      let targetStoreId = String(oidcCheck.claims.sid || req.headers['x-lidini-store'] || '').trim();
-      if (!targetStoreId) {
-        const manageable = await listManageableStoresForUserInRepo(prisma, {
-          userId: oidcCheck.claims.sub,
-          dbUserId: oidcCheck.claims.sub,
-          cleanEmail: '',
-          isAdmin: oidcCheck.claims.role === 'super_admin',
-        });
-        if (manageable.length === 1) {
-          targetStoreId = manageable[0].id;
-        }
-      }
-      if (!targetStoreId) {
-        return {
-          ok: false,
-          status: 400,
-          error: 'El token no tiene una tienda asociada ni se indicó el header x-lidini-store.',
-        };
-      }
-      const accessCheck = await verifyUserStoreAccessForMcpTokenInRepo(prisma, {
-        userId: oidcCheck.claims.sub,
-        storeId: targetStoreId,
-      });
-      if (!accessCheck.ok) {
-        return { ok: false, status: accessCheck.status, error: accessCheck.error };
-      }
-      return {
-        ok: true,
-        authMode: 'oauth_token',
-        scope: oidcCheck.claims.scope,
-        store: accessCheck.store,
-      };
-    }
-  }
-
   if (candidate.startsWith(MCP_ACCESS_TOKEN_PREFIX)) {
     const tokenCheck = await verifyMcpAccessToken(candidate);
     if (!tokenCheck.ok) {
@@ -236,15 +186,6 @@ export async function authenticateMcpRequest(
     }
     if (keyRecord.store.isDisabled) {
       return { ok: false, status: 403, error: 'La tienda asociada se encuentra suspendida.' };
-    }
-
-    const planSnap = await resolveStorePlanSnapshot(prisma, keyRecord.store.id);
-    if (planSnap.planKey !== 'premium') {
-      return {
-        ok: false,
-        status: 403,
-        error: 'Las integraciones con clave API están disponibles solo en el Plan Premium.',
-      };
     }
 
     const nowMs = Date.now();
@@ -323,11 +264,13 @@ export async function authenticateMcpRequest(
 }
 
 function resolveBaseUrlForMcp(req: Request): string {
-  return resolvePlatformUrlsForRequest(req).apiUrl.replace(/\/+$/, '');
-}
-
-function resolveAccountsUrlForMcp(req: Request): string {
-  return resolvePlatformUrlsForRequest(req).accountsUrl.replace(/\/+$/, '');
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  const proto = req.headers['x-forwarded-proto']
+    ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
+    : req.protocol || 'https';
+  const host = req.get('host') || 'app.lidini.com';
+  return `${proto}://${host}`;
 }
 
 export async function executeMcpTool(
@@ -335,12 +278,7 @@ export async function executeMcpTool(
   store: McpStoreContext,
   toolName: string,
   rawArgs: Record<string, any> | undefined,
-  baseUrl: string,
-  accountsUrl = (
-    process.env.ACCOUNTS_URL ||
-    process.env.OAUTH_ISSUER ||
-    'https://lidini.com'
-  ).replace(/\/+$/, '')
+  baseUrl: string
 ): Promise<
   | { ok: true; data: any; summaryText: string }
   | { ok: false; code: number; message: string }
@@ -409,14 +347,6 @@ export async function executeMcpTool(
     if (!parsed.success) {
       return { ok: false, code: -32602, message: parsed.error.issues[0]?.message || 'Argumentos inválidos.' };
     }
-    const planSnap = await resolveStorePlanSnapshot(prisma, store.id);
-    if (planSnap.planKey !== 'premium') {
-      return {
-        ok: false,
-        code: -32003,
-        message: 'Las claves API (pk_live_) y Storefront Headless están disponibles solo en el Plan Premium.',
-      };
-    }
     const rawOrigins = parsed.data.allowedOrigins || [];
     const normalizedOrigins: string[] = [];
     const rejectedOrigins: string[] = [];
@@ -443,10 +373,8 @@ export async function executeMcpTool(
       rejectedOrigins,
       envSnippet: {
         VITE_LIDINI_API_URL: baseUrl,
-        VITE_LIDINI_ACCOUNTS_URL: accountsUrl,
         VITE_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
         NEXT_PUBLIC_LIDINI_API_URL: baseUrl,
-        NEXT_PUBLIC_LIDINI_ACCOUNTS_URL: accountsUrl,
         NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY: res.key.publishableKey,
       },
     };
@@ -470,9 +398,8 @@ export async function executeMcpTool(
     const pk = keyRes?.publicKey || null;
     const contracts = {
       baseUrl,
-      accountsUrl,
       storefrontApiBase: `${baseUrl}/api/storefront/v1`,
-      oauthAuthorizeUrl: `${accountsUrl}/oauth/authorize`,
+      oauthAuthorizeUrl: `${baseUrl}/oauth/authorize`,
       publishableKey: pk,
       allowedOrigins: keyRes?.allowedOrigins || [],
       requiredHeaders: {
@@ -480,21 +407,20 @@ export async function executeMcpTool(
         Authorization: 'Bearer <customerJwt> (solo en rutas autenticadas del comprador)',
       },
       securityRules: [
-        'Nunca exponer sk_live_ ni credenciales de administrador en el navegador.',
-        'Totales, envío y descuentos en POST /api/storefront/v1/orders los calcula el servidor.',
-        'Los pedidos del comprador se consultan mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT.',
+        'Nunca exponer sk_live_ ni credenciales de administrador en código navegador.',
+        'Todos los totales y descuentos en POST /api/storefront/v1/orders los calcula el servidor desde PostgreSQL.',
+        'Los pedidos del comprador deben consultarse únicamente mediante GET /api/storefront/v1/my-orders con Bearer Customer JWT.',
       ],
       endpoints: [
         { method: 'GET', path: '/api/storefront/v1/store', auth: 'pk_live_' },
         { method: 'GET', path: '/api/storefront/v1/products', auth: 'pk_live_', query: ['category', 'search', 'featured'] },
         { method: 'GET', path: '/api/storefront/v1/products/:id', auth: 'pk_live_' },
-        { method: 'POST', path: '/api/storefront/v1/auth/password/register', auth: 'pk_live_', body: { identifier: 'email | phone', password: 'string (min 8)', fullName: 'string?' } },
-        { method: 'POST', path: '/api/storefront/v1/auth/password/login', auth: 'pk_live_', body: { identifier: 'email | phone', password: 'string' } },
-        { method: 'POST', path: '/api/storefront/v1/auth/password/set', auth: 'pk_live_ + Bearer customerJwt', body: { newPassword: 'string (min 8)', currentPassword: 'string?' } },
+        { method: 'POST', path: '/api/storefront/v1/auth/otp/send', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string' } },
+        { method: 'POST', path: '/api/storefront/v1/auth/otp/verify', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string', code: '6 digits', fullName: 'string?' } },
         { method: 'POST', path: '/api/storefront/v1/auth/google', auth: 'pk_live_', body: { idToken: 'string' } },
         { method: 'POST', path: '/api/storefront/v1/auth/refresh', auth: 'pk_live_', body: { refreshToken: 'string' } },
         { method: 'POST', path: '/api/storefront/v1/auth/logout', auth: 'pk_live_', body: { refreshToken: 'string?' } },
-        { method: 'POST', path: '/api/storefront/v1/oauth/token', auth: 'PKCE (Google, Contraseña)', body: { grant_type: 'authorization_code', code: 'string', code_verifier: 'string', client_id: 'pk_live_...', redirect_uri: 'url' } },
+        { method: 'POST', path: '/api/storefront/v1/oauth/token', auth: 'PKCE', body: { grant_type: 'authorization_code', code: 'string', code_verifier: 'string', client_id: 'pk_live_...', redirect_uri: 'url' } },
         { method: 'GET', path: '/api/storefront/v1/me', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'PATCH', path: '/api/storefront/v1/me', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'GET', path: '/api/storefront/v1/me/addresses', auth: 'pk_live_ + Bearer customerJwt' },
@@ -505,10 +431,9 @@ export async function executeMcpTool(
         { method: 'GET', path: '/api/storefront/v1/my-orders/:orderId', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'POST', path: '/api/storefront/v1/orders', auth: 'pk_live_ (+ Bearer customerJwt opcional)' },
       ],
-      sdkSource: buildStorefrontSdkSource(baseUrl, accountsUrl),
+      sdkSource: buildStorefrontSdkSource(baseUrl),
       skillMarkdown: buildStorefrontSkillMarkdown({
         baseUrl,
-        accountsUrl,
         storeSlug: store.username,
         storeName: store.businessName,
         currency: store.currency,
@@ -621,8 +546,7 @@ export async function handleMcpJsonRpc(
     }
 
     const baseUrl = resolveBaseUrlForMcp(req);
-    const accountsUrl = resolveAccountsUrlForMcp(req);
-    const exec = await executeMcpTool(prisma, store, toolName, args, baseUrl, accountsUrl);
+    const exec = await executeMcpTool(prisma, store, toolName, args, baseUrl);
     if (!exec.ok) {
       return {
         status: 200,

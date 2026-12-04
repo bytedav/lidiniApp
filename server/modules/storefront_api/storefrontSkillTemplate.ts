@@ -1,6 +1,5 @@
 export interface StorefrontSkillContext {
   baseUrl: string;
-  accountsUrl?: string;
   storeSlug?: string | null;
   storeName?: string | null;
   currency?: string | null;
@@ -8,14 +7,10 @@ export interface StorefrontSkillContext {
   includeSdk?: boolean;
 }
 
-export function buildStorefrontSdkSource(
-  defaultBaseUrl = 'https://api.lidini.com',
-  defaultAccountsUrl = 'https://lidini.com'
-): string {
-  return `// lib/lidiniClient.ts — SDK para Storefronts Headless en Lidini
+export function buildStorefrontSdkSource(defaultBaseUrl = 'https://app.lidini.com'): string {
+  return `// lib/lidiniClient.ts — SDK ligero para Storefronts Headless en Lidini
 export interface LidiniClientOptions {
   baseUrl?: string;
-  accountsUrl?: string;
   publishableKey: string;
   getTokens?: () => { accessToken?: string | null; refreshToken?: string | null } | null;
   setTokens?: (tokens: { accessToken: string; refreshToken: string } | null) => void;
@@ -42,7 +37,7 @@ export interface LidiniCreateOrderPayload {
     quantity: number;
     variantOptionIds?: string[];
   }>;
-  customerName?: string;
+  customerName: string;
   customerPhone?: string;
   customerEmail?: string;
   customerDocType?: string;
@@ -55,20 +50,13 @@ export interface LidiniCreateOrderPayload {
   shippingCity?: string;
   shippingRegion?: string;
   deliveryInstructions?: string;
-  billingType?: string;
-  billingCountry?: string;
-  billingName?: string;
-  billingDocType?: string;
-  billingDocNumber?: string;
   couponCode?: string;
   promotionId?: string;
   notes?: string;
-  additionalFieldValues?: Record<string, unknown>;
 }
 
 export function createLidiniClient(opts: LidiniClientOptions) {
   const baseUrl = (opts.baseUrl || '${defaultBaseUrl}').replace(/\\/+$/, '');
-  const accountsUrl = (opts.accountsUrl || '${defaultAccountsUrl}').replace(/\\/+$/, '');
   const publishableKey = opts.publishableKey;
   let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
 
@@ -146,36 +134,26 @@ export function createLidiniClient(opts: LidiniClientOptions) {
       getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
     },
     auth: {
-      registerWithPassword: async (params: {
-        identifier: string;
-        password: string;
-        fullName?: string;
-      }) => {
-        const data = await request('/auth/password/register', {
+      sendOtp: (channel: 'whatsapp' | 'email', destination: string) =>
+        request('/auth/otp/send', {
           method: 'POST',
-          body: JSON.stringify(params),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
-      loginWithPassword: async (identifier: string, password: string) => {
-        const data = await request('/auth/password/login', {
-          method: 'POST',
-          body: JSON.stringify({ identifier, password }),
-        });
-        if (data?.accessToken && data?.refreshToken) {
-          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-        }
-        return data;
-      },
-      setPassword: (newPassword: string, currentPassword?: string) =>
-        request('/auth/password/set', {
-          method: 'POST',
-          auth: true,
-          body: JSON.stringify({ newPassword, currentPassword }),
+          body: JSON.stringify({ channel, destination }),
         }),
+      verifyOtp: async (
+        channel: 'whatsapp' | 'email',
+        destination: string,
+        code: string,
+        fullName?: string
+      ) => {
+        const data = await request('/auth/otp/verify', {
+          method: 'POST',
+          body: JSON.stringify({ channel, destination, code, fullName }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
       loginWithGoogleIdToken: async (idToken: string) => {
         const data = await request('/auth/google', {
           method: 'POST',
@@ -223,7 +201,7 @@ export function createLidiniClient(opts: LidiniClientOptions) {
           ...(state ? { state } : {}),
         });
         return {
-          authorizeUrl: \`\${accountsUrl}/oauth/authorize?\${qs.toString()}\`,
+          authorizeUrl: \`\${baseUrl}/oauth/authorize?\${qs.toString()}\`,
           codeVerifier,
         };
       },
@@ -295,42 +273,39 @@ export function createLidiniClient(opts: LidiniClientOptions) {
 }
 
 export function buildStorefrontSkillMarkdown(ctx: StorefrontSkillContext): string {
-  const baseUrl = (ctx.baseUrl || 'https://api.lidini.com').replace(/\/+$/, '');
-  const accountsUrl = (ctx.accountsUrl || 'https://lidini.com').replace(/\/+$/, '');
+  const baseUrl = (ctx.baseUrl || 'https://app.lidini.com').replace(/\/+$/, '');
   const storeSlug = ctx.storeSlug || 'mi-tienda';
   const storeName = ctx.storeName || storeSlug;
   const currency = ctx.currency || 'PEN';
   const pk = ctx.publishableKey || 'pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA';
   const includeSdk = ctx.includeSdk !== false;
   const sdkSection = includeSdk
-    ? `\n## 4. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl, accountsUrl)}\`\`\`\n`
+    ? `\n## 4. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl)}\`\`\`\n`
     : '';
 
   return `---
 name: lidini-headless-storefront
-description: Contrato API y SDK para storefronts headless conectados a Lidini (${storeName}).
+description: Contrato oficial para conectar un storefront headless a Lidini (${storeName}).
 ---
 
-# Storefront Headless — ${storeName}
+# Storefront Headless de Lidini — ${storeName}
 
-Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · API URL: \`${baseUrl}\` · Identity URL: \`${accountsUrl}\`
+Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL: \`${baseUrl}\`
 
 ## 1. Reglas de Seguridad
 
-1. En el frontend usa solo la llave pública \`pk_live_...\` en el header \`x-lidini-key\` (nunca \`sk_live_...\`).
-2. Gestiona tus claves API y orígenes CORS permitidos en **Configuración → Claves API** (disponible en **Plan Premium**).
-3. En \`POST /api/storefront/v1/orders\`, envía únicamente \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y datos de entrega/facturación; el servidor calcula precios, descuentos, envío y totales.
-4. Renueva sesiones expiradas (\`401\`) con \`POST /api/storefront/v1/auth/refresh\`.
+1. Usa únicamente la llave pública \`pk_live_...\` en el header \`x-lidini-key\` desde el frontend (nunca \`sk_live_...\`).
+2. Configura los orígenes CORS permitidos en **Configuración → Claves API**.
+3. En \`POST /api/storefront/v1/orders\`, envía solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, descuentos, envío y totales.
+4. Usa \`POST /api/storefront/v1/auth/refresh\` al recibir \`401\` y consulta pedidos del comprador vía \`GET /api/storefront/v1/my-orders\`.
 
 ## 2. Variables de Entorno
 
 \`\`\`env
 VITE_LIDINI_API_URL=${baseUrl}
-VITE_LIDINI_ACCOUNTS_URL=${accountsUrl}
 VITE_LIDINI_PUBLISHABLE_KEY=${pk}
 
 NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
-NEXT_PUBLIC_LIDINI_ACCOUNTS_URL=${accountsUrl}
 NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 \`\`\`
 
@@ -338,24 +313,23 @@ NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 
 Header obligatorio: \`x-lidini-key: ${pk}\`
 
-### Catálogo
+### Catálogo y Tienda
 - \`GET /api/storefront/v1/store\`
 - \`GET /api/storefront/v1/products?category=&search=&featured=\`
 - \`GET /api/storefront/v1/products/:id\`
 
 ### Autenticación del Comprador
-- **OAuth PKCE (recomendado):** flujo alojado «Continuar con Lidini» (Google y correo o WhatsApp con contraseña) en \`${accountsUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\`, canjeando el \`code\` en \`POST ${baseUrl}/api/storefront/v1/oauth/token\` → \`{ grant_type: 'authorization_code', code, code_verifier, client_id, redirect_uri }\`.
-- \`POST /api/storefront/v1/auth/password/register\` → \`{ identifier, password, fullName? }\` *(correo o WhatsApp; contraseña mín. 8 caracteres)*
-- \`POST /api/storefront/v1/auth/password/login\` → \`{ identifier, password }\`
-- \`POST /api/storefront/v1/auth/password/set\` *(Bearer)* → \`{ newPassword, currentPassword? }\`
-- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\` *(login directo con Google ID Token)*
+- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: "whatsapp" | "email", destination }\`
+- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\`
+- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\`
 - \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\`
 - \`POST /api/storefront/v1/auth/logout\` → \`{ refreshToken? }\`
+- OAuth PKCE: redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
 
 ### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
-- \`GET | PATCH /api/storefront/v1/me\` → \`{ fullName?, email?, phone?, docType?, docNumber? }\`
+- \`GET | PATCH /api/storefront/v1/me\`
 - \`GET | POST /api/storefront/v1/me/addresses\` · \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
-- \`GET /api/storefront/v1/my-orders?limit=&offset=\` · \`GET /api/storefront/v1/my-orders/:orderId\`
-- \`POST /api/storefront/v1/orders\` *(Bearer opcional para compras como invitado)*
+- \`GET /api/storefront/v1/my-orders\` · \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/orders\` *(opcionalmente sin Bearer en modo invitado)*
 ${sdkSection}`;
 }

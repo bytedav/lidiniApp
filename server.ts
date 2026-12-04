@@ -10,14 +10,8 @@ import { PrismaClient } from '@prisma/client';
 import {
   createHotPublicFastifyRouter,
   createRouteTimingMiddleware,
-  distributedPubSub,
-  domainEventBus,
-  enqueueDistributedJob,
-  getDistributedStoreStatus,
   shutdownDistributedStore,
-  startOutboxRelay,
 } from './server/core';
-import { createInternalRouter } from './server/modules/internal/internalRouter';
 import { createChatbotModule } from './server/modules/chatbot';
 import { createCrmRouter } from './server/modules/crm';
 import { createCatalogRouter } from './server/modules/catalog';
@@ -88,15 +82,7 @@ import {
   startCustomDomainVerificationMonitor,
 } from './server/modules/domains';
 import { createStorefrontApiRouter } from './server/modules/storefront_api';
-import { createPublicStorefrontRouter } from './server/modules/public_storefront';
 import { createMcpRouter } from './server/modules/mcp';
-import { createHostRouterMiddleware } from './server/middleware/hostRouter';
-import {
-  createAccountsIdpRouter,
-  createAdminOidcClientRouter,
-  createApiOAuthRouter,
-  createAppOidcClientRouter,
-} from './server/modules/oidc';
 
 const runtimeNodeEnv = process.env.NODE_ENV;
 const runtimePort = process.env.PORT;
@@ -173,50 +159,37 @@ if (normalizedDatabaseUrl) {
   process.env.DATABASE_URL = normalizedDatabaseUrl;
 }
 
-let activePrisma: PrismaClient;
-let usingMockPrisma = false;
+let prisma: PrismaClient;
 if (!normalizedDatabaseUrl) {
   console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client');
-  activePrisma = createMockPrisma();
-  usingMockPrisma = true;
+  prisma = createMockPrisma();
 } else {
   try {
-    activePrisma = new PrismaClient({
+    prisma = new PrismaClient({
       datasources: { db: { url: normalizedDatabaseUrl } },
       transactionOptions: {
         maxWait: 10_000,
         timeout: 25_000,
       },
     });
+    if (!isProductionEnv) {
+      void prisma.$connect().catch(() => {});
+    }
   } catch (err) {
     if (isProductionEnv) {
       console.error('[FATAL] No se pudo inicializar PrismaClient en producción:', err);
       process.exit(1);
     }
     console.warn('[AI Studio] Database not connected — using mock (development only)', err);
-    activePrisma = createMockPrisma();
-    usingMockPrisma = true;
+    prisma = createMockPrisma();
   }
 }
-
-const prisma = new Proxy({} as PrismaClient, {
-  get(_target, prop) {
-    const val = (activePrisma as any)[prop];
-    return typeof val === 'function' ? val.bind(activePrisma) : val;
-  },
-});
 
 const app = express();
 app.set('etag', 'weak');
 const portArgIdx = process.argv.indexOf('--port');
 const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
-const isNginxSharedPort =
-  Boolean(process.env.NGINX_PORT) && process.env.PORT === process.env.NGINX_PORT;
-const envPort =
-  !isProductionEnv || isNginxSharedPort
-    ? Number(process.env.DEFAULT_APP_PORT || 3000)
-    : Number(process.env.PORT);
-const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : envPort) || 3000;
+const port = (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT)) || 3000;
 
 // CORS middleware para soporte completo en iframe y orígenes externos
 app.use((req, res, next) => {
@@ -225,10 +198,6 @@ app.use((req, res, next) => {
     req.path.startsWith('/api/storefront/v1') ||
     req.path === '/api/mcp' ||
     req.path.startsWith('/api/mcp/') ||
-    req.path === '/mcp' ||
-    req.path.startsWith('/mcp/') ||
-    req.path.startsWith('/api/oauth/') ||
-    req.path.startsWith('/oauth/') ||
     req.path.startsWith('/.well-known/oauth-') ||
     req.path === '/.well-known/openid-configuration'
   ) {
@@ -282,62 +251,10 @@ const chatbotModule = createChatbotModule({
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule.invalidateStoreCache?.(keyOrId));
 
-const enableChatbotWorker = process.env.ENABLE_CHATBOT_WORKER !== 'false';
-const notifyOrderStatusChangeToWhatsapp = async (orderId: string, newStatus: string) => {
-  if (enableChatbotWorker) {
-    await chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus);
-    return;
-  }
-  await Promise.allSettled([
-    distributedPubSub.publish('lidini:chatbot:outbound-order-status', { orderId, newStatus }),
-    enqueueDistributedJob('chatbot:outbound-order-status', { orderId, newStatus }),
-  ]);
-};
-
-// Middleware de separación y reescritura por subdominio (accounts / app / admin / api / storefronts)
-app.use(createHostRouterMiddleware());
-
-// Probes de observabilidad y orquestación (K8s / Cloud Run / Docker)
-app.get('/healthz', (_req, res) => {
-  return res.json({
-    ok: true,
-    service: process.env.SERVICE_NAME || 'lidini-api',
-    enableChatbotWorker,
-    distributed: getDistributedStoreStatus(),
-    timestamp: new Date().toISOString(),
-  });
-});
-
-app.get('/readyz', async (_req, res) => {
-  let dbReady = !normalizedDatabaseUrl || usingMockPrisma;
-  if (normalizedDatabaseUrl && !usingMockPrisma) {
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      dbReady = true;
-    } catch {
-      dbReady = false;
-    }
-  }
-  const statusCode = dbReady ? 200 : 503;
-  return res.status(statusCode).json({
-    ok: dbReady,
-    service: process.env.SERVICE_NAME || 'lidini-api',
-    dbReady,
-    enableChatbotWorker,
-    distributed: getDistributedStoreStatus(),
-    eventBus: domainEventBus.getMetrics(),
-    timestamp: new Date().toISOString(),
-  });
-});
-
 // Rutas de webhook y upload de archivos con límite específico ANTES del parser global de 1mb
-if (enableChatbotWorker) {
-  const webhookJsonParser = express.json({ limit: '30mb' });
-  app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
-  app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
-} else {
-  console.log('[server.ts] ENABLE_CHATBOT_WORKER=false: webhooks y monitor delegados a worker-chatbot.');
-}
+const webhookJsonParser = express.json({ limit: '30mb' });
+app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
+app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
 app.use('/api/r2/upload', express.json({ limit: '25mb' }));
 
 const mpWebhookJsonParser = express.json({ limit: '1mb' });
@@ -347,7 +264,8 @@ app.post(
   createMercadoPagoWebhookHandler({
     prisma,
     invalidateStoreLookupCache,
-    notifyOrderStatusChangeToWhatsapp,
+    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) =>
+      chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus),
   })
 );
 
@@ -602,7 +520,8 @@ app.use(
     maskPersonName,
     maskPhoneNumber,
     maskShippingAddress,
-    notifyOrderStatusChangeToWhatsapp,
+    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) =>
+      chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus),
   })
 );
 
@@ -665,12 +584,6 @@ app.use(
   })
 );
 
-
-// Módulos OIDC / OAuth 2.1 estrictamente separados por subdominio (accounts.* IdP, api.* OAuth, app.* RP, admin.* RP)
-app.use(createAccountsIdpRouter({ prisma }));
-app.use(createApiOAuthRouter({ prisma }));
-app.use(createAppOidcClientRouter({ prisma }));
-app.use(createAdminOidcClientRouter({ prisma }));
 
 // Módulo Autenticación y Sesiones (/api/auth/*)
 app.use(
@@ -762,7 +675,6 @@ app.use(
   })
 );
 app.use(createStorefrontApiRouter({ prisma }));
-app.use(createPublicStorefrontRouter({ prisma, publicOrderCreateRateLimiter }));
 app.use(
   createMcpRouter({
     prisma,
@@ -772,8 +684,6 @@ app.use(
   })
 );
 
-app.use(createInternalRouter({ prisma }));
-
 app.all('/api/{*splat}', (_req, res) => {
   res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
 });
@@ -782,23 +692,6 @@ app.all('/api/{*splat}', (_req, res) => {
 async function startServer() {
   if (isProductionEnv) {
     await prisma.$connect();
-  } else if (normalizedDatabaseUrl && !usingMockPrisma) {
-    const probeOk = await Promise.race([
-      activePrisma.$queryRawUnsafe('SELECT 1 FROM "public"."stores" LIMIT 1').then(() => true),
-      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
-    ]).catch((err: any) => {
-      console.warn(
-        '[AI Studio] Database unreachable or schema not initialized — using mock Prisma client:',
-        err?.message || err
-      );
-      return false;
-    });
-    if (!probeOk) {
-      const oldClient = activePrisma;
-      activePrisma = createMockPrisma();
-      usingMockPrisma = true;
-      void oldClient.$disconnect().catch(() => {});
-    }
   }
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
@@ -817,10 +710,7 @@ async function startServer() {
       }
     })
     .catch(() => {});
-  if (enableChatbotWorker) {
-    chatbotModule.startChatbotHealthMonitor();
-  }
-  const stopOutboxRelay = startOutboxRelay(prisma);
+  chatbotModule.startChatbotHealthMonitor();
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
@@ -921,7 +811,6 @@ async function startServer() {
   });
 
   const gracefulShutdown = async () => {
-    stopOutboxRelay();
     stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);

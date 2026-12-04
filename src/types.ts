@@ -14,13 +14,18 @@ export type MainTab =
 
 export type AppScreen = 
   | 'dashboard' 
-  | 'oidc-gate'
+  | 'login'
+  | 'signup'
   | 'capture-phone'
   | 'welcome-form'
   | 'create-organization'
   | 'businesses'
+  | 'create-store'
   | 'welcome'
+  | 'auth-result'
   | 'invite'
+  | 'oauth-authorize'
+  | 'mcp-oauth-authorize'
   | 'admin';
 
 export interface UserOnboardingProfileDTO {

@@ -44,18 +44,12 @@ export {
 } from './httpCache';
 export {
   INSTANCE_ID,
-  acquireDistributedLock,
-  checkAndSetDistributedDedupKey,
   createDistributedCache,
   createDistributedRateLimiter,
-  dequeueDistributedJob,
   distributedPubSub,
-  enqueueDistributedJob,
-  getDistributedStoreStatus,
   shutdownDistributedStore,
   type DistributedCacheAdapter,
   type DistributedCacheOptions,
-  type DistributedLockHandle,
   type PubSubBroker,
   type RateLimitBackend,
   type RateLimitCheckResult,
@@ -65,18 +59,3 @@ export {
   type HotPublicFastifyDeps,
   type HotPublicFastifyRouter,
 } from './hotPublicFastify';
-export {
-  enqueueOutboxEvent,
-  flushPendingOutboxEvents,
-  markEventProcessedOnce,
-  startOutboxRelay,
-  type EnqueueOutboxInput,
-} from './outbox';
-export {
-  buildInternalServiceHeaders,
-  requireInternalServiceAuth,
-  signInternalServiceToken,
-  verifyInternalServiceToken,
-  type InternalAuthenticatedRequest,
-  type InternalServiceClaims,
-} from './serviceAuth';

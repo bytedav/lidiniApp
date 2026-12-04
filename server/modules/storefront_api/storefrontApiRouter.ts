@@ -1,18 +1,11 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { bumpStoreEtagVersion } from '../../core';
-import {
-  getCustomerGoogleOAuthMode,
-  startCustomerDirectGoogleOAuth,
-} from '../auth/googleOAuthService';
 import { normalizeAllowedOriginUrl } from '../store_settings';
 import {
   oauthGoogleAuthorizeSchema,
-  oauthGoogleStartSchema,
   oauthOtpSendSchema,
   oauthOtpVerifySchema,
-  oauthPasswordLoginSchema,
-  oauthPasswordRegisterSchema,
   oauthPkceBaseSchema,
   oauthTokenExchangeSchema,
   storefrontAddressCreateSchema,
@@ -22,14 +15,10 @@ import {
   storefrontLogoutSchema,
   storefrontOtpSendSchema,
   storefrontOtpVerifySchema,
-  storefrontPasswordLoginSchema,
-  storefrontPasswordRegisterSchema,
   storefrontPatchMeSchema,
   storefrontRefreshSchema,
-  storefrontSetPasswordSchema,
 } from './storefrontApiSchemas';
 import {
-  authenticateCustomerWithPassword,
   createCustomerAddressInRepo,
   createRequirePublishableKeyMiddleware,
   createServerAuthoritativeStorefrontOrder,
@@ -41,26 +30,21 @@ import {
   getStorefrontCatalog,
   getStorefrontProductDetail,
   issueCustomerOAuthAuthorizationCode,
-  issueCustomerSessionTokens,
   listCustomerAddressesInRepo,
   listMyStoreOrders,
   loginCustomerWithGoogleIdToken,
-  loginCustomerWithSupabaseGoogleToken,
   logoutCustomerSession,
   optionalCustomerAuth,
   patchCustomerMe,
   refreshCustomerSession,
-  registerCustomerAccountWithPassword,
   requireCustomerAuth,
   sendStorefrontOtp,
-  setCustomerAccountPassword,
   type StorefrontRequest,
   updateCustomerAddressInRepo,
   validateOAuthClientAndRedirectUri,
   verifyStorefrontOtpAndLogin,
 } from './storefrontApiService';
 import { buildStorefrontSkillMarkdown } from './storefrontSkillTemplate';
-import { resolvePlatformUrlsForRequest } from '../oidc/oidcService';
 
 export interface StorefrontApiRouterDeps {
   prisma: PrismaClient;
@@ -72,38 +56,22 @@ function resolveRequestBaseUrl(req: express.Request): string {
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
-  const host =
-    String(req.headers['x-forwarded-host'] || req.get('host') || '')
-      .split(',')[0]
-      .trim() || 'lidini.com';
+  const host = req.get('host') || 'app.lidini.com';
   return `${proto}://${host}`;
 }
 
 function isSelfPlatformOrigin(req: express.Request, requestOrigin: string): boolean {
   const normalized = normalizeAllowedOriginUrl(requestOrigin);
   if (!normalized) return false;
+  const host = req.get('host');
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
-  const candidateHosts = [req.headers['x-forwarded-host'], req.get('host')]
-    .flatMap((h) => (typeof h === 'string' ? h.split(',') : []))
-    .map((h) => h.trim())
-    .filter(Boolean);
-  for (const host of candidateHosts) {
+  if (host) {
     const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
     if (selfOrigin && selfOrigin === normalized) return true;
-    const httpsOrigin = normalizeAllowedOriginUrl(`https://${host}`);
-    if (httpsOrigin && httpsOrigin === normalized) return true;
   }
-  const urls = resolvePlatformUrlsForRequest(req);
-  const appOrigins = [
-    process.env.APP_URL,
-    process.env.PUBLIC_APP_URL,
-    urls.accountsUrl,
-    urls.appUrl,
-    urls.adminUrl,
-    urls.apiUrl,
-  ]
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
     .map((u) => normalizeAllowedOriginUrl(u))
     .filter((v): v is string => Boolean(v));
   return appOrigins.includes(normalized);
@@ -143,10 +111,8 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         });
       }
 
-      const urls = resolvePlatformUrlsForRequest(req);
       const md = buildStorefrontSkillMarkdown({
-        baseUrl: urls.apiUrl || resolveRequestBaseUrl(req),
-        accountsUrl: urls.accountsUrl,
+        baseUrl: resolveRequestBaseUrl(req),
         storeSlug: storeInfo?.username || storeQuery || null,
         storeName: storeInfo?.businessName || null,
         currency: storeInfo?.currency || 'PEN',
@@ -197,7 +163,6 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         return res.status(check.status).json({ success: false, error: check.error });
       }
 
-      const googleMode = getCustomerGoogleOAuthMode(req);
       return res.json({
         success: true,
         store: {
@@ -209,8 +174,6 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         },
         redirectOrigin: check.redirectOrigin,
         scope: parsed.data.scope,
-        googleEnabled: Boolean(googleMode),
-        ...(googleMode ? { googleMode } : {}),
       });
     } catch (err) {
       console.error('Error en OAuth client-info:', err);
@@ -331,17 +294,11 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
       }
 
-      const loginRes = parsed.data.idToken
-        ? await loginCustomerWithGoogleIdToken(prisma, {
-            store: clientCheck.store,
-            idToken: parsed.data.idToken,
-            req,
-          })
-        : await loginCustomerWithSupabaseGoogleToken(prisma, {
-            store: clientCheck.store,
-            supabaseAccessToken: String(parsed.data.supabaseAccessToken || ''),
-            req,
-          });
+      const loginRes = await loginCustomerWithGoogleIdToken(prisma, {
+        store: clientCheck.store,
+        idToken: parsed.data.idToken,
+        req,
+      });
       if (loginRes.status !== 200 || !loginRes.account) {
         return res.status(loginRes.status).json(loginRes.body);
       }
@@ -365,166 +322,6 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     } catch (err) {
       console.error('Error en OAuth google authorize:', err);
       return res.status(500).json({ success: false, error: 'Error autorizando con Google.' });
-    }
-  });
-
-  // 2b) Reutilizar Google OAuth directo de Lidini o fallback Supabase desde /oauth/authorize
-  router.post('/api/storefront/v1/oauth/authorize/google/start', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para autorización.' });
-      }
-      const parsed = oauthGoogleStartSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Parámetros OAuth inválidos.',
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-
-      const started = startCustomerDirectGoogleOAuth({
-        req,
-        clientOrigin: parsed.data.origin || origin || undefined,
-        isPopup: Boolean(parsed.data.isPopup),
-        customerOAuth: {
-          storeId: clientCheck.store.id,
-          clientId: parsed.data.client_id,
-          redirectUri: parsed.data.redirect_uri,
-          codeChallenge: parsed.data.code_challenge,
-          codeChallengeMethod: parsed.data.code_challenge_method,
-          scope: parsed.data.scope,
-          state: parsed.data.state,
-        },
-      });
-      if (!started.ok) {
-        return res.status(started.status).json({ success: false, error: started.error });
-      }
-      return res.json({
-        success: true,
-        mode: started.mode,
-        ...(started.mode === 'direct_google' ? { authUrl: started.authUrl } : {}),
-      });
-    } catch (err) {
-      console.error('Error en OAuth google/start:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo iniciar sesión con Google.' });
-    }
-  });
-
-  // 2c) Correo o teléfono + contraseña propia en /oauth/authorize
-  router.post('/api/storefront/v1/oauth/authorize/password/register', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para autorización.' });
-      }
-      const parsed = oauthPasswordRegisterSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Datos de registro inválidos.',
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-
-      const regRes = await registerCustomerAccountWithPassword(prisma, {
-        store: clientCheck.store,
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        fullName: parsed.data.fullName,
-        req,
-      });
-      if (regRes.status !== 201 || !regRes.account) {
-        return res.status(regRes.status).json(regRes.body);
-      }
-
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma, {
-        storeId: clientCheck.store.id,
-        customerAccountId: regRes.account.id,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        codeChallengeMethod: parsed.data.code_challenge_method,
-        scope: parsed.data.scope,
-        state: parsed.data.state,
-      });
-
-      return res.status(201).json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo,
-      });
-    } catch (err) {
-      console.error('Error en OAuth password/register:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo crear la cuenta.' });
-    }
-  });
-
-  router.post('/api/storefront/v1/oauth/authorize/password/login', async (req, res) => {
-    try {
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-      if (origin && !isSelfPlatformOrigin(req, origin)) {
-        return res.status(403).json({ success: false, error: 'Origen no permitido para autorización.' });
-      }
-      const parsed = oauthPasswordLoginSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Credenciales inválidas.',
-        });
-      }
-      const clientCheck = await validateOAuthClientAndRedirectUri(
-        prisma,
-        parsed.data.client_id,
-        parsed.data.redirect_uri
-      );
-      if (!clientCheck.ok) {
-        return res.status(clientCheck.status).json({ success: false, error: clientCheck.error });
-      }
-
-      const authRes = await authenticateCustomerWithPassword(prisma, {
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        req,
-      });
-      if (authRes.status !== 200 || !authRes.account) {
-        return res.status(authRes.status).json(authRes.body);
-      }
-
-      const issued = await issueCustomerOAuthAuthorizationCode(prisma, {
-        storeId: clientCheck.store.id,
-        customerAccountId: authRes.account.id,
-        redirectUri: parsed.data.redirect_uri,
-        codeChallenge: parsed.data.code_challenge,
-        codeChallengeMethod: parsed.data.code_challenge_method,
-        scope: parsed.data.scope,
-        state: parsed.data.state,
-      });
-
-      return res.json({
-        success: true,
-        code: issued.code,
-        state: parsed.data.state || null,
-        redirectTo: issued.redirectTo,
-      });
-    } catch (err) {
-      console.error('Error en OAuth password/login:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo iniciar sesión.' });
     }
   });
 
@@ -687,97 +484,6 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     } catch (err) {
       console.error('Error en POST /storefront/v1/auth/otp/verify:', err);
       return res.status(500).json({ success: false, error: 'No se pudo verificar el código.' });
-    }
-  });
-
-  v1.post('/auth/password/register', async (req: StorefrontRequest, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
-      }
-      const parsed = storefrontPasswordRegisterSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Datos de registro inválidos.',
-        });
-      }
-      const regRes = await registerCustomerAccountWithPassword(prisma, {
-        store: req.storefrontStore,
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        fullName: parsed.data.fullName,
-        req,
-      });
-      if (regRes.status !== 201 || !regRes.account) {
-        return res.status(regRes.status).json(regRes.body);
-      }
-      const sessionPayload = await issueCustomerSessionTokens(prisma, {
-        account: regRes.account,
-        storeId: req.storefrontStore.id,
-        fullNameHint: parsed.data.fullName,
-        req,
-      });
-      return res.status(201).json({ success: true, ...sessionPayload });
-    } catch (err) {
-      console.error('Error en POST /storefront/v1/auth/password/register:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo crear la cuenta.' });
-    }
-  });
-
-  v1.post('/auth/password/login', async (req: StorefrontRequest, res) => {
-    try {
-      if (!req.storefrontStore) {
-        return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
-      }
-      const parsed = storefrontPasswordLoginSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Credenciales inválidas.',
-        });
-      }
-      const authRes = await authenticateCustomerWithPassword(prisma, {
-        identifier: parsed.data.identifier,
-        password: parsed.data.password,
-        req,
-      });
-      if (authRes.status !== 200 || !authRes.account) {
-        return res.status(authRes.status).json(authRes.body);
-      }
-      const sessionPayload = await issueCustomerSessionTokens(prisma, {
-        account: authRes.account,
-        storeId: req.storefrontStore.id,
-        req,
-      });
-      return res.json({ success: true, ...sessionPayload });
-    } catch (err) {
-      console.error('Error en POST /storefront/v1/auth/password/login:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo iniciar sesión.' });
-    }
-  });
-
-  v1.post('/auth/password/set', requireCustomerAuth, async (req: StorefrontRequest, res) => {
-    try {
-      if (!req.storefrontCustomer) {
-        return res.status(401).json({ success: false, error: 'No autenticado.' });
-      }
-      const parsed = storefrontSetPasswordSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({
-          success: false,
-          error: parsed.error.issues[0]?.message || 'Contraseña inválida.',
-        });
-      }
-      const result = await setCustomerAccountPassword(prisma, {
-        customerAccountId: req.storefrontCustomer.customerAccountId,
-        currentPassword: parsed.data.currentPassword,
-        newPassword: parsed.data.newPassword,
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error('Error en POST /storefront/v1/auth/password/set:', err);
-      return res.status(500).json({ success: false, error: 'No se pudo actualizar la contraseña.' });
     }
   });
 

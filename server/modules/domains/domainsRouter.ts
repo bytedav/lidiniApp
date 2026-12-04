@@ -326,7 +326,7 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
           success: true,
           kind: 'root',
           host: resolved.host,
-          redirectUrl: 'https://lidini.com',
+          redirectUrl: 'https://web.lidini.com',
         });
       }
 

@@ -1,5 +1,4 @@
 import { supabase } from '../utils/supabase';
-import { getClientPlatformUrls } from '../lib/hostGroup';
 import { primeClientAccessToken } from './storeService';
 
 /**
@@ -24,14 +23,8 @@ export const AUTH_REDIRECT_PATHS = {
 } as const;
 
 /** URL absoluta a la que Supabase debe redirigir tras el enlace del correo o OAuth. */
-export const authRedirectUrl = (flow: keyof typeof AUTH_REDIRECT_PATHS): string => {
-  if (typeof window === 'undefined') return AUTH_REDIRECT_PATHS[flow];
-  const base =
-    flow === 'oauth'
-      ? window.location.origin
-      : getClientPlatformUrls().accountsUrl.replace(/\/+$/, '');
-  return `${base}${AUTH_REDIRECT_PATHS[flow]}`;
-};
+export const authRedirectUrl = (flow: keyof typeof AUTH_REDIRECT_PATHS): string =>
+  `${typeof window !== 'undefined' ? window.location.origin : ''}${AUTH_REDIRECT_PATHS[flow]}`;
 
 export interface AuthRedirectOutcome {
   flow: AuthFlow;
@@ -39,8 +32,6 @@ export interface AuthRedirectOutcome {
   ok: boolean;
   /** Hay sesión activa tras procesar el enlace. */
   hasSession: boolean;
-  /** Access token de Supabase para intercambiarlo en el IdP cuando aplique. */
-  accessToken?: string;
   /** El usuario debe definir una contraseña (recuperación o invitación). */
   needsPassword: boolean;
   /** Texto para mostrar al usuario. */
@@ -112,28 +103,8 @@ function capture(): CapturedRedirect {
 const captured: CapturedRedirect = capture();
 
 export const isAuthRedirect = (): boolean => captured.isAuthRedirect;
-export const getCapturedAuthFlow = (): AuthFlow => captured.flow;
 
-const EXPIRED_MSG = 'Este enlace venció o ya no es válido. Solicita uno nuevo.';
-
-function isTechnicalOrEnglishError(text: string): boolean {
-  const lower = text.toLowerCase();
-  return (
-    !lower ||
-    lower.includes('pkce') ||
-    lower.includes('code verifier') ||
-    lower.includes('code_verifier') ||
-    lower.includes('@supabase') ||
-    lower.includes('flow state') ||
-    lower.includes('flow_state') ||
-    lower.includes('token_hash') ||
-    lower.includes('expired') ||
-    lower.includes('invalid') ||
-    lower.includes('storage') ||
-    lower.includes('jwt') ||
-    !/[áéíóúñ¿¡]|(correo|enlace|sesión|google|contraseña|cuenta|inténtalo)/i.test(text)
-  );
-}
+const EXPIRED_MSG = 'El enlace venció o ya fue usado. Solicita uno nuevo.';
 
 function friendlyError(c: CapturedRedirect, fallback?: string): string {
   const raw = `${c.errorCode} ${c.errorDescription || fallback || ''}`.toLowerCase();
@@ -144,53 +115,20 @@ function friendlyError(c: CapturedRedirect, fallback?: string): string {
       return 'Se canceló el inicio de sesión con Google.';
     }
     if (raw.includes('expired') || raw.includes('invalid')) {
-      return 'La sesión de Google venció o no es válida. Inténtalo nuevamente.';
+      return 'La sesión de Google expiró o no es válida. Inténtalo nuevamente.';
     }
-    return isTechnicalOrEnglishError(desc)
-      ? 'No se pudo iniciar sesión con Google. Inténtalo nuevamente.'
-      : desc;
+    return desc || 'No se pudo iniciar sesión con Google. Inténtalo nuevamente.';
   }
 
   if (raw.includes('expired') || raw.includes('invalid') || raw.includes('access_denied') || c.error === 'access_denied') {
     return EXPIRED_MSG;
   }
-  return isTechnicalOrEnglishError(desc)
-    ? EXPIRED_MSG
-    : desc;
+  return desc || 'No se pudo procesar el enlace del correo. Solicita uno nuevo.';
 }
-
-const TRANSIENT_AUTH_PARAMS = new Set([
-  'code',
-  'token_hash',
-  'type',
-  'error',
-  'error_code',
-  'error_description',
-  'access_token',
-  'refresh_token',
-  'expires_in',
-  'expires_at',
-  'token_type',
-  'provider_token',
-  'provider_refresh_token',
-]);
 
 function cleanUrl(): void {
   try {
-    const cleanPath = window.location.pathname || '/signin';
-    const lowerPath = cleanPath.replace(/\/+$/, '').toLowerCase();
-    const keepOtherParams =
-      lowerPath === '/authorize' || lowerPath === '/consent' || lowerPath === '/oauth/authorize';
-    if (keepOtherParams) {
-      const qs = new URLSearchParams(window.location.search);
-      for (const k of TRANSIENT_AUTH_PARAMS) {
-        qs.delete(k);
-      }
-      const remaining = qs.toString();
-      window.history.replaceState(null, '', remaining ? `${cleanPath}?${remaining}` : cleanPath);
-      return;
-    }
-    window.history.replaceState(null, '', cleanPath);
+    window.history.replaceState(null, '', '/');
   } catch { /* noop */ }
 }
 
@@ -255,13 +193,7 @@ export function processAuthRedirect(): Promise<AuthRedirectOutcome | null> {
 
     if (session) {
       primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
-      return {
-        flow,
-        ok: true,
-        hasSession: true,
-        accessToken: session.access_token,
-        needsPassword: needsPasswordFlow,
-      };
+      return { flow, ok: true, hasSession: true, needsPassword: needsPasswordFlow };
     }
 
     if (flow === 'oauth') {

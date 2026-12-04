@@ -5,13 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "dev:worker": "tsx worker-chatbot.ts",
     "postinstall": "prisma generate",
     "start": "NODE_ENV=production node dist-server/server.mjs",
-    "start:worker": "NODE_ENV=production node dist-server/worker-chatbot.mjs",
     "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.mjs",
-    "build:worker": "esbuild worker-chatbot.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/worker-chatbot.mjs",
-    "build": "prisma generate && vite build && npm run build:server && npm run build:worker",
+    "build": "prisma generate && vite build && npm run build:server",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-server server.js",
     "seed": "tsx prisma/seed.ts",
@@ -29,8 +26,6 @@
     "eval:agent": "tsx scripts/eval_agent.ts",
     "test:contracts": "tsx scripts/test_module_contracts.ts",
     "docs:map": "tsx scripts/generate_platform_map.ts",
-    "docs:sync": "tsx scripts/sync_docs.ts",
-    "docs:check": "tsx scripts/sync_docs.ts --check",
     "check:env": "tsx scripts/check_env.ts"
   },
   "prisma": {

@@ -29,12 +29,11 @@ export const storefrontLogoutSchema = z.object({
 });
 
 export const storefrontPatchMeSchema = z.object({
-  fullName: z.string().trim().max(120).optional(),
+  fullName: z.string().trim().min(1, 'El nombre no puede estar vacío.').max(120).optional(),
   email: z.string().trim().email('Correo electrónico inválido.').max(160).optional(),
-  phone: z.union([z.string().trim().max(30), z.literal('')]).optional(),
+  phone: z.string().trim().min(6).max(30).optional(),
   docType: z.string().trim().max(20).optional(),
   docNumber: z.string().trim().max(30).optional(),
-  marketingEmailOptIn: z.boolean().optional(),
 });
 
 export const storefrontAddressCreateSchema = z.object({
@@ -82,17 +81,7 @@ export const storefrontCreateOrderSchema = z.object({
   couponCode: z.string().trim().max(60).optional(),
   promotionId: z.string().trim().max(80).optional(),
   notes: z.string().trim().max(500).optional(),
-  marketingEmailOptIn: z.boolean().optional(),
   additionalFieldValues: z.record(z.string(), z.any()).optional(),
-});
-
-export const storefrontCheckoutQuoteSchema = z.object({
-  items: z.array(storefrontOrderItemSchema).min(1, 'Agrega al menos 1 producto al carrito.').max(100),
-  couponCode: z.string().trim().max(60).optional(),
-  promotionId: z.string().trim().max(80).optional(),
-  deliveryMethod: z.string().trim().max(80).optional(),
-  shippingCarrier: z.string().trim().max(80).optional(),
-  customerPhone: z.string().trim().max(30).optional(),
 });
 
 export const oauthPkceBaseSchema = z.object({
@@ -121,54 +110,8 @@ export const oauthOtpVerifySchema = oauthPkceBaseSchema.extend({
   fullName: z.string().trim().max(120).optional(),
 });
 
-export const oauthGoogleAuthorizeSchema = oauthPkceBaseSchema
-  .extend({
-    idToken: z.string().trim().min(20).max(4096).optional(),
-    supabaseAccessToken: z.string().trim().min(20).max(8192).optional(),
-  })
-  .refine((val) => Boolean(val.idToken || val.supabaseAccessToken), {
-    message: 'Token de Google requerido.',
-  });
-
-export const oauthGoogleStartSchema = oauthPkceBaseSchema.extend({
-  origin: z.string().trim().max(300).optional(),
-  isPopup: z.boolean().optional(),
-});
-
-export const storefrontPasswordRegisterSchema = z.object({
-  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
-  password: z
-    .string()
-    .min(8, 'La contraseña debe tener al menos 8 caracteres.')
-    .max(128, 'La contraseña es demasiado larga.'),
-  fullName: z.string().trim().max(120).optional(),
-});
-
-export const storefrontPasswordLoginSchema = z.object({
-  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
-  password: z.string().min(1, 'Ingresa tu contraseña.').max(128),
-});
-
-export const storefrontSetPasswordSchema = z.object({
-  currentPassword: z.string().min(1).max(128).optional(),
-  newPassword: z
-    .string()
-    .min(8, 'La nueva contraseña debe tener al menos 8 caracteres.')
-    .max(128, 'La contraseña es demasiado larga.'),
-});
-
-export const oauthPasswordRegisterSchema = oauthPkceBaseSchema.extend({
-  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
-  password: z
-    .string()
-    .min(8, 'La contraseña debe tener al menos 8 caracteres.')
-    .max(128, 'La contraseña es demasiado larga.'),
-  fullName: z.string().trim().max(120).optional(),
-});
-
-export const oauthPasswordLoginSchema = oauthPkceBaseSchema.extend({
-  identifier: z.string().trim().min(4, 'Ingresa tu correo o teléfono.').max(160),
-  password: z.string().min(1, 'Ingresa tu contraseña.').max(128),
+export const oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
+  idToken: z.string().trim().min(20).max(4096),
 });
 
 export const oauthTokenExchangeSchema = z.object({

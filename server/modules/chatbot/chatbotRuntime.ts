@@ -23,10 +23,6 @@ import {
 import { getCachedStoreContext } from '../../chatbot/storeContext';
 import { normalizeWebhookOriginUrl } from '../../config/env';
 import {
-  checkAndSetDistributedDedupKey,
-  distributedPubSub,
-} from '../../core';
-import {
   findStoreLiteByOwnerInRepo,
   findStoreLiteBySlugOrIdInRepo,
   getAgentConfigForStore,
@@ -275,8 +271,6 @@ export function registerStoreDebounceCanceller(fn: (storeId: string) => void): (
   };
 }
 
-export const CHATBOT_CONTROL_CHANNEL = 'lidini:chatbot:control';
-
 export function cancelAllChatbotDebounceForStore(storeId: string): void {
   if (!storeId) return;
   for (const fn of activeStoreDebounceCancellers) {
@@ -285,12 +279,6 @@ export function cancelAllChatbotDebounceForStore(storeId: string): void {
     } catch {
       // non-fatal
     }
-  }
-  if (distributedPubSub.isRedisEnabled()) {
-    void distributedPubSub.publish(CHATBOT_CONTROL_CHANNEL, {
-      action: 'cancel_debounce',
-      storeId,
-    });
   }
 }
 
@@ -390,7 +378,22 @@ export function buildOrderTrackingUrl(orderId: string, baseUrl?: string): string
   const appRoot = (baseUrl || getPublicBaseUrl()).replace(/\/+$/, '');
   try {
     const u = new URL(/^https?:\/\//i.test(appRoot) ? appRoot : `https://${appRoot}`);
-    return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
+    const host = u.hostname.toLowerCase();
+    const isLocalOrPreview =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.run.app');
+    if (isLocalOrPreview) {
+      return `${u.origin}/?id=${encodeURIComponent(orderId)}`;
+    }
+    const ordersHost = host.startsWith('orders.')
+      ? host
+      : host.startsWith('www.') || host.startsWith('app.')
+        ? `orders.${host.replace(/^(?:www|app)\./, '')}`
+        : `orders.${host}`;
+    const portSuffix = u.port ? `:${u.port}` : '';
+    return `${u.protocol}//${ordersHost}${portSuffix}/?id=${encodeURIComponent(orderId)}`;
   } catch {
     return `${appRoot}/?id=${encodeURIComponent(orderId)}`;
   }
@@ -740,24 +743,6 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     }
     seenWebhookFingerprints.set(fingerprint, now + 20_000);
     return false;
-  }
-
-  async function isDuplicateWebhookDeliveryAsync(
-    storeId: string,
-    extMsgId: string | null,
-    fingerprint: string
-  ): Promise<boolean> {
-    if (isDuplicateWebhookDelivery(storeId, extMsgId, fingerprint)) {
-      return true;
-    }
-    if (extMsgId) {
-      return checkAndSetDistributedDedupKey(
-        'webhook_ext',
-        `${storeId}:${extMsgId}`,
-        TEN_MINUTES_MS
-      );
-    }
-    return checkAndSetDistributedDedupKey('webhook_fp', fingerprint, 20_000);
   }
 
   const pendingDebounceByKey = new Map<string, PendingDebounceBucket>();
@@ -1452,18 +1437,6 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
 
   registerStoreDebounceCanceller(cancelPendingDebounceForStore);
 
-  if (distributedPubSub.isRedisEnabled()) {
-    distributedPubSub.subscribe(
-      CHATBOT_CONTROL_CHANNEL,
-      (msg: { action?: string; storeId?: string }) => {
-        if (!msg?.storeId) return;
-        if (msg.action === 'cancel_debounce') {
-          cancelPendingDebounceForStore(msg.storeId);
-        }
-      }
-    );
-  }
-
   function cleanupStoreState(storeId: string): void {
     if (!storeId) return;
     cancelPendingDebounceForStore(storeId);
@@ -1498,7 +1471,6 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     invalidateStoreCache,
     runChatbotRetentionCleanup,
     isDuplicateWebhookDelivery,
-    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     cancelPendingDebounceForStore,
     cancelPendingDebounceForExcludedPhones,

@@ -86,9 +86,8 @@ function verifyEnvelope<T extends Record<string, unknown>>(
 function verifyPkceS256(codeVerifier: string, codeChallenge: string): boolean {
   if (!codeVerifier || codeVerifier.length < 43 || codeVerifier.length > 128) return false;
   const computed = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
-  const normalizedChallenge = codeChallenge.replace(/=+$/, '');
   const a = Buffer.from(computed, 'utf8');
-  const b = Buffer.from(normalizedChallenge, 'utf8');
+  const b = Buffer.from(codeChallenge, 'utf8');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
@@ -160,9 +159,9 @@ export function resolveMcpOrigin(req: Request): string {
         : 'https';
     return `${proto}://${rawHost}`.replace(/\/+$/, '');
   }
-  const envUrl = String(process.env.API_URL || process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
-  return 'https://api.lidini.com';
+  return 'https://app.lidini.com';
 }
 
 export function normalizeMcpScopes(rawScope: string | undefined): string {

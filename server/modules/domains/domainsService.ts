@@ -10,7 +10,6 @@ import {
 } from '../../../lib/reserved';
 import { publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
-import { acquireDistributedLock } from '../../core';
 import {
   createCustomHostnameInCloudflare,
   deleteCustomHostnameFromCloudflare,
@@ -701,11 +700,6 @@ export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () =
   const tick = async () => {
     if (running) return;
     running = true;
-    const lock = await acquireDistributedLock('domains:verify-tick', 100_000);
-    if (!lock.acquired) {
-      running = false;
-      return;
-    }
     try {
       const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma);
       for (const sid of storeIdsWithCustom) {
@@ -723,7 +717,6 @@ export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () =
     } catch {
       // ignore transient monitor errors
     } finally {
-      await lock.release();
       running = false;
     }
   };

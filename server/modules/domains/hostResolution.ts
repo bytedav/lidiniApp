@@ -6,7 +6,6 @@ import {
   normalizeHost,
   type HostClassification,
 } from '../../../lib/reserved';
-import { parseHostHeader } from '../../../lib/hostConfig';
 import { resolveHostToStore } from './domainsService';
 
 export interface ResolvedHostContext {
@@ -45,8 +44,8 @@ export function resolveRequestHost(
 /**
  * Middleware de resolución por Host:
  * - Rechaza subdominios multi-nivel inválidos (a.b.lidini.com) con 404.
- * - Mantiene el dominio raíz lidini.com/ (y www.lidini.com/) unificado para panel, auth, admin y marketplace.
- * - Permite hosts reservados (api, origin, connect, wa, cdn...).
+ * - Redirige la raíz lidini.com/ (y www.lidini.com/) hacia https://web.lidini.com.
+ * - Permite hosts reservados (app, web, origin, connect, orders, wa, cdn...).
  * - Resuelve subdominios de tienda (*.lidini.com) y dominios propios contra store_domains.
  */
 export function createHostResolutionMiddleware(options?: {
@@ -62,11 +61,6 @@ export function createHostResolutionMiddleware(options?: {
       const context = resolveRequestHost(rawHost, rootDomain);
       (res.locals as Record<string, unknown>).resolvedHost = context;
 
-      const hostGroup = parseHostHeader(rawHost).group;
-      if (hostGroup === 'api' || hostGroup === 'preview') {
-        return next();
-      }
-
       if (context.classification.kind === 'invalid_subdomain') {
         return res.status(404).send('Subdominio no encontrado');
       }
@@ -77,7 +71,6 @@ export function createHostResolutionMiddleware(options?: {
 
       const isApiOrAsset =
         req.path.startsWith('/api/') ||
-        req.path.startsWith('/.well-known/') ||
         req.path.startsWith('/assets/') ||
         req.path.startsWith('/uploads/');
 
@@ -89,7 +82,7 @@ export function createHostResolutionMiddleware(options?: {
           (context.classification.kind === 'reserved_subdomain' &&
             context.classification.subdomain === 'www'))
       ) {
-        return next();
+        return res.redirect(302, `https://web.${rootDomain}`);
       }
 
       if (

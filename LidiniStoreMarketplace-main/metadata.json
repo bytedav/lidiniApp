@@ -1,6 +1,0 @@
-{
-  "name": "Lidini - Catálogo",
-  "description": "Catálogo digital y tienda online moderna con pedidos directos a WhatsApp y seguimiento en vivo para clientes LIDINI.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

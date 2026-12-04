@@ -1,95 +1,529 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, NewsBadge } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('🌱 Iniciando seed con Prisma Client...');
 
-  // 0. Planes base (requeridos por Subscription y BalanceTransaction)
-  const basePlans = [
+  // 1. Usuarios
+  const userDemon1 = await prisma.user.upsert({
+    where: { email: 'demon1@lidini.com' },
+    update: {},
+    create: {
+      id: 'usr_demon1',
+      email: 'demon1@lidini.com',
+    },
+  });
+
+  const userPepe = await prisma.user.upsert({
+    where: { email: 'pepe@tiendapepe.com' },
+    update: {},
+    create: {
+      id: 'usr_pepe',
+      email: 'pepe@tiendapepe.com',
+    },
+  });
+
+  const userBelisario = await prisma.user.upsert({
+    where: { email: 'belisario@tienda.com' },
+    update: {},
+    create: {
+      id: 'usr_belisario',
+      email: 'belisario@tienda.com',
+    },
+  });
+
+  // 2. Tienda DEMON1
+  const storeDemon1 = await prisma.store.upsert({
+    where: { username: 'demon1' },
+    update: {
+      businessName: 'DEMON1 STORE',
+      description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
+      category: 'Moda y accesorios',
+      whatsappNumber: '+51 987 654 321',
+      isWhatsappVerified: true,
+      personalPhone: '+51 987 654 321',
+      isPersonalPhoneVerified: true,
+      country: 'Perú',
+      email: 'demon1@lidini.com',
+      address: 'Av. Larco 456, Miraflores, Lima',
+      highlightMessage: '¡Envíos gratis por compras mayores a S/ 150!',
+      keywords: 'ropa, zapatillas, moda, ofertas, calzado',
+      isDisabled: false,
+      hasBusinessHours: true,
+      businessHoursTimezone: 'America/Lima',
+      primaryColor: '#1e5144',
+      isDarkMode: false,
+      hideDecimals: false,
+      groupingMode: 'fluida',
+      layoutBlock: 'horizontal',
+      balance: 15.00,
+      minOrderGeneral: 20.00,
+      minOrderPickup: 10.00,
+      minOrderDelivery: 25.00,
+    },
+    create: {
+      id: 'store_demon1',
+      userId: userDemon1.id,
+      username: 'demon1',
+      businessName: 'DEMON1 STORE',
+      description: 'Tu tienda en línea favorita con los mejores productos de moda y calzado.',
+      category: 'Moda y accesorios',
+      whatsappNumber: '+51 987 654 321',
+      isWhatsappVerified: true,
+      personalPhone: '+51 987 654 321',
+      isPersonalPhoneVerified: true,
+      country: 'Perú',
+      email: 'demon1@lidini.com',
+      address: 'Av. Larco 456, Miraflores, Lima',
+      highlightMessage: '¡Envíos gratis por compras mayores a S/ 150!',
+      keywords: 'ropa, zapatillas, moda, ofertas, calzado',
+      isDisabled: false,
+      hasBusinessHours: true,
+      businessHoursTimezone: 'America/Lima',
+      primaryColor: '#1e5144',
+      isDarkMode: false,
+      hideDecimals: false,
+      groupingMode: 'fluida',
+      layoutBlock: 'horizontal',
+      balance: 15.00,
+      minOrderGeneral: 20.00,
+      minOrderPickup: 10.00,
+      minOrderDelivery: 25.00,
+    },
+  });
+
+  // Suscripción de DEMON1
+  await prisma.subscription.upsert({
+    where: { storeId: storeDemon1.id },
+    update: {
+      planConfigId: 'plan_gratuito',
+      billingCycle: 'trimestral',
+      planExpiryDate: null,
+      planIsActive: true,
+      isCancelled: false,
+    },
+    create: {
+      storeId: storeDemon1.id,
+      planConfigId: 'plan_gratuito',
+      billingCycle: 'trimestral',
+      planExpiryDate: null,
+      planIsActive: true,
+      isCancelled: false,
+    },
+  });
+
+  // Tienda PEPE
+  await prisma.store.upsert({
+    where: { username: 'tiendapepe' },
+    update: {},
+    create: {
+      id: 'store_pepe',
+      userId: userPepe.id,
+      username: 'tiendapepe',
+      businessName: 'Pepe Store',
+      description: 'Calidad y buenos precios en ropa y accesorios.',
+      category: 'Moda y accesorios',
+      whatsappNumber: '+51 912 345 678',
+      personalPhone: '+51 912 345 678',
+      country: 'Perú',
+      email: 'pepe@tiendapepe.com',
+      address: 'Av. Arequipa 1234, Lima',
+      highlightMessage: '¡Descuentos todos los viernes!',
+      keywords: 'ropa, accesorios, descuentos',
+      primaryColor: '#2a9d8f',
+      balance: 50.00,
+    },
+  });
+
+  // Tienda BELISARIO
+  await prisma.store.upsert({
+    where: { username: 'belisario' },
+    update: {},
+    create: {
+      id: 'store_belisario',
+      userId: userBelisario.id,
+      username: 'belisario',
+      businessName: 'Bodega Belisario',
+      description: 'Abarrotes y víveres frescos todos los días.',
+      category: 'Gastronomía y Bebidas',
+      whatsappNumber: '+51 998 877 665',
+      personalPhone: '+51 998 877 665',
+      country: 'Perú',
+      email: 'belisario@tienda.com',
+      address: 'Jr. Junín 567, Trujillo',
+      primaryColor: '#e76f51',
+      balance: 15.00,
+    },
+  });
+
+  // 3. Categorías de Demon1
+  const catCalzado = await prisma.category.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'Calzado' } },
+    update: {},
+    create: {
+      id: 'cat_calzado_demon1',
+      storeId: storeDemon1.id,
+      name: 'Calzado',
+      sortOrder: 1,
+    },
+  });
+
+  const catRopa = await prisma.category.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'Ropa' } },
+    update: {},
+    create: {
+      id: 'cat_ropa_demon1',
+      storeId: storeDemon1.id,
+      name: 'Ropa',
+      sortOrder: 2,
+    },
+  });
+
+  const catPolos = await prisma.category.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'Polos' } },
+    update: {},
+    create: {
+      id: 'cat_polos_demon1',
+      storeId: storeDemon1.id,
+      name: 'Polos',
+      sortOrder: 3,
+    },
+  });
+
+  const catZapatillas = await prisma.category.upsert({
+    where: { storeId_name: { storeId: storeDemon1.id, name: 'Zapatillas Urbanas' } },
+    update: {},
+    create: {
+      id: 'cat_zapatillas_demon1',
+      storeId: storeDemon1.id,
+      name: 'Zapatillas Urbanas',
+      sortOrder: 4,
+    },
+  });
+
+  // 4. Productos y Variantes
+  await prisma.product.upsert({
+    where: { id: 'prod_demon_1' },
+    update: {},
+    create: {
+      id: 'prod_demon_1',
+      storeId: storeDemon1.id,
+      categoryId: catCalzado.id,
+      name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+      price: 444.00,
+      previousPrice: 500.00,
+      description: 'Zapatilla urbana exclusiva modelo Demon 2026 con suela de alto impacto y acabados reforzados.',
+      images: ['https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80'],
+      productType: 'Disponible:',
+      isAvailable: true,
+      hasStock: true,
+      stockQuantity: 10,
+      manageStock: true,
+      isFeatured: true,
+      badges: ['Nuevo', 'Más vendido'],
+      weight: '0.8',
+      depth: '30',
+      height: '12',
+      width: '20',
+      variants: {
+        create: [
+          {
+            title: 'Talle',
+            isRequired: true,
+            selectionType: 'una',
+            options: {
+              create: [
+                { name: 'M', price: 0.00, manageStock: true, hasStock: true, stockQuantity: 5, visible: true },
+                { name: 'L', price: 10.00, manageStock: true, hasStock: true, stockQuantity: 3, visible: true },
+                { name: 'XL', price: 20.00, manageStock: true, hasStock: true, stockQuantity: 2, visible: true },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  await prisma.product.upsert({
+    where: { id: 'prod_demon_2' },
+    update: {},
+    create: {
+      id: 'prod_demon_2',
+      storeId: storeDemon1.id,
+      categoryId: catRopa.id,
+      name: 'demon',
+      price: 444.00,
+      description: 'Camiseta deportiva corte premium confeccionada en algodón pima peruano.',
+      images: ['https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=600&auto=format&fit=crop&q=80'],
+      productType: 'Disponible:',
+      isAvailable: true,
+      hasStock: true,
+      stockQuantity: 25,
+      manageStock: false,
+      isFeatured: false,
+      badges: [],
+      weight: '0.2',
+      depth: '25',
+      height: '2',
+      width: '20',
+    },
+  });
+
+  await prisma.product.upsert({
+    where: { id: 'prod_demo_3' },
+    update: {},
+    create: {
+      id: 'prod_demo_3',
+      storeId: storeDemon1.id,
+      categoryId: catPolos.id,
+      name: 'demo',
+      price: 55.00,
+      description: 'Polo urbano clásico 100% algodón.',
+      productType: 'Disponible:',
+      isAvailable: true,
+      hasStock: true,
+      stockQuantity: 15,
+      manageStock: false,
+      isFeatured: false,
+      badges: ['Nuevo'],
+    },
+  });
+
+  await prisma.product.upsert({
+    where: { id: 'prod_test_4' },
+    update: {},
+    create: {
+      id: 'prod_test_4',
+      storeId: storeDemon1.id,
+      categoryId: catZapatillas.id,
+      name: 'Producto Test Categoria Nueva',
+      price: 99.00,
+      description: 'Zapatillas casuales de edición especial.',
+      productType: 'Disponible:',
+      isAvailable: true,
+      hasStock: true,
+      stockQuantity: 8,
+      manageStock: false,
+      isFeatured: false,
+      badges: [],
+    },
+  });
+
+  // 5. Horarios de atención de Demon1 (por defecto todo Abierto 24 h)
+  const days = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'] as const;
+  for (const day of days) {
+    await prisma.daySchedule.upsert({
+      where: { storeId_day: { storeId: storeDemon1.id, day } },
+      update: {},
+      create: {
+        storeId: storeDemon1.id,
+        day,
+        mode: 'abierto_24h',
+      },
+    });
+  }
+
+  // 6. Configuración y Métodos de Pago normalizados
+  const payCfg = await prisma.storePaymentConfig.upsert({
+    where: { storeId: storeDemon1.id },
+    update: {},
+    create: {
+      id: `paycfg_${storeDemon1.id}`,
+      storeId: storeDemon1.id,
+      onlinePaymentEnabled: false,
+      mercadoPagoConnected: false,
+      paymentTiming: 'al_confirmar',
+    },
+  });
+
+  const manualMethodsData = [
     {
-      id: 'plan_gratuito',
-      planKey: 'gratuito',
-      name: 'PLAN GRATUITO',
-      productLimit: 10,
-      storeLimit: 1,
-      customDomainLimit: 0,
-      badgeBg: 'bg-emerald-100',
-      badgeText: 'text-emerald-800',
-      monthlyRatePEN: 0,
-      trimestralTotalPricePEN: 0,
-      trimestralOriginalPricePEN: 0,
-      trimestralDiscountPercent: 0,
-      anualTotalPricePEN: 0,
-      anualOriginalPricePEN: 0,
-      anualDiscountPercent: 0,
+      id: `pm_man_${storeDemon1.id}_cash`,
+      storeId: storeDemon1.id,
+      paymentConfigId: payCfg.id,
+      name: 'Efectivo',
+      instructions: 'Abonar exacto si es posible',
+      category: 'Efectivo',
       isActive: true,
       sortOrder: 0,
     },
     {
-      id: 'plan_inicial',
-      planKey: 'inicial',
-      name: 'PLAN INICIAL',
-      productLimit: 50,
-      storeLimit: 1,
-      customDomainLimit: 0,
-      badgeBg: 'bg-[#86efac]',
-      badgeText: 'text-slate-800',
-      monthlyRatePEN: 15.0,
-      trimestralTotalPricePEN: 45.0,
-      trimestralOriginalPricePEN: 57.0,
-      trimestralDiscountPercent: 21,
-      anualTotalPricePEN: 168.0,
-      anualOriginalPricePEN: 228.0,
-      anualDiscountPercent: 26,
+      id: `pm_man_${storeDemon1.id}_transfer`,
+      storeId: storeDemon1.id,
+      paymentConfigId: payCfg.id,
+      name: 'Transferencia',
+      instructions: 'BCP: 193-94827102-0-44 · CCI: 0021930094827102044 · Titular: jhon Doen james',
+      category: 'Transferencia bancaria',
       isActive: true,
       sortOrder: 1,
     },
     {
-      id: 'plan_comercial',
-      planKey: 'comercial',
-      name: 'PLAN COMERCIAL',
-      productLimit: 100,
-      storeLimit: 3,
-      customDomainLimit: 1,
-      badgeBg: 'bg-[#ff7b72]',
-      badgeText: 'text-white',
-      monthlyRatePEN: 29.0,
-      trimestralTotalPricePEN: 76.5,
-      trimestralOriginalPricePEN: 87.0,
-      trimestralDiscountPercent: 12,
-      anualTotalPricePEN: 270.0,
-      anualOriginalPricePEN: 348.0,
-      anualDiscountPercent: 22,
+      id: `pm_man_${storeDemon1.id}_yapeplin`,
+      storeId: storeDemon1.id,
+      paymentConfigId: payCfg.id,
+      name: 'Yape / Plin',
+      instructions: 'Tel: +51 987 654 321 · Lidini Pagos S.A.C.',
+      category: 'Billetera digital',
       isActive: true,
       sortOrder: 2,
     },
-    {
-      id: 'plan_premium',
-      planKey: 'premium',
-      name: 'PLAN PREMIUM',
-      productLimit: null,
-      storeLimit: null,
-      customDomainLimit: 3,
-      badgeBg: 'bg-[#a855f7]',
-      badgeText: 'text-white',
-      monthlyRatePEN: 49.0,
-      trimestralTotalPricePEN: 126.0,
-      trimestralOriginalPricePEN: 147.0,
-      trimestralDiscountPercent: 14,
-      anualTotalPricePEN: 456.0,
-      anualOriginalPricePEN: 588.0,
-      anualDiscountPercent: 22,
+  ];
+
+  for (const mm of manualMethodsData) {
+    await prisma.storeManualPaymentMethod.upsert({
+      where: { id: mm.id },
+      update: mm,
+      create: mm,
+    });
+  }
+
+  // 7. Zona de envío base normalizada
+  const baseZoneId = `sz_${storeDemon1.id}_default`;
+  await prisma.shippingZone.upsert({
+    where: { id: baseZoneId },
+    update: {},
+    create: {
+      id: baseZoneId,
+      storeId: storeDemon1.id,
+      name: 'Zona Principal',
       isActive: true,
-      sortOrder: 3,
+      regions: ['Lima Metropolitana'],
+      sortOrder: 0,
+    },
+  });
+
+  // 8. Promoción con cupón normalizada
+  await prisma.promotion.upsert({
+    where: { id: `promo_${storeDemon1.id}_deede` },
+    update: {},
+    create: {
+      id: `promo_${storeDemon1.id}_deede`,
+      storeId: storeDemon1.id,
+      name: 'Promo DEEDE',
+      type: 'descuento',
+      discountMode: 'porcentaje',
+      discountValue: 50.0,
+      minPurchase: 0.0,
+      code: 'DEEDE',
+      scope: 'todo_catalogo',
+      tagFilterMode: 'todos',
+      isActive: true,
+    },
+  });
+
+  // 9. Transacciones de Saldo
+  const tx1 = await prisma.balanceTransaction.upsert({
+    where: { id: 'tx_recarga_1' },
+    update: {},
+    create: {
+      id: 'tx_recarga_1',
+      storeId: storeDemon1.id,
+      type: 'recarga_transferencia',
+      title: 'Recarga por Transferencia Bancaria',
+      amount: 50.00,
+      bonusAmount: 3.00,
+      status: 'pendiente_verificacion',
+      operationCode: 'o',
+      createdAt: new Date('2026-11-07T03:36:00.000Z'),
+    },
+  });
+
+  const tx2 = await prisma.balanceTransaction.upsert({
+    where: { id: 'tx_recarga_2' },
+    update: {},
+    create: {
+      id: 'tx_recarga_2',
+      storeId: storeDemon1.id,
+      type: 'recarga_yape',
+      title: 'Recarga por Yape / Plin',
+      amount: 50.00,
+      bonusAmount: 3.00,
+      status: 'completado',
+      operationCode: '849201',
+      approvedAt: new Date('2026-11-04T14:35:00.000Z'),
+      createdAt: new Date('2026-11-04T14:32:00.000Z'),
+    },
+  });
+
+  const tx3 = await prisma.balanceTransaction.upsert({
+    where: { id: 'tx_plan_3' },
+    update: {},
+    create: {
+      id: 'tx_plan_3',
+      storeId: storeDemon1.id,
+      type: 'pago_plan',
+      title: 'Pago Plan Comercial (Trimestral)',
+      amount: 20.40,
+      status: 'completado',
+      planConfigId: 'plan_comercial',
+      createdAt: new Date('2026-11-04T14:40:00.000Z'),
+    },
+  });
+
+  // 10. Pedidos de prueba
+  await prisma.order.upsert({
+    where: { id: 'DEM-3Z8ZF' },
+    update: {},
+    create: {
+      id: 'DEM-3Z8ZF',
+      storeId: storeDemon1.id,
+      amount: 444.00,
+      currency: 'PEN',
+      status: 'Confirmado',
+      customerName: 'hols',
+      customerPhone: '+51 987 654 321',
+      paymentMethod: 'Efectivo',
+      deliveryMethod: 'Retiro en el comercio',
+      shippingAddress: 'Av. Larco 456, Miraflores',
+      notes: 'Entregar en portería',
+      additionalFieldValues: {
+        'Nombre completo': 'hols',
+        'Forma de pago': 'Efectivo',
+        'Método de entrega': 'Retiro en el comercio',
+      },
+      items: {
+        create: [
+          {
+            name: 'demon dsjasjjdj djajdjdjjajjd kdak',
+            price: 444.00,
+            quantity: 1,
+          },
+        ],
+      },
+    },
+  });
+
+  // 11. Novedades (News)
+  const newsItems = [
+    {
+      id: 'news_1',
+      badge: NewsBadge.NUEVO,
+      title: 'Ordená las variantes de tus productos',
+      description: 'Ahora podés elegir en qué orden se muestran las variantes de cada producto en tu tienda. Abrí el producto, arrastrá cada variante desde el ícono hasta el lugar que quieras y guardá los cambios. Tus clientes las van a ver en ese mismo orden, tanto en la tienda como al pedir por WhatsApp.',
+      targetAudience: 'todos' as const,
+    },
+    {
+      id: 'news_2',
+      badge: NewsBadge.MEJORA,
+      title: 'Borrá tu búsqueda con un solo toque',
+      description: 'Ahora el buscador de productos de tu tienda tiene una X a la derecha. Tus clientes pueden tocarla para borrar todo lo que escribieron y empezar una búsqueda nueva, sin tener que borrar letra por letra. Además, el buscador ahora ocupa todo el ancho de la barra en cualquier pantalla.',
+      targetAudience: 'todos' as const,
+    },
+    {
+      id: 'news_3',
+      badge: NewsBadge.NUEVO,
+      title: 'Nuevas banderitas para tus productos',
+      description: 'Marcá tus productos como Nuevo, Vegano, Sin TACC y más. Elegí hasta 3 por producto y se van a ver arriba del nombre en tu tienda.',
+      targetAudience: 'todos' as const,
     },
   ];
 
-  for (const plan of basePlans) {
-    await prisma.planConfig.upsert({
-      where: { id: plan.id },
-      update: plan,
-      create: plan,
+  for (const n of newsItems) {
+    await prisma.newsItem.upsert({
+      where: { id: n.id },
+      update: n,
+      create: n,
     });
   }
 

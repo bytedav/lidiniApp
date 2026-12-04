@@ -1,5 +1,29 @@
 import { z } from 'zod';
 
+export const registerAuthRequestSchema = z.object({
+  businessName: z.string().trim().min(1),
+  username: z.string().trim().min(1),
+  category: z.string().trim().min(1),
+  whatsappNumber: z.string().trim().min(1),
+  personalPhone: z.string().optional().nullable(),
+  country: z.string().optional().nullable(),
+  email: z.string().trim().min(1),
+  password: z.string().trim().min(1),
+});
+
+export const registerUserOnlySchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(180),
+  phone: z.string().trim().max(32).optional().nullable(),
+  countryCode: z.string().trim().max(12).optional().nullable(),
+  password: z.string().trim().min(8).max(128),
+});
+
+export const loginAuthRequestSchema = z.object({
+  email: z.string().trim().min(1),
+  password: z.string().trim().min(1),
+});
+
 export const capturePhoneSchema = z.object({
   phone: z.string().trim().min(6).max(32),
   countryCode: z.string().trim().min(2).max(12).default('+51'),

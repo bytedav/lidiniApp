@@ -152,15 +152,8 @@ const envBaseSchema = z.object({
   // Redis opcional
   REDIS_URL: optionalRedisUrl('REDIS_URL'),
 
-  // URLs públicas y subdominios
+  // URLs públicas
   APP_URL: optionalHttpUrl('APP_URL'),
-  NEXT_PUBLIC_APP_URL: optionalHttpUrl('NEXT_PUBLIC_APP_URL'),
-  ADMIN_URL: optionalHttpUrl('ADMIN_URL'),
-  ACCOUNTS_URL: optionalHttpUrl('ACCOUNTS_URL'),
-  API_URL: optionalHttpUrl('API_URL'),
-  OAUTH_ISSUER: optionalHttpUrl('OAUTH_ISSUER'),
-  OIDC_ENCRYPTION_SECRET: optionalString(),
-  ALLOWED_CORS_ORIGINS: optionalString(),
   PUBLIC_APP_URL: optionalHttpUrl('PUBLIC_APP_URL').transform((v) => v ?? 'https://lidini.com'),
   PUBLIC_ORDERS_URL: optionalHttpUrl('PUBLIC_ORDERS_URL'),
   WEBHOOK_BASE_URL: optionalHttpUrl('WEBHOOK_BASE_URL'),
@@ -265,19 +258,6 @@ const envBaseSchema = z.object({
   CUSTOMER_JWT_SECRET: optionalString(),
   RESEND_API_KEY: optionalString(),
   RESEND_FROM_EMAIL: optionalString(),
-
-  // Separación de Microservicios (Fase 0/1: API + Chatbot Worker)
-  ENABLE_CHATBOT_WORKER: z.preprocess(
-    (v) => {
-      const clean = emptyToUndefined(v);
-      return clean ? clean.toLowerCase() : 'true';
-    },
-    z.enum(['true', 'false']).transform((v) => v === 'true')
-  ),
-  CHATBOT_WORKER_PORT: optionalInt('CHATBOT_WORKER_PORT', 1, 65535, 3001),
-  SERVICE_NAME: optionalString().transform((v) => v ?? 'lidini-api'),
-  INTERNAL_API_BASE_URL: optionalHttpUrl('INTERNAL_API_BASE_URL'),
-  INTERNAL_SERVICE_SECRET: optionalString(),
 });
 
 export type ValidatedEnv = z.infer<typeof envBaseSchema>;
@@ -401,26 +381,8 @@ export function validateEnv(
 
   if (data.WEBHOOK_BASE_URL && /\/api\/chatbot\/webhook/i.test(data.WEBHOOK_BASE_URL)) {
     warnings.push(
-      '[WEBHOOK_BASE_URL] Incluye "/api/chatbot/webhook"; define solo el origen base HTTPS (ej. https://api.lidini.com).'
+      '[WEBHOOK_BASE_URL] Incluye "/api/chatbot/webhook"; define solo el origen base HTTPS (ej. https://app.tu-dominio.com).'
     );
-  }
-
-  const platformUrlChecks: Array<[string, string | undefined]> = [
-    ['NEXT_PUBLIC_APP_URL', data.NEXT_PUBLIC_APP_URL],
-    ['APP_URL', data.APP_URL],
-    ['ADMIN_URL', data.ADMIN_URL],
-    ['ACCOUNTS_URL', data.ACCOUNTS_URL],
-    ['OAUTH_ISSUER', data.OAUTH_ISSUER],
-    ['PUBLIC_ORDERS_URL', data.PUBLIC_ORDERS_URL],
-    ['GOOGLE_REDIRECT_URI', data.GOOGLE_REDIRECT_URI],
-    ['MP_REDIRECT_URI', data.MP_REDIRECT_URI],
-  ];
-  for (const [envKey, envVal] of platformUrlChecks) {
-    if (envVal && /https?:\/\/(?:accounts|app|admin|web|orders)\.lidini\.com\b/i.test(envVal)) {
-      warnings.push(
-        `[${envKey}] Usa un subdominio legado deprecado (${envVal}); migra a https://lidini.com.`
-      );
-    }
   }
 
   if (data.MP_CLIENT_ID || data.MP_CLIENT_SECRET) {
