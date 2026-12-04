@@ -164,7 +164,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   subscription,
   products = [],
   onNavigateToTab,
-  userBalance = 15.00,
+  userBalance = 0,
   pendingRechargesCount = 0,
   onAddTransaction,
   onDeductBalance,

@@ -51,14 +51,14 @@ export function createDefaultBlocks(settings: StoreSettings): MiWebBlock[] {
       id: 'blk-announcement',
       type: 'announcement_bar',
       label: 'Barra de bienvenida / aviso',
-      enabled: Boolean(settings.highlightMessage?.trim()) || true,
+      enabled: Boolean(settings.highlightMessage?.trim()),
       dbBinding: {
         source: 'store',
         autoHideIfEmpty: false,
         condition: 'always',
       },
       props: {
-        title: settings.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+        title: settings.highlightMessage || '',
         badge: '',
       },
     },
@@ -228,10 +228,10 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
   return {
     sections: {
       announcement: {
-        visible: stored?.sections?.announcement?.visible ?? Boolean(settings.highlightMessage),
+        visible: stored?.sections?.announcement?.visible ?? Boolean(settings.highlightMessage?.trim()),
         text:
           stored?.sections?.announcement?.text ??
-          (settings.highlightMessage || '¡Bienvenido a nuestra tienda online!'),
+          (settings.highlightMessage || ''),
         badge: stored?.sections?.announcement?.badge ?? '',
       },
       catalog: {

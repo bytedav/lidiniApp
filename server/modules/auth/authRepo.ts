@@ -3,6 +3,71 @@ import { LIDINI_ROOT_DOMAIN, sanitizeSlugCandidate, validarNombre } from '../../
 import { measureDb } from '../../core';
 import { ALL_DB_DAYS } from '../shipping_payments';
 
+const COUNTRY_DEFAULT_CURRENCY_MAP: Record<string, string> = {
+  argentina: 'ARS',
+  bolivia: 'BOB',
+  brasil: 'BRL',
+  chile: 'CLP',
+  colombia: 'COP',
+  'costa rica': 'CRC',
+  ecuador: 'USD',
+  españa: 'EUR',
+  guatemala: 'GTQ',
+  méxico: 'MXN',
+  mexico: 'MXN',
+  panamá: 'PAB',
+  panama: 'PAB',
+  paraguay: 'PYG',
+  perú: 'PEN',
+  peru: 'PEN',
+  uruguay: 'UYU',
+  venezuela: 'VES',
+};
+
+const COUNTRY_DEFAULT_TIMEZONE_MAP: Record<string, string> = {
+  argentina: 'America/Argentina/Buenos_Aires',
+  bolivia: 'America/La_Paz',
+  brasil: 'America/Sao_Paulo',
+  chile: 'America/Santiago',
+  colombia: 'America/Bogota',
+  'costa rica': 'America/Costa_Rica',
+  ecuador: 'America/Guayaquil',
+  españa: 'Europe/Madrid',
+  guatemala: 'America/Guatemala',
+  méxico: 'America/Mexico_City',
+  mexico: 'America/Mexico_City',
+  panamá: 'America/Panama',
+  panama: 'America/Panama',
+  paraguay: 'America/Asuncion',
+  perú: 'America/Lima',
+  peru: 'America/Lima',
+  uruguay: 'America/Montevideo',
+  venezuela: 'America/Caracas',
+};
+
+function resolveDefaultCurrencyForCountry(country?: string): string {
+  const key = String(country || '').trim().toLowerCase();
+  return COUNTRY_DEFAULT_CURRENCY_MAP[key] || 'PEN';
+}
+
+function resolveDefaultTimezoneForCountry(country?: string): string {
+  const key = String(country || '').trim().toLowerCase();
+  return COUNTRY_DEFAULT_TIMEZONE_MAP[key] || 'America/Lima';
+}
+
+export async function hasStoreIdConflict(prisma: PrismaClient, candidateId: string): Promise<boolean> {
+  const cleanId = String(candidateId || '').trim();
+  if (!cleanId) return false;
+  const existing = await prisma.store
+    .findUnique({
+      where: { id: cleanId },
+      select: { id: true },
+    })
+    .catch(() => null);
+  return Boolean(existing);
+}
+
+
 const USER_PROFILE_SELECT = {
   id: true,
   email: true,
@@ -351,7 +416,7 @@ export async function checkRegisterPreconditions(
              SELECT "id", "username", "email", "businessName", "description", "category", "whatsappNumber",
                     "personalPhone", "country", "balance", "primaryColor", "highlightMessage", "createdAt"
              FROM "stores"
-             WHERE "username" = $1 AND "deletedAt" IS NULL
+             WHERE "username" = $1
              LIMIT 1
            ) s) AS "existingStore",
            (SELECT row_to_json(s2) FROM (
@@ -385,7 +450,7 @@ export async function checkRegisterPreconditions(
 
   const normalizedEmail = cleanEmail.trim().toLowerCase();
   const [es, ese, epu, scfg, fp] = await Promise.all([
-    prisma.store.findFirst({ where: { username: cleanUsername, deletedAt: null } }),
+    prisma.store.findFirst({ where: { username: cleanUsername } }),
     normalizedEmail
       ? prisma.store.findFirst({
           where: { emailNormalized: normalizedEmail, deletedAt: null },
@@ -508,6 +573,7 @@ export async function createStoreAtomicOnRegister(
     cleanCategory: string;
     cleanCountry: string;
     cleanCurrency?: string;
+    cleanTimezone?: string;
     cleanWhatsapp: string;
     cleanPhone: string;
     bonusAmount: number;
@@ -528,7 +594,8 @@ export async function createStoreAtomicOnRegister(
     cleanBusinessName,
     cleanCategory,
     cleanCountry,
-    cleanCurrency = 'PEN',
+    cleanCurrency,
+    cleanTimezone,
     cleanWhatsapp,
     cleanPhone,
     bonusAmount,
@@ -541,6 +608,10 @@ export async function createStoreAtomicOnRegister(
     whatsappOnboardingOptIn = null,
   } = params;
   const resolvedStoreId = (storeId || userId).trim();
+  const resolvedCurrency =
+    (cleanCurrency || '').trim().toUpperCase() || resolveDefaultCurrencyForCountry(cleanCountry);
+  const resolvedTimezone =
+    (cleanTimezone || '').trim() || resolveDefaultTimezoneForCountry(cleanCountry);
 
   if (process.env.DATABASE_URL) {
     const createdRows = await prisma.$queryRawUnsafe<any[]>(
@@ -560,50 +631,49 @@ export async function createStoreAtomicOnRegister(
        s AS (
          INSERT INTO "stores" (
            "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
-           "country", "currency", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+           "country", "currency", "businessHoursTimezone", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
            "email", "emailNormalized", "highlightMessage", "primaryColor", "groupingMode", "layoutBlock",
            "moduleMayoristas", "targetAudience", "balance", "updatedAt"
          )
          SELECT
-           $15, u.id, $3, $4, $5, $6,
+           $15, u.id, $3, $4, '', $5,
            COALESCE(
-             NULLIF($17::text, ''),
-             (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1)
+             NULLIF($16::text, ''),
+             (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($5)) LIMIT 1)
            ),
-           $6,
-           $7, $16, $8, true, $9, true,
-           $2, LOWER(BTRIM($2)), '¡Bienvenido a nuestra tienda online!', '#1e5144',
-           $19::"GroupingMode", $20::"LayoutBlock",
-           $18::boolean, $21, $10::numeric(10,2), NOW()
+           $5,
+           $6, $7, $8, $9, (BTRIM($9) <> ''), $10, (BTRIM($10) <> ''),
+           $2, LOWER(BTRIM($2)), '', '#1e5144',
+           $18::"GroupingMode", $19::"LayoutBlock",
+           $17::boolean, $20, $11::numeric(10,2), NOW()
          FROM u
-         RETURNING "id", "username", "businessName", "description", "category", "businessCategoryId", "whatsappNumber", "personalPhone", "country", "currency", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock", "moduleMayoristas", "targetAudience"
+         RETURNING "id", "username", "businessName", "description", "category", "businessCategoryId", "whatsappNumber", "personalPhone", "country", "currency", "businessHoursTimezone", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock", "moduleMayoristas", "targetAudience"
        ),
        sub AS (
          INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-         SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
+         SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $12
          FROM s
          ON CONFLICT ("storeId") DO NOTHING
        ),
        tx AS (
          INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-         SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditación automática por registro de tienda en plataforma.'
+         SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $11::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $13::timestamptz, 'Acreditación automática por registro de tienda en plataforma.'
          FROM s
-         WHERE $10::numeric > 0
+         WHERE $11::numeric > 0
          ON CONFLICT ("id") DO NOTHING
        ),
        sched AS (
          INSERT INTO "day_schedules" ("storeId", "day", "mode")
          SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
          FROM s
-         CROSS JOIN unnest($13::text[]) AS d(day)
+         CROSS JOIN unnest($14::text[]) AS d(day)
          ON CONFLICT ("storeId", "day") DO NOTHING
        ),
-       cat AS (
-         INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-         SELECT $14, s.id, $6, 0
+       dom AS (
+         INSERT INTO "store_domains" ("id", "storeId", "tipo", "hostname", "estado", "sslEstado", "verificadoEn", "updatedAt")
+         SELECT (gen_random_uuid())::text, s.id, 'subdominio'::"StoreDomainType", LOWER(s."username") || '.' || $22, 'activo'::"StoreDomainStatus", 'activo'::"StoreDomainSslStatus", NOW(), NOW()
          FROM s
-         WHERE $6 <> ''
-         ON CONFLICT ("storeId", "name") DO NOTHING
+         ON CONFLICT DO NOTHING
        ),
        owner_member AS (
          INSERT INTO "store_members" (
@@ -615,7 +685,7 @@ export async function createStoreAtomicOnRegister(
            u.id,
            COALESCE(NULLIF(BTRIM((SELECT "fullName" FROM "users" WHERE id = u.id LIMIT 1)), ''), $4),
            LOWER(BTRIM($2)),
-           COALESCE(NULLIF(BTRIM($9), ''), ''),
+           COALESCE(NULLIF(BTRIM($10), ''), ''),
            'Admin',
            'active',
            true,
@@ -638,12 +708,12 @@ export async function createStoreAtomicOnRegister(
            (gen_random_uuid())::text,
            $1,
            s.id,
-           COALESCE($22::boolean, true),
+           COALESCE($21::boolean, true),
            NOW()
          FROM s
          ON CONFLICT ("userId") DO UPDATE SET
            "storeId" = COALESCE("user_onboarding_profiles"."storeId", EXCLUDED."storeId"),
-           "whatsappOnboardingOptIn" = COALESCE($22::boolean, "user_onboarding_profiles"."whatsappOnboardingOptIn"),
+           "whatsappOnboardingOptIn" = COALESCE($21::boolean, "user_onboarding_profiles"."whatsappOnboardingOptIn"),
            "updatedAt" = NOW()
        )
        SELECT * FROM s`,
@@ -651,24 +721,24 @@ export async function createStoreAtomicOnRegister(
       cleanEmail,
       cleanUsername,
       cleanBusinessName,
-      `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
       cleanCategory,
       cleanCountry,
+      resolvedCurrency,
+      resolvedTimezone,
       cleanWhatsapp,
       cleanPhone,
       bonusAmount,
       resolvedFreePlanId,
       new Date().toISOString(),
       ALL_DB_DAYS,
-      `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       resolvedStoreId,
-      cleanCurrency,
       businessCategoryId || '',
       moduleMayoristas,
       groupingMode,
       layoutBlock,
       targetAudience,
-      whatsappOnboardingOptIn
+      whatsappOnboardingOptIn,
+      LIDINI_ROOT_DOMAIN
     );
     return createdRows?.[0];
   }
@@ -702,19 +772,20 @@ export async function createStoreAtomicOnRegister(
         userId,
         username: cleanUsername,
         businessName: cleanBusinessName,
-        description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
+        description: '',
         category: cleanCategory,
         businessCategoryId: resolvedBizCategoryId,
         keywords: cleanCategory,
         country: cleanCountry,
-        currency: cleanCurrency,
+        currency: resolvedCurrency,
+        businessHoursTimezone: resolvedTimezone,
         whatsappNumber: cleanWhatsapp,
-        isWhatsappVerified: true,
+        isWhatsappVerified: Boolean(cleanWhatsapp.trim()),
         personalPhone: cleanPhone,
-        isPersonalPhoneVerified: true,
+        isPersonalPhoneVerified: Boolean(cleanPhone.trim()),
         email: cleanEmail,
         emailNormalized: cleanEmail.trim().toLowerCase(),
-        highlightMessage: '¡Bienvenido a nuestra tienda online!',
+        highlightMessage: '',
         primaryColor: '#1e5144',
         groupingMode,
         layoutBlock,
@@ -769,19 +840,6 @@ export async function createStoreAtomicOnRegister(
             status: 'completado',
             approvedAt: new Date(),
             adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
-          },
-        })
-      );
-    }
-
-    if (cleanCategory) {
-      postCreateOps.push(
-        txPrisma.category.create({
-          data: {
-            id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            storeId: store.id,
-            name: cleanCategory,
-            sortOrder: 0,
           },
         })
       );
@@ -855,12 +913,15 @@ export async function fetchPendingStoreAndSaasMetaForUser(prisma: PrismaClient, 
 export async function createPendingStoreOnLogin(
   prisma: PrismaClient,
   params: {
+    storeId?: string;
     userId: string;
     cleanEmail: string;
     pUsername: string;
     pBusiness: string;
     pCategory: string;
     pCountry: string;
+    pCurrency?: string;
+    pTimezone?: string;
     pWhatsapp: string;
     pPhone: string;
     bonusAmount: number;
@@ -868,17 +929,25 @@ export async function createPendingStoreOnLogin(
   }
 ) {
   const {
+    storeId,
     userId,
     cleanEmail,
     pUsername,
     pBusiness,
     pCategory,
     pCountry,
+    pCurrency,
+    pTimezone,
     pWhatsapp,
     pPhone,
     bonusAmount,
     freePlanId,
   } = params;
+  const resolvedStoreId = (storeId || userId).trim();
+  const resolvedCurrency =
+    (pCurrency || '').trim().toUpperCase() || resolveDefaultCurrencyForCountry(pCountry);
+  const resolvedTimezone =
+    (pTimezone || '').trim() || resolveDefaultTimezoneForCountry(pCountry);
 
   const createdRows = await prisma.$queryRawUnsafe<
     Array<{ id: string; username: string; businessName: string }>
@@ -889,60 +958,86 @@ export async function createPendingStoreOnLogin(
      s AS (
        INSERT INTO "stores" (
          "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
-         "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
+         "country", "currency", "businessHoursTimezone", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
          "email", "emailNormalized", "highlightMessage", "primaryColor", "balance", "updatedAt"
        )
        SELECT
-         $1, $1, $3, $4, $5, $6,
-         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
-         $6,
-         $7, $8, true, $9, true,
-         $2, LOWER(BTRIM($2)), '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+         $15, $1, $3, $4, '', $5,
+         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($5)) LIMIT 1),
+         $5,
+         $6, $7, $8, $9, (BTRIM($9) <> ''), $10, (BTRIM($10) <> ''),
+         $2, LOWER(BTRIM($2)), '', '#1e5144', $11::numeric(10,2), NOW()
        FROM cfg
        RETURNING "id", "username", "businessName"
      ),
      sub AS (
        INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
+       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $12
        FROM s
        ON CONFLICT ("storeId") DO NOTHING
      ),
      tx AS (
        INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditación automática por registro de tienda en plataforma.'
+       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $11::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $13::timestamptz, 'Acreditación automática por registro de tienda en plataforma.'
        FROM s
-       WHERE $10::numeric > 0
+       WHERE $11::numeric > 0
        ON CONFLICT ("id") DO NOTHING
      ),
      sched AS (
        INSERT INTO "day_schedules" ("storeId", "day", "mode")
        SELECT s.id, d.day::"DayOfWeek", 'abierto_24h'::"DayScheduleMode"
        FROM s
-       CROSS JOIN unnest($13::text[]) AS d(day)
+       CROSS JOIN unnest($14::text[]) AS d(day)
        ON CONFLICT ("storeId", "day") DO NOTHING
      ),
-     cat AS (
-       INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-       SELECT $14, s.id, $6, 0
+     dom AS (
+       INSERT INTO "store_domains" ("id", "storeId", "tipo", "hostname", "estado", "sslEstado", "verificadoEn", "updatedAt")
+       SELECT (gen_random_uuid())::text, s.id, 'subdominio'::"StoreDomainType", LOWER(s."username") || '.' || $16, 'activo'::"StoreDomainStatus", 'activo'::"StoreDomainSslStatus", NOW(), NOW()
        FROM s
-       WHERE $6 <> ''
-       ON CONFLICT ("storeId", "name") DO NOTHING
+       ON CONFLICT DO NOTHING
+     ),
+     owner_member AS (
+       INSERT INTO "store_members" (
+         "id", "storeId", "userId", "name", "email", "phone", "role", "status", "isOwner", "acceptedAt", "updatedAt"
+       )
+       SELECT
+         'mem_owner_' || s.id,
+         s.id,
+         $1,
+         COALESCE(NULLIF(BTRIM((SELECT "fullName" FROM "users" WHERE id = $1 LIMIT 1)), ''), $4),
+         LOWER(BTRIM($2)),
+         COALESCE(NULLIF(BTRIM($10), ''), ''),
+         'Admin',
+         'active',
+         true,
+         NOW(),
+         NOW()
+       FROM s
+       ON CONFLICT ("storeId", "email") DO UPDATE SET
+         "userId" = EXCLUDED."userId",
+         "role" = 'Admin',
+         "status" = 'active',
+         "isOwner" = true,
+         "acceptedAt" = COALESCE("store_members"."acceptedAt", NOW()),
+         "updatedAt" = NOW()
      )
      SELECT * FROM s`,
     userId,
     cleanEmail,
     pUsername,
     pBusiness,
-    `Bienvenido a ${pBusiness}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
     pCategory,
     pCountry,
+    resolvedCurrency,
+    resolvedTimezone,
     pWhatsapp,
     pPhone,
     bonusAmount,
     freePlanId,
     new Date().toISOString(),
     ALL_DB_DAYS,
-    `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    resolvedStoreId,
+    LIDINI_ROOT_DOMAIN
   );
 
   return createdRows?.[0] || null;

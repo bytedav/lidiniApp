@@ -37,6 +37,7 @@ import {
   findStoreInvitationByMemberIdInRepo,
   findStoreUsernameByUserId,
   generateUniqueStoreSlug,
+  hasStoreIdConflict,
   resolveBusinessCategoryForIndustry,
   respondToStoreInvitationInRepo,
   updateUserPhoneInDb,
@@ -727,7 +728,7 @@ const formatBasicStoreResponse = (s: any, fallbackEmail = '') => ({
   email: s.email || fallbackEmail,
   balance: Number(s.balance) || 0,
   primaryColor: s.primaryColor || '#1e5144',
-  highlightMessage: s.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+  highlightMessage: s.highlightMessage || '',
   groupingMode: s.groupingMode || 'fluida',
   layoutBlock: s.layoutBlock || 'horizontal',
   moduleMayoristas: Boolean(s.moduleMayoristas),
@@ -921,9 +922,10 @@ export async function completePendingStoreForUser(
         ? 0
         : saasWelcomeBonus != null
           ? Math.max(0, Number(saasWelcomeBonus) || 0)
-          : 15.0;
+          : 0;
     const resolvedFreePlanId = freePlanId || 'plan_gratuito';
-    const newStoreId = existingUserStore ? crypto.randomUUID() : auth.user.id;
+    const hasIdConflict = Boolean(existingUserStore) || (await hasStoreIdConflict(prisma, auth.user.id));
+    const newStoreId = hasIdConflict ? crypto.randomUUID() : auth.user.id;
     const personalization = deriveStorePersonalization(cleanCategory, onboardingProfile);
 
     try {
@@ -1105,7 +1107,7 @@ export async function registerUserAndStore(params: {
     email: s.email || cleanEmail,
     balance: Number(s.balance) || 0,
     primaryColor: s.primaryColor || '#1e5144',
-    highlightMessage: s.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+    highlightMessage: s.highlightMessage || '',
   });
 
   const recoverExistingUserSessionAndStore = async () => {
@@ -1366,18 +1368,21 @@ export async function registerUserAndStore(params: {
     }
   }
 
-  const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 15.0;
+  const bonusAmount = saasWelcomeBonus != null ? Math.max(0, Number(saasWelcomeBonus) || 0) : 0;
   const resolvedFreePlanId = freePlanId || 'plan_gratuito';
+  const resolvedStoreId = (await hasStoreIdConflict(prisma, userId)) ? crypto.randomUUID() : userId;
   let newStore: any;
 
   try {
     newStore = await createStoreAtomicOnRegister(prisma, {
+      storeId: resolvedStoreId,
       userId,
       cleanEmail,
       cleanUsername,
       cleanBusinessName,
       cleanCategory,
       cleanCountry,
+      cleanCurrency: typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : undefined,
       cleanWhatsapp,
       cleanPhone,
       bonusAmount,
@@ -1790,16 +1795,21 @@ export async function loginUserAndLoadStore(params: {
         const bonusAmount =
           metaRows?.[0]?.welcomeBonusPEN != null
             ? Math.max(0, Number(metaRows[0].welcomeBonusPEN) || 0)
-            : 15.0;
+            : 0;
         const freePlanId = metaRows?.[0]?.freePlanId || 'plan_gratuito';
+        const pendingStoreId = (await hasStoreIdConflict(prisma, user.id))
+          ? crypto.randomUUID()
+          : user.id;
 
         store = await createPendingStoreOnLogin(prisma, {
+          storeId: pendingStoreId,
           userId: user.id,
           cleanEmail,
           pUsername,
           pBusiness,
           pCategory,
           pCountry,
+          pCurrency: String(pendingStore.currency || '').trim().toUpperCase() || undefined,
           pWhatsapp,
           pPhone,
           bonusAmount,
@@ -1906,7 +1916,7 @@ function buildLiteBootstrapStorePayload(
   return redactStorePayloadForAccessRole(
     {
       ...rawStore,
-      balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
+      balance: rawStore.balance != null ? Number(rawStore.balance) : 0,
       minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
       minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
       minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,

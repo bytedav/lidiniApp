@@ -782,14 +782,9 @@ export function createDefaultAgentConfigBundle(
   };
 
   const faqs: SellerFaqItem[] = [];
-  const defaultStoreCatalogItem = buildDefaultStoreVisualCatalogItem(storeSlug);
   const visualCatalog: VisualCatalogConfig = {
-    draftItems: defaultStoreCatalogItem
-      ? [{ ...defaultStoreCatalogItem, status: 'draft' }]
-      : [],
-    publishedItems: defaultStoreCatalogItem
-      ? [{ ...defaultStoreCatalogItem, status: 'published' }]
-      : [],
+    draftItems: [],
+    publishedItems: [],
     customized: false,
   };
 
@@ -1134,28 +1129,18 @@ export function sanitizeAgentConfigBundle(
   const hasAnyCatalogItems = rawDraftCatalog.length > 0 || rawPublishedCatalog.length > 0;
   const isCatalogCustomized = explicitCatalogCustomized ?? hasAnyCatalogItems;
 
-  const visualCatalog: VisualCatalogConfig =
-    !isCatalogCustomized && !hasAnyCatalogItems && def.visualCatalog.draftItems.length > 0
-      ? {
-          draftItems: def.visualCatalog.draftItems.map((it) => ({ ...it })),
-          publishedItems: def.visualCatalog.publishedItems.map((it) => ({ ...it })),
-          customized: false,
-          ...(obj.visualCatalog?.lastPublishedAt
-            ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
-            : {}),
-        }
-      : {
-          draftItems: rawDraftCatalog,
-          publishedItems: rawPublishedCatalog,
-          ...(explicitCatalogCustomized !== undefined
-            ? { customized: explicitCatalogCustomized }
-            : hasAnyCatalogItems
-              ? { customized: true }
-              : {}),
-          ...(obj.visualCatalog?.lastPublishedAt
-            ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
-            : {}),
-        };
+  const visualCatalog: VisualCatalogConfig = {
+    draftItems: rawDraftCatalog,
+    publishedItems: rawPublishedCatalog,
+    ...(explicitCatalogCustomized !== undefined
+      ? { customized: explicitCatalogCustomized }
+      : hasAnyCatalogItems
+        ? { customized: true }
+        : {}),
+    ...(obj.visualCatalog?.lastPublishedAt
+      ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
+      : {}),
+  };
 
   const sellerOverview: SellerOverviewConfig = {
     ...def.sellerOverview,

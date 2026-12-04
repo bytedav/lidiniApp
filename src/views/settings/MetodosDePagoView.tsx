@@ -1013,9 +1013,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                             </span>
                             {formattedConnectedDate ? ` (conectada el ${formattedConnectedDate})` : ''}.
                           </p>
-                          <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
+                          <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en {settings.currency || 'PEN'}).</p>
                           <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
-                          <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
+                          <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago {settings.country || 'Perú'} según sus comisiones vigentes.</p>
                         </CollapsibleContent>
                       </Collapsible>
 
@@ -1048,7 +1048,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                           </span>
                         </div>
                         <p className="hidden md:block text-[0.78125rem] text-slate-500 mt-0.5 leading-snug">
-                          Conecta tu cuenta de Mercado Pago Perú con un clic para generar links de pago.
+                          Conecta tu cuenta de Mercado Pago {settings.country || 'Perú'} con un clic para generar links de pago.
                         </p>
                       </div>
                     </div>
@@ -1091,9 +1091,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                     </CollapsibleTrigger>
 
                     <CollapsibleContent className="px-3.5 pb-3 pt-1.5 text-xs text-slate-600 space-y-1 border-t border-slate-100 bg-slate-50/40">
-                      <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
+                      <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en {settings.currency || 'PEN'}).</p>
                       <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
-                      <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
+                      <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago {settings.country || 'Perú'} según sus comisiones vigentes.</p>
                     </CollapsibleContent>
                   </Collapsible>
                 </>
@@ -1481,7 +1481,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
               <div>
                 <DialogTitle className="text-base">Cuenta de Mercado Pago</DialogTitle>
                 <DialogDescription className="text-xs mt-0.5">
-                  Conexión verificada mediante OAuth de Mercado Pago Perú.
+                  Conexión verificada mediante OAuth de Mercado Pago {settings.country || 'Perú'}.
                 </DialogDescription>
               </div>
             </div>
@@ -1496,7 +1496,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-500">País / Moneda</span>
-              <span className="font-medium text-slate-800">Perú (PEN)</span>
+              <span className="font-medium text-slate-800">{settings.country || 'Perú'} ({settings.currency || 'PEN'})</span>
             </div>
             {formattedConnectedDate && (
               <div className="flex items-center justify-between gap-2">

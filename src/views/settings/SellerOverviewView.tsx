@@ -113,10 +113,9 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
     .join(', ') || 'Por configurar';
 
   const hasDraft = bundle.sellerOverview.hasUnpublishedDraft;
-  const lastPublished = formatPublishedLabel(
-    bundle.sellerOverview.lastPublishedAt || settings.lastPublishedAt,
-    'Sin publicar aún'
-  );
+  const rawLastPublished = bundle.sellerOverview.lastPublishedAt || settings.lastPublishedAt;
+  const hasPublishedOnce = Boolean(rawLastPublished);
+  const lastPublished = formatPublishedLabel(rawLastPublished, 'Sin publicar aún');
 
   const activeTemp = bundle.reminders.activeTemp;
   const activeStep = bundle.reminders.steps[activeTemp];
@@ -139,9 +138,13 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-amber-50 border-amber-200 text-amber-800 text-xs md:text-[0.71875rem] font-semibold">
                 Cambios sin publicar
               </Badge>
-            ) : (
+            ) : hasPublishedOnce ? (
               <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-[#ecfdf5] border-emerald-200 text-[#164e43] text-xs md:text-[0.71875rem] font-semibold">
                 Publicado
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-slate-100 border-slate-200 text-slate-600 text-xs md:text-[0.71875rem] font-semibold">
+                Sin publicar
               </Badge>
             )}
             {!sellerActive && (

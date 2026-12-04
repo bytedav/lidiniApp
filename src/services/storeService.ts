@@ -1505,7 +1505,7 @@ function mapRawTransactions(rawTransactions: any[]): BalanceTransaction[] {
     const totalCredit = t.totalCredit
       ? Number(t.totalCredit)
       : isPureBonus
-        ? amountNum || Number(t.bonusAmount) || 15.0
+        ? amountNum || Number(t.bonusAmount) || 0
         : amountNum + (bonusNum || 0);
 
     return {
@@ -1591,9 +1591,15 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     keywords: storeRow.keywords ?? '',
     country: storeRow.country ?? 'Perú',
     whatsappNumber: storeRow.whatsappNumber ?? '',
-    isWhatsappVerified: storeRow.isWhatsappVerified ?? true,
+    isWhatsappVerified:
+      storeRow.isWhatsappVerified !== undefined && storeRow.isWhatsappVerified !== null
+        ? Boolean(storeRow.isWhatsappVerified)
+        : Boolean(String(storeRow.whatsappNumber || '').trim()),
     personalPhone: storeRow.personalPhone ?? '',
-    isPersonalPhoneVerified: storeRow.isPersonalPhoneVerified ?? true,
+    isPersonalPhoneVerified:
+      storeRow.isPersonalPhoneVerified !== undefined && storeRow.isPersonalPhoneVerified !== null
+        ? Boolean(storeRow.isPersonalPhoneVerified)
+        : Boolean(String(storeRow.personalPhone || '').trim()),
     email: storeRow.email ?? '',
     address: storeRow.address ?? '',
     highlightMessage: storeRow.highlightMessage ?? '',
@@ -1628,7 +1634,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     logoUrl: storeRow.logoUrl || '',
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
-    balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 0,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
@@ -1693,7 +1699,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     settings: baseSettings,
     products,
     categories,
-    balance: baseSettings.balance ?? 15.00,
+    balance: baseSettings.balance ?? 0,
     transactions,
     orders,
     customers,
@@ -2026,9 +2032,15 @@ async function internalLoadStoreData(
     keywords: storeRow.keywords ?? '',
     country: storeRow.country ?? 'Perú',
     whatsappNumber: storeRow.whatsappNumber ?? '',
-    isWhatsappVerified: storeRow.isWhatsappVerified ?? true,
+    isWhatsappVerified:
+      storeRow.isWhatsappVerified !== undefined && storeRow.isWhatsappVerified !== null
+        ? Boolean(storeRow.isWhatsappVerified)
+        : Boolean(String(storeRow.whatsappNumber || '').trim()),
     personalPhone: storeRow.personalPhone ?? '',
-    isPersonalPhoneVerified: storeRow.isPersonalPhoneVerified ?? true,
+    isPersonalPhoneVerified:
+      storeRow.isPersonalPhoneVerified !== undefined && storeRow.isPersonalPhoneVerified !== null
+        ? Boolean(storeRow.isPersonalPhoneVerified)
+        : Boolean(String(storeRow.personalPhone || '').trim()),
     email: storeRow.email ?? '',
     address: storeRow.address ?? '',
     highlightMessage: storeRow.highlightMessage ?? '',
@@ -2053,7 +2065,7 @@ async function internalLoadStoreData(
     logoUrl: storeRow.logoUrl || '',
     bannerUrl: storeRow.bannerUrl || '',
     mobileBannerUrl: storeRow.mobileBannerUrl || '',
-    balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 0,
     minOrder: {
       general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
@@ -2261,7 +2273,7 @@ async function internalLoadStoreData(
           const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
           const amountNum = Number(t.amount || 0);
           const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
-          const totalCredit = isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0));
+          const totalCredit = isPureBonus ? (amountNum || Number(t.bonusAmount) || 0) : (amountNum + (bonusNum || 0));
           const txPlanCfg = t.planConfigId ? planById.get(t.planConfigId) : null;
 
           return {
@@ -2445,7 +2457,7 @@ async function internalLoadStoreData(
         settings: resolvedSettings,
         products: resolvedProducts,
         categories: resolvedCategories,
-        balance: resolvedSettings.balance ?? 15.00,
+        balance: resolvedSettings.balance ?? 0,
         transactions: resolvedTransactions,
         orders: resolvedOrders,
         customers: resolvedCustomers,
@@ -2461,7 +2473,7 @@ async function internalLoadStoreData(
     settings: resolvedSettings,
     products: resolvedProducts,
     categories: resolvedCategories,
-    balance: resolvedSettings.balance ?? 15.00,
+    balance: resolvedSettings.balance ?? 0,
     transactions: resolvedTransactions,
     orders: resolvedOrders,
     customers: [],
@@ -3964,9 +3976,9 @@ export async function registerUserAndStore(
     personalPhone: rawStore?.personalPhone || cleanPhone,
     country: rawStore?.country || cleanCountry,
     email: rawStore?.email || cleanEmail,
-    balance: Number(rawStore?.balance) || 15.0,
+    balance: rawStore?.balance != null ? Number(rawStore.balance) : 0,
     primaryColor: rawStore?.primaryColor || '#1e5144',
-    highlightMessage: rawStore?.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+    highlightMessage: rawStore?.highlightMessage || '',
   });
 
   const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
@@ -4241,7 +4253,7 @@ export async function registerUserAndStore(
         whatsappNumber: cleanWhatsapp,
         personalPhone: cleanPhone,
         email: cleanEmail,
-        balance: Number(rpcRes.initialBalance) || 15.00,
+        balance: rpcRes?.initialBalance != null ? Number(rpcRes.initialBalance) : 0,
       };
 
       return { success: true, store: initialStore };
@@ -4691,13 +4703,21 @@ export async function createOrganizationStore(
         description: rawStore.description || '',
         category: rawStore.category || cleanCategory,
         whatsappNumber: rawStore.whatsappNumber || '',
+        isWhatsappVerified:
+          rawStore.isWhatsappVerified !== undefined
+            ? Boolean(rawStore.isWhatsappVerified)
+            : Boolean(String(rawStore.whatsappNumber || '').trim()),
         personalPhone: rawStore.personalPhone || '',
+        isPersonalPhoneVerified:
+          rawStore.isPersonalPhoneVerified !== undefined
+            ? Boolean(rawStore.isPersonalPhoneVerified)
+            : Boolean(String(rawStore.personalPhone || '').trim()),
         country: rawStore.country || cleanCountry,
         currency: rawStore.currency || cleanCurrency,
         email: rawStore.email || cleanEmail,
-        balance: rawStore.balance != null ? Number(rawStore.balance) : 15.0,
+        balance: rawStore.balance != null ? Number(rawStore.balance) : 0,
         primaryColor: rawStore.primaryColor || '#1e5144',
-        highlightMessage: rawStore.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+        highlightMessage: rawStore.highlightMessage || '',
         groupingMode: rawStore.groupingMode || 'fluida',
         layoutBlock: rawStore.layoutBlock || 'horizontal',
         moduleMayoristas: Boolean(rawStore.moduleMayoristas),

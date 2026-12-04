@@ -125,7 +125,9 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
       ) || Boolean(storeCreationQuota && storeCreationQuota.ownedStoreCount > 0),
     [businesses, storeCreationQuota]
   );
-  const canCreateOwnBusiness = !hasOwnedBusiness;
+  const canCreateOwnBusiness = storeCreationQuota
+    ? storeCreationQuota.canCreateStore
+    : !hasOwnedBusiness;
 
   const handleSelect = async (slug: string) => {
     if (selectingSlug || isLoggingOut || respondingMemberId) return;

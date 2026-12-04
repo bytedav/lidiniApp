@@ -337,17 +337,7 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
 };
 
 export const createDefaultPaymentPageConfig = (): PaymentPageConfig => {
-  const manualMethods: ManualPaymentMethod[] = [
-    {
-      id: 'pm-yape-default',
-      name: 'YAPE',
-      instructions: '',
-      category: 'Billetera digital',
-      isActive: false,
-      qrAttachmentEnabled: false,
-      qrImages: [],
-    },
-  ];
+  const manualMethods: ManualPaymentMethod[] = [];
 
   return {
     onlinePaymentEnabled: false,
@@ -366,7 +356,7 @@ export const initialSettings: StoreSettings = {
   businessName: '',
   username: '',
   description: '',
-  category: 'Moda y accesorios',
+  category: '',
   whatsappNumber: '',
   isWhatsappVerified: false,
   personalPhone: '',

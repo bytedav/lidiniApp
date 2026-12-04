@@ -413,7 +413,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
   const [provisionProgress, setProvisionProgress] = useState(14);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [limitReached, setLimitReached] = useState<boolean>(
-    Boolean(hasOwnedBusiness || (storeCreationQuota && storeCreationQuota.ownedStoreCount > 0))
+    Boolean(storeCreationQuota ? !storeCreationQuota.canCreateStore : hasOwnedBusiness)
   );
   const submittingRef = useRef(false);
   const customIndustryInputRef = useRef<HTMLInputElement | null>(null);
@@ -456,6 +456,11 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
           category: resolvedCategory,
           whatsappOnboardingOptIn,
           email: accountEmail,
+          createAdditional: Boolean(
+            isCreatingAdditionalBusiness ||
+              hasOwnedBusiness ||
+              (storeCreationQuota && storeCreationQuota.ownedStoreCount > 0)
+          ),
         }),
         new Promise<void>((resolve) => window.setTimeout(resolve, 2400)),
       ]);
@@ -519,16 +524,20 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
     );
   }
 
-  if (hasOwnedBusiness || limitReached) {
+  const isBlockedByQuota = limitReached || (storeCreationQuota ? !storeCreationQuota.canCreateStore : hasOwnedBusiness);
+  if (isBlockedByQuota) {
+    const maxAllowed = storeCreationQuota?.maxStores ?? 1;
     return (
       <OnboardingCleanStage>
         <div className="w-full max-w-[26.25rem] mx-auto space-y-3.5 text-center">
           <div>
             <h1 className="text-[1.375rem] sm:text-2xl font-bold tracking-tight text-slate-900">
-              Ya tienes un negocio registrado
+              Límite de negocios alcanzado
             </h1>
             <p className="text-sm md:text-[0.8125rem] text-slate-500 mt-1">
-              Cada usuario puede crear un único negocio propio en esta cuenta.
+              {maxAllowed === 1
+                ? 'Tu plan gratuito permite crear 1 negocio propio. Actualiza a un plan superior para crear más.'
+                : `Has alcanzado el límite de ${maxAllowed} negocios de tu plan actual.`}
             </p>
           </div>
 

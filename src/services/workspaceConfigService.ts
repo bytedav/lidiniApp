@@ -983,13 +983,63 @@ function sanitizeMembersList(
   );
 }
 
+const WORKSPACE_CURRENCY_LABELS: Record<string, string> = {
+  PEN: 'PEN - Sol Peruano',
+  USD: 'USD - Dólar Estadounidense',
+  ARS: 'ARS - Peso Argentino',
+  BOB: 'BOB - Boliviano',
+  BRL: 'BRL - Real Brasileño',
+  CLP: 'CLP - Peso Chileno',
+  COP: 'COP - Peso Colombiano',
+  CRC: 'CRC - Colón Costarricense',
+  EUR: 'EUR - Euro',
+  GTQ: 'GTQ - Quetzal Guatemalteco',
+  MXN: 'MXN - Peso Mexicano',
+  PAB: 'PAB - Balboa Panameño',
+  PYG: 'PYG - Guaraní Paraguayo',
+  UYU: 'UYU - Peso Uruguayo',
+  VES: 'VES - Bolívar Venezolano',
+};
+
+const WORKSPACE_COUNTRY_TO_CURRENCY: Record<string, string> = {
+  argentina: 'ARS',
+  bolivia: 'BOB',
+  brasil: 'BRL',
+  chile: 'CLP',
+  colombia: 'COP',
+  'costa rica': 'CRC',
+  ecuador: 'USD',
+  españa: 'EUR',
+  guatemala: 'GTQ',
+  méxico: 'MXN',
+  mexico: 'MXN',
+  panamá: 'PAB',
+  panama: 'PAB',
+  paraguay: 'PYG',
+  perú: 'PEN',
+  peru: 'PEN',
+  uruguay: 'UYU',
+  venezuela: 'VES',
+};
+
+export function formatWorkspaceCurrencyLabel(currency?: string, country?: string): string {
+  const raw = String(currency || '').trim();
+  if (raw.includes(' - ')) return raw;
+  const code =
+    raw.toUpperCase() ||
+    WORKSPACE_COUNTRY_TO_CURRENCY[String(country || '').trim().toLowerCase()] ||
+    'PEN';
+  return WORKSPACE_CURRENCY_LABELS[code] || code;
+}
+
 export function buildDefaultWorkspaceConfig(
   storeName: string = '',
   ownerEmail: string = '',
   ownerPhone: string = '',
   country: string = 'Perú',
   ownerName: string = '',
-  slug: string = ''
+  slug: string = '',
+  currency: string = ''
 ): WorkspaceConfigBundle {
   const safeEmail = (ownerEmail || '').trim().toLowerCase();
   const cleanStoreName = (storeName || '').trim();
@@ -1110,7 +1160,7 @@ export function buildDefaultWorkspaceConfig(
     faqCategories: [],
     business: {
       country: country || 'Perú',
-      currency: 'PEN - Sol Peruano',
+      currency: formatWorkspaceCurrencyLabel(currency, country),
       members: safeEmail
         ? [
             {
@@ -1128,17 +1178,7 @@ export function buildDefaultWorkspaceConfig(
         mayoristas: false,
         asesores: false,
       },
-      mayaNumbers: ownerPhone
-        ? [
-            {
-              id: 'maya-owner',
-              label: 'Propietario',
-              phone: ownerPhone,
-              permissions: 'Completo',
-              active: true,
-            },
-          ]
-        : [],
+      mayaNumbers: [],
       notifications: {
         soundEnabled: true,
         emailNewOrder: true,
@@ -1161,7 +1201,7 @@ export function buildDefaultWorkspaceConfig(
       },
     },
     integrations: {
-      connectedIds: ['whatsapp'],
+      connectedIds: [],
     },
     metrics: {
       activePanelId: 'principal',
@@ -1179,15 +1219,12 @@ export function buildDefaultWorkspaceConfig(
       comparePrevious: false,
       heatmapMetric: 'actividad',
     },
-    visualCatalog: (() => {
-      const defaultCatalogItem = buildDefaultStoreVisualCatalogItem(slug);
-      return {
-        draftItems: defaultCatalogItem ? [{ ...defaultCatalogItem }] : [],
-        publishedItems: defaultCatalogItem ? [{ ...defaultCatalogItem }] : [],
-        customized: false,
-        lastPublishedAt: undefined,
-      };
-    })(),
+    visualCatalog: {
+      draftItems: [],
+      publishedItems: [],
+      customized: false,
+      lastPublishedAt: undefined,
+    },
     sellerOverview: {
       checklist: {
         vendedorCreado: true,
@@ -1221,7 +1258,7 @@ export function buildDefaultWorkspaceConfig(
               id: 'm-welcome',
               role: 'assistant',
               text: '¡Hola! Soy Maya, tu copiloto en LIDINI. Puedo ayudarte a revisar tu catálogo, actualizar precios o stock de prueba, redactar respuestas o guiarte en tu tienda.',
-              time: '09:50',
+              time: '',
             },
           ],
         },
@@ -1235,6 +1272,50 @@ function storageKey(slug?: string): string {
   return `lidini_ws_cfg_${clean}`;
 }
 
+export function clearWorkspaceConfigForSlug(slug?: string): void {
+  const clean = (slug || '').toLowerCase().trim();
+  if (!clean) return;
+  const agentTimer = syncTimersBySlug.get(clean);
+  if (agentTimer) {
+    window.clearTimeout(agentTimer);
+    syncTimersBySlug.delete(clean);
+  }
+  const wsTimer = workspaceSyncTimersBySlug.get(clean);
+  if (wsTimer) {
+    window.clearTimeout(wsTimer);
+    workspaceSyncTimersBySlug.delete(clean);
+  }
+  dbSummaryBySlug.delete(clean);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(storageKey(clean));
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function clearAllWorkspaceConfigs(): void {
+  for (const timer of syncTimersBySlug.values()) {
+    window.clearTimeout(timer);
+  }
+  syncTimersBySlug.clear();
+  for (const timer of workspaceSyncTimersBySlug.values()) {
+    window.clearTimeout(timer);
+  }
+  workspaceSyncTimersBySlug.clear();
+  dbSummaryBySlug.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      Object.keys(window.localStorage)
+        .filter((k) => k.startsWith('lidini_ws_cfg_'))
+        .forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export function loadWorkspaceConfig(
   slug?: string,
   seed?: {
@@ -1242,6 +1323,7 @@ export function loadWorkspaceConfig(
     email?: string;
     phone?: string;
     country?: string;
+    currency?: string;
     ownerName?: string;
   }
 ): WorkspaceConfigBundle {
@@ -1251,7 +1333,8 @@ export function loadWorkspaceConfig(
     seed?.phone,
     seed?.country,
     seed?.ownerName,
-    slug
+    slug,
+    seed?.currency
   );
   if (typeof window === 'undefined') return defaults;
   try {
@@ -1379,22 +1462,11 @@ export function loadWorkspaceConfig(
         const hasParsedItems = parsedDraft.length > 0 || parsedPublished.length > 0;
         const isCustomized = explicitCustomized ?? hasParsedItems;
 
-        if (!isCustomized && !hasParsedItems && defaults.visualCatalog.draftItems.length > 0) {
-          return {
-            ...defaults.visualCatalog,
-            lastPublishedAt: parsed.visualCatalog?.lastPublishedAt ?? defaults.visualCatalog.lastPublishedAt,
-          };
-        }
-
         return {
           ...defaults.visualCatalog,
           ...(parsed.visualCatalog || {}),
-          draftItems: Array.isArray(parsed.visualCatalog?.draftItems)
-            ? parsed.visualCatalog!.draftItems
-            : defaults.visualCatalog.draftItems,
-          publishedItems: Array.isArray(parsed.visualCatalog?.publishedItems)
-            ? parsed.visualCatalog!.publishedItems
-            : defaults.visualCatalog.publishedItems,
+          draftItems: parsedDraft,
+          publishedItems: parsedPublished,
           customized: isCustomized,
         };
       })(),
@@ -2278,22 +2350,13 @@ export function hydrateWorkspaceConfigFromServer(
       ? bVis.customized
       : current.visualCatalog.customized;
   const hasMappedVisItems = mappedDraftVis.length > 0 || mappedPublishedVis.length > 0;
-  const defaultStoreVisItem = buildDefaultStoreVisualCatalogItem(slug, current.business.domains);
 
-  const nextVisualCatalog: VisualCatalogConfig =
-    !serverVisCustomized && !hasMappedVisItems && defaultStoreVisItem
-      ? {
-          draftItems: [{ ...defaultStoreVisItem }],
-          publishedItems: [{ ...defaultStoreVisItem }],
-          customized: false,
-          lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
-        }
-      : {
-          draftItems: mappedDraftVis,
-          publishedItems: mappedPublishedVis,
-          customized: Boolean(serverVisCustomized || hasMappedVisItems),
-          lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
-        };
+  const nextVisualCatalog: VisualCatalogConfig = {
+    draftItems: mappedDraftVis,
+    publishedItems: mappedPublishedVis,
+    customized: Boolean(serverVisCustomized || hasMappedVisItems),
+    lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
+  };
 
   const bOverview = backendBundle.sellerOverview || {};
   const nextOverview: SellerOverviewConfig = {
@@ -2457,17 +2520,6 @@ export function migrateWorkspaceConfigSlug(oldSlug?: string, newSlug?: string): 
       subdomain: cleanNew,
       subdomainUpdatedAt: new Date().toISOString(),
     };
-    const defaultItem = !base.visualCatalog.customized
-      ? buildDefaultStoreVisualCatalogItem(cleanNew, nextDomains)
-      : null;
-    const nextVisualCatalog =
-      !base.visualCatalog.customized && defaultItem
-        ? {
-            ...base.visualCatalog,
-            draftItems: [{ ...defaultItem }],
-            publishedItems: [{ ...defaultItem }],
-          }
-        : base.visualCatalog;
 
     const nextBundle: WorkspaceConfigBundle = {
       ...base,
@@ -2475,7 +2527,6 @@ export function migrateWorkspaceConfigSlug(oldSlug?: string, newSlug?: string): 
         ...base.business,
         domains: nextDomains,
       },
-      visualCatalog: nextVisualCatalog,
     };
 
     window.localStorage.setItem(storageKey(cleanNew), JSON.stringify(nextBundle));
@@ -2515,6 +2566,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     email: settings.email,
     phone: settings.whatsappNumber || settings.personalPhone,
     country: settings.country,
+    currency: settings.currency,
   });
   if (!slug || hasPendingWorkspaceWrites(slug)) return current;
 
@@ -2634,9 +2686,12 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     current.business.domains
   );
 
+  const resolvedCountry = settings.country || current.business.country;
   const nextBusiness: BusinessWorkspaceConfig = {
-    country: settings.country || current.business.country,
-    currency: settings.currency || current.business.currency,
+    country: resolvedCountry,
+    currency: settings.currency
+      ? formatWorkspaceCurrencyLabel(settings.currency, resolvedCountry)
+      : current.business.currency,
     members: activeMembers,
     pendingInvites,
     modules: {
@@ -2680,17 +2735,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     domains: hydratedDomains,
   };
 
-  const defaultStoreVisItem = !current.visualCatalog.customized
-    ? buildDefaultStoreVisualCatalogItem(slug, hydratedDomains)
-    : null;
-  const nextVisualCatalog =
-    !current.visualCatalog.customized && defaultStoreVisItem
-      ? {
-          ...current.visualCatalog,
-          draftItems: [{ ...defaultStoreVisItem }],
-          publishedItems: [{ ...defaultStoreVisItem }],
-        }
-      : current.visualCatalog;
+  const nextVisualCatalog = current.visualCatalog;
 
   const nextIntegrations: IntegrationsWorkspaceConfig = Array.isArray(settings.integrations)
     ? (() => {
@@ -2865,24 +2910,12 @@ export function setStoreDomainsLocally(
   if (typeof window === 'undefined') return;
   try {
     const existing = loadWorkspaceConfig(slug);
-    const defaultItem = !existing.visualCatalog.customized
-      ? buildDefaultStoreVisualCatalogItem(slug, domains)
-      : null;
-    const nextVisualCatalog =
-      !existing.visualCatalog.customized && defaultItem
-        ? {
-            ...existing.visualCatalog,
-            draftItems: [{ ...defaultItem }],
-            publishedItems: [{ ...defaultItem }],
-          }
-        : existing.visualCatalog;
     const next: WorkspaceConfigBundle = {
       ...existing,
       business: {
         ...existing.business,
         domains,
       },
-      visualCatalog: nextVisualCatalog,
     };
     window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
     window.dispatchEvent(

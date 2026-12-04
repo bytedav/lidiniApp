@@ -71,6 +71,8 @@ import {
   type StoreInvitePreview
 } from './services/storeService';
 import {
+  clearAllWorkspaceConfigs,
+  clearWorkspaceConfigForSlug,
   hasPendingWorkspaceWrites,
   hydrateStoreWorkspaceFromSettings,
   loadWorkspaceConfig,
@@ -809,6 +811,26 @@ export default function App() {
     const data = await loadStoreData(targetSlug);
     if (!data) return false;
 
+    const prevSettings = settingsRef.current;
+    const isSwitchingStore =
+      Boolean(prevSettings.username) && prevSettings.username.toLowerCase().trim() !== targetSlug;
+    if (isSwitchingStore) {
+      lastStoreLoadedAtRef.current = 0;
+      hasFullStoreRef.current = false;
+      customersLoadedRef.current = false;
+      isFetchingCustomersRef.current = false;
+      sectionLoadedAtRef.current = {};
+      clearBootSnapshot();
+      setCatalogReady(false);
+      setOrdersReady(false);
+      setProducts([]);
+      setCategories([]);
+      setTransactions([]);
+      setOrders([]);
+      setCustomers([]);
+      setVisits([]);
+    }
+
     const isLite = Boolean(data.isLite);
     hasFullStoreRef.current = !isLite;
     const loadedNow = Date.now();
@@ -817,7 +839,6 @@ export default function App() {
     hydrateStoreWorkspaceFromSettings(data.settings);
     // El bootstrap "lite" no trae envíos/pagos/promos/categorías: si ya hay valores del MISMO negocio
     // (snapshot o carga previa) se conservan hasta que lleguen las secciones frescas.
-    const prevSettings = settingsRef.current;
     const keepSectionFields = isLite && prevSettings.username === targetSlug;
     const nextSettings = keepSectionFields
       ? {
@@ -853,10 +874,9 @@ export default function App() {
       setOrders(data.orders || []);
       setOrdersReady(true);
       setVisits(data.visits || []);
-      if (Array.isArray(data.customers) && data.customers.length > 0) {
-        customersLoadedRef.current = true;
-        setCustomers(data.customers);
-      }
+      const nextCustomers = Array.isArray(data.customers) ? data.customers : [];
+      customersLoadedRef.current = nextCustomers.length > 0;
+      setCustomers(nextCustomers);
     } else {
       // Arranque ligero: solo se marca core como cargado; el resto se carga bajo demanda según la vista activa.
       sectionLoadedAtRef.current = { core: loadedNow };
@@ -1235,7 +1255,10 @@ export default function App() {
       }
 
       if (wantsCreateOrg) {
-        if (hasOwnedBusiness) {
+        const canCreateByQuota = verified.storeCreationQuota
+          ? verified.storeCreationQuota.canCreateStore
+          : !hasOwnedBusiness;
+        if (!canCreateByQuota) {
           pendingBusinessSelectorRef.current = false;
           setOauthPendingEmail(null);
           setIsCreatingAdditionalBusiness(false);
@@ -1246,7 +1269,7 @@ export default function App() {
         }
         pendingBusinessSelectorRef.current = false;
         setOauthPendingEmail(verified.email || null);
-        setIsCreatingAdditionalBusiness(false);
+        setIsCreatingAdditionalBusiness(hasOwnedBusiness);
         setScreen('create-organization');
         setCanonicalUrl('/crear-negocio');
         document.title = 'Sobre tu negocio · Lidini';
@@ -2369,17 +2392,18 @@ export default function App() {
       userBusinesses.some(
         (b) => b.accessType === 'owner' || b.accessRole === 'Propietario'
       ) || Boolean(activeQuota && activeQuota.ownedStoreCount > 0);
-    if (hasOwnedBusiness) {
+    const canCreateByQuota = activeQuota ? activeQuota.canCreateStore : !hasOwnedBusiness;
+    if (!canCreateByQuota) {
       return;
     }
 
     const emailForAccount =
       userAccountEmail || sess?.email || settings.email || '';
     const hasInvitedOrAccessibleBusinesses = userBusinesses.length > 0;
-    setIsCreatingAdditionalBusiness(false);
+    setIsCreatingAdditionalBusiness(hasOwnedBusiness);
     setOauthPendingEmail(emailForAccount || null);
 
-    if (!hasInvitedOrAccessibleBusinesses && !isUserAdmin) {
+    if (!hasOwnedBusiness && !hasInvitedOrAccessibleBusinesses && !isUserAdmin) {
       if (!sess?.hasPhone) {
         window.history.pushState(null, '', '/capture-phone');
         setScreen('capture-phone');
@@ -2620,10 +2644,14 @@ export default function App() {
     const wasAdditional = isCreatingAdditionalBusiness;
     setOauthPendingEmail(null);
     setIsCreatingAdditionalBusiness(false);
+    resetStoreState();
     welcomeStoreRef.current = newStore;
     if (newStore.username) {
+      clearWorkspaceConfigForSlug(newStore.username);
+      invalidateResolvedStoreCache(newStore.username);
+      if (newStore.id) invalidateResolvedStoreCache(newStore.id);
+      hydrateStoreWorkspaceFromSettings(newStore);
       setPreferredStoreSlug(newStore.username);
-      primeStoreDataCache(newStore.username, newStore);
       setActiveSession({ slug: newStore.username });
       const sessAfterCreate = getActiveSession();
       if (sessAfterCreate?.storeCreationQuota) {
@@ -2649,10 +2677,9 @@ export default function App() {
     if (!wasAdditional) {
       setIsUserAdmin(false);
     }
+    settingsRef.current = newStore;
     setSettings(newStore);
-    if (typeof newStore.balance === 'number') {
-      setBalance(newStore.balance);
-    }
+    setBalance(typeof newStore.balance === 'number' ? newStore.balance : 0);
     window.history.pushState(null, '', '/welcome');
     setScreen('welcome');
     document.title = 'Bienvenido · Lidini';
@@ -2704,6 +2731,7 @@ export default function App() {
       setIsPasswordRecoveryMode(false);
       recoveryRef.current = false;
       businessesSwrCache.clear();
+      clearAllWorkspaceConfigs();
       resetStoreState();
       clearPendingInviteToken();
       setInviteToken(null);

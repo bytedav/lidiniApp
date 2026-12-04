@@ -133,13 +133,39 @@ interface BusinessConfigViewProps {
   collapseSignal?: number;
 }
 
-const COUNTRY_OPTIONS = ['Perú', 'México', 'Colombia', 'Chile', 'Ecuador', 'Argentina', 'España'];
+const COUNTRY_OPTIONS = [
+  'Argentina',
+  'Bolivia',
+  'Brasil',
+  'Chile',
+  'Colombia',
+  'Costa Rica',
+  'Ecuador',
+  'España',
+  'Guatemala',
+  'México',
+  'Panamá',
+  'Paraguay',
+  'Perú',
+  'Uruguay',
+  'Venezuela',
+];
 const CURRENCY_OPTIONS = [
   'PEN - Sol Peruano',
   'USD - Dólar Estadounidense',
-  'MXN - Peso Mexicano',
-  'COP - Peso Colombiano',
+  'ARS - Peso Argentino',
+  'BOB - Boliviano',
+  'BRL - Real Brasileño',
   'CLP - Peso Chileno',
+  'COP - Peso Colombiano',
+  'CRC - Colón Costarricense',
+  'EUR - Euro',
+  'GTQ - Quetzal Guatemalteco',
+  'MXN - Peso Mexicano',
+  'PAB - Balboa Panameño',
+  'PYG - Guaraní Paraguayo',
+  'UYU - Peso Uruguayo',
+  'VES - Bolívar Venezolano',
 ];
 
 export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
@@ -203,6 +229,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
       email: settings.email,
       phone: settings.whatsappNumber || settings.personalPhone,
       country: settings.country,
+      currency: settings.currency,
       ownerName: resolvedOwnerName,
     });
 
@@ -222,7 +249,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     };
     window.addEventListener('lidini:workspace-cfg-changed', onWsChanged);
     return () => window.removeEventListener('lidini:workspace-cfg-changed', onWsChanged);
-  }, [settings.username, settings.businessName, settings.email, settings.members, resolvedCurrentUserEmail]);
+  }, [settings.username, settings.businessName, settings.email, settings.country, settings.currency, settings.members, resolvedCurrentUserEmail]);
 
   const biz: BusinessWorkspaceConfig = wsBundle.business;
 

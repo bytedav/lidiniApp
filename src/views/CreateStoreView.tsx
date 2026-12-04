@@ -83,7 +83,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [limitReached, setLimitReached] = useState<boolean>(
-    Boolean(storeCreationQuota && storeCreationQuota.ownedStoreCount > 0)
+    Boolean(storeCreationQuota && !storeCreationQuota.canCreateStore)
   );
   const submittingRef = useRef(false);
 
@@ -157,6 +157,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
         personalPhone: fullPersonal,
         country: country.trim() || 'Perú',
         email: accountEmail.trim().toLowerCase(),
+        ...(storeCreationQuota && storeCreationQuota.ownedStoreCount > 0 ? { createAdditional: true } : {}),
       });
 
       if (res.success && res.store) {
@@ -193,15 +194,18 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
   );
 
   if (limitReached) {
+    const maxAllowed = storeCreationQuota?.maxStores ?? 1;
     return (
       <AuthFramedStage topRightAction={backButton}>
         <Card className="w-full max-w-[27.5rem] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-5 gap-3">
           <div>
             <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.2]">
-              Ya tienes un negocio registrado
+              Límite de negocios alcanzado
             </h1>
             <p className="text-sm md:text-[0.84375rem] text-slate-500 mt-1">
-              Cada usuario puede crear un único negocio propio en esta cuenta.
+              {maxAllowed === 1
+                ? 'Tu plan gratuito permite crear 1 negocio propio. Actualiza a un plan superior para crear más.'
+                : `Has alcanzado el límite de ${maxAllowed} negocios de tu plan actual.`}
             </p>
           </div>
           <Alert className="p-3.5 bg-slate-50 border-slate-200 text-slate-700 rounded-xl">

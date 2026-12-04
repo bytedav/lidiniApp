@@ -357,7 +357,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setIsPersonalPhoneVerified(settings.isPersonalPhoneVerified ?? false);
     setAddress(settings.address || '');
     setHighlightMessage(settings.highlightMessage || '');
-    setCategory(settings.category || 'Moda y accesorios');
+    setCategory(settings.category || '');
     setKeywords(settings.keywords || '');
     setCountry(settings.country || 'Perú');
     setCurrency(settings.currency || 'PEN');
@@ -369,7 +369,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setInstagramUser(settings.instagramUser || '');
     setTwitterUser(settings.twitterUser || '');
     setTiktokUser(settings.tiktokUser || '');
-    setEmail(settings.email || 'asoranaperu@gmail.com');
+    setEmail(settings.email || '');
     setIsAccountDisabled(Boolean(settings.isDisabled));
     setTargetAudience(settings.targetAudience || '');
     setWebsiteUrl(settings.websiteUrl || '');
@@ -407,7 +407,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [tiktokUser, setTiktokUser] = useState(settings.tiktokUser);
 
   // Account & Email Modal
-  const [email, setEmail] = useState(settings.email || 'asoranaperu@gmail.com');
+  const [email, setEmail] = useState(settings.email || '');
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showEnableAccountModal, setShowEnableAccountModal] = useState(false);
   const [showDisableAccountModal, setShowDisableAccountModal] = useState(false);
@@ -418,7 +418,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   useEffect(() => {
     setIsAccountDisabled(Boolean(settings.isDisabled));
   }, [settings.isDisabled]);
-  const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
+  const [emailChangeNew, setEmailChangeNew] = useState(settings.email || '');
   const [emailChangePassword, setEmailChangePassword] = useState('');
   const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
   const [emailChangeLoading, setEmailChangeLoading] = useState(false);
@@ -554,7 +554,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         if (isPersonalPhoneVerified !== (settings.isPersonalPhoneVerified ?? false)) settingsPayload.isPersonalPhoneVerified = isPersonalPhoneVerified;
         if (address !== (settings.address || '')) settingsPayload.address = address;
         if (highlightMessage !== (settings.highlightMessage || '')) settingsPayload.highlightMessage = highlightMessage;
-        if (category !== (settings.category || 'Moda y accesorios')) settingsPayload.category = category;
+        if (category !== (settings.category || '')) settingsPayload.category = category;
         if (keywords !== (settings.keywords || '')) settingsPayload.keywords = keywords;
         if (country !== (settings.country || 'Perú')) settingsPayload.country = country;
         if (currency !== (settings.currency || 'PEN')) settingsPayload.currency = currency;
@@ -564,7 +564,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         if (instagramUser !== (settings.instagramUser || '')) settingsPayload.instagramUser = instagramUser;
         if (twitterUser !== (settings.twitterUser || '')) settingsPayload.twitterUser = twitterUser;
         if (tiktokUser !== (settings.tiktokUser || '')) settingsPayload.tiktokUser = tiktokUser;
-        if (email !== (settings.email || 'asoranaperu@gmail.com')) settingsPayload.email = email;
+        if (email !== (settings.email || '')) settingsPayload.email = email;
 
         if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
           settingsPayload.businessHoursSchedule = businessHoursSchedule;
