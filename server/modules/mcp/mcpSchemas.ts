@@ -12,6 +12,7 @@ export const mcpGetStoreOverviewInputSchema = z.object({});
 export const mcpListProductsInputSchema = z.object({
   search: z.string().trim().max(120).optional(),
   category: z.string().trim().max(120).optional(),
+  brand: z.string().trim().max(120).optional(),
   includeUnavailable: z.boolean().optional(),
   limit: z.number().int().min(1).max(200).optional(),
 });

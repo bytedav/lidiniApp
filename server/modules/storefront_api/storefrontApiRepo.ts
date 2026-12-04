@@ -64,11 +64,12 @@ export async function findStoreChatbotInstanceInRepo(prisma: PrismaClient, store
 export async function listStorefrontProductsInRepo(
   prisma: PrismaClient,
   storeId: string,
-  opts: { category?: string; search?: string; featuredOnly?: boolean }
+  opts: { category?: string; brand?: string; search?: string; featuredOnly?: boolean }
 ) {
   return measureDb('storefrontApiRepo.listProducts', async () => {
     const cleanSearch = (opts.search || '').trim();
     const cleanCategory = (opts.category || '').trim();
+    const cleanBrand = (opts.brand || '').trim();
 
     const [categories, brands] = await Promise.all([
       prisma.category.findMany({
@@ -135,23 +136,37 @@ export async function listStorefrontProductsInRepo(
       }
     }
 
+    const brandFilterWhere: Record<string, any> = cleanBrand
+      ? {
+          OR: [
+            { brandId: cleanBrand },
+            { brand: { name: { equals: cleanBrand, mode: 'insensitive' } } },
+          ],
+        }
+      : {};
+
+    const whereClauses: Record<string, any>[] = [
+      { storeId },
+      { isArchived: false },
+      { productType: { not: 'Oculto:' } },
+    ];
+    if (opts.featuredOnly) whereClauses.push({ isFeatured: true });
+    if (Object.keys(categoryFilterWhere).length > 0) whereClauses.push(categoryFilterWhere);
+    if (Object.keys(brandFilterWhere).length > 0) whereClauses.push(brandFilterWhere);
+    if (cleanSearch) {
+      whereClauses.push({
+        OR: [
+          { name: { contains: cleanSearch, mode: 'insensitive' } },
+          { description: { contains: cleanSearch, mode: 'insensitive' } },
+          { sku: { contains: cleanSearch, mode: 'insensitive' } },
+          { brand: { name: { contains: cleanSearch, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
     const products = await prisma.product.findMany({
       where: {
-        storeId,
-        isArchived: false,
-        productType: { not: 'Oculto:' },
-        ...(opts.featuredOnly ? { isFeatured: true } : {}),
-        ...categoryFilterWhere,
-        ...(cleanSearch
-          ? {
-              OR: [
-                { name: { contains: cleanSearch, mode: 'insensitive' } },
-                { description: { contains: cleanSearch, mode: 'insensitive' } },
-                { sku: { contains: cleanSearch, mode: 'insensitive' } },
-                { brand: { name: { contains: cleanSearch, mode: 'insensitive' } } },
-              ],
-            }
-          : {}),
+        AND: whereClauses,
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       select: {

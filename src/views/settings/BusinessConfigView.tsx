@@ -2740,7 +2740,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           <div className="bg-slate-900 text-emerald-300 rounded-xl p-3 text-xs font-mono overflow-x-auto space-y-1.5">
             <div className="text-slate-400"># Catálogo y Tienda (Header x-lidini-key: pk_live_...)</div>
             <div>GET /api/storefront/v1/store</div>
-            <div>GET /api/storefront/v1/products</div>
+            <div>GET /api/storefront/v1/products?category=&amp;brand=&amp;search=&amp;featured=</div>
             <div>GET /api/storefront/v1/products/:id</div>
             <div className="text-slate-400 pt-1"># Autenticación de Compradores (WhatsApp + Contraseña / PKCE)</div>
             <div>POST /api/storefront/v1/auth/login</div>

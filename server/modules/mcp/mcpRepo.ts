@@ -134,6 +134,7 @@ export async function listProductsAndCategoriesForMcpInRepo(
   opts: {
     search?: string;
     category?: string;
+    brand?: string;
     includeUnavailable?: boolean;
     limit?: number;
   }
@@ -141,9 +142,55 @@ export async function listProductsAndCategoriesForMcpInRepo(
   return measureDb('mcpRepo.listProductsAndCategories', async () => {
     const cleanSearch = (opts.search || '').trim();
     const cleanCategory = (opts.category || '').trim();
+    const cleanBrand = (opts.brand || '').trim();
     const limit = Math.min(200, Math.max(1, opts.limit || 100));
 
-    const [categories, products] = await Promise.all([
+    const whereClauses: Record<string, any>[] = [
+      { storeId },
+      { isArchived: false },
+      { productType: { not: 'Oculto:' } },
+    ];
+    if (!opts.includeUnavailable) {
+      whereClauses.push({ isAvailable: true });
+    }
+    if (cleanCategory) {
+      whereClauses.push({
+        OR: [
+          { categoryId: cleanCategory },
+          { category: { name: { equals: cleanCategory, mode: 'insensitive' } } },
+          {
+            productCategories: {
+              some: {
+                OR: [
+                  { categoryId: cleanCategory },
+                  { category: { name: { equals: cleanCategory, mode: 'insensitive' } } },
+                ],
+              },
+            },
+          },
+        ],
+      });
+    }
+    if (cleanBrand) {
+      whereClauses.push({
+        OR: [
+          { brandId: cleanBrand },
+          { brand: { name: { equals: cleanBrand, mode: 'insensitive' } } },
+        ],
+      });
+    }
+    if (cleanSearch) {
+      whereClauses.push({
+        OR: [
+          { name: { contains: cleanSearch, mode: 'insensitive' } },
+          { description: { contains: cleanSearch, mode: 'insensitive' } },
+          { sku: { contains: cleanSearch, mode: 'insensitive' } },
+          { brand: { name: { contains: cleanSearch, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    const [categories, brands, products] = await Promise.all([
       prisma.category.findMany({
         where: { storeId },
         orderBy: { sortOrder: 'asc' },
@@ -154,25 +201,19 @@ export async function listProductsAndCategoriesForMcpInRepo(
           isVisible: true,
         },
       }),
-      prisma.product.findMany({
-        where: {
-          storeId,
-          isArchived: false,
-          productType: { not: 'Oculto:' },
-          ...(opts.includeUnavailable ? {} : { isAvailable: true }),
-          ...(cleanCategory
-            ? { category: { name: { equals: cleanCategory, mode: 'insensitive' } } }
-            : {}),
-          ...(cleanSearch
-            ? {
-                OR: [
-                  { name: { contains: cleanSearch, mode: 'insensitive' } },
-                  { description: { contains: cleanSearch, mode: 'insensitive' } },
-                  { sku: { contains: cleanSearch, mode: 'insensitive' } },
-                ],
-              }
-            : {}),
+      prisma.brand.findMany({
+        where: { storeId },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true,
+          imageUrl: true,
         },
+      }),
+      prisma.product.findMany({
+        where: { AND: whereClauses },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         take: limit,
         select: {
@@ -192,6 +233,8 @@ export async function listProductsAndCategoriesForMcpInRepo(
           wholesaleMinQuantity: true,
           wholesaleSumVariants: true,
           category: { select: { id: true, name: true } },
+          brandId: true,
+          brand: { select: { id: true, name: true, imageUrl: true } },
           variants: {
             orderBy: { sortOrder: 'asc' },
             select: {
@@ -227,7 +270,7 @@ export async function listProductsAndCategoriesForMcpInRepo(
       }),
     ]);
 
-    return { categories, products };
+    return { categories, brands, products };
   });
 }
 

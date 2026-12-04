@@ -1142,7 +1142,7 @@ export async function getPublicStoreOverviewForStorefront(
 export async function getStorefrontCatalog(
   prisma: PrismaClient,
   storeId: string,
-  opts: { category?: string; search?: string; featuredOnly?: boolean }
+  opts: { category?: string; brand?: string; search?: string; featuredOnly?: boolean }
 ) {
   const { products, categories, brands } = await listStorefrontProductsInRepo(prisma, storeId, opts);
   return {

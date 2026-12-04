@@ -55858,6 +55858,7 @@ async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
   return measureDb("storefrontApiRepo.listProducts", async () => {
     const cleanSearch = (opts.search || "").trim();
     const cleanCategory = (opts.category || "").trim();
+    const cleanBrand = (opts.brand || "").trim();
     const [categories, brands] = await Promise.all([
       prisma2.category.findMany({
         where: { storeId },
@@ -55921,21 +55922,33 @@ async function listStorefrontProductsInRepo(prisma2, storeId, opts) {
         };
       }
     }
+    const brandFilterWhere = cleanBrand ? {
+      OR: [
+        { brandId: cleanBrand },
+        { brand: { name: { equals: cleanBrand, mode: "insensitive" } } }
+      ]
+    } : {};
+    const whereClauses = [
+      { storeId },
+      { isArchived: false },
+      { productType: { not: "Oculto:" } }
+    ];
+    if (opts.featuredOnly) whereClauses.push({ isFeatured: true });
+    if (Object.keys(categoryFilterWhere).length > 0) whereClauses.push(categoryFilterWhere);
+    if (Object.keys(brandFilterWhere).length > 0) whereClauses.push(brandFilterWhere);
+    if (cleanSearch) {
+      whereClauses.push({
+        OR: [
+          { name: { contains: cleanSearch, mode: "insensitive" } },
+          { description: { contains: cleanSearch, mode: "insensitive" } },
+          { sku: { contains: cleanSearch, mode: "insensitive" } },
+          { brand: { name: { contains: cleanSearch, mode: "insensitive" } } }
+        ]
+      });
+    }
     const products = await prisma2.product.findMany({
       where: {
-        storeId,
-        isArchived: false,
-        productType: { not: "Oculto:" },
-        ...opts.featuredOnly ? { isFeatured: true } : {},
-        ...categoryFilterWhere,
-        ...cleanSearch ? {
-          OR: [
-            { name: { contains: cleanSearch, mode: "insensitive" } },
-            { description: { contains: cleanSearch, mode: "insensitive" } },
-            { sku: { contains: cleanSearch, mode: "insensitive" } },
-            { brand: { name: { contains: cleanSearch, mode: "insensitive" } } }
-          ]
-        } : {}
+        AND: whereClauses
       },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: {
@@ -58072,9 +58085,10 @@ export function createLidiniClient(opts: LidiniClientOptions) {
     publishableKey,
     catalog: {
       getStore: () => request('/store'),
-      listProducts: (params?: { category?: string; search?: string; featured?: boolean }) => {
+      listProducts: (params?: { category?: string; brand?: string; search?: string; featured?: boolean }) => {
         const qs = new URLSearchParams();
         if (params?.category) qs.set('category', params.category);
+        if (params?.brand) qs.set('brand', params.brand);
         if (params?.search) qs.set('search', params.search);
         if (params?.featured) qs.set('featured', 'true');
         const q = qs.toString();
@@ -58289,9 +58303,12 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 
 ### Cat\xE1logo y Configuraci\xF3n de Tienda
 - \`GET /api/storefront/v1/store\` \u2192 \`{ success: true, store }\` con \`businessName\`, \`currency\`, \`hideDecimals\`, \`minOrder: { general, pickup, delivery }\`, \`schedules\`, \`shippingZones\`, \`paymentConfig\` (Mercado Pago + m\xE9todos manuales), \`promotions\` y \`moduleMayoristas\`.
-- \`GET /api/storefront/v1/products?category=&search=&featured=\` \u2192 \`{ success: true, categories, products }\`.
+- \`GET /api/storefront/v1/products?category=&brand=&search=&featured=\` \u2192 \`{ success: true, categories, brands, products }\`.
+  - \`categories\`: lista de categor\xEDas (\`{ id, parentId, name, sortOrder, isVisible, imageUrl }\`).
+  - \`brands\`: lista de marcas visibles (\`{ id, name, sortOrder, isVisible, imageUrl }\`).
+  - Cada producto incluye \`categoryIds\`, \`categories\`, \`brandId\`, \`brandName\` y \`brand\` (\`{ id, name, imageUrl } | null\`); \`?brand=\` acepta ID o nombre de marca y \`?search=\` tambi\xE9n busca por nombre de marca.
   - Precio unitario: \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`) + suma de \`variants[].options[].priceDelta\` seleccionados en \`variantOptionIds\`.
-- \`GET /api/storefront/v1/products/:id\` \u2192 \`{ success: true, product }\`.
+- \`GET /api/storefront/v1/products/:id\` \u2192 \`{ success: true, product }\` *(incluye \`brand\`, \`categories\`, \`variants\` y \`wholesaleTiers\`)*.
 
 ### Autenticaci\xF3n del Comprador (WhatsApp + Contrase\xF1a)
 - \`POST /api/storefront/v1/auth/login\` \u2192 \`{ phone, password }\` \u2192 \`{ accessToken, refreshToken, expiresIn, customer }\`
@@ -58722,10 +58739,12 @@ function createStorefrontApiRouter(deps) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada." });
       }
       const category = typeof req.query.category === "string" ? req.query.category : void 0;
+      const brand = typeof req.query.brand === "string" ? req.query.brand : void 0;
       const search = typeof req.query.search === "string" ? req.query.search : void 0;
       const featuredOnly = req.query.featured === "true" || req.query.featured === "1";
       const data = await getStorefrontCatalog(prisma2, req.storefrontStore.id, {
         category,
+        brand,
         search,
         featuredOnly
       });
@@ -59164,6 +59183,7 @@ var mcpGetStoreOverviewInputSchema = z18.object({});
 var mcpListProductsInputSchema = z18.object({
   search: z18.string().trim().max(120).optional(),
   category: z18.string().trim().max(120).optional(),
+  brand: z18.string().trim().max(120).optional(),
   includeUnavailable: z18.boolean().optional(),
   limit: z18.number().int().min(1).max(200).optional()
 });
@@ -59414,8 +59434,53 @@ async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
   return measureDb("mcpRepo.listProductsAndCategories", async () => {
     const cleanSearch = (opts.search || "").trim();
     const cleanCategory = (opts.category || "").trim();
+    const cleanBrand = (opts.brand || "").trim();
     const limit = Math.min(200, Math.max(1, opts.limit || 100));
-    const [categories, products] = await Promise.all([
+    const whereClauses = [
+      { storeId },
+      { isArchived: false },
+      { productType: { not: "Oculto:" } }
+    ];
+    if (!opts.includeUnavailable) {
+      whereClauses.push({ isAvailable: true });
+    }
+    if (cleanCategory) {
+      whereClauses.push({
+        OR: [
+          { categoryId: cleanCategory },
+          { category: { name: { equals: cleanCategory, mode: "insensitive" } } },
+          {
+            productCategories: {
+              some: {
+                OR: [
+                  { categoryId: cleanCategory },
+                  { category: { name: { equals: cleanCategory, mode: "insensitive" } } }
+                ]
+              }
+            }
+          }
+        ]
+      });
+    }
+    if (cleanBrand) {
+      whereClauses.push({
+        OR: [
+          { brandId: cleanBrand },
+          { brand: { name: { equals: cleanBrand, mode: "insensitive" } } }
+        ]
+      });
+    }
+    if (cleanSearch) {
+      whereClauses.push({
+        OR: [
+          { name: { contains: cleanSearch, mode: "insensitive" } },
+          { description: { contains: cleanSearch, mode: "insensitive" } },
+          { sku: { contains: cleanSearch, mode: "insensitive" } },
+          { brand: { name: { contains: cleanSearch, mode: "insensitive" } } }
+        ]
+      });
+    }
+    const [categories, brands, products] = await Promise.all([
       prisma2.category.findMany({
         where: { storeId },
         orderBy: { sortOrder: "asc" },
@@ -59426,21 +59491,19 @@ async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
           isVisible: true
         }
       }),
+      prisma2.brand.findMany({
+        where: { storeId },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          sortOrder: true,
+          isVisible: true,
+          imageUrl: true
+        }
+      }),
       prisma2.product.findMany({
-        where: {
-          storeId,
-          isArchived: false,
-          productType: { not: "Oculto:" },
-          ...opts.includeUnavailable ? {} : { isAvailable: true },
-          ...cleanCategory ? { category: { name: { equals: cleanCategory, mode: "insensitive" } } } : {},
-          ...cleanSearch ? {
-            OR: [
-              { name: { contains: cleanSearch, mode: "insensitive" } },
-              { description: { contains: cleanSearch, mode: "insensitive" } },
-              { sku: { contains: cleanSearch, mode: "insensitive" } }
-            ]
-          } : {}
-        },
+        where: { AND: whereClauses },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
         take: limit,
         select: {
@@ -59460,6 +59523,8 @@ async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
           wholesaleMinQuantity: true,
           wholesaleSumVariants: true,
           category: { select: { id: true, name: true } },
+          brandId: true,
+          brand: { select: { id: true, name: true, imageUrl: true } },
           variants: {
             orderBy: { sortOrder: "asc" },
             select: {
@@ -59494,7 +59559,7 @@ async function listProductsAndCategoriesForMcpInRepo(prisma2, storeId, opts) {
         }
       })
     ]);
-    return { categories, products };
+    return { categories, brands, products };
   });
 }
 async function getOrCreatePublishableKeyInRepo(prisma2, storeId, params) {
@@ -60236,12 +60301,13 @@ var MCP_TOOL_DEFINITIONS = [
   },
   {
     name: "lidini_list_products_and_categories",
-    description: "Lista categor\xEDas, productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para dise\xF1ar el storefront con datos reales.",
+    description: "Lista categor\xEDas, marcas (con logo), productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para dise\xF1ar el storefront con datos reales.",
     inputSchema: {
       type: "object",
       properties: {
-        search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
-        category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
+        search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n, SKU o marca." },
+        category: { type: "string", description: "Nombre o ID de la categor\xEDa a filtrar." },
+        brand: { type: "string", description: "Nombre o ID de la marca a filtrar." },
         includeUnavailable: {
           type: "boolean",
           description: "Si es true incluye productos temporalmente no disponibles."
@@ -60548,11 +60614,15 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
       currency: store.currency,
       moduleMayoristas: store.moduleMayoristas,
       categories: raw.categories,
+      brands: raw.brands,
       products: raw.products.map((p) => ({
         ...p,
         price: Number(p.price),
         previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
         categoryName: p.category?.name || "General",
+        brandId: p.brandId ?? null,
+        brandName: p.brand?.name || null,
+        brand: p.brand ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null } : null,
         variants: (p.variants || []).map((v) => ({
           ...v,
           options: (v.options || []).map((o) => ({
@@ -60643,7 +60713,7 @@ async function executeMcpTool(prisma2, store, toolName, rawArgs, baseUrl) {
       ],
       endpoints: [
         { method: "GET", path: "/api/storefront/v1/store", auth: "pk_live_" },
-        { method: "GET", path: "/api/storefront/v1/products", auth: "pk_live_", query: ["category", "search", "featured"] },
+        { method: "GET", path: "/api/storefront/v1/products", auth: "pk_live_", query: ["category", "brand", "search", "featured"] },
         { method: "GET", path: "/api/storefront/v1/products/:id", auth: "pk_live_" },
         { method: "POST", path: "/api/storefront/v1/auth/login", auth: "pk_live_", body: { phone: "string", password: "string" } },
         { method: "POST", path: "/api/storefront/v1/auth/register/send-otp", auth: "pk_live_", body: { fullName: "string", phone: "string", password: "string (min 8)" } },
@@ -61515,8 +61585,9 @@ var mcpModule = {
       parameters: {
         type: "object",
         properties: {
-          search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n o SKU." },
-          category: { type: "string", description: "Nombre exacto de la categor\xEDa a filtrar." },
+          search: { type: "string", description: "Filtro opcional por nombre, descripci\xF3n, SKU o marca." },
+          category: { type: "string", description: "Nombre o ID de la categor\xEDa a filtrar." },
+          brand: { type: "string", description: "Nombre o ID de la marca a filtrar." },
           includeUnavailable: {
             type: "boolean",
             description: "Si es true incluye productos temporalmente no disponibles."

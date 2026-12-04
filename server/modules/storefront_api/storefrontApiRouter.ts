@@ -521,11 +521,13 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
         return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
       }
       const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+      const brand = typeof req.query.brand === 'string' ? req.query.brand : undefined;
       const search = typeof req.query.search === 'string' ? req.query.search : undefined;
       const featuredOnly = req.query.featured === 'true' || req.query.featured === '1';
 
       const data = await getStorefrontCatalog(prisma, req.storefrontStore.id, {
         category,
+        brand,
         search,
         featuredOnly,
       });

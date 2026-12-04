@@ -168,9 +168,10 @@ export function createLidiniClient(opts: LidiniClientOptions) {
     publishableKey,
     catalog: {
       getStore: () => request('/store'),
-      listProducts: (params?: { category?: string; search?: string; featured?: boolean }) => {
+      listProducts: (params?: { category?: string; brand?: string; search?: string; featured?: boolean }) => {
         const qs = new URLSearchParams();
         if (params?.category) qs.set('category', params.category);
+        if (params?.brand) qs.set('brand', params.brand);
         if (params?.search) qs.set('search', params.search);
         if (params?.featured) qs.set('featured', 'true');
         const q = qs.toString();
@@ -384,9 +385,12 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 
 ### Catálogo y Configuración de Tienda
 - \`GET /api/storefront/v1/store\` → \`{ success: true, store }\` con \`businessName\`, \`currency\`, \`hideDecimals\`, \`minOrder: { general, pickup, delivery }\`, \`schedules\`, \`shippingZones\`, \`paymentConfig\` (Mercado Pago + métodos manuales), \`promotions\` y \`moduleMayoristas\`.
-- \`GET /api/storefront/v1/products?category=&search=&featured=\` → \`{ success: true, categories, products }\`.
+- \`GET /api/storefront/v1/products?category=&brand=&search=&featured=\` → \`{ success: true, categories, brands, products }\`.
+  - \`categories\`: lista de categorías (\`{ id, parentId, name, sortOrder, isVisible, imageUrl }\`).
+  - \`brands\`: lista de marcas visibles (\`{ id, name, sortOrder, isVisible, imageUrl }\`).
+  - Cada producto incluye \`categoryIds\`, \`categories\`, \`brandId\`, \`brandName\` y \`brand\` (\`{ id, name, imageUrl } | null\`); \`?brand=\` acepta ID o nombre de marca y \`?search=\` también busca por nombre de marca.
   - Precio unitario: \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`) + suma de \`variants[].options[].priceDelta\` seleccionados en \`variantOptionIds\`.
-- \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\`.
+- \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\` *(incluye \`brand\`, \`categories\`, \`variants\` y \`wholesaleTiers\`)*.
 
 ### Autenticación del Comprador (WhatsApp + Contraseña)
 - \`POST /api/storefront/v1/auth/login\` → \`{ phone, password }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`

@@ -75,12 +75,13 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'lidini_list_products_and_categories',
     description:
-      'Lista categorías, productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para diseñar el storefront con datos reales.',
+      'Lista categorías, marcas (con logo), productos reales, precios, stock, variantes/opciones y precios mayoristas de la tienda para diseñar el storefront con datos reales.',
     inputSchema: {
       type: 'object' as const,
       properties: {
-        search: { type: 'string' as const, description: 'Filtro opcional por nombre, descripción o SKU.' },
-        category: { type: 'string' as const, description: 'Nombre exacto de la categoría a filtrar.' },
+        search: { type: 'string' as const, description: 'Filtro opcional por nombre, descripción, SKU o marca.' },
+        category: { type: 'string' as const, description: 'Nombre o ID de la categoría a filtrar.' },
+        brand: { type: 'string' as const, description: 'Nombre o ID de la marca a filtrar.' },
         includeUnavailable: {
           type: 'boolean' as const,
           description: 'Si es true incluye productos temporalmente no disponibles.',
@@ -439,11 +440,17 @@ export async function executeMcpTool(
       currency: store.currency,
       moduleMayoristas: store.moduleMayoristas,
       categories: raw.categories,
+      brands: raw.brands,
       products: raw.products.map((p) => ({
         ...p,
         price: Number(p.price),
         previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
         categoryName: p.category?.name || 'General',
+        brandId: p.brandId ?? null,
+        brandName: p.brand?.name || null,
+        brand: p.brand
+          ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null }
+          : null,
         variants: (p.variants || []).map((v) => ({
           ...v,
           options: (v.options || []).map((o) => ({
@@ -539,7 +546,7 @@ export async function executeMcpTool(
       ],
       endpoints: [
         { method: 'GET', path: '/api/storefront/v1/store', auth: 'pk_live_' },
-        { method: 'GET', path: '/api/storefront/v1/products', auth: 'pk_live_', query: ['category', 'search', 'featured'] },
+        { method: 'GET', path: '/api/storefront/v1/products', auth: 'pk_live_', query: ['category', 'brand', 'search', 'featured'] },
         { method: 'GET', path: '/api/storefront/v1/products/:id', auth: 'pk_live_' },
         { method: 'POST', path: '/api/storefront/v1/auth/login', auth: 'pk_live_', body: { phone: 'string', password: 'string' } },
         { method: 'POST', path: '/api/storefront/v1/auth/register/send-otp', auth: 'pk_live_', body: { fullName: 'string', phone: 'string', password: 'string (min 8)' } },

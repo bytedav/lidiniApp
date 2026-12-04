@@ -70,8 +70,9 @@ export const mcpModule: PlatformModule = {
       parameters: {
         type: 'object',
         properties: {
-          search: { type: 'string', description: 'Filtro opcional por nombre, descripción o SKU.' },
-          category: { type: 'string', description: 'Nombre exacto de la categoría a filtrar.' },
+          search: { type: 'string', description: 'Filtro opcional por nombre, descripción, SKU o marca.' },
+          category: { type: 'string', description: 'Nombre o ID de la categoría a filtrar.' },
+          brand: { type: 'string', description: 'Nombre o ID de la marca a filtrar.' },
           includeUnavailable: {
             type: 'boolean',
             description: 'Si es true incluye productos temporalmente no disponibles.',
