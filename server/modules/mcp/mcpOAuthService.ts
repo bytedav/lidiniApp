@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
+import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
 import { createDistributedCache } from '../../core';
 
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
@@ -147,7 +148,7 @@ export function resolveMcpOrigin(req: Request): string {
     .split(',')[0]
     .trim();
   const isValidHost = /^(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:\d{1,5})?$/.test(rawHost);
-  if (rawHost && isValidHost) {
+  if (rawHost && isValidHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
     const rawProto = String(req.headers['x-forwarded-proto'] || '')
       .split(',')[0]
       .trim()
@@ -157,10 +158,13 @@ export function resolveMcpOrigin(req: Request): string {
       : req.protocol === 'http' || req.protocol === 'https'
         ? req.protocol
         : 'https';
-    return `${proto}://${rawHost}`.replace(/\/+$/, '');
+    return normalizePublicIntegrationOrigin(`${proto}://${rawHost}`);
   }
   const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
-  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (envUrl) return normalizePublicIntegrationOrigin(envUrl);
+  if (rawHost && isValidHost) {
+    return `http://${rawHost}`.replace(/\/+$/, '');
+  }
   return 'https://app.lidini.com';
 }
 

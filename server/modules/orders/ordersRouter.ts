@@ -519,7 +519,13 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
     }
     try {
       const parsedBody = createOrderRequestSchema.safeParse(req.body || {});
-      const bodyData = parsedBody.success ? parsedBody.data : req.body || {};
+      if (!parsedBody.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsedBody.error.issues[0]?.message || 'Datos de pedido inválidos.',
+        });
+      }
+      const bodyData = parsedBody.data;
       const { storeSlug, storeId: providedStoreId, items } = bodyData;
 
       const hasAuthHints = Boolean(
@@ -576,7 +582,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       const result = await createFullOrder(prisma, {
         targetStore,
         isOwnerOrAdminCaller,
-        body: req.body || {},
+        body: bodyData,
         req,
         deferBackgroundTasks: true,
       });

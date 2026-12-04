@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
+import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   getCachedStoreSummary,
@@ -264,13 +265,19 @@ export async function authenticateMcpRequest(
 }
 
 function resolveBaseUrlForMcp(req: Request): string {
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
-  if (envUrl) return envUrl.replace(/\/+$/, '');
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
-  const host = req.get('host') || 'app.lidini.com';
-  return `${proto}://${host}`;
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+  if (rawHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+    return normalizePublicIntegrationOrigin(`${proto}://${rawHost}`);
+  }
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
+  if (envUrl) return normalizePublicIntegrationOrigin(envUrl);
+  if (rawHost) return `${proto}://${rawHost}`;
+  return 'https://app.lidini.com';
 }
 
 export async function executeMcpTool(
@@ -415,7 +422,7 @@ export async function executeMcpTool(
         { method: 'GET', path: '/api/storefront/v1/store', auth: 'pk_live_' },
         { method: 'GET', path: '/api/storefront/v1/products', auth: 'pk_live_', query: ['category', 'search', 'featured'] },
         { method: 'GET', path: '/api/storefront/v1/products/:id', auth: 'pk_live_' },
-        { method: 'POST', path: '/api/storefront/v1/auth/otp/send', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string' } },
+        { method: 'POST', path: '/api/storefront/v1/auth/otp/send', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string', turnstileToken: 'string?' } },
         { method: 'POST', path: '/api/storefront/v1/auth/otp/verify', auth: 'pk_live_', body: { channel: 'whatsapp | email', destination: 'string', code: '6 digits', fullName: 'string?' } },
         { method: 'POST', path: '/api/storefront/v1/auth/google', auth: 'pk_live_', body: { idToken: 'string' } },
         { method: 'POST', path: '/api/storefront/v1/auth/refresh', auth: 'pk_live_', body: { refreshToken: 'string' } },
@@ -430,6 +437,9 @@ export async function executeMcpTool(
         { method: 'GET', path: '/api/storefront/v1/my-orders', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'GET', path: '/api/storefront/v1/my-orders/:orderId', auth: 'pk_live_ + Bearer customerJwt' },
         { method: 'POST', path: '/api/storefront/v1/orders', auth: 'pk_live_ (+ Bearer customerJwt opcional)' },
+        { method: 'GET', path: '/api/store/:slug', auth: 'público (resumen tienda por slug)' },
+        { method: 'GET', path: '/api/public/store-by-host?host=...', auth: 'público (custom domain)' },
+        { method: 'GET', path: '/api/orders/track/:orderId', auth: 'público (seguimiento de pedido)' },
       ],
       sdkSource: buildStorefrontSdkSource(baseUrl),
       skillMarkdown: buildStorefrontSkillMarkdown({

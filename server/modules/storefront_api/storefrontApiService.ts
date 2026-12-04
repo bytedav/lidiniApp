@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response, NextFunction } from 'express';
+import {
+  getAiStudioOriginCounterpart,
+  normalizePublicIntegrationOrigin,
+} from '../../../lib/publicOrigin';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
 import { createFullOrder } from '../orders/ordersService';
@@ -237,19 +241,31 @@ function isOriginAllowedForKey(
     : req.protocol || 'https';
   if (host) {
     const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
-    if (selfOrigin && selfOrigin === normalized) {
+    const selfCounterpart = getAiStudioOriginCounterpart(selfOrigin);
+    if (
+      (selfOrigin && selfOrigin === normalized) ||
+      (selfCounterpart && selfCounterpart === normalized)
+    ) {
       return { allowed: true, normalizedOrigin: normalized };
     }
   }
   const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
-    .map((u) => normalizeAllowedOriginUrl(u))
+    .flatMap((u) => {
+      const norm = normalizeAllowedOriginUrl(u);
+      const cp = getAiStudioOriginCounterpart(norm);
+      return [norm, cp];
+    })
     .filter((v): v is string => Boolean(v));
   if (appOrigins.includes(normalized)) {
     return { allowed: true, normalizedOrigin: normalized };
   }
 
   const normalizedAllowList = allowedOrigins
-    .map((o) => normalizeAllowedOriginUrl(o))
+    .flatMap((o) => {
+      const norm = normalizeAllowedOriginUrl(o);
+      const cp = getAiStudioOriginCounterpart(norm);
+      return [norm, cp];
+    })
     .filter((v): v is string => Boolean(v));
 
   if (normalizedAllowList.includes(normalized)) {
@@ -1188,10 +1204,17 @@ export async function createServerAuthoritativeStorefrontOrder(
     additionalFieldValues: params.body.additionalFieldValues,
   };
 
-  const baseUrl =
-    process.env.APP_URL ||
-    process.env.PUBLIC_APP_URL ||
-    `${params.req.protocol}://${params.req.get('host')}`;
+  const rawHost = String(params.req.headers['x-forwarded-host'] || params.req.get('host') || '')
+    .split(',')[0]
+    .trim();
+  const proto = params.req.headers['x-forwarded-proto']
+    ? String(params.req.headers['x-forwarded-proto']).split(',')[0].trim()
+    : params.req.protocol || 'https';
+  const baseUrl = normalizePublicIntegrationOrigin(
+    rawHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)
+      ? `${proto}://${rawHost}`
+      : process.env.APP_URL || process.env.PUBLIC_APP_URL || `${proto}://${rawHost || 'app.lidini.com'}`
+  );
 
   return createFullOrder(prisma, {
     targetStore: {
@@ -1235,7 +1258,11 @@ export async function validateOAuthClientAndRedirectUri(
     return { ok: false, status: 400, error: 'redirect_uri debe usar https:// (o http://localhost en desarrollo).' };
   }
   const allowedList = (keyRecord.allowedOrigins || [])
-    .map((o) => normalizeAllowedOriginUrl(o))
+    .flatMap((o) => {
+      const norm = normalizeAllowedOriginUrl(o);
+      const cp = getAiStudioOriginCounterpart(norm);
+      return [norm, cp];
+    })
     .filter((v): v is string => Boolean(v));
   if (!allowedList.includes(normalizedRedirectOrigin)) {
     return {

@@ -27,6 +27,7 @@ import {
 } from '../../components/Icons';
 import { StoreSettings } from '../../types';
 import { notifyAction } from '../../components/ActionToast';
+import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
 import {
   buildStoreInviteUrl,
   createStoreInvitationApi,
@@ -657,9 +658,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   };
 
   const fetchOfficialSkillMarkdown = async (): Promise<string> => {
+    const activePub = biz.apiKeys.find(
+      (k) => k.keyType === 'publishable' && k.active && (k.publicKey || sessionPlaintextKeys[k.id])
+    );
     const activePubKey =
-      biz.apiKeys.find((k) => k.keyType === 'publishable' && k.active && k.publicKey)?.publicKey ||
-      '';
+      (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) || '';
     const qs = new URLSearchParams();
     if (settings.username) qs.set('store', settings.username);
     if (activePubKey) qs.set('pk', activePubKey);
@@ -2066,8 +2069,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 const samplePubKey =
                   (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
                   'pk_live_tu_llave_publica';
-                const originUrl =
-                  typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
+                const originUrl = normalizePublicIntegrationOrigin(
+                  typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com'
+                );
                 const mcpEndpoint = `${originUrl}/api/mcp`;
                 const snippet = `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePubKey}' }\n});`;
 

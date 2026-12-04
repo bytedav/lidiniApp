@@ -22,6 +22,7 @@ import {
   IoTrashOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
+import { normalizePublicIntegrationOrigin } from '../../lib/publicOrigin';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -704,9 +705,17 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                       size="sm"
                       onClick={async () => {
                         try {
-                          const r = await fetch(
-                            `/api/storefront/skill.md?store=${encodeURIComponent(settings.username || '')}`
+                          const activePub = publishableKeys.find(
+                            (k) => k.active && (k.publicKey || sessionPlaintextKeys[k.id])
                           );
+                          const pk =
+                            (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
+                            '';
+                          const qs = new URLSearchParams({
+                            store: settings.username || '',
+                            ...(pk ? { pk } : {}),
+                          });
+                          const r = await fetch(`/api/storefront/skill.md?${qs.toString()}`);
                           if (!r.ok) throw new Error();
                           const md = await r.text();
                           const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
@@ -1123,8 +1132,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
               const samplePk =
                 (activePub && (activePub.publicKey || sessionPlaintextKeys[activePub.id])) ||
                 'pk_live_tu_llave_publica';
-              const originUrl =
-                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
+              const originUrl = normalizePublicIntegrationOrigin(
+                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com'
+              );
               const snippet = `fetch('${originUrl}/api/storefront/v1/products', {\n  headers: { 'x-lidini-key': '${samplePk}' }\n});`;
               return (
                 <div className="space-y-2">
@@ -1251,8 +1261,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           <div className="space-y-3">
             {/* Bloque 1: URL MCP / Claude.ai OAuth 2.1 */}
             {(() => {
-              const originUrl =
-                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com';
+              const originUrl = normalizePublicIntegrationOrigin(
+                typeof window !== 'undefined' ? window.location.origin : 'https://app.lidini.com'
+              );
               const mcpUrl = `${originUrl}/api/mcp`;
               return (
                 <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] p-3 space-y-1.5">

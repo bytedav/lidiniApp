@@ -1,5 +1,9 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
+import {
+  getAiStudioOriginCounterpart,
+  normalizePublicIntegrationOrigin,
+} from '../../../lib/publicOrigin';
 import { bumpStoreEtagVersion } from '../../core';
 import { normalizeAllowedOriginUrl } from '../store_settings';
 import {
@@ -51,13 +55,19 @@ export interface StorefrontApiRouterDeps {
 }
 
 function resolveRequestBaseUrl(req: express.Request): string {
-  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
-  if (envUrl) return envUrl.replace(/\/+$/, '');
   const proto = req.headers['x-forwarded-proto']
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
-  const host = req.get('host') || 'app.lidini.com';
-  return `${proto}://${host}`;
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+  if (rawHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+    return normalizePublicIntegrationOrigin(`${proto}://${rawHost}`);
+  }
+  const envUrl = String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '').trim();
+  if (envUrl) return normalizePublicIntegrationOrigin(envUrl);
+  if (rawHost) return `${proto}://${rawHost}`;
+  return 'https://app.lidini.com';
 }
 
 function isSelfPlatformOrigin(req: express.Request, requestOrigin: string): boolean {
@@ -69,10 +79,20 @@ function isSelfPlatformOrigin(req: express.Request, requestOrigin: string): bool
     : req.protocol || 'https';
   if (host) {
     const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
-    if (selfOrigin && selfOrigin === normalized) return true;
+    const counterpart = getAiStudioOriginCounterpart(selfOrigin);
+    if (
+      (selfOrigin && selfOrigin === normalized) ||
+      (counterpart && counterpart === normalized)
+    ) {
+      return true;
+    }
   }
   const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
-    .map((u) => normalizeAllowedOriginUrl(u))
+    .flatMap((u) => {
+      const norm = normalizeAllowedOriginUrl(u);
+      const cp = getAiStudioOriginCounterpart(norm);
+      return [norm, cp];
+    })
     .filter((v): v is string => Boolean(v));
   return appOrigins.includes(normalized);
 }
@@ -347,10 +367,12 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
       const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
       if (origin) {
         const normalizedOrigin = normalizeAllowedOriginUrl(origin);
+        const counterpartOrigin = getAiStudioOriginCounterpart(normalizedOrigin);
         if (
           !normalizedOrigin ||
           (!isSelfPlatformOrigin(req, origin) &&
-            !clientCheck.allowedOrigins.includes(normalizedOrigin))
+            !clientCheck.allowedOrigins.includes(normalizedOrigin) &&
+            !(counterpartOrigin && clientCheck.allowedOrigins.includes(counterpartOrigin)))
         ) {
           return res.status(403).json({
             success: false,

@@ -1,3 +1,5 @@
+import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
+
 export interface StorefrontSkillContext {
   baseUrl: string;
   storeSlug?: string | null;
@@ -8,7 +10,8 @@ export interface StorefrontSkillContext {
 }
 
 export function buildStorefrontSdkSource(defaultBaseUrl = 'https://app.lidini.com'): string {
-  return `// lib/lidiniClient.ts — SDK ligero para Storefronts Headless en Lidini
+  const safeBaseUrl = normalizePublicIntegrationOrigin(defaultBaseUrl);
+  return `// lib/lidiniClient.ts — SDK oficial para Storefronts Headless en Lidini
 export interface LidiniClientOptions {
   baseUrl?: string;
   publishableKey: string;
@@ -37,7 +40,8 @@ export interface LidiniCreateOrderPayload {
     quantity: number;
     variantOptionIds?: string[];
   }>;
-  customerName: string;
+  /** Requerido en modo invitado; si hay sesión Bearer se autocompleta desde el perfil */
+  customerName?: string;
   customerPhone?: string;
   customerEmail?: string;
   customerDocType?: string;
@@ -50,21 +54,65 @@ export interface LidiniCreateOrderPayload {
   shippingCity?: string;
   shippingRegion?: string;
   deliveryInstructions?: string;
+  billingType?: string;
+  billingCountry?: string;
+  billingName?: string;
+  billingDocType?: string;
+  billingDocNumber?: string;
   couponCode?: string;
   promotionId?: string;
   notes?: string;
+  additionalFieldValues?: Record<string, any>;
 }
 
 export function createLidiniClient(opts: LidiniClientOptions) {
-  const baseUrl = (opts.baseUrl || '${defaultBaseUrl}').replace(/\\/+$/, '');
+  const baseUrl = (opts.baseUrl || '${safeBaseUrl}').replace(/\\/+$/, '');
   const publishableKey = opts.publishableKey;
   let memoryTokens: { accessToken?: string | null; refreshToken?: string | null } = {};
+  let refreshInFlight: Promise<boolean> | null = null;
 
   const readTokens = () => (opts.getTokens ? opts.getTokens() : memoryTokens) || {};
   const writeTokens = (tokens: { accessToken: string; refreshToken: string } | null) => {
     memoryTokens = tokens || {};
     if (opts.setTokens) opts.setTokens(tokens);
   };
+
+  async function refreshSessionTokens(): Promise<boolean> {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      const { refreshToken } = readTokens();
+      if (!refreshToken) return false;
+      try {
+        const res = await fetch(\`\${baseUrl}/api/storefront/v1/auth/refresh\`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-lidini-key': publishableKey,
+          },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!res.ok) {
+          writeTokens(null);
+          return false;
+        }
+        const data = await res.json().catch(() => null);
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+          });
+          return true;
+        }
+        writeTokens(null);
+        return false;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+    return refreshInFlight;
+  }
 
   async function request<T = any>(
     path: string,
@@ -89,27 +137,9 @@ export function createLidiniClient(opts: LidiniClientOptions) {
     });
 
     if (res.status === 401 && auth && retryOn401) {
-      const { refreshToken } = readTokens();
-      if (refreshToken) {
-        const refreshed = await fetch(\`\${baseUrl}/api/storefront/v1/auth/refresh\`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-lidini-key': publishableKey,
-          },
-          body: JSON.stringify({ refreshToken }),
-        });
-        if (refreshed.ok) {
-          const data = await refreshed.json();
-          if (data?.accessToken && data?.refreshToken) {
-            writeTokens({
-              accessToken: data.accessToken,
-              refreshToken: data.refreshToken,
-            });
-            return request<T>(path, { ...init, retryOn401: false });
-          }
-        }
-        writeTokens(null);
+      const renewed = await refreshSessionTokens();
+      if (renewed) {
+        return request<T>(path, { ...init, retryOn401: false });
       }
     }
 
@@ -121,6 +151,8 @@ export function createLidiniClient(opts: LidiniClientOptions) {
   }
 
   return {
+    baseUrl,
+    publishableKey,
     catalog: {
       getStore: () => request('/store'),
       listProducts: (params?: { category?: string; search?: string; featured?: boolean }) => {
@@ -134,10 +166,16 @@ export function createLidiniClient(opts: LidiniClientOptions) {
       getProduct: (id: string) => request(\`/products/\${encodeURIComponent(id)}\`),
     },
     auth: {
-      sendOtp: (channel: 'whatsapp' | 'email', destination: string) =>
+      isAuthenticated: () => Boolean(readTokens().accessToken || readTokens().refreshToken),
+      refresh: () => refreshSessionTokens(),
+      sendOtp: (channel: 'whatsapp' | 'email', destination: string, turnstileToken?: string) =>
         request('/auth/otp/send', {
           method: 'POST',
-          body: JSON.stringify({ channel, destination }),
+          body: JSON.stringify({
+            channel,
+            destination,
+            ...(turnstileToken ? { turnstileToken } : {}),
+          }),
         }),
       verifyOtp: async (
         channel: 'whatsapp' | 'email',
@@ -266,6 +304,12 @@ export function createLidiniClient(opts: LidiniClientOptions) {
           auth: Boolean(readTokens().accessToken),
           body: JSON.stringify(payload),
         }),
+      trackPublic: async (orderIdOrNumber: string) => {
+        const res = await fetch(\`\${baseUrl}/api/orders/track/\${encodeURIComponent(orderIdOrNumber)}\`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error || \`HTTP \${res.status}\`);
+        return json;
+      },
     },
   };
 }
@@ -273,14 +317,14 @@ export function createLidiniClient(opts: LidiniClientOptions) {
 }
 
 export function buildStorefrontSkillMarkdown(ctx: StorefrontSkillContext): string {
-  const baseUrl = (ctx.baseUrl || 'https://app.lidini.com').replace(/\/+$/, '');
+  const baseUrl = normalizePublicIntegrationOrigin(ctx.baseUrl || 'https://app.lidini.com');
   const storeSlug = ctx.storeSlug || 'mi-tienda';
   const storeName = ctx.storeName || storeSlug;
   const currency = ctx.currency || 'PEN';
   const pk = ctx.publishableKey || 'pk_live_REEMPLAZA_CON_TU_LLAVE_PUBLICA';
   const includeSdk = ctx.includeSdk !== false;
   const sdkSection = includeSdk
-    ? `\n## 4. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl)}\`\`\`\n`
+    ? `\n## 5. Mini-SDK (\`lib/lidiniClient.ts\`)\n\n\`\`\`ts\n${buildStorefrontSdkSource(baseUrl)}\`\`\`\n`
     : '';
 
   return `---
@@ -290,14 +334,14 @@ description: Contrato oficial para conectar un storefront headless a Lidini (${s
 
 # Storefront Headless de Lidini — ${storeName}
 
-Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL: \`${baseUrl}\`
+Tienda: \`${storeSlug}\` · Moneda: \`${currency}\` · Base URL pública: \`${baseUrl}\`
 
-## 1. Reglas de Seguridad
+## 1. Reglas de Seguridad y CORS
 
 1. Usa únicamente la llave pública \`pk_live_...\` en el header \`x-lidini-key\` desde el frontend (nunca \`sk_live_...\`).
-2. Configura los orígenes CORS permitidos en **Configuración → Claves API**.
-3. En \`POST /api/storefront/v1/orders\`, envía solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, descuentos, envío y totales.
-4. Usa \`POST /api/storefront/v1/auth/refresh\` al recibir \`401\` y consulta pedidos del comprador vía \`GET /api/storefront/v1/my-orders\`.
+2. **CORS obligatorio**: registra el origen exacto de tu storefront externo (ej. \`https://mitienda.com\`, \`http://localhost:3000\` o \`https://ais-pre-...run.app\`) en **Configuración → Claves API → Orígenes permitidos (CORS)** de la llave \`pk_live_...\`.
+3. En \`POST /api/storefront/v1/orders\`, envía solo \`items\` (\`productId\`, \`quantity\`, \`variantOptionIds\`) y \`couponCode\` opcional; el servidor calcula precios, variantes, escala mayorista, descuentos, envío y totales desde PostgreSQL.
+4. La rotación de \`refreshToken\` es atómica (un solo uso): ante \`401\`, ejecuta un único \`POST /api/storefront/v1/auth/refresh\` compartido para peticiones concurrentes y consulta pedidos vía \`GET /api/storefront/v1/my-orders\`.
 
 ## 2. Variables de Entorno
 
@@ -309,27 +353,34 @@ NEXT_PUBLIC_LIDINI_API_URL=${baseUrl}
 NEXT_PUBLIC_LIDINI_PUBLISHABLE_KEY=${pk}
 \`\`\`
 
-## 3. Endpoints (\`${baseUrl}/api/storefront/v1/*\`)
+## 3. Endpoints Storefront v1 (\`${baseUrl}/api/storefront/v1/*\`)
 
 Header obligatorio: \`x-lidini-key: ${pk}\`
 
-### Catálogo y Tienda
-- \`GET /api/storefront/v1/store\`
-- \`GET /api/storefront/v1/products?category=&search=&featured=\`
-- \`GET /api/storefront/v1/products/:id\`
+### Catálogo y Configuración de Tienda
+- \`GET /api/storefront/v1/store\` → \`{ success: true, store }\` con \`businessName\`, \`currency\`, \`hideDecimals\`, \`minOrder: { general, pickup, delivery }\`, \`schedules\`, \`shippingZones\`, \`paymentConfig\` (Mercado Pago + métodos manuales), \`promotions\` y \`moduleMayoristas\`.
+- \`GET /api/storefront/v1/products?category=&search=&featured=\` → \`{ success: true, categories, products }\`.
+  - Precio unitario: \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`) + suma de \`variants[].options[].priceDelta\` seleccionados en \`variantOptionIds\`.
+- \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\`.
 
 ### Autenticación del Comprador
-- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: "whatsapp" | "email", destination }\`
-- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\`
+- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: "whatsapp" | "email", destination, turnstileToken? }\`
+- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`
 - \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\`
-- \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\`
+- \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\` *(rota y revoca el refreshToken anterior)*
 - \`POST /api/storefront/v1/auth/logout\` → \`{ refreshToken? }\`
-- OAuth PKCE: redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
+- OAuth 2.0 PKCE ("Continuar con Lidini"): redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.
 
 ### Cuenta y Pedidos (\`Authorization: Bearer <accessToken>\`)
 - \`GET | PATCH /api/storefront/v1/me\`
 - \`GET | POST /api/storefront/v1/me/addresses\` · \`PATCH | DELETE /api/storefront/v1/me/addresses/:id\`
-- \`GET /api/storefront/v1/my-orders\` · \`GET /api/storefront/v1/my-orders/:orderId\`
-- \`POST /api/storefront/v1/orders\` *(opcionalmente sin Bearer en modo invitado)*
+- \`GET /api/storefront/v1/my-orders?limit=20&offset=0\` · \`GET /api/storefront/v1/my-orders/:orderId\`
+- \`POST /api/storefront/v1/orders\` *(acepta modo invitado si incluye \`customerName\`, o \`Bearer <accessToken>\`; devuelve \`{ success: true, order }\` incluyendo \`order.onlinePaymentUrl\` si corresponde a pago online)*.
+
+## 4. Rutas Públicas Complementarias (sin \`x-lidini-key\`)
+- \`GET ${baseUrl}/api/store/:slug\` → resumen público por slug (útil para diagnósticos o SSR).
+- \`GET ${baseUrl}/api/public/store-by-host?host=:hostname\` → resolución de tienda por dominio personalizado o subdominio \`*.lidini.com\`.
+- \`GET ${baseUrl}/api/orders/track/:orderId\` → seguimiento público de estado de pedido por ID o \`orderNumber\`.
 ${sdkSection}`;
 }
+

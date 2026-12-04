@@ -1201,6 +1201,13 @@ export async function createFullOrder(
       ? `51${rawCustDigits}`
       : rawCustDigits;
   const cleanCustEmail = customerEmail ? String(customerEmail).trim() : '';
+  if (!isOwnerOrAdminCaller && !cleanCustName && !cleanCustPhone && !cleanCustEmail) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: 'Ingresa al menos el nombre, teléfono o correo del comprador para registrar el pedido.',
+    };
+  }
   const isGenericCounterName = cleanCustName.toLowerCase() === 'cliente mostrador';
   const canLookupCustomerByPhoneOrName = Boolean(
     cleanCustPhone.length >= 5 || (cleanCustName && !isGenericCounterName)

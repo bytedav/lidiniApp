@@ -397,7 +397,16 @@ export async function findAdminStoresWithPlanCounts(
           },
         },
         _count: {
-          select: { products: true, orders: true },
+          select: {
+            products: true,
+            orders: {
+              where: {
+                isTestOrder: false,
+                status: { notIn: ['Cancelado', 'Rechazado'] },
+                workflowStage: { notIn: ['cancelado', 'rechazado'] },
+              },
+            },
+          },
         },
         user: {
           select: {
@@ -456,7 +465,12 @@ export async function findStoreHistorySnapshot(prisma: PrismaClient, storeId: st
       },
     }),
     prisma.order.aggregate({
-      where: { storeId, isTestOrder: false },
+      where: {
+        storeId,
+        isTestOrder: false,
+        status: { notIn: ['Cancelado', 'Rechazado'] },
+        workflowStage: { notIn: ['cancelado', 'rechazado'] },
+      },
       _count: { _all: true },
       _sum: { amount: true },
       _max: { createdAt: true },
@@ -755,6 +769,11 @@ export async function hardDeleteStoreGraphInTransaction(
         params.storeId
       );
 
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.order_history WHERE "orderId" IN (SELECT id FROM public.orders WHERE "storeId" = $1)`,
+        params.storeId
+      );
+
       await tx.orderOnlinePayment.deleteMany({ where: { storeId: params.storeId } });
       await tx.order.deleteMany({ where: { storeId: params.storeId } });
 
@@ -781,6 +800,8 @@ export async function hardDeleteStoreGraphInTransaction(
         params.storeId
       );
 
+      await tx.productPriceHistory.deleteMany({ where: { storeId: params.storeId } });
+      await tx.stockMovement.deleteMany({ where: { storeId: params.storeId } });
       await tx.product.deleteMany({ where: { storeId: params.storeId } });
       await tx.category.deleteMany({ where: { storeId: params.storeId } });
 
@@ -806,10 +827,28 @@ export async function hardDeleteStoreGraphInTransaction(
       await tx.storeBillingCard.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeDomain.deleteMany({ where: { storeId: params.storeId } });
       await tx.pushSubscription.deleteMany({ where: { storeId: params.storeId } });
       await tx.customerOAuthCode.deleteMany({ where: { storeId: params.storeId } });
       await tx.customerSession.deleteMany({ where: { storeId: params.storeId } });
       await tx.customerOtpChallenge.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeCustomerEvent.deleteMany({ where: { storeId: params.storeId } });
+      await tx.contactSegment.deleteMany({ where: { storeId: params.storeId } });
+      await tx.contactCustomField.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeCustomer.deleteMany({ where: { storeId: params.storeId } });
+      await tx.aiActionLog.deleteMany({ where: { storeId: params.storeId } });
+      await tx.agentCopilotSession.deleteMany({ where: { storeId: params.storeId } });
+      await tx.agentFlowEdge.deleteMany({ where: { storeId: params.storeId } });
+      await tx.agentFlowNode.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotAgentConfigVersion.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotAgentConfig.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotChannelConfig.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotPauseRule.deleteMany({ where: { storeId: params.storeId } });
+      await tx.chatbotTag.deleteMany({ where: { storeId: params.storeId } });
+      await tx.userOnboardingProfile.updateMany({
+        where: { storeId: params.storeId },
+        data: { storeId: null },
+      });
 
       await tx.store.delete({ where: { id: params.storeId } });
 

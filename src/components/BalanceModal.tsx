@@ -195,14 +195,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
         }))
       : DEFAULT_TIERS;
 
-  const yapeEnabled = saasConfig ? saasConfig.yapeEnabled !== false : true;
-  const transferEnabled = saasConfig ? saasConfig.transferEnabled !== false : true;
-  const yapeHolderName = saasConfig?.yapeHolderName || 'Lidini Pagos S.A.C.';
-  const yapePhone = saasConfig?.yapePhone || '+51 987 654 321';
-  const bankAccountTitle = saasConfig?.bankAccountTitle || 'Lidini Soles Oficial (BCP)';
+  const yapePhone = String(saasConfig?.yapePhone || '').trim();
+  const yapeHolderName = String(saasConfig?.yapeHolderName || '').trim();
+  const bankAccountNumber = String(saasConfig?.bankAccountNumber || '').trim();
+  const bankAccountTitle = String(saasConfig?.bankAccountTitle || saasConfig?.bankName || '').trim();
   const bankCurrencyLabel = saasConfig?.bankCurrencyLabel || 'Soles';
-  const bankAccountNumber = saasConfig?.bankAccountNumber || '193-94827102-0-44';
-  const bankCci = saasConfig?.bankCci || '0021930094827102044';
+  const bankCci = String(saasConfig?.bankCci || '').trim();
+  const yapeEnabled = Boolean(saasConfig?.yapeEnabled && yapePhone);
+  const transferEnabled = Boolean(saasConfig?.transferEnabled && bankAccountNumber);
   const customTier50Bonus = saasConfig?.customTier50Bonus ?? 3;
   const customTier100Pct = saasConfig?.customTier100Pct ?? 10;
 
