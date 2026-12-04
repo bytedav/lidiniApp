@@ -9,7 +9,11 @@ import { evaluatePromotionForOrder } from '../promotions';
 import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
 import type { PrefetchedMpCredentialRow } from '../shipping_payments/mercadoPagoService';
 import { invalidateStoreLookupCache } from '../store_settings';
-import { resolveVariantOptionCoverImage } from '../../../lib/variantImages';
+import {
+  resolveProductCoverImage,
+  resolveSelectedVariantOptionCoverImage,
+  resolveVariantOptionCoverImage,
+} from '../../../lib/variantImages';
 import { resolveIndependentVariantUnitPrice } from '../../../lib/variantPricing';
 import {
   applyOrderPatchTransactionInRepo,
@@ -747,20 +751,26 @@ export async function patchFullOrder(
       )
     );
     const dbProds = await findStoreProductsImagesByIdsInRepo(prisma, existing.storeId, pIds);
-    const imgMap = new Map<string, string | null>();
+    const prodById = new Map<string, (typeof dbProds)[number]>();
     for (const p of dbProds) {
-      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
+      prodById.set(p.id, p);
     }
 
     const builtItems = body.items.map((it: any) => {
       const pid = it.productId ? String(it.productId).trim() : null;
+      const optionIds = Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : [];
+      const dbProd = pid ? prodById.get(pid) : undefined;
+      const fallbackImg = dbProd
+        ? resolveSelectedVariantOptionCoverImage(dbProd.variants as any, optionIds) ||
+          resolveProductCoverImage(dbProd as any)
+        : null;
       return {
         name: String(it.name || 'Producto').trim(),
         price: Math.max(0, Number(it.price) || 0),
         quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
         productId: pid,
-        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
-        variantOptionIds: Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : [],
+        imageUrl: it.imageUrl ? String(it.imageUrl) : fallbackImg,
+        variantOptionIds: optionIds,
       };
     });
     replacementItems = builtItems;
@@ -1486,9 +1496,7 @@ export async function createFullOrder(
         productId: dbProduct.id,
         imageUrl:
           optionImageUrl ||
-          (Array.isArray(dbProduct.images) && dbProduct.images.length > 0
-            ? dbProduct.images[0]
-            : null),
+          resolveProductCoverImage(dbProduct as any),
         variantOptionIds: requestedOptionIds,
       });
     }
@@ -1591,28 +1599,32 @@ export async function createFullOrder(
 
     calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
   } else {
-    const imgMap = new Map<string, string | null>();
     const ownerProductMap = new Map<string, (typeof ownerDbProducts)[number]>();
     for (const p of ownerDbProducts) {
       ownerProductMap.set(p.id, p);
-      imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
     }
 
     normalizedItems = items.map((it: any) => {
       const pid = it.productId ? String(it.productId).trim() : null;
+      const optionIds: string[] = Array.isArray(it.variantOptionIds)
+        ? Array.from(
+            new Set<string>(
+              it.variantOptionIds.map((id: any) => String(id).trim()).filter(Boolean)
+            )
+          )
+        : [];
+      const dbProd = pid ? ownerProductMap.get(pid) : undefined;
+      const fallbackImg = dbProd
+        ? resolveSelectedVariantOptionCoverImage(dbProd.variants as any, optionIds) ||
+          resolveProductCoverImage(dbProd as any)
+        : null;
       return {
         name: String(it.name || 'Producto').trim(),
         price: Math.max(0, Number(it.price) || 0),
         quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
         productId: pid,
-        imageUrl: it.imageUrl ? String(it.imageUrl) : pid ? imgMap.get(pid) || null : null,
-        variantOptionIds: Array.isArray(it.variantOptionIds)
-          ? Array.from(
-              new Set<string>(
-                it.variantOptionIds.map((id: any) => String(id).trim()).filter(Boolean)
-              )
-            )
-          : [],
+        imageUrl: it.imageUrl ? String(it.imageUrl) : fallbackImg,
+        variantOptionIds: optionIds,
       };
     });
 
@@ -2383,9 +2395,7 @@ export async function previewPublicStorefrontOrder(
       lineTotal,
       imageUrl:
         optionImageUrl ||
-        (Array.isArray(dbProduct.images) && dbProduct.images.length > 0
-          ? dbProduct.images[0]
-          : null),
+        resolveProductCoverImage(dbProduct as any),
       variantOptionIds: requestedOptionIds,
     });
   }

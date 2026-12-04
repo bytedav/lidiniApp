@@ -5,7 +5,10 @@ import {
   getAiStudioOriginCounterpart,
   normalizePublicIntegrationOrigin,
 } from '../../../lib/publicOrigin';
-import { resolveVariantOptionImages } from '../../../lib/variantImages';
+import {
+  resolveProductEffectiveImages,
+  resolveVariantOptionImages,
+} from '../../../lib/variantImages';
 import { resolveVariantOptionDisplayPrice } from '../../../lib/variantPricing';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
@@ -1185,7 +1188,7 @@ export async function getStorefrontCatalog(
         brand: p.brand
           ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null }
           : null,
-        images: p.images || [],
+        images: resolveProductEffectiveImages(p),
         productType: p.productType,
         isAvailable: p.isAvailable,
         hasStock: p.hasStock,
@@ -1269,7 +1272,7 @@ export async function getStorefrontProductDetail(
     brand: p.brand
       ? { id: p.brand.id, name: p.brand.name, imageUrl: p.brand.imageUrl ?? null }
       : null,
-    images: p.images || [],
+    images: resolveProductEffectiveImages(p),
     productType: p.productType,
     isAvailable: p.isAvailable,
     hasStock: p.hasStock,

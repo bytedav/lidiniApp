@@ -2,7 +2,11 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Product, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
-import { MAX_VARIANT_OPTION_IMAGES, resolveVariantOptionImages } from '../../lib/variantImages';
+import {
+  MAX_VARIANT_OPTION_IMAGES,
+  resolveProductFallbackVariantCover,
+  resolveVariantOptionImages,
+} from '../../lib/variantImages';
 import {
   IoCloseOutline,
   IoAddOutline,
@@ -792,6 +796,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       }
     }
   };
+
+  const fallbackVariantCover = useMemo(
+    () =>
+      images.length === 0 && variantsEnabled
+        ? resolveProductFallbackVariantCover(variants)
+        : null,
+    [images.length, variantsEnabled, variants]
+  );
 
   if (!isOpen) return null;
 
@@ -1621,17 +1633,85 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   className="hidden"
                 />
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-slate-900">Fotos</span>
-                  {images.length > 0 && (
+                  {images.length > 0 ? (
                     <span className="text-xs font-medium text-slate-500 tabular-nums">
                       {images.length} {images.length === 1 ? 'foto' : 'fotos'}
                     </span>
-                  )}
+                  ) : fallbackVariantCover ? (
+                    <span className="text-xs font-medium text-slate-500 truncate">
+                      Portada automática
+                    </span>
+                  ) : null}
                 </div>
 
                 {images.length === 0 ? (
-                  readOnly ? (
+                  fallbackVariantCover ? (
+                    <div className="space-y-2.5">
+                      <div
+                        onDragOver={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingPhoto(true);
+                        }}
+                        onDragLeave={(e) => {
+                          if (readOnly) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingPhoto(false);
+                        }}
+                        onDrop={readOnly ? undefined : handlePhotoDrop}
+                        className={`relative w-full h-60 md:aspect-square md:h-auto rounded-2xl bg-[#f4f4f5] overflow-hidden flex items-center justify-center transition-colors ${
+                          isDraggingPhoto
+                            ? 'border-2 border-dashed border-[#1b4d3e] bg-[#ecfdf5]'
+                            : 'border border-dashed border-slate-300'
+                        }`}
+                      >
+                        <img
+                          src={fallbackVariantCover.url}
+                          alt={fallbackVariantCover.optionName || name || 'Portada automática'}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
+                          <div className="min-w-0 px-3 py-1.5 rounded-xl bg-white/95 text-slate-900 shadow-xs">
+                            <p className="text-xs font-semibold leading-tight">
+                              Portada de variante
+                            </p>
+                            {fallbackVariantCover.optionName && (
+                              <p className="text-[0.6875rem] text-slate-500 truncate mt-0.5">
+                                {fallbackVariantCover.variantTitle
+                                  ? `${fallbackVariantCover.variantTitle}: ${fallbackVariantCover.optionName}`
+                                  : fallbackVariantCover.optionName}
+                              </p>
+                            )}
+                          </div>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              onClick={handleAddImage}
+                              disabled={isUploadingImage}
+                              className="h-10 md:h-8 px-3 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-semibold shadow-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 transition-colors"
+                            >
+                              {isUploadingImage ? (
+                                <Spinner className="size-3.5 text-[#1b4d3e]" />
+                              ) : (
+                                <CameraPlusIcon className="w-4 h-4 text-slate-800" />
+                              )}
+                              <span>{isUploadingImage ? 'Subiendo...' : 'Subir principal'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {!readOnly && (
+                        <p className="text-xs text-slate-500 leading-relaxed">
+                          Se usa automáticamente la foto de tu variante. Si subes fotos principales, tendrán prioridad.
+                        </p>
+                      )}
+                    </div>
+                  ) : readOnly ? (
                     <div className="w-full h-52 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2 bg-[#f4f4f5] border border-slate-200/70 text-slate-500">
                       <CameraPlusIcon className="w-7 h-7 text-slate-400" />
                       <span className="text-sm font-medium text-slate-500">Sin fotos</span>

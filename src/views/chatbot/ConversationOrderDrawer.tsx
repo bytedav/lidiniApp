@@ -27,6 +27,10 @@ import {
   resolveIndependentVariantUnitPrice,
   resolveVariantOptionDisplayPrice,
 } from '../../../lib/variantPricing';
+import {
+  resolveProductCoverImage,
+  resolveSelectedVariantOptionCoverImage,
+} from '../../../lib/variantImages';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import {
   Dialog,
@@ -186,7 +190,9 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
         : product.name;
     const key = `${product.id}_${(optionIds || []).join('-')}`;
     const price = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
-    const img = product.imageUrl || product.images?.[0] || null;
+    const img =
+      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
+      resolveProductCoverImage(product);
 
     setCartItems((prev) => {
       const idx = prev.findIndex((x) => x.key === key);
@@ -552,7 +558,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                         {catalogVirtualItems.map((vi) => {
                           const prod = catalogProducts[vi.index];
                           if (!prod) return null;
-                          const thumb = prod.imageUrl || prod.images?.[0];
+                          const thumb = resolveProductCoverImage(prod);
                           return (
                             <div
                               key={prod.id}
@@ -603,7 +609,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                       </div>
                     ) : (
                       catalogProducts.slice(0, 15).map((prod) => {
-                        const thumb = prod.imageUrl || prod.images?.[0];
+                        const thumb = resolveProductCoverImage(prod);
                         return (
                           <div
                             key={prod.id}

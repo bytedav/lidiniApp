@@ -6,6 +6,7 @@ import { Product, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from
 import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
 import { buildStorePublicChildUrl } from '@/lib/reserved';
+import { resolveProductCoverImage, resolveProductEffectiveImages } from '@/lib/variantImages';
 import { getActiveSession } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePrimaryStoreLink } from '../services/domainService';
@@ -2736,7 +2737,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const handleExportCatalogCsv = () => {
     if (products.length === 0) return;
     const rows = products.map((p) => {
-      const imgs = (p.images && p.images.length > 0 ? p.images : p.imageUrl ? [p.imageUrl] : []).filter(Boolean);
+      const imgs = resolveProductEffectiveImages(p);
       return [
         p.name || '',
         p.category || 'General',
@@ -3211,9 +3212,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 }}
                 className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center overflow-hidden relative shrink-0 cursor-pointer"
               >
-                {prod.images?.[0] || prod.imageUrl ? (
+                {resolveProductCoverImage(prod) ? (
                   <img
-                    src={prod.images?.[0] || prod.imageUrl}
+                    src={resolveProductCoverImage(prod) || undefined}
                     alt={prod.name}
                     loading="lazy"
                     decoding="async"
@@ -4961,9 +4962,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               }}
                               className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden relative cursor-pointer mt-0.5"
                             >
-                              {prod.images?.[0] || prod.imageUrl ? (
+                              {resolveProductCoverImage(prod) ? (
                                 <img
-                                  src={prod.images?.[0] || prod.imageUrl}
+                                  src={resolveProductCoverImage(prod) || undefined}
                                   alt={prod.name}
                                   loading="lazy"
                                   decoding="async"
@@ -7268,9 +7269,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           {productToDelete && (
             <div className="flex items-center gap-2.5 py-0.5">
               <div className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
-                {productToDelete.images?.[0] || productToDelete.imageUrl ? (
+                {resolveProductCoverImage(productToDelete) ? (
                   <img
-                    src={productToDelete.images?.[0] || productToDelete.imageUrl}
+                    src={resolveProductCoverImage(productToDelete) || undefined}
                     alt={productToDelete.name}
                     className="w-full h-full object-cover"
                   />
@@ -7901,9 +7902,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-2.5 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                      {promoSheetProduct.images?.[0] || promoSheetProduct.imageUrl ? (
+                      {resolveProductCoverImage(promoSheetProduct) ? (
                         <img
-                          src={promoSheetProduct.images?.[0] || promoSheetProduct.imageUrl}
+                          src={resolveProductCoverImage(promoSheetProduct) || undefined}
                           alt={promoSheetProduct.name}
                           className="w-full h-full object-cover"
                         />
@@ -8053,9 +8054,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                    {wholesaleModalProduct.images?.[0] || wholesaleModalProduct.imageUrl ? (
+                    {resolveProductCoverImage(wholesaleModalProduct) ? (
                       <img
-                        src={wholesaleModalProduct.images?.[0] || wholesaleModalProduct.imageUrl}
+                        src={resolveProductCoverImage(wholesaleModalProduct) || undefined}
                         alt={wholesaleModalProduct.name}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
@@ -8425,9 +8426,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <TableCell className="py-2 pl-3.5 sm:pl-4 pr-2.5">
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="w-7.5 h-7.5 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                            {prod.images?.[0] || prod.imageUrl ? (
+                            {resolveProductCoverImage(prod) ? (
                               <img
-                                src={prod.images?.[0] || prod.imageUrl}
+                                src={resolveProductCoverImage(prod) || undefined}
                                 alt={prod.name}
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"

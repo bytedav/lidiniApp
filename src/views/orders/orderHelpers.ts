@@ -10,6 +10,10 @@ import {
   StoreSettings,
 } from '../../types';
 import { formatPriceNumber } from '../../utils/formatMoney';
+import {
+  resolveProductCoverImage,
+  resolveSelectedVariantOptionCoverImage,
+} from '../../../lib/variantImages';
 
 export type OrderTableTab = 'por-confirmar' | 'pagos-por-validar' | 'en-curso' | 'terminados';
 export type OrderBoardTab = 'por-confirmar' | 'en-curso' | 'completados' | 'cancelados';
@@ -466,8 +470,11 @@ export function getPrimaryItemImage(order: Order, products: Product[] = []): str
     if (item.imageUrl) return item.imageUrl;
     if (item.productId) {
       const match = products.find((p) => p.id === item.productId);
-      if (match?.imageUrl || match?.images?.[0]) {
-        return match.imageUrl || match.images?.[0] || null;
+      if (match) {
+        const resolved =
+          resolveSelectedVariantOptionCoverImage(match.variants, item.variantOptionIds) ||
+          resolveProductCoverImage(match);
+        if (resolved) return resolved;
       }
     }
   }
@@ -478,8 +485,11 @@ export function getItemImage(item: OrderItem, products: Product[] = []): string 
   if (item.imageUrl) return item.imageUrl;
   if (item.productId) {
     const match = products.find((p) => p.id === item.productId);
-    if (match?.imageUrl || match?.images?.[0]) {
-      return match.imageUrl || match.images?.[0] || null;
+    if (match) {
+      return (
+        resolveSelectedVariantOptionCoverImage(match.variants, item.variantOptionIds) ||
+        resolveProductCoverImage(match)
+      );
     }
   }
   return null;

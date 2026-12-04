@@ -206,7 +206,25 @@ export async function findStoreProductsImagesByIdsInRepo(
   if (productIds.length === 0) return [];
   return prisma.product.findMany({
     where: { id: { in: productIds }, storeId },
-    select: { id: true, images: true },
+    select: {
+      id: true,
+      images: true,
+      variants: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        select: {
+          options: {
+            where: { visible: true },
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              visible: true,
+              imageUrl: true,
+              images: true,
+            },
+          },
+        },
+      },
+    },
   });
 }
 

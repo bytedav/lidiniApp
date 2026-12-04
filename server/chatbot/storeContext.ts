@@ -1,5 +1,8 @@
 import { resolvePrimaryStoreLinkFromDomainRows } from '../../lib/reserved';
-import { resolveVariantOptionImages } from '../../lib/variantImages';
+import {
+  resolveProductEffectiveImages,
+  resolveVariantOptionImages,
+} from '../../lib/variantImages';
 import { sanitizeProductBadges } from '../modules/catalog/catalogRepo';
 import { derivePickupDaysMode } from '../modules/shipping_payments/shippingPaymentsService';
 import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
@@ -688,41 +691,8 @@ export function buildStoreContextFromFullStore(
       }
       return true;
     })
-    .map((p) => ({
-      id: String(p.id),
-      name: String(p.name || '').trim(),
-      price: Number(p.price) || 0,
-      previousPrice:
-        p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : null,
-      categoryId: p.categoryId ? String(p.categoryId) : null,
-      category: String(p.categoryName || p.category || 'General').trim() || 'General',
-      description: String(p.description || '').trim(),
-      images: Array.isArray(p.images) ? p.images.map(String).filter(Boolean) : [],
-      productType: String(p.productType || 'Disponible:'),
-      isAvailable: p.isAvailable !== false,
-      isFeatured: Boolean(p.isFeatured),
-      badges: sanitizeProductBadges(p.badges),
-      sku: p.sku ? String(p.sku) : null,
-      barcode: p.barcode ? String(p.barcode) : null,
-      weight: p.weight !== null && p.weight !== undefined ? Number(p.weight) : null,
-      depth: p.depth !== null && p.depth !== undefined ? Number(p.depth) : null,
-      height: p.height !== null && p.height !== undefined ? Number(p.height) : null,
-      width: p.width !== null && p.width !== undefined ? Number(p.width) : null,
-      hasStock: p.hasStock !== false,
-      manageStock: Boolean(p.manageStock),
-      stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
-      wholesaleMinQuantity: Number(p.wholesaleMinQuantity) || 1,
-      wholesaleMinMessage: p.wholesaleMinMessage ? String(p.wholesaleMinMessage) : null,
-      wholesaleSumVariants: p.wholesaleSumVariants !== false,
-      wholesaleTiers: Array.isArray(p.wholesaleTiers)
-        ? p.wholesaleTiers.map((wt: any) => ({
-            id: String(wt.id || ''),
-            minQuantity: Number(wt.minQuantity) || 1,
-            unitPrice: Number(wt.unitPrice) || 0,
-            sortOrder: Number(wt.sortOrder) || 0,
-          }))
-        : [],
-      variants: (Array.isArray(p.variants) ? p.variants : []).map((v: any) => {
+    .map((p) => {
+      const normalizedVariants = (Array.isArray(p.variants) ? p.variants : []).map((v: any) => {
         const selType =
           v.selectionType === 'ilimitadas' || v.selectionType === 'definir'
             ? v.selectionType
@@ -771,8 +741,45 @@ export function buildStoreContextFromFullStore(
               };
             }),
         };
-      }),
-    }));
+      });
+
+      return {
+        id: String(p.id),
+        name: String(p.name || '').trim(),
+        price: Number(p.price) || 0,
+        previousPrice:
+          p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : null,
+        categoryId: p.categoryId ? String(p.categoryId) : null,
+        category: String(p.categoryName || p.category || 'General').trim() || 'General',
+        description: String(p.description || '').trim(),
+        images: resolveProductEffectiveImages({ images: p.images, variants: normalizedVariants }),
+        productType: String(p.productType || 'Disponible:'),
+        isAvailable: p.isAvailable !== false,
+        isFeatured: Boolean(p.isFeatured),
+        badges: sanitizeProductBadges(p.badges),
+        sku: p.sku ? String(p.sku) : null,
+        barcode: p.barcode ? String(p.barcode) : null,
+        weight: p.weight !== null && p.weight !== undefined ? Number(p.weight) : null,
+        depth: p.depth !== null && p.depth !== undefined ? Number(p.depth) : null,
+        height: p.height !== null && p.height !== undefined ? Number(p.height) : null,
+        width: p.width !== null && p.width !== undefined ? Number(p.width) : null,
+        hasStock: p.hasStock !== false,
+        manageStock: Boolean(p.manageStock),
+        stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
+        wholesaleMinQuantity: Number(p.wholesaleMinQuantity) || 1,
+        wholesaleMinMessage: p.wholesaleMinMessage ? String(p.wholesaleMinMessage) : null,
+        wholesaleSumVariants: p.wholesaleSumVariants !== false,
+        wholesaleTiers: Array.isArray(p.wholesaleTiers)
+          ? p.wholesaleTiers.map((wt: any) => ({
+              id: String(wt.id || ''),
+              minQuantity: Number(wt.minQuantity) || 1,
+              unitPrice: Number(wt.unitPrice) || 0,
+              sortOrder: Number(wt.sortOrder) || 0,
+            }))
+          : [],
+        variants: normalizedVariants,
+      };
+    });
 
   const categories: string[] = [];
   const seenCat = new Set<string>();

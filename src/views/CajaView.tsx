@@ -21,6 +21,10 @@ import { notifyAction } from '../components/ActionToast';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { formatPriceNumber } from '../utils/formatMoney';
 import { resolveIndependentVariantUnitPrice } from '../../lib/variantPricing';
+import {
+  resolveProductCoverImage,
+  resolveSelectedVariantOptionCoverImage,
+} from '../../lib/variantImages';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card } from '../components/ui/card';
@@ -972,7 +976,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
     const variantLabel = optionLabels.length > 0 ? optionLabels.join(', ') : undefined;
     const displayName = variantLabel ? `${product.name} (${variantLabel})` : product.name;
     const key = `${product.id}_${optionIds.slice().sort().join('-')}`;
-    const img = product.imageUrl || product.images?.[0] || null;
+    const img =
+      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
+      resolveProductCoverImage(product);
 
     setCartItems((prev) => {
       const prevSnapshot = [...prev];
@@ -1743,7 +1749,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
           ) : (() => {
             const renderCajaProductCard = (product: Product) => {
               const countInSale = cartQtyByProductId.get(product.id) || 0;
-              const imgSrc = product.imageUrl || product.images?.[0] || '';
+              const imgSrc = resolveProductCoverImage(product) || '';
               const dbTotalAvailable = getProductTotalAvailableStock(product, []);
               const remainingAvailable = getProductTotalAvailableStock(product, cartItems);
               const isOutOfStock = dbTotalAvailable <= 0;
@@ -2599,12 +2605,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
               <DialogHeader className="px-4 lg:px-5 pt-2.5 lg:pt-4 pb-2.5 pr-11 flex-row items-center justify-between gap-3 space-y-0 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
-                    {productModalState.product.imageUrl || productModalState.product.images?.[0] ? (
+                    {resolveProductCoverImage(productModalState.product) ? (
                       <img
-                        src={
-                          productModalState.product.imageUrl ||
-                          productModalState.product.images?.[0]
-                        }
+                        src={resolveProductCoverImage(productModalState.product) || undefined}
                         alt={productModalState.product.name}
                         loading="lazy"
                         decoding="async"

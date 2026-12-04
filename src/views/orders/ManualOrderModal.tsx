@@ -13,6 +13,10 @@ import {
   resolveVariantOptionDisplayPrice,
 } from '../../../lib/variantPricing';
 import {
+  resolveProductCoverImage,
+  resolveSelectedVariantOptionCoverImage,
+} from '../../../lib/variantImages';
+import {
   computeItemsSubtotal,
   computePromotionDiscount,
   formatMoney,
@@ -216,7 +220,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     const displayName = optionLabels && optionLabels.length > 0 ? `${product.name} (${optionLabels.join(', ')})` : product.name;
     const key = `${product.id}_${(optionIds || []).join('-')}`;
     const price = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
-    const img = product.imageUrl || product.images?.[0] || null;
+    const img =
+      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
+      resolveProductCoverImage(product);
 
     setCartItems((prev) => {
       const idx = prev.findIndex((x) => x.key === key);
@@ -714,7 +720,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     {catalogVirtualItems.map((vi) => {
                       const product = catalogProducts[vi.index];
                       if (!product) return null;
-                      const thumb = product.imageUrl || product.images?.[0];
+                      const thumb = resolveProductCoverImage(product);
                       return (
                         <div
                           key={product.id}
@@ -767,7 +773,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {catalogProducts.slice(0, 15).map((product) => {
-                      const thumb = product.imageUrl || product.images?.[0];
+                      const thumb = resolveProductCoverImage(product);
                       return (
                         <div key={product.id} className="p-2.5 flex items-center justify-between gap-2.5">
                           <div className="flex items-center gap-3 min-w-0">

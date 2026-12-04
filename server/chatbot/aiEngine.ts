@@ -15,6 +15,7 @@ import {
   resolveIndependentVariantUnitPrice,
   resolveVariantOptionDisplayPrice,
 } from '../../lib/variantPricing';
+import { resolveVariantOptionImages } from '../../lib/variantImages';
 
 export interface CartSelectedOption {
   variantId: string;
@@ -2588,6 +2589,13 @@ export function collectAllowedContextUrls(
   for (const p of ctx.products || []) {
     for (const img of p.images || []) {
       if (img) urls.push(img);
+    }
+    for (const v of p.variants || []) {
+      for (const o of v.options || []) {
+        for (const img of resolveVariantOptionImages(o)) {
+          urls.push(img);
+        }
+      }
     }
   }
   for (const z of ctx.shippingZones || []) {

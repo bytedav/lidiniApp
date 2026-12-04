@@ -2,7 +2,10 @@ import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
-import { resolveVariantOptionImages } from '../../../lib/variantImages';
+import {
+  resolveProductEffectiveImages,
+  resolveVariantOptionImages,
+} from '../../../lib/variantImages';
 import { resolveVariantOptionDisplayPrice } from '../../../lib/variantPricing';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { bumpStoreEtagVersion } from '../../core';
@@ -445,6 +448,7 @@ export async function executeMcpTool(
       brands: raw.brands,
       products: raw.products.map((p) => ({
         ...p,
+        images: resolveProductEffectiveImages(p),
         price: Number(p.price),
         previousPrice: p.previousPrice != null ? Number(p.previousPrice) : null,
         categoryName: p.category?.name || 'General',

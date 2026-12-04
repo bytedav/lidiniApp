@@ -15,6 +15,10 @@ import {
   resolveVariantOptionDisplayPrice,
 } from '../../../lib/variantPricing';
 import {
+  resolveProductCoverImage,
+  resolveSelectedVariantOptionCoverImage,
+} from '../../../lib/variantImages';
+import {
   downloadComandaA4,
   downloadComandaTicket,
   downloadOrderPdf,
@@ -479,8 +483,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   const handlePickProduct = (product: Product, optionId?: string, optionName?: string, optionPrice = 0) => {
     const finalName = optionName ? `${product.name} (${optionName})` : product.name;
     const finalPrice = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
-    const img = product.imageUrl || product.images?.[0] || null;
     const optionIds = optionId ? [optionId] : [];
+    const img =
+      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
+      resolveProductCoverImage(product);
 
     if (pickerMode !== 'none' && pickerMode.kind === 'swap') {
       const swapId = pickerMode.itemId;
@@ -1771,7 +1777,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           </div>
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0">
             {pickerProducts.map((product) => {
-              const thumb = product.imageUrl || product.images?.[0];
+              const thumb = resolveProductCoverImage(product);
               const firstOptions = product.variants?.[0]?.options || [];
               return (
                 <div key={product.id} className="p-3 space-y-2">
