@@ -21,12 +21,14 @@ export interface UnsavedGuard {
 
 interface UnsavedChangesContextValue {
   registerGuard: (id: string, guard: UnsavedGuard) => () => void;
+  notifyDirtyChange: () => void;
   /**
    * Ejecuta `proceed` de inmediato si no hay cambios pendientes;
    * si los hay, muestra el modal y ejecuta `proceed` solo si el usuario guarda o descarta.
    */
   requestLeave: (proceed: () => void, onCancel?: () => void) => void;
   hasUnsavedChanges: () => boolean;
+  isAnyFormDirty: boolean;
 }
 
 const UnsavedChangesContext = createContext<UnsavedChangesContextValue | null>(null);
@@ -35,18 +37,29 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
   const guardsRef = useRef<Map<string, UnsavedGuard>>(new Map());
   const [pending, setPending] = useState<{ proceed: () => void; onCancel?: () => void } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [dirtyVersion, setDirtyVersion] = useState(0);
   const isSavingRef = useRef(false);
 
   const dirtyGuards = () => Array.from(guardsRef.current.values()).filter((g) => g.isDirty());
 
+  const notifyDirtyChange = useCallback(() => {
+    setDirtyVersion((v) => v + 1);
+  }, []);
+
   const registerGuard = useCallback((id: string, guard: UnsavedGuard) => {
     guardsRef.current.set(id, guard);
+    setDirtyVersion((v) => v + 1);
     return () => {
       guardsRef.current.delete(id);
+      setDirtyVersion((v) => v + 1);
     };
   }, []);
 
   const hasUnsavedChanges = useCallback(() => dirtyGuards().length > 0, []);
+  const isAnyFormDirty = useMemo(
+    () => Array.from(guardsRef.current.values()).some((g) => g.isDirty()),
+    [dirtyVersion]
+  );
 
   const requestLeave = useCallback((proceed: () => void, onCancel?: () => void) => {
     if (dirtyGuards().length === 0) {
@@ -102,8 +115,8 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
   }, [pending]);
 
   const value = useMemo(
-    () => ({ registerGuard, requestLeave, hasUnsavedChanges }),
-    [registerGuard, requestLeave, hasUnsavedChanges]
+    () => ({ registerGuard, notifyDirtyChange, requestLeave, hasUnsavedChanges, isAnyFormDirty }),
+    [registerGuard, notifyDirtyChange, requestLeave, hasUnsavedChanges, isAnyFormDirty]
   );
 
   return (
@@ -131,7 +144,7 @@ export const useUnsavedChanges = (): UnsavedChangesContextValue => {
  * Mientras isDirty sea true, cualquier salida protegida con requestLeave mostrará el modal.
  */
 export const useUnsavedGuard = (guard: { isDirty: boolean; save?: UnsavedGuard['save']; discard?: UnsavedGuard['discard'] }) => {
-  const { registerGuard } = useUnsavedChanges();
+  const { registerGuard, notifyDirtyChange } = useUnsavedChanges();
   const id = useId();
   const latest = useRef(guard);
   latest.current = guard;
@@ -145,4 +158,8 @@ export const useUnsavedGuard = (guard: { isDirty: boolean; save?: UnsavedGuard['
       }),
     [id, registerGuard]
   );
+
+  useEffect(() => {
+    notifyDirtyChange();
+  }, [guard.isDirty, notifyDirtyChange]);
 };

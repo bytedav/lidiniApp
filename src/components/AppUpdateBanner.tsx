@@ -1,10 +1,47 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Spinner } from './ui/spinner';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
-const SESSION_DISMISSED_KEY = 'lidini_dismissed_build_id';
+const SESSION_DISMISSED_VISIT_KEY = 'lidini_update_banner_dismissed_visit';
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
+const AUTO_HIDE_TIMEOUT_MS = 15_000;
+
+function isEditingFormOrModalActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  if (
+    document.querySelector(
+      '[data-product-drawer="true"], [role="dialog"], [role="alertdialog"], [data-slot="dialog-content"], [data-slot="sheet-content"]'
+    )
+  ) {
+    return true;
+  }
+  const active = document.activeElement as HTMLElement | null;
+  if (active) {
+    const tag = active.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active.isContentEditable) {
+      if (active.closest('form') || !active.closest('[data-update-banner="true"]')) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isDismissedForThisVisit(): boolean {
+  try {
+    return sessionStorage.getItem(SESSION_DISMISSED_VISIT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markDismissedForThisVisit(): void {
+  try {
+    sessionStorage.setItem(SESSION_DISMISSED_VISIT_KEY, '1');
+  } catch {}
+}
 
 async function applyLatestBuildAndReload() {
   try {
@@ -32,23 +69,25 @@ async function applyLatestBuildAndReload() {
 }
 
 export const AppUpdateBanner: React.FC = () => {
+  const { requestLeave, isAnyFormDirty } = useUnsavedChanges();
   const [updateState, setUpdateState] = useState<'idle' | 'applying' | 'prompt'>('idle');
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<boolean>(() => isDismissedForThisVisit());
+  const [isUiBusy, setIsUiBusy] = useState<boolean>(() => isEditingFormOrModalActive());
+  const [isInteracting, setIsInteracting] = useState(false);
   const pendingBuildIdRef = useRef<string>('');
   const checkingRef = useRef(false);
   const lastCheckedAtRef = useRef<number>(0);
+
+  const dismissUntilNextVisit = useCallback(() => {
+    markDismissedForThisVisit();
+    setDismissed(true);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const notifyUpdateAvailable = (nextBuildId: string) => {
-      if (!nextBuildId) return;
-      try {
-        if (sessionStorage.getItem(SESSION_DISMISSED_KEY) === nextBuildId) {
-          return;
-        }
-      } catch {}
-
+      if (!nextBuildId || isDismissedForThisVisit()) return;
       pendingBuildIdRef.current = nextBuildId;
       setDismissed(false);
       setUpdateState((prev) => (prev === 'applying' ? prev : 'prompt'));
@@ -128,7 +167,46 @@ export const AppUpdateBanner: React.FC = () => {
     };
   }, []);
 
-  if (updateState === 'idle' || (updateState === 'prompt' && dismissed)) {
+  // Ocultar mientras exista un formulario abierto/enfocado o un modal en pantalla
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (updateState !== 'prompt' || dismissed) return;
+
+    const syncBusyState = () => {
+      setIsUiBusy(isEditingFormOrModalActive());
+    };
+    syncBusyState();
+
+    const observer = new MutationObserver(syncBusyState);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-product-drawer', 'role', 'data-state'],
+    });
+    document.addEventListener('focusin', syncBusyState);
+    document.addEventListener('focusout', syncBusyState);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('focusin', syncBusyState);
+      document.removeEventListener('focusout', syncBusyState);
+    };
+  }, [updateState, dismissed]);
+
+  const shouldSuppressPrompt = isAnyFormDirty || isUiBusy;
+  const isPromptVisible = updateState === 'prompt' && !dismissed && !shouldSuppressPrompt;
+
+  // Desaparecer automáticamente después de un tiempo cuando está visible (si el usuario no interactúa)
+  useEffect(() => {
+    if (!isPromptVisible || isInteracting) return;
+    const timer = window.setTimeout(() => {
+      dismissUntilNextVisit();
+    }, AUTO_HIDE_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [isPromptVisible, isInteracting, dismissUntilNextVisit]);
+
+  if (updateState === 'idle') {
     return null;
   }
 
@@ -136,7 +214,8 @@ export const AppUpdateBanner: React.FC = () => {
     return (
       <div
         role="status"
-        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-4 right-3 md:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 rounded-xl bg-[#1b4d3e] text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-emerald-700"
+        data-update-banner="true"
+        className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 rounded-xl bg-[#1b4d3e] text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-emerald-700"
       >
         <Spinner className="size-3.5 text-white shrink-0" />
         <span>Actualizando a la última versión...</span>
@@ -144,26 +223,37 @@ export const AppUpdateBanner: React.FC = () => {
     );
   }
 
+  if (!isPromptVisible) {
+    return null;
+  }
+
   return (
     <Card
       role="status"
-      className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] sm:max-w-sm rounded-xl bg-white text-slate-900 px-4 py-3 text-xs shadow-2xl border-emerald-200 flex flex-row items-center gap-3"
+      data-update-banner="true"
+      onMouseEnter={() => setIsInteracting(true)}
+      onMouseLeave={() => setIsInteracting(false)}
+      onFocusCapture={() => setIsInteracting(true)}
+      onBlurCapture={() => setIsInteracting(false)}
+      className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl bg-white text-slate-900 px-3.5 py-2.5 text-xs shadow-xl border-emerald-200 flex flex-row items-center gap-2.5 animate-fade-in"
     >
       <div className="flex-1 min-w-0">
-        <p className="font-bold text-slate-900">Nueva mejora disponible</p>
+        <p className="font-bold text-slate-900 leading-tight">Nueva mejora disponible</p>
         <p className="text-slate-600 mt-0.5 leading-snug">
           Actualiza cuando estés listo para recibir las últimas funciones.
         </p>
       </div>
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         <Button
           type="button"
           size="xs"
           onClick={() => {
-            setUpdateState('applying');
-            void applyLatestBuildAndReload();
+            requestLeave(() => {
+              setUpdateState('applying');
+              void applyLatestBuildAndReload();
+            });
           }}
-          className="relative px-3 py-2 md:py-1.5 h-auto min-h-9 md:min-h-7 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold after:content-[''] after:absolute after:-inset-y-1 after:-inset-x-0.5 md:after:hidden"
+          className="px-3 py-1.5 h-auto min-h-8 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg"
         >
           Actualizar
         </Button>
@@ -171,16 +261,10 @@ export const AppUpdateBanner: React.FC = () => {
           type="button"
           variant="ghost"
           size="icon-xs"
-          onClick={() => {
-            try {
-              if (pendingBuildIdRef.current) {
-                sessionStorage.setItem(SESSION_DISMISSED_KEY, pendingBuildIdRef.current);
-              }
-            } catch {}
-            setDismissed(true);
-          }}
-          aria-label="Cerrar aviso de actualización"
-          className="relative size-9 md:size-7 text-slate-400 hover:text-slate-600 after:content-[''] after:absolute after:-inset-1 md:after:hidden"
+          onClick={dismissUntilNextVisit}
+          title="Ocultar hasta la próxima visita"
+          aria-label="Cerrar aviso de actualización hasta la próxima visita"
+          className="size-8 text-slate-400 hover:text-slate-600 rounded-lg"
         >
           ✕
         </Button>
@@ -188,4 +272,3 @@ export const AppUpdateBanner: React.FC = () => {
     </Card>
   );
 };
-
