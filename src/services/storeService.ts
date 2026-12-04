@@ -4,6 +4,7 @@ import { CLIENT_TAB_ID } from '../utils/clientTabId';
 import { clearBootSnapshot } from '../lib/bootSnapshot';
 import { clearAllSessionSwrStores } from '../lib/swrStorage';
 import { validarNombre } from '@/lib/reserved';
+import { resolveVariantOptionImages } from '../../lib/variantImages';
 import { 
   Product, 
   StoreSettings, 
@@ -1530,6 +1531,7 @@ function mapRawProducts(rawProducts: any[]): Product[] {
             ? opt.stockQuantity > 0
             : opt.hasStock ?? true
           : opt.hasStock ?? true;
+        const optImages = resolveVariantOptionImages(opt);
         return {
           id: opt.id,
           name: opt.name,
@@ -1540,7 +1542,8 @@ function mapRawProducts(rawProducts: any[]): Product[] {
           visible: opt.visible ?? true,
           sku: opt.sku || undefined,
           barcode: opt.barcode || undefined,
-          imageUrl: opt.imageUrl || undefined,
+          imageUrl: optImages[0] || undefined,
+          images: optImages,
         };
       }),
     })),
@@ -2204,6 +2207,7 @@ async function internalLoadStoreData(
                   ? opt.stockQuantity > 0
                   : opt.hasStock ?? true
                 : opt.hasStock ?? true;
+              const optImages = resolveVariantOptionImages(opt);
               return {
                 id: opt.id,
                 name: opt.name,
@@ -2214,7 +2218,8 @@ async function internalLoadStoreData(
                 visible: opt.visible ?? true,
                 sku: opt.sku || undefined,
                 barcode: opt.barcode || undefined,
-                imageUrl: opt.imageUrl || undefined,
+                imageUrl: optImages[0] || undefined,
+                images: optImages,
               };
             }),
           })),
@@ -3055,6 +3060,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
               const optId = opt.id || `opt_${nowTs}_${vIdx}_${oIdx}`;
               const tracksOptStock = Boolean(opt.manageStock ?? (opt.hasStock && typeof opt.stockQuantity === 'number'));
               const optQty = tracksOptStock && typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null;
+              const optImages = resolveVariantOptionImages(opt);
               return supabase.from('product_variant_options').upsert({
                 id: optId,
                 variantId: vId,
@@ -3066,7 +3072,8 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
                 visible: opt.visible ?? true,
                 sku: typeof opt.sku === 'string' && opt.sku.trim() ? opt.sku.trim() : null,
                 barcode: typeof opt.barcode === 'string' && opt.barcode.trim() ? opt.barcode.trim() : null,
-                imageUrl: typeof opt.imageUrl === 'string' && opt.imageUrl.trim() ? opt.imageUrl.trim() : null,
+                imageUrl: optImages[0] || null,
+                images: optImages,
                 sortOrder: oIdx,
               });
             })

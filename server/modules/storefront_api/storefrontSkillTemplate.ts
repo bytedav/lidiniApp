@@ -389,7 +389,7 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
   - \`categories\`: lista de categorías (\`{ id, parentId, name, sortOrder, isVisible, imageUrl }\`).
   - \`brands\`: lista de marcas visibles (\`{ id, name, sortOrder, isVisible, imageUrl }\`).
   - Cada producto incluye \`categoryIds\`, \`categories\`, \`brandId\`, \`brandName\` y \`brand\` (\`{ id, name, imageUrl } | null\`); \`?brand=\` acepta ID o nombre de marca y \`?search=\` también busca por nombre de marca.
-  - Precio unitario: \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`) + suma de \`variants[].options[].priceDelta\` seleccionados en \`variantOptionIds\`.
+  - Precio unitario: si alguna opción seleccionada en \`variantOptionIds\` tiene precio propio (\`hasCustomPrice === true\`), usa su \`price\` final independiente (no se suma a \`product.price\` ni entre opciones); de lo contrario usa \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`).
 - \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\` *(incluye \`brand\`, \`categories\`, \`variants\` y \`wholesaleTiers\`)*.
 
 ### Autenticación del Comprador (WhatsApp + Contraseña)

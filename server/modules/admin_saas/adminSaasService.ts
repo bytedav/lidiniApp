@@ -1170,6 +1170,18 @@ export async function deleteAdminStore(
         if (img) rawUrls.push(img);
       }
     }
+    if (Array.isArray((p as any).variants)) {
+      for (const v of (p as any).variants) {
+        for (const opt of v?.options || []) {
+          if (Array.isArray(opt?.images)) {
+            for (const img of opt.images) {
+              if (img) rawUrls.push(img);
+            }
+          }
+          if (opt?.imageUrl) rawUrls.push(opt.imageUrl);
+        }
+      }
+    }
   }
   for (const t of store.transactions) {
     if (t.receiptUrl) rawUrls.push(t.receiptUrl);

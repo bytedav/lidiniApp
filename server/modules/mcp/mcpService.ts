@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
+import { resolveVariantOptionImages } from '../../../lib/variantImages';
+import { resolveVariantOptionDisplayPrice } from '../../../lib/variantPricing';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { bumpStoreEtagVersion } from '../../core';
 import { updateProductCatalogAttributes } from '../catalog';
@@ -453,14 +455,21 @@ export async function executeMcpTool(
           : null,
         variants: (p.variants || []).map((v) => ({
           ...v,
-          options: (v.options || []).map((o) => ({
-            id: o.id,
-            name: o.name,
-            priceDelta: Number(o.price),
-            hasStock: o.hasStock,
-            stockQuantity: o.stockQuantity,
-            manageStock: o.manageStock,
-          })),
+          options: (v.options || []).map((o) => {
+            const optImages = resolveVariantOptionImages(o);
+            return {
+              id: o.id,
+              name: o.name,
+              price: resolveVariantOptionDisplayPrice(Number(p.price), Number(o.price)),
+              hasCustomPrice: Number(o.price) > 0,
+              priceDelta: 0,
+              hasStock: o.hasStock,
+              stockQuantity: o.stockQuantity,
+              manageStock: o.manageStock,
+              imageUrl: optImages[0] ?? null,
+              images: optImages,
+            };
+          }),
         })),
         wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
           ...t,

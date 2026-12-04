@@ -443,8 +443,13 @@ export async function runR2AndMediaAudit(
         select: { id: true, images: true },
       }),
       deps.prisma.productVariantOption.findMany({
-        where: { imageUrl: { not: null } },
-        select: { id: true, imageUrl: true },
+        where: {
+          OR: [
+            { imageUrl: { not: null } },
+            { images: { isEmpty: false } },
+          ],
+        },
+        select: { id: true, imageUrl: true, images: true },
       }),
       deps.prisma.balanceTransaction.findMany({
         where: { receiptUrl: { not: null } },
@@ -541,15 +546,22 @@ export async function runR2AndMediaAudit(
   }
 
   for (const vo of variantOptions) {
-    if (vo.imageUrl) {
-      const voClean = vo.imageUrl.trim();
-      if (voClean) {
-        report.summary.totalDbMediaUrlsScanned += 1;
-        const ownedKey = !isInvalidDbMediaReference(voClean)
-          ? extractOwnedStorageKey(voClean, deps.r2Config)
-          : null;
-        if (ownedKey) referencedKeys.add(ownedKey);
-      }
+    const voUrls = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(vo.images) ? vo.images : []),
+          ...(vo.imageUrl ? [vo.imageUrl] : []),
+        ]
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter(Boolean)
+      )
+    );
+    for (const voClean of voUrls) {
+      report.summary.totalDbMediaUrlsScanned += 1;
+      const ownedKey = !isInvalidDbMediaReference(voClean)
+        ? extractOwnedStorageKey(voClean, deps.r2Config)
+        : null;
+      if (ownedKey) referencedKeys.add(ownedKey);
     }
   }
 
@@ -2159,8 +2171,13 @@ export async function runDatabaseOrphansAudit(
           select: { images: true },
         }),
         deps.prisma.productVariantOption.findMany({
-          where: { imageUrl: { in: candidateMediaUrls } },
-          select: { imageUrl: true },
+          where: {
+            OR: [
+              { imageUrl: { in: candidateMediaUrls } },
+              { images: { hasSome: candidateMediaUrls } },
+            ],
+          },
+          select: { imageUrl: true, images: true },
         }),
         deps.prisma.balanceTransaction.findMany({
           where: { receiptUrl: { in: candidateMediaUrls } },
@@ -2194,6 +2211,9 @@ export async function runDatabaseOrphansAudit(
     }
     for (const vo of keptVarOpts) {
       if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
+      for (const img of vo.images || []) {
+        if (img) stillReferenced.add(img.trim());
+      }
     }
     for (const t of keptTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
     for (const cm of keptChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());

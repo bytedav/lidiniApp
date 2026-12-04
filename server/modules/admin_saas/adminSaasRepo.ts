@@ -636,7 +636,7 @@ export async function findStoreForDelete(prisma: PrismaClient, storeId: string) 
           images: true,
           variants: {
             select: {
-              options: { select: { imageUrl: true } },
+              options: { select: { imageUrl: true, images: true } },
             },
           },
         },

@@ -11,6 +11,10 @@ import {
 } from '../../types';
 import { fetchPromotions } from '../../services/promotionService';
 import {
+  resolveIndependentVariantUnitPrice,
+  resolveVariantOptionDisplayPrice,
+} from '../../../lib/variantPricing';
+import {
   downloadComandaA4,
   downloadComandaTicket,
   downloadOrderPdf,
@@ -472,9 +476,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     }
   };
 
-  const handlePickProduct = (product: Product, optionId?: string, optionName?: string, extraPrice = 0) => {
+  const handlePickProduct = (product: Product, optionId?: string, optionName?: string, optionPrice = 0) => {
     const finalName = optionName ? `${product.name} (${optionName})` : product.name;
-    const finalPrice = +(Number(product.price || 0) + extraPrice).toFixed(2);
+    const finalPrice = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
     const img = product.imageUrl || product.images?.[0] || null;
     const optionIds = optionId ? [optionId] : [];
 
@@ -1815,7 +1819,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           }
                           className="h-11 sm:h-7 rounded-lg bg-slate-50 hover:border-[#164e43] hover:bg-[#ecfdf5] text-xs font-semibold text-slate-800 tabular-nums"
                         >
-                          {opt.name} ({formatMoney(Number(product.price || 0) + Number(opt.price || 0))})
+                          {opt.name} ({formatMoney(resolveVariantOptionDisplayPrice(product.price, opt.price))})
                         </Button>
                       ))}
                     </div>

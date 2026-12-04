@@ -100,6 +100,7 @@ export interface ProductVariantOption {
   sku?: string;
   barcode?: string;
   imageUrl?: string;
+  images?: string[];
 }
 
 export interface ProductVariant {

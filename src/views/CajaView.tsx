@@ -20,6 +20,7 @@ import {
 import { notifyAction } from '../components/ActionToast';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { formatPriceNumber } from '../utils/formatMoney';
+import { resolveIndependentVariantUnitPrice } from '../../lib/variantPricing';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card } from '../components/ui/card';
@@ -861,16 +862,16 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const modalComputedPrice = useMemo(() => {
     if (!productModalState) return 0;
     const base = Number(productModalState.product.price || 0);
-    let extra = 0;
+    const chosenPrices: number[] = [];
     for (const v of productModalState.product.variants || []) {
       const chosenIds = selectedVariantOptions[v.id] || [];
       for (const opt of v.options || []) {
         if (chosenIds.includes(opt.id)) {
-          extra += Number(opt.price || 0);
+          chosenPrices.push(Number(opt.price || 0));
         }
       }
     }
-    return +(base + extra).toFixed(2);
+    return resolveIndependentVariantUnitPrice(base, chosenPrices);
   }, [productModalState, selectedVariantOptions]);
 
   const toggleModalVariantOption = (
@@ -2680,9 +2681,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                                       }`}
                                      >
-                                       {opt.imageUrl && (
+                                       {(opt.images?.[0] || opt.imageUrl) && (
                                          <img
-                                           src={opt.imageUrl}
+                                           src={opt.images?.[0] || opt.imageUrl}
                                            alt={opt.name}
                                            loading="lazy"
                                            decoding="async"
@@ -2692,7 +2693,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                                        )}
                                        <span>
                                          {opt.name}
-                                         {opt.price > 0 ? ` (+S/ ${formatCajaMoney(opt.price)})` : ''}
+                                         {Number(opt.price || 0) > 0 ? ` · S/ ${formatCajaMoney(opt.price)}` : ''}
                                        </span>
                                        {optTracked && (
                                          <span

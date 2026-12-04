@@ -138,7 +138,7 @@ function makeMultiStore() {
             maxSelections: 1,
             options: [
               { id: 'opt-simple', name: 'Simple', price: 0, visible: true, hasStock: true },
-              { id: 'opt-doble', name: 'Doble', price: 8, visible: true, hasStock: true },
+              { id: 'opt-doble', name: 'Doble', price: 28, visible: true, hasStock: true },
             ],
           },
         ],
@@ -714,7 +714,7 @@ async function runTests() {
 
     const confirmMulti = await runChatbotAiTurn({ message: 'si confirmo', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
     assert.ok(confirmMulti.createOrderPayload);
-    // Subtotal = 2 * (20 + 8) + 1 * 10 = 66. 10% coupon PROMO10 = -6.6 -> 59.4
+    // Subtotal = 2 * 28 + 1 * 10 = 66 (precio independiente, no sumativo). 10% coupon PROMO10 = -6.6 -> 59.4
     assert.equal(confirmMulti.createOrderPayload.amount, 59.4);
     assert.equal(confirmMulti.createOrderPayload.shippingAddress, null);
 

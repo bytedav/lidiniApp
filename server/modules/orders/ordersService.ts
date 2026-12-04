@@ -9,6 +9,8 @@ import { evaluatePromotionForOrder } from '../promotions';
 import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
 import type { PrefetchedMpCredentialRow } from '../shipping_payments/mercadoPagoService';
 import { invalidateStoreLookupCache } from '../store_settings';
+import { resolveVariantOptionCoverImage } from '../../../lib/variantImages';
+import { resolveIndependentVariantUnitPrice } from '../../../lib/variantPricing';
 import {
   applyOrderPatchTransactionInRepo,
   bulkUpdateOrdersWithHistoryInRepo,
@@ -1425,7 +1427,7 @@ export async function createFullOrder(
               name: opt.name,
               hasStock: Boolean(opt.hasStock),
               stockQuantity: typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null,
-              imageUrl: (opt as any).imageUrl || null,
+              imageUrl: resolveVariantOptionCoverImage(opt as any),
             });
           }
         }
@@ -1444,11 +1446,9 @@ export async function createFullOrder(
         requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
       }
 
-      const optionsDelta = requestedOptionIds.reduce(
-        (sum: number, id: string) => sum + (optionMap.get(id)?.price || 0),
-        0
-      );
+      const selectedOptionPrices = requestedOptionIds.map((id) => optionMap.get(id)?.price || 0);
       let baseProductPrice = Number(dbProduct.price) || 0;
+      let wholesaleApplied = false;
       const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
         ? (dbProduct as any).wholesaleTiers
         : [];
@@ -1459,10 +1459,13 @@ export async function createFullOrder(
           if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
             bestTierQty = tMin;
             baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+            wholesaleApplied = true;
           }
         }
       }
-      const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
+      const unitPrice = wholesaleApplied
+        ? Math.max(0, Number(baseProductPrice.toFixed(2)))
+        : resolveIndependentVariantUnitPrice(baseProductPrice, selectedOptionPrices);
       const optionImageUrl =
         requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
 
@@ -2313,7 +2316,7 @@ export async function previewPublicStorefrontOrder(
             name: opt.name,
             hasStock: Boolean(opt.hasStock),
             stockQuantity: typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null,
-            imageUrl: (opt as any).imageUrl || null,
+            imageUrl: resolveVariantOptionCoverImage(opt as any),
           });
         }
       }
@@ -2333,10 +2336,7 @@ export async function previewPublicStorefrontOrder(
       requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
     }
 
-    const optionsDelta = requestedOptionIds.reduce(
-      (sum, id) => sum + (optionMap.get(id)?.price || 0),
-      0
-    );
+    const selectedOptionPrices = requestedOptionIds.map((id) => optionMap.get(id)?.price || 0);
     let baseProductPrice = Number(dbProduct.price) || 0;
     let wholesaleApplied = false;
     const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
@@ -2354,7 +2354,9 @@ export async function previewPublicStorefrontOrder(
       }
     }
 
-    const unitPrice = Math.max(0, Number((baseProductPrice + optionsDelta).toFixed(2)));
+    const unitPrice = wholesaleApplied
+      ? Math.max(0, Number(baseProductPrice.toFixed(2)))
+      : resolveIndependentVariantUnitPrice(baseProductPrice, selectedOptionPrices);
     const lineTotal = Number((unitPrice * qty).toFixed(2));
     const optionImageUrl =
       requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
@@ -2376,7 +2378,7 @@ export async function previewPublicStorefrontOrder(
       quantity: qty,
       unitPrice,
       basePrice: Number(baseProductPrice.toFixed(2)),
-      optionsDelta: Number(optionsDelta.toFixed(2)),
+      optionsDelta: 0,
       wholesaleApplied,
       lineTotal,
       imageUrl:

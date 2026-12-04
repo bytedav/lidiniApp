@@ -9,6 +9,10 @@ import {
 } from '../../types';
 import { fetchPromotions } from '../../services/promotionService';
 import {
+  resolveIndependentVariantUnitPrice,
+  resolveVariantOptionDisplayPrice,
+} from '../../../lib/variantPricing';
+import {
   computeItemsSubtotal,
   computePromotionDiscount,
   formatMoney,
@@ -208,10 +212,10 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   if (!open) return null;
 
-  const addCatalogProduct = (product: Product, optionIds?: string[], optionLabels?: string[], extraPrice = 0) => {
+  const addCatalogProduct = (product: Product, optionIds?: string[], optionLabels?: string[], optionPrice = 0) => {
     const displayName = optionLabels && optionLabels.length > 0 ? `${product.name} (${optionLabels.join(', ')})` : product.name;
     const key = `${product.id}_${(optionIds || []).join('-')}`;
-    const price = +(Number(product.price || 0) + extraPrice).toFixed(2);
+    const price = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
     const img = product.imageUrl || product.images?.[0] || null;
 
     setCartItems((prev) => {
@@ -839,7 +843,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         }}
                         className="h-11 sm:h-7 rounded-xl bg-white border-slate-200 hover:border-[#164e43] text-xs font-semibold text-slate-800 tabular-nums"
                       >
-                        {opt.name} · {formatMoney(Number(variantPickerProduct.price || 0) + Number(opt.price || 0))}
+                        {opt.name} · {formatMoney(resolveVariantOptionDisplayPrice(variantPickerProduct.price, opt.price))}
                       </Button>
                     ))}
                   </div>

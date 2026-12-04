@@ -254,6 +254,8 @@ export async function listProductsAndCategoriesForMcpInRepo(
                   hasStock: true,
                   stockQuantity: true,
                   manageStock: true,
+                  imageUrl: true,
+                  images: true,
                 },
               },
             },

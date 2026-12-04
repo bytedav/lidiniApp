@@ -5,6 +5,8 @@ import {
   getAiStudioOriginCounterpart,
   normalizePublicIntegrationOrigin,
 } from '../../../lib/publicOrigin';
+import { resolveVariantOptionImages } from '../../../lib/variantImages';
+import { resolveVariantOptionDisplayPrice } from '../../../lib/variantPricing';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { sendEvolutionTextMessage } from '../../chatbot/evolutionClient';
 import { createFullOrder, previewPublicStorefrontOrder } from '../orders';
@@ -1207,14 +1209,20 @@ export async function getStorefrontCatalog(
           selectionType: v.selectionType,
           minSelections: v.minSelections,
           maxSelections: v.maxSelections,
-          options: (v.options || []).map((o: any) => ({
-            id: o.id,
-            name: o.name,
-            priceDelta: Number(o.price),
-            hasStock: o.hasStock,
-            stockQuantity: o.stockQuantity,
-            imageUrl: o.imageUrl,
-          })),
+          options: (v.options || []).map((o: any) => {
+            const optImages = resolveVariantOptionImages(o);
+            return {
+              id: o.id,
+              name: o.name,
+              price: resolveVariantOptionDisplayPrice(Number(p.price), Number(o.price)),
+              hasCustomPrice: Number(o.price) > 0,
+              priceDelta: 0,
+              hasStock: o.hasStock,
+              stockQuantity: o.stockQuantity,
+              imageUrl: optImages[0] ?? null,
+              images: optImages,
+            };
+          }),
         })),
       };
     }),
@@ -1285,14 +1293,20 @@ export async function getStorefrontProductDetail(
       selectionType: v.selectionType,
       minSelections: v.minSelections,
       maxSelections: v.maxSelections,
-      options: (v.options || []).map((o: any) => ({
-        id: o.id,
-        name: o.name,
-        priceDelta: Number(o.price),
-        hasStock: o.hasStock,
-        stockQuantity: o.stockQuantity,
-        imageUrl: o.imageUrl,
-      })),
+      options: (v.options || []).map((o: any) => {
+        const optImages = resolveVariantOptionImages(o);
+        return {
+          id: o.id,
+          name: o.name,
+          price: resolveVariantOptionDisplayPrice(Number(p.price), Number(o.price)),
+          hasCustomPrice: Number(o.price) > 0,
+          priceDelta: 0,
+          hasStock: o.hasStock,
+          stockQuantity: o.stockQuantity,
+          imageUrl: optImages[0] ?? null,
+          images: optImages,
+        };
+      }),
     })),
   };
 }

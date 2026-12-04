@@ -1,4 +1,5 @@
 import { resolvePrimaryStoreLinkFromDomainRows } from '../../lib/reserved';
+import { resolveVariantOptionImages } from '../../lib/variantImages';
 import { sanitizeProductBadges } from '../modules/catalog/catalogRepo';
 import { derivePickupDaysMode } from '../modules/shipping_payments/shippingPaymentsService';
 import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
@@ -13,6 +14,7 @@ export interface ChatbotStoreProductOption {
   sku?: string | null;
   barcode?: string | null;
   imageUrl?: string | null;
+  images?: string[];
 }
 
 export interface ChatbotStoreVariant {
@@ -753,17 +755,21 @@ export function buildStoreContextFromFullStore(
                 o.visible !== false &&
                 !(o.hasStock === true && typeof o.stockQuantity === 'number' && o.stockQuantity <= 0)
             )
-            .map((o: any) => ({
-              id: String(o.id),
-              name: String(o.name || '').trim(),
-              price: Number(o.price) || 0,
-              hasStock: o.hasStock !== false,
-              stockQuantity: typeof o.stockQuantity === 'number' ? o.stockQuantity : null,
-              visible: o.visible !== false,
-              sku: o.sku ? String(o.sku) : null,
-              barcode: o.barcode ? String(o.barcode) : null,
-              imageUrl: o.imageUrl ? String(o.imageUrl) : null,
-            })),
+            .map((o: any) => {
+              const optImages = resolveVariantOptionImages(o);
+              return {
+                id: String(o.id),
+                name: String(o.name || '').trim(),
+                price: Number(o.price) || 0,
+                hasStock: o.hasStock !== false,
+                stockQuantity: typeof o.stockQuantity === 'number' ? o.stockQuantity : null,
+                visible: o.visible !== false,
+                sku: o.sku ? String(o.sku) : null,
+                barcode: o.barcode ? String(o.barcode) : null,
+                imageUrl: optImages[0] ?? null,
+                images: optImages,
+              };
+            }),
         };
       }),
     }));

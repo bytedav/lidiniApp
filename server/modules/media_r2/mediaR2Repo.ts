@@ -28,8 +28,13 @@ export async function findReferencedMediaUrls(
       select: { images: true },
     }),
     prisma.productVariantOption.findMany({
-      where: { imageUrl: { in: uniqueUrls } },
-      select: { imageUrl: true },
+      where: {
+        OR: [
+          { imageUrl: { in: uniqueUrls } },
+          { images: { hasSome: uniqueUrls } },
+        ],
+      },
+      select: { imageUrl: true, images: true },
     }),
     prisma.balanceTransaction.findMany({
       where: { receiptUrl: { in: uniqueUrls } },
@@ -71,6 +76,9 @@ export async function findReferencedMediaUrls(
   }
   for (const vo of refVariantOptions) {
     if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
+    for (const img of vo.images || []) {
+      if (img) stillReferenced.add(img.trim());
+    }
   }
   for (const t of refTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
   for (const cm of refChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
@@ -238,7 +246,7 @@ export async function checkAssetOwnedByOtherUserInDb(
        JOIN products p ON p.id = pv."productId"
        JOIN stores s ON s.id = p."storeId"
        WHERE ${notAuthorizedPredicate}
-         AND pvo."imageUrl" LIKE $2
+         AND (pvo."imageUrl" LIKE $2 OR EXISTS (SELECT 1 FROM unnest(pvo."images") img WHERE img LIKE $2))
        UNION ALL
        SELECT 1 AS found FROM balance_transactions bt
        JOIN stores s ON s.id = bt."storeId"

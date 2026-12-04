@@ -4,6 +4,7 @@ import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { clearBootSnapshot, readBootSnapshot, scheduleBootSnapshotSave } from './lib/bootSnapshot';
 import { createSessionSwrStore, hasPersistedSwrEntry } from './lib/swrStorage';
+import { resolveVariantOptionImages } from '../lib/variantImages';
 import { 
   AppScreen, 
   MainTab, 
@@ -3734,7 +3735,7 @@ export default function App() {
     const delResult = await trackWrite(() => deleteProductFromSupabase(id, settings.username), ['catalog']);
     if (delResult?.success && !delResult.mediaCleanedOnServer && prodToDelete) {
       const optionImgs = (prodToDelete.variants || []).flatMap((v) =>
-        (v.options || []).map((o) => o.imageUrl).filter(Boolean)
+        (v.options || []).flatMap((o) => resolveVariantOptionImages(o))
       );
       const allImgs = [
         ...(prodToDelete.images || []),

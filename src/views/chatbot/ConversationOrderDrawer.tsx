@@ -23,6 +23,10 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { formatPriceNumber } from '../../utils/formatMoney';
+import {
+  resolveIndependentVariantUnitPrice,
+  resolveVariantOptionDisplayPrice,
+} from '../../../lib/variantPricing';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import {
   Dialog,
@@ -174,14 +178,14 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
     product: Product,
     optionIds?: string[],
     optionLabels?: string[],
-    extraPrice = 0
+    optionPrice = 0
   ) => {
     const displayName =
       optionLabels && optionLabels.length > 0
         ? `${product.name} (${optionLabels.join(', ')})`
         : product.name;
     const key = `${product.id}_${(optionIds || []).join('-')}`;
-    const price = +(Number(product.price || 0) + extraPrice).toFixed(2);
+    const price = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
     const img = product.imageUrl || product.images?.[0] || null;
 
     setCartItems((prev) => {
@@ -868,8 +872,8 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                 <span>{opt.name}</span>
                 <span className="text-[#164e43] tabular-nums">
                   {formatMoney(
-                    Number(variantPickerProduct?.price || 0) + Number(opt.price || 0),
-                    'PEN'
+                    resolveVariantOptionDisplayPrice(variantPickerProduct?.price, opt.price),
+                    settings.currency || 'PEN'
                   )}
                 </span>
               </Button>

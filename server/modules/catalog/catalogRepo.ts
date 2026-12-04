@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { measureDb } from '../../core';
+import { resolveVariantOptionImages } from '../../../lib/variantImages';
 
 export interface ExistingProductOwnerInfo {
   id: string;
@@ -67,7 +68,7 @@ export async function findProductForDeleteInRepo(prisma: PrismaClient, productId
       variants: {
         select: {
           options: {
-            select: { imageUrl: true },
+            select: { imageUrl: true, images: true },
           },
         },
       },
@@ -356,7 +357,7 @@ export async function findProductVariantsSnapshotInRepo(
       select: {
         id: true,
         title: true,
-        options: { select: { id: true, name: true, imageUrl: true } },
+        options: { select: { id: true, name: true, imageUrl: true, images: true } },
       },
     }),
     incomingVarIds.length > 0
@@ -403,6 +404,7 @@ export async function syncProductPostOpsInRepo(
       oSkus: Array<string | null>;
       oBarcodes: Array<string | null>;
       oImageUrls: Array<string | null>;
+      oImagesJson: string[];
     } | null;
     wholesaleTiersPayload?: {
       tIds: string[];
@@ -480,13 +482,28 @@ export async function syncProductPostOpsInRepo(
                RETURNING "id"
              )
              INSERT INTO "product_variant_options" (
-               "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode", "imageUrl"
+               "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode", "imageUrl", "images"
              )
              SELECT
-               o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.mgr_stk, o.stk_qty, o.vis, o.sort_ord, o.sku, o.barcode, o.image_url
+               o.id,
+               v_up.id,
+               o.name,
+               o.price::numeric(10,2),
+               o.has_stk,
+               o.mgr_stk,
+               o.stk_qty,
+               o.vis,
+               o.sort_ord,
+               o.sku,
+               o.barcode,
+               o.image_url,
+               COALESCE(
+                 ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(o.images_json, ''), '[]')::jsonb)),
+                 ARRAY[]::text[]
+               )
              FROM unnest(
-               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[], $20::text[]
-             ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode, image_url)
+               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[], $20::text[], $21::text[]
+             ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode, image_url, images_json)
              JOIN v_up ON v_up.id = o.var_id
              ON CONFLICT ("id") DO UPDATE SET
                "name" = EXCLUDED."name",
@@ -498,7 +515,8 @@ export async function syncProductPostOpsInRepo(
                "sortOrder" = EXCLUDED."sortOrder",
                "sku" = EXCLUDED."sku",
                "barcode" = EXCLUDED."barcode",
-               "imageUrl" = EXCLUDED."imageUrl"`,
+               "imageUrl" = EXCLUDED."imageUrl",
+               "images" = EXCLUDED."images"`,
             params.productId,
             v.vIds,
             v.vTitles,
@@ -518,7 +536,8 @@ export async function syncProductPostOpsInRepo(
             v.oSort,
             v.oSkus,
             v.oBarcodes,
-            v.oImageUrls
+            v.oImageUrls,
+            v.oImagesJson
           );
         })()
       );
@@ -2148,7 +2167,16 @@ export async function findPaginatedCatalogProductsInRepo(
                 minSelections: pv.minSelections ?? null,
                 maxSelections: pv.maxSelections ?? null,
                 sortOrder: pv.sortOrder ?? 0,
-                options: Array.isArray(pv.options) ? pv.options : [],
+                options: Array.isArray(pv.options)
+                  ? pv.options.map((opt: any) => {
+                      const optImgs = resolveVariantOptionImages(opt);
+                      return {
+                        ...opt,
+                        images: optImgs,
+                        imageUrl: optImgs[0] ?? null,
+                      };
+                    })
+                  : [],
               }))
             : [],
         };

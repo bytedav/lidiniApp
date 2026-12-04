@@ -228,7 +228,18 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       const optionImageUrls = Array.isArray((prod as any)?.variants)
         ? (prod as any).variants.flatMap((v: any) =>
             Array.isArray(v?.options)
-              ? v.options.map((o: any) => o?.imageUrl).filter((u: any): u is string => typeof u === 'string' && Boolean(u.trim()))
+              ? v.options.flatMap((o: any) => {
+                  const urls: string[] = [];
+                  if (Array.isArray(o?.images)) {
+                    for (const u of o.images) {
+                      if (typeof u === 'string' && u.trim()) urls.push(u.trim());
+                    }
+                  }
+                  if (typeof o?.imageUrl === 'string' && o.imageUrl.trim()) {
+                    urls.push(o.imageUrl.trim());
+                  }
+                  return urls;
+                })
               : []
           )
         : [];

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Product, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
+import { MAX_VARIANT_OPTION_IMAGES, resolveVariantOptionImages } from '../../lib/variantImages';
 import {
   IoCloseOutline,
   IoAddOutline,
@@ -240,7 +241,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const cleanupPendingUnsavedImages = () => {
     if (pendingUploadedImagesRef.current.size === 0) return;
     const savedVariantImgs = (initialProduct?.variants || []).flatMap((v) =>
-      (v.options || []).map((o) => o.imageUrl).filter((u): u is string => Boolean(u))
+      (v.options || []).flatMap((o) => resolveVariantOptionImages(o))
     );
     const savedSet = new Set([
       ...(initialProduct?.images || []),
@@ -372,9 +373,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               o.manageStock !== undefined
                 ? Boolean(o.manageStock)
                 : Boolean(o.hasStock) && typeof o.stockQuantity === 'number';
+            const normalizedOptImages = resolveVariantOptionImages(o);
             return {
               ...o,
               ...(isDuplicating ? { id: `opt-${now}-${vIdx}-${oIdx}` } : {}),
+              images: normalizedOptImages,
+              imageUrl: normalizedOptImages[0] || undefined,
               manageStock: tracksOpt,
               hasStock: tracksOpt ? (typeof o.stockQuantity === 'number' ? o.stockQuantity > 0 : true) : true,
             };
@@ -913,6 +917,22 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     notifyAction('Foto principal actualizada', 'success');
   };
 
+  const cleanupPendingImageIfUnused = (
+    url: string,
+    nextImages: string[],
+    nextVariants: ProductVariant[]
+  ) => {
+    if (!url || !pendingUploadedImagesRef.current.has(url)) return;
+    const stillInProduct = nextImages.includes(url);
+    const stillInVariants = nextVariants.some((v) =>
+      (v.options || []).some((o) => resolveVariantOptionImages(o).includes(url))
+    );
+    if (!stillInProduct && !stillInVariants) {
+      pendingUploadedImagesRef.current.delete(url);
+      deleteImageFromR2(url);
+    }
+  };
+
   const handleTriggerVariantOptionUpload = (vIdx: number, oIdx: number) => {
     if (readOnly) return;
     setActiveVariantPhotoTarget({ vIdx, oIdx });
@@ -925,45 +945,71 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       input.value = '';
       return;
     }
-    const file = input.files?.[0];
+    const files = Array.from(input.files || []);
     const target = activeVariantPhotoTarget;
     input.value = '';
-    if (!file || !target) return;
-    if (file.size > 25 * 1024 * 1024) {
-      notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
+    if (files.length === 0 || !target) return;
+
+    const currentOpt = variants[target.vIdx]?.options[target.oIdx];
+    const existingCount = resolveVariantOptionImages(currentOpt).length;
+    const remainingSlots = Math.max(0, MAX_VARIANT_OPTION_IMAGES - existingCount);
+    if (remainingSlots <= 0) {
+      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por opción.`, 'error');
+      setActiveVariantPhotoTarget(null);
       return;
     }
+
     const opKey = `${target.vIdx}-${target.oIdx}`;
     setUploadingOptionKey(opKey);
+    const uploadedUrls: string[] = [];
     try {
-      const res = await uploadImageToR2(file, 'products');
-      if (
-        res &&
-        res.success &&
-        res.url &&
-        !res.url.startsWith('blob:') &&
-        !res.url.startsWith('data:')
-      ) {
-        pendingUploadedImagesRef.current.add(res.url);
+      for (const file of files.slice(0, remainingSlots)) {
+        if (file.size > 25 * 1024 * 1024) {
+          notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
+          continue;
+        }
+        const res = await uploadImageToR2(file, 'products');
+        if (
+          res &&
+          res.success &&
+          res.url &&
+          !res.url.startsWith('blob:') &&
+          !res.url.startsWith('data:')
+        ) {
+          pendingUploadedImagesRef.current.add(res.url);
+          uploadedUrls.push(res.url);
+        } else {
+          notifyAction(res?.error || `No se pudo subir "${file.name}".`, 'error');
+        }
+      }
+
+      if (files.length > remainingSlots) {
+        notifyAction(
+          `Solo se agregaron ${remainingSlots} foto(s) (máximo ${MAX_VARIANT_OPTION_IMAGES} por opción).`,
+          'info'
+        );
+      }
+
+      if (uploadedUrls.length > 0) {
         setVariants((prev) => {
           const next = [...prev];
           const group = next[target.vIdx];
-          if (!group || !group.options[target.oIdx]) return prev;
-          const prevUrl = group.options[target.oIdx].imageUrl;
-          if (prevUrl && pendingUploadedImagesRef.current.has(prevUrl)) {
-            pendingUploadedImagesRef.current.delete(prevUrl);
-            deleteImageFromR2(prevUrl);
-          }
-          group.options[target.oIdx] = {
-            ...group.options[target.oIdx],
-            imageUrl: res.url,
+          const opt = group?.options[target.oIdx];
+          if (!group || !opt) return prev;
+          const prevImgs = resolveVariantOptionImages(opt);
+          const nextImgs = resolveVariantOptionImages({
+            images: [...prevImgs, ...uploadedUrls],
+          });
+          const nextOptions = [...group.options];
+          nextOptions[target.oIdx] = {
+            ...opt,
+            images: nextImgs,
+            imageUrl: nextImgs[0] || undefined,
           };
+          next[target.vIdx] = { ...group, options: nextOptions };
           return next;
         });
         setIsDirty(true);
-        setVariantPhotoPopoverKey(null);
-      } else {
-        notifyAction(res?.error || 'No se pudo subir la foto de la variante.', 'error');
       }
     } catch (err: any) {
       notifyAction(err?.message || 'Error al subir la foto de la variante.', 'error');
@@ -979,36 +1025,112 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     imgUrl: string
   ) => {
     if (readOnly) return;
+    let reachedLimit = false;
     setVariants((prev) => {
       const next = [...prev];
-      if (!next[vIdx]?.options[oIdx]) return prev;
-      next[vIdx].options[oIdx] = {
-        ...next[vIdx].options[oIdx],
-        imageUrl: imgUrl,
+      const group = next[vIdx];
+      const opt = group?.options[oIdx];
+      if (!group || !opt) return prev;
+      const currentImgs = resolveVariantOptionImages(opt);
+      const exists = currentImgs.includes(imgUrl);
+      if (!exists && currentImgs.length >= MAX_VARIANT_OPTION_IMAGES) {
+        reachedLimit = true;
+        return prev;
+      }
+      const nextImgs = exists
+        ? currentImgs.filter((u) => u !== imgUrl)
+        : resolveVariantOptionImages({ images: [...currentImgs, imgUrl] });
+      const nextOptions = [...group.options];
+      nextOptions[oIdx] = {
+        ...opt,
+        images: nextImgs,
+        imageUrl: nextImgs[0] || undefined,
       };
+      next[vIdx] = { ...group, options: nextOptions };
+      return next;
+    });
+    if (reachedLimit) {
+      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por opción.`, 'error');
+      return;
+    }
+    setIsDirty(true);
+  };
+
+  const handleSetVariantOptionCoverPhoto = (vIdx: number, oIdx: number, imgIdx: number) => {
+    if (readOnly || imgIdx <= 0) return;
+    setVariants((prev) => {
+      const next = [...prev];
+      const group = next[vIdx];
+      const opt = group?.options[oIdx];
+      if (!group || !opt) return prev;
+      const currentImgs = resolveVariantOptionImages(opt);
+      const selected = currentImgs[imgIdx];
+      if (!selected) return prev;
+      const nextImgs = [selected, ...currentImgs.filter((_, idx) => idx !== imgIdx)];
+      const nextOptions = [...group.options];
+      nextOptions[oIdx] = {
+        ...opt,
+        images: nextImgs,
+        imageUrl: nextImgs[0] || undefined,
+      };
+      next[vIdx] = { ...group, options: nextOptions };
       return next;
     });
     setIsDirty(true);
-    setVariantPhotoPopoverKey(null);
+    notifyAction('Foto principal de la opción actualizada', 'success');
+  };
+
+  const handleRemoveVariantOptionPhoto = (vIdx: number, oIdx: number, imgIdx: number) => {
+    if (readOnly) return;
+    let removedUrl: string | undefined;
+    let nextSnapshot: ProductVariant[] = [];
+    setVariants((prev) => {
+      const next = [...prev];
+      const group = next[vIdx];
+      const opt = group?.options[oIdx];
+      if (!group || !opt) return prev;
+      const currentImgs = resolveVariantOptionImages(opt);
+      removedUrl = currentImgs[imgIdx];
+      const nextImgs = currentImgs.filter((_, idx) => idx !== imgIdx);
+      const nextOptions = [...group.options];
+      nextOptions[oIdx] = {
+        ...opt,
+        images: nextImgs,
+        imageUrl: nextImgs[0] || undefined,
+      };
+      next[vIdx] = { ...group, options: nextOptions };
+      nextSnapshot = next;
+      return next;
+    });
+    if (removedUrl) {
+      cleanupPendingImageIfUnused(removedUrl, images, nextSnapshot);
+    }
+    setIsDirty(true);
   };
 
   const handleClearVariantOptionPhoto = (vIdx: number, oIdx: number) => {
     if (readOnly) return;
+    let removedUrls: string[] = [];
+    let nextSnapshot: ProductVariant[] = [];
     setVariants((prev) => {
       const next = [...prev];
-      const opt = next[vIdx]?.options[oIdx];
-      if (!opt) return prev;
-      const oldUrl = opt.imageUrl;
-      if (oldUrl && pendingUploadedImagesRef.current.has(oldUrl)) {
-        pendingUploadedImagesRef.current.delete(oldUrl);
-        deleteImageFromR2(oldUrl);
-      }
-      next[vIdx].options[oIdx] = {
+      const group = next[vIdx];
+      const opt = group?.options[oIdx];
+      if (!group || !opt) return prev;
+      removedUrls = resolveVariantOptionImages(opt);
+      const nextOptions = [...group.options];
+      nextOptions[oIdx] = {
         ...opt,
+        images: [],
         imageUrl: undefined,
       };
+      next[vIdx] = { ...group, options: nextOptions };
+      nextSnapshot = next;
       return next;
     });
+    for (const oldUrl of removedUrls) {
+      cleanupPendingImageIfUnused(oldUrl, images, nextSnapshot);
+    }
     setIsDirty(true);
     setVariantPhotoPopoverKey(null);
   };
@@ -1154,6 +1276,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   tracksOpt && o.stockQuantity !== undefined && o.stockQuantity !== null
                     ? Number(o.stockQuantity)
                     : undefined;
+                const cleanOptImgs = resolveVariantOptionImages(o);
                 return {
                   ...o,
                   id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
@@ -1162,13 +1285,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   manageStock: tracksOpt,
                   stockQuantity: optQty,
                   hasStock: tracksOpt ? (optQty !== undefined ? optQty > 0 : true) : true,
-                  imageUrl:
-                    typeof o.imageUrl === 'string' &&
-                    o.imageUrl.trim() &&
-                    !o.imageUrl.startsWith('blob:') &&
-                    !o.imageUrl.startsWith('data:')
-                      ? o.imageUrl.trim()
-                      : undefined,
+                  images: cleanOptImgs,
+                  imageUrl: cleanOptImgs[0] || undefined,
                 };
               }),
           }))
@@ -1183,7 +1301,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         !img.startsWith('data:')
     );
     const keptVariantOptionImgs = cleanedVariants.flatMap((v) =>
-      v.options.map((o) => o.imageUrl).filter((u): u is string => Boolean(u))
+      v.options.flatMap((o) => resolveVariantOptionImages(o))
     );
 
     const isConsult = isAvailable === 'A consultar:';
@@ -1498,6 +1616,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   type="file"
                   ref={variantPhotoInputRef}
                   accept="image/*,.avif"
+                  multiple
                   onChange={handleVariantPhotoFileChange}
                   className="hidden"
                 />
@@ -2974,7 +3093,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           Precio por variante
                         </div>
                         <div className="hidden md:block text-xs md:text-[0.6875rem] text-slate-500">
-                          Permite agregar precio adicional por cada opción
+                          Define un precio final propio por cada opción (reemplaza al precio base)
                         </div>
                       </div>
                       <Switch
@@ -3175,6 +3294,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   const modalPopKey = `modal-${v.id}-${opt.id}`;
                                   const opUploadKey = `${vIdx}-${oIdx}`;
                                   const isUploadingOpt = uploadingOptionKey === opUploadKey;
+                                  const optImages = resolveVariantOptionImages(opt);
+                                  const coverOptImg = optImages[0];
                                   return (
                                   <div
                                     key={opt.id}
@@ -3192,21 +3313,28 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                             <button
                                               type="button"
                                               title={
-                                                opt.imageUrl
-                                                  ? 'Cambiar o quitar foto opcional'
-                                                  : 'Agregar foto opcional'
+                                                optImages.length > 0
+                                                  ? `Gestionar fotos (${optImages.length})`
+                                                  : 'Agregar fotos opcionales'
                                               }
                                               className="order-1 relative w-10 h-10 md:w-8 md:h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                                             >
                                               {isUploadingOpt ? (
                                                 <Spinner className="size-3.5 text-[#1b4d3e]" />
-                                              ) : opt.imageUrl ? (
-                                                <img
-                                                  src={opt.imageUrl}
-                                                  alt={opt.name || 'Opción'}
-                                                  referrerPolicy="no-referrer"
-                                                  className="w-full h-full object-cover"
-                                                />
+                                              ) : coverOptImg ? (
+                                                <>
+                                                  <img
+                                                    src={coverOptImg}
+                                                    alt={opt.name || 'Opción'}
+                                                    referrerPolicy="no-referrer"
+                                                    className="w-full h-full object-cover"
+                                                  />
+                                                  {optImages.length > 1 && (
+                                                    <span className="absolute bottom-0.5 right-0.5 px-1 min-w-[16px] h-4 rounded bg-slate-900/80 text-white text-[10px] font-semibold flex items-center justify-center leading-none tabular-nums">
+                                                      {optImages.length}
+                                                    </span>
+                                                  )}
+                                                </>
                                               ) : (
                                                 <CameraPlusIcon className="w-4 h-4 text-slate-400" />
                                               )}
@@ -3214,58 +3342,141 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                           </PopoverTrigger>
                                           <PopoverContent
                                             align="start"
-                                            className="w-60 p-2.5 rounded-2xl space-y-2 z-[160]"
+                                            className="w-72 p-3 rounded-2xl space-y-2.5 z-[160]"
                                           >
-                                            <div className="text-xs font-semibold text-slate-800 px-1">
-                                              Foto opcional · {opt.name?.trim() || 'Opción'}
+                                            <div className="flex items-center justify-between gap-2 px-0.5">
+                                              <span className="text-xs font-semibold text-slate-800 truncate">
+                                                Fotos · {opt.name?.trim() || 'Opción'}
+                                              </span>
+                                              {optImages.length > 0 && (
+                                                <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
+                                                  {optImages.length} {optImages.length === 1 ? 'foto' : 'fotos'}
+                                                </span>
+                                              )}
                                             </div>
+
+                                            {optImages.length > 0 && (
+                                              <div className="space-y-1.5">
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                  {optImages.map((oImg, imgIdx) => (
+                                                    <div
+                                                      key={`${oImg}-${imgIdx}`}
+                                                      onClick={() => {
+                                                        if (imgIdx > 0) {
+                                                          handleSetVariantOptionCoverPhoto(vIdx, oIdx, imgIdx);
+                                                        }
+                                                      }}
+                                                      title={
+                                                        imgIdx === 0
+                                                          ? 'Foto principal'
+                                                          : 'Usar como foto principal'
+                                                      }
+                                                      className={`relative w-12 h-12 rounded-xl overflow-hidden bg-slate-100 shrink-0 ${
+                                                        imgIdx === 0
+                                                          ? 'border-2 border-[#1b4d3e]'
+                                                          : 'border border-slate-200 hover:border-[#1b4d3e] cursor-pointer'
+                                                      }`}
+                                                    >
+                                                      <img
+                                                        src={oImg}
+                                                        alt={`Foto ${imgIdx + 1}`}
+                                                        referrerPolicy="no-referrer"
+                                                        className="w-full h-full object-cover"
+                                                      />
+                                                      {imgIdx === 0 && (
+                                                        <span className="absolute bottom-0 left-0 px-1 py-0.5 rounded-tr-md bg-[#1b4d3e] text-white text-[9px] font-semibold leading-none">
+                                                          Principal
+                                                        </span>
+                                                      )}
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          handleRemoveVariantOptionPhoto(vIdx, oIdx, imgIdx);
+                                                        }}
+                                                        aria-label={`Quitar foto ${imgIdx + 1}`}
+                                                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer"
+                                                      >
+                                                        <IoCloseOutline className="w-3 h-3" />
+                                                      </button>
+                                                    </div>
+                                                  ))}
+                                                </div>
+                                                {optImages.length > 1 && (
+                                                  <p className="text-[11px] text-slate-400 leading-tight">
+                                                    Toca una foto para ponerla como principal.
+                                                  </p>
+                                                )}
+                                              </div>
+                                            )}
+
                                             <Button
                                               type="button"
                                               variant="outline"
                                               size="xs"
+                                              disabled={
+                                                isUploadingOpt ||
+                                                optImages.length >= MAX_VARIANT_OPTION_IMAGES
+                                              }
                                               onClick={() =>
                                                 handleTriggerVariantOptionUpload(vIdx, oIdx)
                                               }
                                               className="w-full justify-start rounded-xl h-10 md:h-8 text-sm md:text-xs"
                                             >
-                                              <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
-                                              <span>Subir foto</span>
+                                              {isUploadingOpt ? (
+                                                <Spinner className="size-3.5 text-[#1b4d3e]" />
+                                              ) : (
+                                                <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
+                                              )}
+                                              <span>
+                                                {optImages.length > 0 ? 'Agregar más fotos' : 'Subir fotos'}
+                                              </span>
                                             </Button>
+
                                             {images.length > 0 && (
-                                              <div className="space-y-1 pt-1 border-t border-slate-100">
-                                                <span className="text-xs md:text-[0.6875rem] text-slate-500 px-1 block">
+                                              <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
+                                                <span className="text-xs md:text-[0.6875rem] text-slate-500 px-0.5 block">
                                                   Elegir de fotos del producto:
                                                 </span>
-                                                <div className="flex items-center gap-1.5 flex-wrap px-1">
-                                                  {images.map((gImg, gIdx) => (
-                                                    <button
-                                                      key={`${gImg}-${gIdx}`}
-                                                      type="button"
-                                                      onClick={() =>
-                                                        handleAssignExistingProductImageToOption(
-                                                          vIdx,
-                                                          oIdx,
-                                                          gImg
-                                                        )
-                                                      }
-                                                      className={`w-10 h-10 md:w-9 md:h-9 rounded-lg overflow-hidden border cursor-pointer ${
-                                                        opt.imageUrl === gImg
-                                                          ? 'border-2 border-[#1b4d3e]'
-                                                          : 'border-slate-200 hover:border-slate-400'
-                                                      }`}
-                                                    >
-                                                      <img
-                                                        src={gImg}
-                                                        alt={`Foto ${gIdx + 1}`}
-                                                        referrerPolicy="no-referrer"
-                                                        className="w-full h-full object-cover"
-                                                      />
-                                                    </button>
-                                                  ))}
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                  {images.map((gImg, gIdx) => {
+                                                    const isSelected = optImages.includes(gImg);
+                                                    return (
+                                                      <button
+                                                        key={`${gImg}-${gIdx}`}
+                                                        type="button"
+                                                        onClick={() =>
+                                                          handleAssignExistingProductImageToOption(
+                                                            vIdx,
+                                                            oIdx,
+                                                            gImg
+                                                          )
+                                                        }
+                                                        className={`relative w-10 h-10 md:w-9 md:h-9 rounded-lg overflow-hidden border cursor-pointer ${
+                                                          isSelected
+                                                            ? 'border-2 border-[#1b4d3e]'
+                                                            : 'border-slate-200 hover:border-slate-400'
+                                                        }`}
+                                                      >
+                                                        <img
+                                                          src={gImg}
+                                                          alt={`Foto ${gIdx + 1}`}
+                                                          referrerPolicy="no-referrer"
+                                                          className="w-full h-full object-cover"
+                                                        />
+                                                        {isSelected && (
+                                                          <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center shadow-xs">
+                                                            <IoCheckmarkOutline className="w-2.5 h-2.5" />
+                                                          </span>
+                                                        )}
+                                                      </button>
+                                                    );
+                                                  })}
                                                 </div>
                                               </div>
                                             )}
-                                            {opt.imageUrl && (
+
+                                            {optImages.length > 0 && (
                                               <Button
                                                 type="button"
                                                 variant="ghost"
@@ -3276,19 +3487,28 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                                 className="w-full justify-start rounded-xl h-10 md:h-8 text-sm md:text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
                                               >
                                                 <IoTrashOutline className="w-3.5 h-3.5" />
-                                                <span>Quitar foto</span>
+                                                <span>
+                                                  {optImages.length > 1
+                                                    ? 'Quitar todas las fotos'
+                                                    : 'Quitar foto'}
+                                                </span>
                                               </Button>
                                             )}
                                           </PopoverContent>
                                         </Popover>
-                                      ) : opt.imageUrl ? (
-                                        <div className="order-1 w-10 h-10 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
+                                      ) : coverOptImg ? (
+                                        <div className="order-1 relative w-10 h-10 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
                                           <img
-                                            src={opt.imageUrl}
+                                            src={coverOptImg}
                                             alt={opt.name || 'Opción'}
                                             referrerPolicy="no-referrer"
                                             className="w-full h-full object-cover"
                                           />
+                                          {optImages.length > 1 && (
+                                            <span className="absolute bottom-0.5 right-0.5 px-1 min-w-[16px] h-4 rounded bg-slate-900/80 text-white text-[10px] font-semibold flex items-center justify-center leading-none tabular-nums">
+                                              {optImages.length}
+                                            </span>
+                                          )}
                                         </div>
                                       ) : null}
 
@@ -3309,26 +3529,27 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                       {(priceByVariant || Number(opt.price || 0) > 0) && (
                                         <div className="order-5 w-full flex items-center justify-between gap-3 pt-2 mt-0.5 border-t border-slate-100 sm:order-3 sm:w-auto sm:pt-0 sm:mt-0 sm:border-0 shrink-0">
                                           <span className="text-xs font-medium text-slate-600 sm:hidden">
-                                            Precio adicional
+                                            Precio final
                                           </span>
                                           <InputGroup className="w-32 sm:w-24 h-10 md:h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none shrink-0">
                                             <InputGroupAddon align="inline-start" className="pl-2.5 sm:pl-2">
                                               <InputGroupText className="text-xs font-medium text-slate-400">
-                                                +{currencySymbol}
+                                                {currencySymbol}
                                               </InputGroupText>
                                             </InputGroupAddon>
                                             <InputGroupInput
                                               type="number"
                                               step="any"
+                                              min="0"
                                               disabled={readOnly}
                                               value={opt.price === 0 ? '' : opt.price}
-                                              placeholder="0"
+                                              placeholder={price.trim() !== '' ? price.trim() : '0'}
                                               onChange={(e) => {
                                                 if (readOnly) return;
                                                 const updated = [...variants];
                                                 const val = e.target.value;
                                                 updated[vIdx].options[oIdx].price =
-                                                  val === '' ? 0 : parseFloat(val) || 0;
+                                                  val === '' ? 0 : Math.max(0, parseFloat(val) || 0);
                                                 setVariants(updated);
                                                 setIsDirty(true);
                                               }}
@@ -3373,6 +3594,71 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                         )}
                                       </div>
                                     </div>
+
+                                    {optImages.length > 1 && (
+                                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                                        {optImages.map((oImg, imgIdx) => (
+                                          <div
+                                            key={`${oImg}-${imgIdx}`}
+                                            onClick={() => {
+                                              if (!readOnly && imgIdx > 0) {
+                                                handleSetVariantOptionCoverPhoto(vIdx, oIdx, imgIdx);
+                                              }
+                                            }}
+                                            title={
+                                              imgIdx === 0
+                                                ? 'Foto principal'
+                                                : !readOnly
+                                                  ? 'Usar como foto principal'
+                                                  : undefined
+                                            }
+                                            className={`relative w-10 h-10 md:w-9 md:h-9 rounded-lg overflow-hidden bg-slate-50 shrink-0 ${
+                                              imgIdx === 0
+                                                ? 'border-2 border-[#1b4d3e]'
+                                                : !readOnly
+                                                  ? 'border border-slate-200 hover:border-[#1b4d3e] cursor-pointer'
+                                                  : 'border border-slate-200'
+                                            }`}
+                                          >
+                                            <img
+                                              src={oImg}
+                                              alt={`${opt.name || 'Opción'} ${imgIdx + 1}`}
+                                              referrerPolicy="no-referrer"
+                                              className="w-full h-full object-cover"
+                                            />
+                                            {!readOnly && (
+                                              <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleRemoveVariantOptionPhoto(vIdx, oIdx, imgIdx);
+                                                }}
+                                                aria-label={`Quitar foto ${imgIdx + 1}`}
+                                                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer"
+                                              >
+                                                <IoCloseOutline className="w-3 h-3" />
+                                              </button>
+                                            )}
+                                          </div>
+                                        ))}
+                                        {!readOnly && optImages.length < MAX_VARIANT_OPTION_IMAGES && (
+                                          <button
+                                            type="button"
+                                            disabled={isUploadingOpt}
+                                            onClick={() => handleTriggerVariantOptionUpload(vIdx, oIdx)}
+                                            title="Agregar más fotos"
+                                            aria-label="Agregar más fotos"
+                                            className="w-10 h-10 md:w-9 md:h-9 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 text-slate-500 hover:text-[#1b4d3e] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                                          >
+                                            {isUploadingOpt ? (
+                                              <Spinner className="size-3.5 text-[#1b4d3e]" />
+                                            ) : (
+                                              <IoAddOutline className="w-4 h-4" />
+                                            )}
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
 
                                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 sm:pt-1.5 border-t border-slate-100">
                                       <div className="flex items-center gap-2">

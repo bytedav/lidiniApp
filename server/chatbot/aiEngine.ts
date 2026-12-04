@@ -11,6 +11,10 @@ import {
   DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
   DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
 } from './agentConfigTypes';
+import {
+  resolveIndependentVariantUnitPrice,
+  resolveVariantOptionDisplayPrice,
+} from '../../lib/variantPricing';
 
 export interface CartSelectedOption {
   variantId: string;
@@ -1205,7 +1209,14 @@ async function composeVariantPrompt(params: {
         options: availableOpts.map((opt, idx) => ({
           index: idx + 1,
           name: opt.name,
-          extraPrice: opt.price > 0 ? formatMoney(opt.price, ctx.currencySymbol, ctx.hideDecimals) : null,
+          price:
+            opt.price > 0
+              ? formatMoney(
+                  resolveVariantOptionDisplayPrice(product.price, opt.price),
+                  ctx.currencySymbol,
+                  ctx.hideDecimals
+                )
+              : null,
           ...(typeof opt.stockQuantity === 'number' ? { stockRemaining: opt.stockQuantity } : {}),
         })),
       };
@@ -1214,7 +1225,7 @@ async function composeVariantPrompt(params: {
 
   const fallbackOptionsLines = variantFacts.flatMap((vf) => [
     `*${vf.title}* (${vf.required ? vf.selectionRule : `opcional, ${vf.selectionRule}`}):`,
-    ...vf.options.map((o) => `${o.index}) ${o.name}${o.extraPrice ? ` (+${o.extraPrice})` : ''}`),
+    ...vf.options.map((o) => `${o.index}) ${o.name}${o.price ? ` (${o.price})` : ''}`),
   ]);
   const fallback = [
     errorHint || '',
@@ -1440,8 +1451,10 @@ function evaluateSinglePromotion(
   if (eligibleItems.length === 0) return null;
 
   const eligibleSubtotal = eligibleItems.reduce((sum, it) => {
-    const unitPrice =
-      Number(it.basePrice) + it.selectedOptions.reduce((s, o) => s + (Number(o.price) || 0), 0);
+    const unitPrice = resolveIndependentVariantUnitPrice(
+      it.basePrice,
+      it.selectedOptions.map((o) => o.price)
+    );
     return sum + unitPrice * (Number(it.quantity) || 1);
   }, 0);
   if (eligibleSubtotal <= 0) return null;
@@ -1456,8 +1469,10 @@ function evaluateSinglePromotion(
     const payQ = Math.max(1, Math.min(buyQ - 1, Number(promo.payQuantity) || 1));
     const unitPrices: number[] = [];
     for (const it of eligibleItems) {
-      const unitPrice =
-        Number(it.basePrice) + it.selectedOptions.reduce((s, o) => s + (Number(o.price) || 0), 0);
+      const unitPrice = resolveIndependentVariantUnitPrice(
+        it.basePrice,
+        it.selectedOptions.map((o) => o.price)
+      );
       const qty = Math.max(1, Number(it.quantity) || 1);
       for (let q = 0; q < qty; q++) {
         unitPrices.push(unitPrice);
@@ -1558,8 +1573,11 @@ function computeCartTotals(
 } {
   let subtotal = 0;
   for (const item of state.items) {
-    const optsSum = item.selectedOptions.reduce((s, o) => s + (Number(o.price) || 0), 0);
-    subtotal += (Number(item.basePrice) + optsSum) * (Number(item.quantity) || 1);
+    const unitPrice = resolveIndependentVariantUnitPrice(
+      item.basePrice,
+      item.selectedOptions.map((o) => o.price)
+    );
+    subtotal += unitPrice * (Number(item.quantity) || 1);
   }
 
   const allPromos = getAllUnifiedPromotions(ctx);
@@ -1654,8 +1672,11 @@ function computeCartTotals(
 function formatCartItemsSummary(state: ConversationCartState, ctx: ChatbotStoreContext): string {
   return state.items
     .map((item) => {
-      const optsSum = item.selectedOptions.reduce((s, o) => s + (o.price) || 0, 0);
-      const lineTotal = (item.basePrice + optsSum) * item.quantity;
+      const unitPrice = resolveIndependentVariantUnitPrice(
+        item.basePrice,
+        item.selectedOptions.map((o) => o.price)
+      );
+      const lineTotal = unitPrice * item.quantity;
       const optsText =
         item.selectedOptions.length > 0
           ? ` (${item.selectedOptions.map((o) => o.optionName).join(', ')})`
@@ -3091,7 +3112,7 @@ async function classifyWithAi(
       maxSelections: v.maxSelections,
       options: v.options.map((o) => ({
         name: o.name,
-        price: o.price,
+        price: resolveVariantOptionDisplayPrice(p.price, o.price),
         ...(o.sku ? { sku: o.sku } : {}),
         ...(o.hasStock === false
           ? { available: false }
@@ -6774,8 +6795,10 @@ async function runChatbotAiTurnCore(params: {
               it.selectedOptions.length > 0
                 ? `${it.productName} (${it.selectedOptions.map((o) => o.optionName).join(', ')})`
                 : it.productName,
-            price:
-              it.basePrice + it.selectedOptions.reduce((s, o) => s + o.price, 0),
+            price: resolveIndependentVariantUnitPrice(
+              it.basePrice,
+              it.selectedOptions.map((o) => o.price)
+            ),
             quantity: it.quantity,
             variantOptionIds: it.selectedOptions.map((o) => o.optionId),
           })),

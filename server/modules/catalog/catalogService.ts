@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { resolveVariantOptionImages } from '../../../lib/variantImages';
 import { bumpStoreEtagVersion, domainEventBus } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
@@ -278,6 +279,7 @@ export async function syncCatalogProduct(
     const oSkus: Array<string | null> = [];
     const oBarcodes: Array<string | null> = [];
     const oImageUrls: Array<string | null> = [];
+    const oImagesJson: string[] = [];
 
     product.variants.forEach((v: any, vIdx: number) => {
       const baseTitle = String(v?.title || '').trim() || `Variante ${vIdx + 1}`;
@@ -330,9 +332,10 @@ export async function syncCatalogProduct(
               : 0
             : null;
           const optHasStk = optManageStk ? (optQty ?? 0) > 0 : opt.hasStock ?? true;
-          const cleanOptImg = sanitizeProductImageUrl(opt.imageUrl);
-          if (cleanOptImg) {
-            keptVariantImageUrls.push(cleanOptImg);
+          const cleanOptImgs = resolveVariantOptionImages(opt);
+          const cleanOptImg = cleanOptImgs[0] ?? null;
+          for (const imgUrl of cleanOptImgs) {
+            keptVariantImageUrls.push(imgUrl);
           }
 
           oIds.push(resolvedOptId);
@@ -347,6 +350,7 @@ export async function syncCatalogProduct(
           oSkus.push(opt.sku ? String(opt.sku).trim() : null);
           oBarcodes.push(opt.barcode ? String(opt.barcode).trim() : null);
           oImageUrls.push(cleanOptImg);
+          oImagesJson.push(JSON.stringify(cleanOptImgs));
         });
       }
     });
@@ -372,6 +376,7 @@ export async function syncCatalogProduct(
         oSkus,
         oBarcodes,
         oImageUrls,
+        oImagesJson,
       };
     }
   }
@@ -444,9 +449,10 @@ export async function syncCatalogProduct(
     const keptVarImgSet = new Set(keptVariantImageUrls.map((u) => u.trim()));
     for (const ev of existingVariants) {
       for (const eo of ev.options || []) {
-        const oldUrl = typeof (eo as any)?.imageUrl === 'string' ? (eo as any).imageUrl.trim() : '';
-        if (oldUrl && !keptVarImgSet.has(oldUrl)) {
-          removedMediaUrls.push(oldUrl);
+        for (const oldUrl of resolveVariantOptionImages(eo as any)) {
+          if (oldUrl && !keptVarImgSet.has(oldUrl)) {
+            removedMediaUrls.push(oldUrl);
+          }
         }
       }
     }
