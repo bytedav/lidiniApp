@@ -1,23 +1,49 @@
 import { z } from 'zod';
 
-export const storefrontOtpSendSchema = z.object({
-  channel: z.enum(['whatsapp', 'email']),
-  destination: z.string().trim().min(4, 'Ingresa un número o correo válido.').max(160),
-  turnstileToken: z.string().trim().max(2048).optional(),
+const phoneField = z
+  .string()
+  .trim()
+  .min(7, 'Ingresa un número de WhatsApp válido.')
+  .max(25, 'Número de WhatsApp demasiado largo.');
+
+const passwordField = z
+  .string()
+  .min(8, 'La contraseña debe tener al menos 8 caracteres.')
+  .max(128, 'La contraseña es demasiado larga.');
+
+const otp5Field = z
+  .string()
+  .trim()
+  .regex(/^\d{5}$/, 'El código debe tener exactamente 5 dígitos.');
+
+export const storefrontCustomerLoginSchema = z.object({
+  phone: phoneField,
+  password: z.string().min(1, 'Ingresa tu contraseña.').max(128),
 });
 
-export const storefrontOtpVerifySchema = z.object({
-  channel: z.enum(['whatsapp', 'email']),
-  destination: z.string().trim().min(4).max(160),
-  code: z
+export const storefrontRegisterSendOtpSchema = z.object({
+  fullName: z
     .string()
     .trim()
-    .regex(/^\d{6}$/, 'El código debe tener exactamente 6 dígitos.'),
-  fullName: z.string().trim().max(120).optional(),
+    .min(2, 'Ingresa tu nombre completo.')
+    .max(120, 'El nombre es demasiado largo.'),
+  phone: phoneField,
+  password: passwordField,
 });
 
-export const storefrontGoogleLoginSchema = z.object({
-  idToken: z.string().trim().min(20, 'ID token de Google inválido.').max(4096),
+export const storefrontRegisterVerifySchema = z.object({
+  phone: phoneField,
+  code: otp5Field,
+});
+
+export const storefrontPasswordResetSendOtpSchema = z.object({
+  phone: phoneField,
+});
+
+export const storefrontPasswordResetVerifySchema = z.object({
+  phone: phoneField,
+  code: otp5Field,
+  newPassword: passwordField,
 });
 
 export const storefrontRefreshSchema = z.object({
@@ -59,7 +85,10 @@ export const storefrontOrderItemSchema = z.object({
 });
 
 export const storefrontCreateOrderSchema = z.object({
-  items: z.array(storefrontOrderItemSchema).min(1, 'El pedido debe contener al menos 1 producto.').max(100),
+  items: z
+    .array(storefrontOrderItemSchema)
+    .min(1, 'El pedido debe contener al menos 1 producto.')
+    .max(100),
   customerName: z.string().trim().min(1, 'Ingresa el nombre del comprador.').max(120).optional(),
   customerPhone: z.string().trim().max(30).optional(),
   customerEmail: z.string().trim().email('Correo inválido.').max(160).optional(),
@@ -98,21 +127,15 @@ export const oauthPkceBaseSchema = z.object({
   scope: z.string().trim().max(160).default('profile addresses orders'),
 });
 
-export const oauthOtpSendSchema = oauthPkceBaseSchema.extend({
-  channel: z.enum(['whatsapp', 'email']),
-  destination: z.string().trim().min(4).max(160),
-});
-
-export const oauthOtpVerifySchema = oauthPkceBaseSchema.extend({
-  channel: z.enum(['whatsapp', 'email']),
-  destination: z.string().trim().min(4).max(160),
-  code: z.string().trim().regex(/^\d{6}$/, 'El código debe tener exactamente 6 dígitos.'),
-  fullName: z.string().trim().max(120).optional(),
-});
-
-export const oauthGoogleAuthorizeSchema = oauthPkceBaseSchema.extend({
-  idToken: z.string().trim().min(20).max(4096),
-});
+export const oauthCustomerLoginSchema = oauthPkceBaseSchema.merge(storefrontCustomerLoginSchema);
+export const oauthRegisterSendOtpSchema = oauthPkceBaseSchema.merge(storefrontRegisterSendOtpSchema);
+export const oauthRegisterVerifySchema = oauthPkceBaseSchema.merge(storefrontRegisterVerifySchema);
+export const oauthPasswordResetSendOtpSchema = oauthPkceBaseSchema.merge(
+  storefrontPasswordResetSendOtpSchema
+);
+export const oauthPasswordResetVerifySchema = oauthPkceBaseSchema.merge(
+  storefrontPasswordResetVerifySchema
+);
 
 export const oauthTokenExchangeSchema = z.object({
   grant_type: z.literal('authorization_code'),

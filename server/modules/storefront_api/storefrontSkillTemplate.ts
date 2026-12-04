@@ -168,34 +168,40 @@ export function createLidiniClient(opts: LidiniClientOptions) {
     auth: {
       isAuthenticated: () => Boolean(readTokens().accessToken || readTokens().refreshToken),
       refresh: () => refreshSessionTokens(),
-      sendOtp: (channel: 'whatsapp' | 'email', destination: string, turnstileToken?: string) =>
-        request('/auth/otp/send', {
+      login: async (phone: string, password: string) => {
+        const data = await request('/auth/login', {
           method: 'POST',
-          body: JSON.stringify({
-            channel,
-            destination,
-            ...(turnstileToken ? { turnstileToken } : {}),
-          }),
-        }),
-      verifyOtp: async (
-        channel: 'whatsapp' | 'email',
-        destination: string,
-        code: string,
-        fullName?: string
-      ) => {
-        const data = await request('/auth/otp/verify', {
-          method: 'POST',
-          body: JSON.stringify({ channel, destination, code, fullName }),
+          body: JSON.stringify({ phone, password }),
         });
         if (data?.accessToken && data?.refreshToken) {
           writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
         }
         return data;
       },
-      loginWithGoogleIdToken: async (idToken: string) => {
-        const data = await request('/auth/google', {
+      registerSendOtp: (payload: { fullName: string; phone: string; password: string }) =>
+        request('/auth/register/send-otp', {
           method: 'POST',
-          body: JSON.stringify({ idToken }),
+          body: JSON.stringify(payload),
+        }),
+      registerVerify: async (phone: string, code: string) => {
+        const data = await request('/auth/register/verify', {
+          method: 'POST',
+          body: JSON.stringify({ phone, code }),
+        });
+        if (data?.accessToken && data?.refreshToken) {
+          writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        }
+        return data;
+      },
+      passwordResetSendOtp: (phone: string) =>
+        request('/auth/password-reset/send-otp', {
+          method: 'POST',
+          body: JSON.stringify({ phone }),
+        }),
+      passwordResetVerify: async (phone: string, code: string, newPassword: string) => {
+        const data = await request('/auth/password-reset/verify', {
+          method: 'POST',
+          body: JSON.stringify({ phone, code, newPassword }),
         });
         if (data?.accessToken && data?.refreshToken) {
           writeTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
@@ -363,10 +369,12 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
   - Precio unitario: \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`) + suma de \`variants[].options[].priceDelta\` seleccionados en \`variantOptionIds\`.
 - \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\`.
 
-### Autenticación del Comprador
-- \`POST /api/storefront/v1/auth/otp/send\` → \`{ channel: "whatsapp" | "email", destination, turnstileToken? }\`
-- \`POST /api/storefront/v1/auth/otp/verify\` → \`{ channel, destination, code, fullName? }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`
-- \`POST /api/storefront/v1/auth/google\` → \`{ idToken }\`
+### Autenticación del Comprador (WhatsApp + Contraseña)
+- \`POST /api/storefront/v1/auth/login\` → \`{ phone, password }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`
+- \`POST /api/storefront/v1/auth/register/send-otp\` → \`{ fullName, phone, password }\` *(envía código de 5 dígitos vía WhatsApp de la tienda)*
+- \`POST /api/storefront/v1/auth/register/verify\` → \`{ phone, code }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`
+- \`POST /api/storefront/v1/auth/password-reset/send-otp\` → \`{ phone }\` *(envía código de 5 dígitos vía WhatsApp de la tienda)*
+- \`POST /api/storefront/v1/auth/password-reset/verify\` → \`{ phone, code, newPassword }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`
 - \`POST /api/storefront/v1/auth/refresh\` → \`{ refreshToken }\` *(rota y revoca el refreshToken anterior)*
 - \`POST /api/storefront/v1/auth/logout\` → \`{ refreshToken? }\`
 - OAuth 2.0 PKCE ("Continuar con Lidini"): redirigir a \`${baseUrl}/oauth/authorize?client_id=${pk}&redirect_uri=<CALLBACK>&response_type=code&code_challenge=<S256>&code_challenge_method=S256\` y canjear en \`POST /api/storefront/v1/oauth/token\`.

@@ -1966,6 +1966,7 @@ model CustomerAccount {
   emailNormalized String?             @unique
   emailVerifiedAt DateTime?           @db.Timestamptz(6)
   googleSub       String?             @unique
+  passwordHash    String?
   fullName        String              @default("")
   avatarUrl       String?
   createdAt       DateTime            @default(now()) @db.Timestamptz(6)
@@ -2003,20 +2004,23 @@ model CustomerAddress {
 
 /// TENANT (contexto de solicitud OTP para comprador; acceso exclusivo backend).
 model CustomerOtpChallenge {
-  id          String             @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId     String
-  channel     CustomerOtpChannel
-  destination String
-  codeHash    String
-  attempts    Int                @default(0)
-  maxAttempts Int                @default(5)
-  expiresAt   DateTime           @db.Timestamptz(6)
-  consumedAt  DateTime?          @db.Timestamptz(6)
-  ipHash      String?
-  createdAt   DateTime           @default(now()) @db.Timestamptz(6)
-  store       Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  id                  String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId             String
+  channel             CustomerOtpChannel
+  purpose             String             @default("register")
+  destination         String
+  codeHash            String
+  pendingFullName     String?
+  pendingPasswordHash String?
+  attempts            Int                @default(0)
+  maxAttempts         Int                @default(5)
+  expiresAt           DateTime           @db.Timestamptz(6)
+  consumedAt          DateTime?          @db.Timestamptz(6)
+  ipHash              String?
+  createdAt           DateTime           @default(now()) @db.Timestamptz(6)
+  store               Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([storeId, destination, createdAt])
+  @@index([storeId, destination, purpose, createdAt])
   @@index([expiresAt])
   @@map("customer_otp_challenges")
 }

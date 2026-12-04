@@ -20,6 +20,7 @@ import {
   createOtpChallengeInRepo,
   deleteCustomerAddressInRepo,
   ensureStoreCustomerLinkedInRepo,
+  findCustomerAccountByPhoneInRepo,
   findCustomerOrderByIdForStoreInRepo,
   findCustomerProfileInRepo,
   findPublishableApiKeyInRepo,
@@ -32,9 +33,10 @@ import {
   revokeCustomerSessionByHashInRepo,
   rotateCustomerSessionAtomicInRepo,
   touchApiKeyLastUsedInRepo,
+  updateCustomerAccountPasswordInRepo,
   updateCustomerAddressInRepo,
   updateCustomerProfileInRepo,
-  upsertCustomerAccountFromAuthInRepo,
+  upsertCustomerAccountWithPasswordInRepo,
   verifyAndConsumeOtpChallengeAtomicInRepo,
 } from './storefrontApiRepo';
 
@@ -201,16 +203,35 @@ export function normalizePhoneE164(raw: string): string | null {
   return `+${normalizedDigits}`;
 }
 
-export function normalizeEmailDestination(raw: string): string | null {
-  const clean = String(raw || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) return null;
-  return clean;
+export function hashCustomerPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
 }
 
-function hashOtpCode(storeId: string, channel: string, destination: string, code: string): string {
+export function verifyCustomerPassword(password: string, storedHash: string): boolean {
+  try {
+    const parts = String(storedHash || '').split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const [, salt, expectedHex] = parts;
+    if (!salt || !expectedHex) return false;
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    const actualBuf = crypto.scryptSync(password, salt, expectedBuf.length);
+    return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+
+function hashOtpCode(
+  storeId: string,
+  purpose: 'register' | 'password_reset',
+  destination: string,
+  code: string
+): string {
   return crypto
     .createHmac('sha256', getOtpPepper())
-    .update(`${storeId}:${channel}:${destination}:${code}`)
+    .update(`${storeId}:whatsapp:${purpose}:${destination}:${code}`)
     .digest('hex');
 }
 
@@ -425,80 +446,45 @@ async function sendOtpViaWhatsApp(
   storeId: string,
   storeName: string,
   phoneE164: string,
-  code: string
+  code: string,
+  purpose: 'register' | 'password_reset'
 ): Promise<{ ok: boolean; error?: string }> {
+  const cfg = await findStoreChatbotInstanceInRepo(prisma, storeId);
+  const storeInstance =
+    cfg?.evolutionInstanceName && cfg.channelStatus === 'open' ? cfg.evolutionInstanceName : '';
   const systemInstance = String(process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
-  let instanceName = systemInstance;
 
-  if (!instanceName) {
-    const cfg = await findStoreChatbotInstanceInRepo(prisma, storeId);
-    if (cfg?.evolutionInstanceName && cfg.channelStatus === 'open') {
-      instanceName = cfg.evolutionInstanceName;
-    }
-  }
-  if (!instanceName) {
+  if (!storeInstance && !systemInstance) {
     return {
       ok: false,
-      error: 'No hay una instancia de WhatsApp activa para enviar el código de verificación.',
+      error:
+        'Esta tienda aún no tiene WhatsApp conectado para enviar el código de verificación.',
     };
   }
 
-  const msg = `Tu código de verificación para *${storeName}* es: *${code}*\n\nVálido por 10 minutos. No compartas este código con nadie.`;
-  let res = await sendEvolutionTextMessage(instanceName, phoneE164, msg);
+  const msg =
+    purpose === 'password_reset'
+      ? `Tu código para restablecer tu contraseña en *${storeName}* es: *${code}*\n\nVálido por 10 minutos. No compartas este código con nadie.`
+      : `Tu código de verificación para crear tu cuenta en *${storeName}* es: *${code}*\n\nVálido por 10 minutos. No compartas este código con nadie.`;
 
-  if (!res.ok && systemInstance && instanceName === systemInstance) {
-    const cfg = await findStoreChatbotInstanceInRepo(prisma, storeId);
-    if (cfg?.evolutionInstanceName && cfg.channelStatus === 'open' && cfg.evolutionInstanceName !== systemInstance) {
-      res = await sendEvolutionTextMessage(cfg.evolutionInstanceName, phoneE164, msg);
-    }
+  let res: { ok: boolean; error?: string } = { ok: false };
+  if (storeInstance) {
+    res = await sendEvolutionTextMessage(storeInstance, phoneE164, msg);
+  }
+
+  // EVOLUTION_SYSTEM_INSTANCE se usa únicamente como respaldo si la tienda no tiene instancia activa o falla
+  if (!res.ok && systemInstance && systemInstance !== storeInstance) {
+    res = await sendEvolutionTextMessage(systemInstance, phoneE164, msg);
   }
 
   if (!res.ok) {
     return {
       ok: false,
-      error: 'No se pudo enviar el código por WhatsApp en este momento. Intenta de nuevo en unos segundos.',
+      error:
+        'No se pudo enviar el código por WhatsApp en este momento. Intenta de nuevo en unos segundos.',
     };
   }
   return { ok: true };
-}
-
-async function sendOtpViaEmail(
-  storeName: string,
-  email: string,
-  code: string
-): Promise<{ ok: boolean; status?: number; error?: string }> {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  if (!apiKey) {
-    return {
-      ok: false,
-      status: 501,
-      error: 'El acceso por correo electrónico no está habilitado en este servidor.',
-    };
-  }
-  const fromEmail =
-    String(process.env.RESEND_FROM_EMAIL || '').trim() || 'Lidini <no-reply@lidini.com>';
-  try {
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [email],
-        subject: `Tu código de acceso para ${storeName}: ${code}`,
-        text: `Tu código de verificación para ${storeName} es ${code}. Válido por 10 minutos.`,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!resp.ok) {
-      return { ok: false, status: 502, error: 'No se pudo enviar el correo de verificación.' };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, status: 502, error: 'Error conectando con el proveedor de correo.' };
-  }
 }
 
 export async function issueCustomerSessionTokens(
@@ -558,12 +544,104 @@ export async function issueCustomerSessionTokens(
   };
 }
 
-export async function sendStorefrontOtp(
+export async function loginStorefrontCustomerWithPassword(
   prisma: PrismaClient,
   params: {
     store: StorefrontStoreContext;
-    channel: 'whatsapp' | 'email';
-    rawDestination: string;
+    rawPhone: string;
+    password: string;
+    req: Request;
+  }
+): Promise<{
+  status: number;
+  body: Record<string, any>;
+  account?: {
+    id: string;
+    phone: string | null;
+    emailNormalized: string | null;
+    fullName: string;
+    avatarUrl: string | null;
+  };
+}> {
+  const ip = getClientIp(params.req);
+  const ipCheck = storefrontAuthLimiter.check(`login:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Demasiados intentos. Espera ${ipCheck.retryAfterSeconds}s antes de intentar de nuevo.`,
+      },
+    };
+  }
+
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: 'Ingresa un número de WhatsApp válido con código de país (ej. +51999888777).',
+      },
+    };
+  }
+
+  const account = await findCustomerAccountByPhoneInRepo(prisma, normalizedPhone);
+  if (!account) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: 'Número de WhatsApp o contraseña incorrectos.',
+      },
+    };
+  }
+
+  if (!account.passwordHash) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        code: 'PASSWORD_NOT_SET',
+        error:
+          'Esta cuenta aún no tiene contraseña configurada. Usa "¿Olvidaste tu contraseña?" para crear una.',
+      },
+    };
+  }
+
+  if (!verifyCustomerPassword(params.password, account.passwordHash)) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        error: 'Número de WhatsApp o contraseña incorrectos.',
+      },
+    };
+  }
+
+  const sessionPayload = await issueCustomerSessionTokens(prisma, {
+    account,
+    storeId: params.store.id,
+    req: params.req,
+  });
+
+  return {
+    status: 200,
+    account,
+    body: {
+      success: true,
+      ...sessionPayload,
+    },
+  };
+}
+
+export async function sendStorefrontRegisterOtp(
+  prisma: PrismaClient,
+  params: {
+    store: StorefrontStoreContext;
+    rawPhone: string;
+    password: string;
+    fullName: string;
     req: Request;
   }
 ): Promise<{ status: number; body: Record<string, any> }> {
@@ -579,33 +657,47 @@ export async function sendStorefrontOtp(
     };
   }
 
-  const normalizedDest =
-    params.channel === 'whatsapp'
-      ? normalizePhoneE164(params.rawDestination)
-      : normalizeEmailDestination(params.rawDestination);
-
-  if (!normalizedDest) {
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
     return {
       status: 400,
       body: {
         success: false,
+        error: 'Ingresa un número de WhatsApp válido con código de país (ej. +51999888777).',
+      },
+    };
+  }
+
+  const cleanFullName = String(params.fullName || '').trim();
+  if (cleanFullName.length < 2) {
+    return {
+      status: 400,
+      body: { success: false, error: 'Ingresa tu nombre completo.' },
+    };
+  }
+
+  const existingAccount = await findCustomerAccountByPhoneInRepo(prisma, normalizedPhone);
+  if (existingAccount && existingAccount.passwordHash) {
+    return {
+      status: 409,
+      body: {
+        success: false,
+        code: 'ACCOUNT_ALREADY_EXISTS',
         error:
-          params.channel === 'whatsapp'
-            ? 'Ingresa un número de WhatsApp válido con código de país (ej. +51999888777).'
-            : 'Ingresa un correo electrónico válido.',
+          'Ya existe una cuenta registrada con este número de WhatsApp. Inicia sesión o recupera tu contraseña.',
       },
     };
   }
 
   const destCheck = otpDestLimiter.check(
-    `otp:dest:${params.store.id}:${params.channel}:${normalizedDest}`
+    `otp:dest:${params.store.id}:register:${normalizedPhone}`
   );
   if (!destCheck.allowed) {
     return {
       status: 429,
       body: {
         success: false,
-        error: `Ya enviamos códigos recientes a este destino. Espera ${destCheck.retryAfterSeconds}s.`,
+        error: `Ya enviamos un código reciente a este WhatsApp. Espera ${destCheck.retryAfterSeconds}s.`,
       },
     };
   }
@@ -618,71 +710,68 @@ export async function sendStorefrontOtp(
     };
   }
 
-  const code = String(crypto.randomInt(100_000, 1_000_000));
-  const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, code);
+  const code = String(crypto.randomInt(10_000, 100_000));
+  const codeHash = hashOtpCode(params.store.id, 'register', normalizedPhone, code);
+  const pendingPasswordHash = hashCustomerPassword(params.password);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
   const challenge = await createOtpChallengeInRepo(prisma, {
     storeId: params.store.id,
-    channel: params.channel,
-    destination: normalizedDest,
+    purpose: 'register',
+    destination: normalizedPhone,
     codeHash,
+    pendingFullName: cleanFullName,
+    pendingPasswordHash,
     expiresAt,
     maxAttempts: 5,
     ipHash: hashIpAddress(ip),
   });
 
-  if (params.channel === 'whatsapp') {
-    const sent = await sendOtpViaWhatsApp(
-      prisma,
-      params.store.id,
-      params.store.businessName,
-      normalizedDest,
-      code
-    );
-    if (!sent.ok) {
-      await invalidateOtpChallengeInRepo(prisma, challenge.id);
-      return {
-        status: 503,
-        body: { success: false, error: sent.error || 'Error enviando código por WhatsApp.' },
-      };
-    }
-  } else {
-    const sent = await sendOtpViaEmail(params.store.businessName, normalizedDest, code);
-    if (!sent.ok) {
-      await invalidateOtpChallengeInRepo(prisma, challenge.id);
-      return {
-        status: sent.status || 502,
-        body: { success: false, error: sent.error || 'Error enviando código por email.' },
-      };
-    }
+  const sent = await sendOtpViaWhatsApp(
+    prisma,
+    params.store.id,
+    params.store.businessName,
+    normalizedPhone,
+    code,
+    'register'
+  );
+  if (!sent.ok) {
+    await invalidateOtpChallengeInRepo(prisma, challenge.id);
+    return {
+      status: 503,
+      body: { success: false, error: sent.error || 'Error enviando código por WhatsApp.' },
+    };
   }
 
   return {
     status: 200,
     body: {
       success: true,
-      channel: params.channel,
-      destination: normalizedDest,
+      destination: normalizedPhone,
+      codeLength: 5,
       expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
     },
   };
 }
 
-export async function verifyStorefrontOtpAndLogin(
+export async function verifyStorefrontRegisterOtp(
   prisma: PrismaClient,
   params: {
     store: StorefrontStoreContext;
-    channel: 'whatsapp' | 'email';
-    rawDestination: string;
+    rawPhone: string;
     code: string;
-    fullName?: string;
     req: Request;
   }
 ): Promise<{
   status: number;
   body: Record<string, any>;
-  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
+  account?: {
+    id: string;
+    phone: string | null;
+    emailNormalized: string | null;
+    fullName: string;
+    avatarUrl: string | null;
+  };
 }> {
   const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
   if (!ipCheck.allowed) {
@@ -692,19 +781,16 @@ export async function verifyStorefrontOtpAndLogin(
     };
   }
 
-  const normalizedDest =
-    params.channel === 'whatsapp'
-      ? normalizePhoneE164(params.rawDestination)
-      : normalizeEmailDestination(params.rawDestination);
-  if (!normalizedDest) {
-    return { status: 400, body: { success: false, error: 'Destino inválido.' } };
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return { status: 400, body: { success: false, error: 'Número de WhatsApp inválido.' } };
   }
 
-  const codeHash = hashOtpCode(params.store.id, params.channel, normalizedDest, params.code);
+  const codeHash = hashOtpCode(params.store.id, 'register', normalizedPhone, params.code);
   const check = await verifyAndConsumeOtpChallengeAtomicInRepo(prisma, {
     storeId: params.store.id,
-    channel: params.channel,
-    destination: normalizedDest,
+    purpose: 'register',
+    destination: normalizedPhone,
     codeHash,
   });
 
@@ -718,17 +804,27 @@ export async function verifyStorefrontOtpAndLogin(
     return { status: 401, body: { success: false, error: message } };
   }
 
-  const account = await upsertCustomerAccountFromAuthInRepo(prisma, {
-    ...(params.channel === 'whatsapp'
-      ? { phone: normalizedDest, markPhoneVerified: true }
-      : { emailNormalized: normalizedDest, markEmailVerified: true }),
-    fullName: params.fullName,
+  if (!check.pendingPasswordHash) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: 'La solicitud de registro ya no es válida. Intenta registrarte nuevamente.',
+      },
+    };
+  }
+
+  const account = await upsertCustomerAccountWithPasswordInRepo(prisma, {
+    phone: normalizedPhone,
+    fullName: check.pendingFullName,
+    passwordHash: check.pendingPasswordHash,
+    markPhoneVerified: true,
   });
 
   const sessionPayload = await issueCustomerSessionTokens(prisma, {
     account,
     storeId: params.store.id,
-    fullNameHint: params.fullName,
+    fullNameHint: check.pendingFullName,
     req: params.req,
   });
 
@@ -742,88 +838,184 @@ export async function verifyStorefrontOtpAndLogin(
   };
 }
 
-export async function verifyGoogleIdTokenForCustomer(
-  idToken: string
-): Promise<
-  | {
-      ok: true;
-      sub: string;
-      emailNormalized: string;
-      fullName: string;
-      avatarUrl: string | null;
-    }
-  | { ok: false; status: number; error: string }
-> {
-  try {
-    const resp = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-      { signal: AbortSignal.timeout(8000) }
-    );
-    if (!resp.ok) {
-      return { ok: false, status: 401, error: 'ID token de Google inválido o expirado.' };
-    }
-    const info: any = await resp.json();
-    const expectedAud = String(process.env.GOOGLE_CLIENT_ID || '').trim();
-    if (expectedAud && String(info?.aud || '').trim() !== expectedAud) {
-      return { ok: false, status: 401, error: 'El token de Google no corresponde a esta aplicación.' };
-    }
-    const emailVerified = info?.email_verified === true || info?.email_verified === 'true';
-    const cleanEmail = normalizeEmailDestination(info?.email || '');
-    const sub = String(info?.sub || '').trim();
-    if (!sub || !cleanEmail || !emailVerified) {
-      return {
-        ok: false,
-        status: 401,
-        error: 'Tu cuenta de Google debe tener un correo verificado.',
-      };
-    }
-    return {
-      ok: true,
-      sub,
-      emailNormalized: cleanEmail,
-      fullName: String(info?.name || '').trim(),
-      avatarUrl: typeof info?.picture === 'string' ? info.picture : null,
-    };
-  } catch {
-    return { ok: false, status: 502, error: 'No se pudo verificar el token con Google.' };
-  }
-}
-
-export async function loginCustomerWithGoogleIdToken(
+export async function sendStorefrontPasswordResetOtp(
   prisma: PrismaClient,
   params: {
     store: StorefrontStoreContext;
-    idToken: string;
+    rawPhone: string;
+    req: Request;
+  }
+): Promise<{ status: number; body: Record<string, any> }> {
+  const ip = getClientIp(params.req);
+  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Demasiadas solicitudes. Espera ${ipCheck.retryAfterSeconds}s antes de pedir otro código.`,
+      },
+    };
+  }
+
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: 'Ingresa un número de WhatsApp válido con código de país (ej. +51999888777).',
+      },
+    };
+  }
+
+  const account = await findCustomerAccountByPhoneInRepo(prisma, normalizedPhone);
+  if (!account) {
+    return {
+      status: 404,
+      body: {
+        success: false,
+        error: 'No encontramos ninguna cuenta registrada con ese número de WhatsApp.',
+      },
+    };
+  }
+
+  const destCheck = otpDestLimiter.check(
+    `otp:dest:${params.store.id}:reset:${normalizedPhone}`
+  );
+  if (!destCheck.allowed) {
+    return {
+      status: 429,
+      body: {
+        success: false,
+        error: `Ya enviamos un código reciente a este WhatsApp. Espera ${destCheck.retryAfterSeconds}s.`,
+      },
+    };
+  }
+
+  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
+  if (!storeCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: 'Límite temporal de envíos alcanzado en esta tienda.' },
+    };
+  }
+
+  const code = String(crypto.randomInt(10_000, 100_000));
+  const codeHash = hashOtpCode(params.store.id, 'password_reset', normalizedPhone, code);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+
+  const challenge = await createOtpChallengeInRepo(prisma, {
+    storeId: params.store.id,
+    purpose: 'password_reset',
+    destination: normalizedPhone,
+    codeHash,
+    expiresAt,
+    maxAttempts: 5,
+    ipHash: hashIpAddress(ip),
+  });
+
+  const sent = await sendOtpViaWhatsApp(
+    prisma,
+    params.store.id,
+    params.store.businessName,
+    normalizedPhone,
+    code,
+    'password_reset'
+  );
+  if (!sent.ok) {
+    await invalidateOtpChallengeInRepo(prisma, challenge.id);
+    return {
+      status: 503,
+      body: { success: false, error: sent.error || 'Error enviando código por WhatsApp.' },
+    };
+  }
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      destination: normalizedPhone,
+      codeLength: 5,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+    },
+  };
+}
+
+export async function verifyStorefrontPasswordResetOtp(
+  prisma: PrismaClient,
+  params: {
+    store: StorefrontStoreContext;
+    rawPhone: string;
+    code: string;
+    newPassword: string;
     req: Request;
   }
 ): Promise<{
   status: number;
   body: Record<string, any>;
-  account?: { id: string; phone: string | null; emailNormalized: string | null; fullName: string; avatarUrl: string | null };
+  account?: {
+    id: string;
+    phone: string | null;
+    emailNormalized: string | null;
+    fullName: string;
+    avatarUrl: string | null;
+  };
 }> {
-  const verified = await verifyGoogleIdTokenForCustomer(params.idToken);
-  if (!verified.ok) {
-    return { status: verified.status, body: { success: false, error: verified.error } };
+  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
+  if (!ipCheck.allowed) {
+    return {
+      status: 429,
+      body: { success: false, error: 'Demasiados intentos. Espera unos segundos.' },
+    };
   }
 
-  const account = await upsertCustomerAccountFromAuthInRepo(prisma, {
-    googleSub: verified.sub,
-    emailNormalized: verified.emailNormalized,
-    markEmailVerified: true,
-    fullName: verified.fullName,
-    avatarUrl: verified.avatarUrl,
+  const normalizedPhone = normalizePhoneE164(params.rawPhone);
+  if (!normalizedPhone) {
+    return { status: 400, body: { success: false, error: 'Número de WhatsApp inválido.' } };
+  }
+
+  const codeHash = hashOtpCode(params.store.id, 'password_reset', normalizedPhone, params.code);
+  const check = await verifyAndConsumeOtpChallengeAtomicInRepo(prisma, {
+    storeId: params.store.id,
+    purpose: 'password_reset',
+    destination: normalizedPhone,
+    codeHash,
   });
 
+  if (check.status !== 'verified') {
+    const message =
+      check.status === 'expired'
+        ? 'El código expiró. Solicita uno nuevo.'
+        : check.status === 'exhausted'
+          ? 'Superaste el máximo de intentos. Solicita un nuevo código.'
+          : 'Código incorrecto o inválido.';
+    return { status: 401, body: { success: false, error: message } };
+  }
+
+  const account = await findCustomerAccountByPhoneInRepo(prisma, normalizedPhone);
+  if (!account) {
+    return { status: 404, body: { success: false, error: 'Cuenta no encontrada.' } };
+  }
+
+  const updated = await updateCustomerAccountPasswordInRepo(prisma, {
+    customerAccountId: account.id,
+    passwordHash: hashCustomerPassword(params.newPassword),
+    revokeSessions: true,
+  });
+  if (!updated) {
+    return { status: 404, body: { success: false, error: 'Cuenta no encontrada.' } };
+  }
+
   const sessionPayload = await issueCustomerSessionTokens(prisma, {
-    account,
+    account: updated,
     storeId: params.store.id,
-    fullNameHint: verified.fullName,
     req: params.req,
   });
 
   return {
     status: 200,
-    account,
+    account: updated,
     body: {
       success: true,
       ...sessionPayload,

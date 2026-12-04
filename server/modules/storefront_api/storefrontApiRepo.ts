@@ -1,4 +1,4 @@
-import type { CustomerOtpChannel, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { measureDb } from '../../core';
 
 export async function findPublishableApiKeyInRepo(
@@ -255,24 +255,35 @@ export async function findStorefrontProductByIdInRepo(
   );
 }
 
+export async function findCustomerAccountByPhoneInRepo(prisma: PrismaClient, phone: string) {
+  return measureDb('storefrontApiRepo.findCustomerAccountByPhone', () =>
+    prisma.customerAccount.findUnique({
+      where: { phone },
+    })
+  );
+}
+
 export async function createOtpChallengeInRepo(
   prisma: PrismaClient,
   data: {
     storeId: string;
-    channel: CustomerOtpChannel;
+    purpose: 'register' | 'password_reset';
     destination: string;
     codeHash: string;
+    pendingFullName?: string | null;
+    pendingPasswordHash?: string | null;
     expiresAt: Date;
     maxAttempts?: number;
     ipHash?: string | null;
   }
 ) {
   return measureDb('storefrontApiRepo.createOtpChallenge', async () => {
-    // Invalida challenges previos pendientes del mismo destino en la tienda
+    // Invalida challenges previos pendientes del mismo destino, propósito y tienda
     await prisma.customerOtpChallenge.updateMany({
       where: {
         storeId: data.storeId,
-        channel: data.channel,
+        channel: 'whatsapp',
+        purpose: data.purpose,
         destination: data.destination,
         consumedAt: null,
       },
@@ -282,9 +293,12 @@ export async function createOtpChallengeInRepo(
     return prisma.customerOtpChallenge.create({
       data: {
         storeId: data.storeId,
-        channel: data.channel,
+        channel: 'whatsapp',
+        purpose: data.purpose,
         destination: data.destination,
         codeHash: data.codeHash,
+        pendingFullName: data.pendingFullName ?? null,
+        pendingPasswordHash: data.pendingPasswordHash ?? null,
         maxAttempts: data.maxAttempts ?? 5,
         expiresAt: data.expiresAt,
         ipHash: data.ipHash ?? null,
@@ -307,18 +321,22 @@ export async function verifyAndConsumeOtpChallengeAtomicInRepo(
   prisma: PrismaClient,
   params: {
     storeId: string;
-    channel: CustomerOtpChannel;
+    purpose: 'register' | 'password_reset';
     destination: string;
     codeHash: string;
   }
-): Promise<{ status: 'verified' | 'invalid' | 'expired' | 'exhausted' }> {
+): Promise<
+  | { status: 'verified'; pendingFullName: string | null; pendingPasswordHash: string | null }
+  | { status: 'invalid' | 'expired' | 'exhausted' }
+> {
   return measureDb('storefrontApiRepo.verifyAndConsumeOtpChallenge', () =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
       const latest = await tx.customerOtpChallenge.findFirst({
         where: {
           storeId: params.storeId,
-          channel: params.channel,
+          channel: 'whatsapp',
+          purpose: params.purpose,
           destination: params.destination,
           consumedAt: null,
         },
@@ -339,7 +357,12 @@ export async function verifyAndConsumeOtpChallengeAtomicInRepo(
           },
           data: { consumedAt: now },
         });
-        return consumed.count === 1 ? { status: 'verified' as const } : { status: 'invalid' as const };
+        if (consumed.count !== 1) return { status: 'invalid' as const };
+        return {
+          status: 'verified' as const,
+          pendingFullName: latest.pendingFullName ?? null,
+          pendingPasswordHash: latest.pendingPasswordHash ?? null,
+        };
       }
 
       const bumped = await tx.customerOtpChallenge.updateMany({
@@ -362,83 +385,81 @@ export async function verifyAndConsumeOtpChallengeAtomicInRepo(
   );
 }
 
-export async function upsertCustomerAccountFromAuthInRepo(
+export async function upsertCustomerAccountWithPasswordInRepo(
   prisma: PrismaClient,
   input: {
-    phone?: string | null;
-    emailNormalized?: string | null;
-    googleSub?: string | null;
+    phone: string;
     fullName?: string | null;
-    avatarUrl?: string | null;
+    passwordHash: string;
     markPhoneVerified?: boolean;
-    markEmailVerified?: boolean;
   }
 ) {
-  return measureDb('storefrontApiRepo.upsertCustomerAccount', () =>
+  return measureDb('storefrontApiRepo.upsertCustomerAccountWithPassword', () =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
-      let existing = null as Awaited<ReturnType<typeof tx.customerAccount.findFirst>> | null;
+      const existing = await tx.customerAccount.findUnique({
+        where: { phone: input.phone },
+      });
 
-      if (input.googleSub) {
-        existing = await tx.customerAccount.findUnique({
-          where: { googleSub: input.googleSub },
-        });
-      }
-      if (!existing && input.emailNormalized) {
-        existing = await tx.customerAccount.findUnique({
-          where: { emailNormalized: input.emailNormalized },
-        });
-      }
-      if (!existing && input.phone) {
-        existing = await tx.customerAccount.findUnique({
-          where: { phone: input.phone },
-        });
-      }
-
+      const cleanName = String(input.fullName || '').trim();
       if (existing) {
-        const patch: Record<string, any> = {};
-        if (input.phone && !existing.phone) patch.phone = input.phone;
-        if (input.markPhoneVerified && input.phone && (!existing.phoneVerifiedAt || existing.phone === input.phone)) {
-          patch.phoneVerifiedAt = existing.phoneVerifiedAt || now;
-        }
-        if (input.emailNormalized && !existing.emailNormalized) {
-          patch.emailNormalized = input.emailNormalized;
-        }
-        if (
-          input.markEmailVerified &&
-          input.emailNormalized &&
-          (!existing.emailVerifiedAt || existing.emailNormalized === input.emailNormalized)
-        ) {
-          patch.emailVerifiedAt = existing.emailVerifiedAt || now;
-        }
-        if (input.googleSub && !existing.googleSub) patch.googleSub = input.googleSub;
-        if (input.fullName && !String(existing.fullName || '').trim()) {
-          patch.fullName = input.fullName.trim();
-        }
-        if (input.avatarUrl && !existing.avatarUrl) {
-          patch.avatarUrl = input.avatarUrl;
-        }
-
-        if (Object.keys(patch).length > 0) {
-          return tx.customerAccount.update({
-            where: { id: existing.id },
-            data: patch,
-          });
-        }
-        return existing;
+        return tx.customerAccount.update({
+          where: { id: existing.id },
+          data: {
+            passwordHash: input.passwordHash,
+            phoneVerifiedAt: input.markPhoneVerified ? existing.phoneVerifiedAt || now : existing.phoneVerifiedAt,
+            ...(cleanName ? { fullName: cleanName } : {}),
+          },
+        });
       }
 
       return tx.customerAccount.create({
         data: {
-          phone: input.phone || null,
-          phoneVerifiedAt: input.markPhoneVerified && input.phone ? now : null,
-          emailNormalized: input.emailNormalized || null,
-          emailVerifiedAt: input.markEmailVerified && input.emailNormalized ? now : null,
-          googleSub: input.googleSub || null,
-          fullName: String(input.fullName || '').trim(),
-          avatarUrl: input.avatarUrl || null,
+          phone: input.phone,
+          phoneVerifiedAt: input.markPhoneVerified ? now : null,
+          passwordHash: input.passwordHash,
+          fullName: cleanName,
         },
       });
+    })
+  );
+}
+
+export async function updateCustomerAccountPasswordInRepo(
+  prisma: PrismaClient,
+  params: {
+    customerAccountId: string;
+    passwordHash: string;
+    revokeSessions?: boolean;
+  }
+) {
+  return measureDb('storefrontApiRepo.updateCustomerAccountPassword', () =>
+    prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const existing = await tx.customerAccount.findUnique({
+        where: { id: params.customerAccountId },
+      });
+      if (!existing) return null;
+
+      const updated = await tx.customerAccount.update({
+        where: { id: existing.id },
+        data: {
+          passwordHash: params.passwordHash,
+          phoneVerifiedAt: existing.phoneVerifiedAt || now,
+        },
+      });
+
+      if (params.revokeSessions) {
+        await tx.customerSession.updateMany({
+          where: {
+            customerAccountId: existing.id,
+            revokedAt: null,
+          },
+          data: { revokedAt: now },
+        });
+      }
+
+      return updated;
     })
   );
 }
@@ -465,7 +486,10 @@ export async function ensureStoreCustomerLinkedInRepo(
       });
       if (linked) {
         const patch: Record<string, any> = { lastActivityAt: new Date() };
-        if (params.name && !String(linked.name || '').trim()) patch.name = params.name.trim();
+        const cleanExistingName = String(linked.name || '').trim();
+        if (params.name && (!cleanExistingName || cleanExistingName === 'Cliente web')) {
+          patch.name = params.name.trim();
+        }
         if (params.phone && !String(linked.phone || '').trim()) patch.phone = params.phone;
         if (params.email && !String(linked.email || '').trim()) patch.email = params.email;
         return tx.storeCustomer.update({

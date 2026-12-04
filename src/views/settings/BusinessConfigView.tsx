@@ -2715,10 +2715,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <div>GET /api/storefront/v1/store</div>
             <div>GET /api/storefront/v1/products</div>
             <div>GET /api/storefront/v1/products/:id</div>
-            <div className="text-slate-400 pt-1"># Autenticación de Compradores (OTP / Google / PKCE)</div>
-            <div>POST /api/storefront/v1/auth/otp/send</div>
-            <div>POST /api/storefront/v1/auth/otp/verify</div>
-            <div>POST /api/storefront/v1/auth/google</div>
+            <div className="text-slate-400 pt-1"># Autenticación de Compradores (WhatsApp + Contraseña / PKCE)</div>
+            <div>POST /api/storefront/v1/auth/login</div>
+            <div>POST /api/storefront/v1/auth/register/send-otp</div>
+            <div>POST /api/storefront/v1/auth/register/verify</div>
+            <div>POST /api/storefront/v1/auth/password-reset/send-otp</div>
+            <div>POST /api/storefront/v1/auth/password-reset/verify</div>
             <div>POST /api/storefront/v1/auth/refresh</div>
             <div>GET  /oauth/authorize  &amp;&amp;  POST /api/storefront/v1/oauth/token</div>
             <div className="text-slate-400 pt-1"># Perfil, Direcciones y Pedidos (Bearer customerJwt)</div>
