@@ -265,6 +265,7 @@ model Product {
   updatedAt            DateTime               @updatedAt
   orderItems           OrderItem[]
   variants             ProductVariant[]
+  skus                 ProductSku[]
   wholesaleTiers       ProductWholesaleTier[]
   productCategories    ProductCategory[]
   promotionProducts    PromotionProduct[]
@@ -324,6 +325,7 @@ model ProductVariant {
   productId     String
   title         String
   isRequired    Boolean                @default(false)
+  isCombinable  Boolean                @default(false)
   selectionType VariantSelectionType   @default(una)
   minSelections Int?
   maxSelections Int?
@@ -359,6 +361,34 @@ model ProductVariantOption {
   @@index([sku])
   @@index([barcode])
   @@map("product_variant_options")
+}
+
+/// TENANT (vía Product): Combinaciones/SKUs planos generados a partir de variantes combinables (Híbrido Modular).
+model ProductSku {
+  id             String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  productId      String
+  combinationKey String
+  optionIds      String[] @default([])
+  label          String?
+  price          Decimal  @default(0.00) @db.Decimal(10, 2)
+  hasStock       Boolean  @default(true)
+  manageStock    Boolean  @default(false)
+  stockQuantity  Int?
+  visible        Boolean  @default(true)
+  sku            String?
+  barcode        String?
+  imageUrl       String?
+  images         String[] @default([])
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, combinationKey])
+  @@index([productId, sortOrder])
+  @@index([sku])
+  @@index([barcode])
+  @@map("product_skus")
 }
 
 /// TENANT (la empresa solo crea recargas pendientes; el resto por RPC)
@@ -632,12 +662,14 @@ model OrderItem {
   stockDeducted       Int      @default(0)
   /// Opciones de variante elegidas (las envía el checkout) y lo descontado de cada una
   variantOptionIds    String[] @default([])
+  skuId               String?
   optionStockDeducted Json     @default("{}")
   order               Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product             Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
   @@index([productId])
+  @@index([skuId])
   @@map("order_items")
 }
 
@@ -1517,6 +1549,7 @@ model ProductPriceHistory {
   storeId         String
   productId       String
   variantOptionId String?
+  skuId           String?
   oldPrice        Decimal  @db.Decimal(10, 2)
   newPrice        Decimal  @db.Decimal(10, 2)
   actorType       String   @default("panel")
@@ -1539,6 +1572,7 @@ model StockMovement {
   storeId         String
   productId       String
   variantOptionId String?
+  skuId           String?
   orderId         String?
   delta           Int
   previousQty     Int?

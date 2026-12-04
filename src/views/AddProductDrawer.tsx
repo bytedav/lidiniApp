@@ -1,12 +1,21 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Product, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
+import { Product, ProductSku, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
   MAX_VARIANT_OPTION_IMAGES,
   resolveProductFallbackVariantCover,
   resolveVariantOptionImages,
 } from '../../lib/variantImages';
+import {
+  MAX_HYBRID_SKU_COMBINATIONS,
+  buildSkuCombinationKey,
+  estimateHybridCombinationCount,
+  generateHybridProductSkus,
+  getCombinableVariants,
+  isCombinableVariantAxis,
+  resolveSkuImages,
+} from '../../lib/variantCombinations';
 import {
   IoCloseOutline,
   IoAddOutline,
@@ -137,6 +146,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const isCreatingNew = !initialProduct || isDuplicating;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const variantPhotoInputRef = useRef<HTMLInputElement>(null);
+  const skuPhotoInputRef = useRef<HTMLInputElement>(null);
   const currencyCode = (currency || 'PEN').toUpperCase();
   const currencySymbol =
     currencyCode === 'USD' ? '$' : currencyCode === 'EUR' ? '€' : 'S/';
@@ -199,6 +209,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Variants state & toggle
   const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [skus, setSkus] = useState<ProductSku[]>([]);
   const [variantsEnabled, setVariantsEnabled] = useState(false);
   const [priceByVariant, setPriceByVariant] = useState(false);
   const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>({});
@@ -208,6 +219,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   } | null>(null);
   const [uploadingOptionKey, setUploadingOptionKey] = useState<string | null>(null);
   const [variantPhotoPopoverKey, setVariantPhotoPopoverKey] = useState<string | null>(null);
+  const [activeSkuPhotoTargetKey, setActiveSkuPhotoTargetKey] = useState<string | null>(null);
+  const [uploadingSkuKey, setUploadingSkuKey] = useState<string | null>(null);
+  const [skuPhotoPopoverKey, setSkuPhotoPopoverKey] = useState<string | null>(null);
+  const [expandedSkuCodeKeys, setExpandedSkuCodeKeys] = useState<Record<string, boolean>>({});
 
   // Wholesale (Mayoristas) state
   const [wholesaleMinQuantity, setWholesaleMinQuantity] = useState<number>(1);
@@ -247,10 +262,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const savedVariantImgs = (initialProduct?.variants || []).flatMap((v) =>
       (v.options || []).flatMap((o) => resolveVariantOptionImages(o))
     );
+    const savedSkuImgs = (initialProduct?.skus || []).flatMap((s) => resolveSkuImages(s));
     const savedSet = new Set([
       ...(initialProduct?.images || []),
       ...(initialProduct?.imageUrl ? [initialProduct.imageUrl] : []),
       ...savedVariantImgs,
+      ...savedSkuImgs,
     ]);
     for (const url of pendingUploadedImagesRef.current) {
       if (url && !savedSet.has(url)) {
@@ -267,7 +284,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       const form = formRef.current;
       if (!form) return false;
       if (!form.reportValidity()) return false;
-      return await performSave();
+      return await performSave({ closeAfterSave: false });
     },
     discard: () => {
       cleanupPendingUnsavedImages();
@@ -369,27 +386,68 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
       if (initialProduct.variants && initialProduct.variants.length > 0) {
         const now = Date.now();
-        const normalizedVariants = initialProduct.variants.map((v, vIdx) => ({
-          ...v,
-          ...(isDuplicating ? { id: `v-${now}-${vIdx}` } : {}),
-          options: (v.options || []).map((o, oIdx) => {
-            const tracksOpt =
-              o.manageStock !== undefined
-                ? Boolean(o.manageStock)
-                : Boolean(o.hasStock) && typeof o.stockQuantity === 'number';
-            const normalizedOptImages = resolveVariantOptionImages(o);
-            return {
-              ...o,
-              ...(isDuplicating ? { id: `opt-${now}-${vIdx}-${oIdx}` } : {}),
-              images: normalizedOptImages,
-              imageUrl: normalizedOptImages[0] || undefined,
-              manageStock: tracksOpt,
-              hasStock: tracksOpt ? (typeof o.stockQuantity === 'number' ? o.stockQuantity > 0 : true) : true,
-            };
-          }),
-        }));
+        const optIdRemap = new Map<string, string>();
+        const normalizedVariants = initialProduct.variants.map((v, vIdx) => {
+          const selType = v.selectionType || 'una';
+          return {
+            ...v,
+            ...(isDuplicating ? { id: `v-${now}-${vIdx}` } : {}),
+            isCombinable: Boolean(v.isCombinable) && selType === 'una',
+            options: (v.options || []).map((o, oIdx) => {
+              const tracksOpt =
+                o.manageStock !== undefined
+                  ? Boolean(o.manageStock)
+                  : Boolean(o.hasStock) && typeof o.stockQuantity === 'number';
+              const normalizedOptImages = resolveVariantOptionImages(o);
+              const nextOptId = isDuplicating ? `opt-${now}-${vIdx}-${oIdx}` : o.id;
+              if (isDuplicating && o.id) {
+                optIdRemap.set(o.id, nextOptId);
+              }
+              return {
+                ...o,
+                id: nextOptId,
+                images: normalizedOptImages,
+                imageUrl: normalizedOptImages[0] || undefined,
+                manageStock: tracksOpt,
+                hasStock: tracksOpt ? (typeof o.stockQuantity === 'number' ? o.stockQuantity > 0 : true) : true,
+              };
+            }),
+          };
+        });
         setVariants(normalizedVariants);
         setVariantsEnabled(true);
+        const normalizedSkus: ProductSku[] = Array.isArray(initialProduct.skus)
+          ? initialProduct.skus.map((s, sIdx) => {
+              const nextOptIds = (Array.isArray(s.optionIds) ? s.optionIds : []).map((id) =>
+                isDuplicating ? optIdRemap.get(id) || id : id
+              );
+              const skuImgs = resolveSkuImages(s);
+              const tracksSku =
+                s.manageStock !== undefined
+                  ? Boolean(s.manageStock)
+                  : Boolean(s.hasStock) && typeof s.stockQuantity === 'number';
+              const skuQty =
+                tracksSku && s.stockQuantity !== undefined && s.stockQuantity !== null
+                  ? Number(s.stockQuantity)
+                  : undefined;
+              return {
+                ...s,
+                id: isDuplicating ? `sku-${now}-${sIdx}` : s.id,
+                optionIds: nextOptIds,
+                combinationKey: isDuplicating
+                  ? buildSkuCombinationKey(nextOptIds)
+                  : s.combinationKey || buildSkuCombinationKey(nextOptIds),
+                manageStock: tracksSku,
+                stockQuantity: skuQty,
+                hasStock: tracksSku ? (skuQty !== undefined ? skuQty > 0 : s.hasStock !== false) : true,
+                visible: s.visible !== false,
+                ...(isDuplicating ? { barcode: undefined } : {}),
+                images: skuImgs,
+                imageUrl: skuImgs[0] || undefined,
+              };
+            })
+          : [];
+        setSkus(normalizedSkus);
         const hasOptPrices = normalizedVariants.some((v) =>
           (v.options || []).some((o) => Number(o.price || 0) > 0)
         );
@@ -401,6 +459,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         setCollapsedVariants(defaultCollapsedMap);
       } else {
         setVariants([]);
+        setSkus([]);
         setVariantsEnabled(false);
         setPriceByVariant(false);
         setCollapsedVariants({});
@@ -432,6 +491,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDraftTierQty('');
       setDraftTierPrice('');
       setVariantPhotoPopoverKey(null);
+      setSkuPhotoPopoverKey(null);
+      setExpandedSkuCodeKeys({});
       setIsDirty(false);
     } else {
       setName('');
@@ -457,6 +518,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setBarcode(generateAutoBarcode());
       setImages([]);
       setVariants([]);
+      setSkus([]);
       setVariantsEnabled(false);
       setPriceByVariant(false);
       setCollapsedVariants({});
@@ -469,9 +531,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setDraftTierQty('');
       setDraftTierPrice('');
       setVariantPhotoPopoverKey(null);
+      setSkuPhotoPopoverKey(null);
+      setExpandedSkuCodeKeys({});
       setIsDirty(false);
     }
-  }, [initialProduct, isDuplicating, isOpen]);
+  }, [initialProduct?.id, isDuplicating, isOpen]);
 
   useEffect(() => {
     const strip = photoStripRef.current;
@@ -805,6 +869,16 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     [images.length, variantsEnabled, variants]
   );
 
+  const effectiveSkus = useMemo(() => {
+    if (!variantsEnabled || getCombinableVariants(variants).length === 0) return [];
+    return generateHybridProductSkus(variants, skus);
+  }, [variantsEnabled, variants, skus]);
+
+  const estimatedSkuComboCount = useMemo(
+    () => (variantsEnabled ? estimateHybridCombinationCount(variants) : 0),
+    [variantsEnabled, variants]
+  );
+
   if (!isOpen) return null;
 
   const handleRequestClose = () => requestLeave(onClose);
@@ -932,14 +1006,16 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const cleanupPendingImageIfUnused = (
     url: string,
     nextImages: string[],
-    nextVariants: ProductVariant[]
+    nextVariants: ProductVariant[],
+    nextSkus: ProductSku[] = skus
   ) => {
     if (!url || !pendingUploadedImagesRef.current.has(url)) return;
     const stillInProduct = nextImages.includes(url);
     const stillInVariants = nextVariants.some((v) =>
       (v.options || []).some((o) => resolveVariantOptionImages(o).includes(url))
     );
-    if (!stillInProduct && !stillInVariants) {
+    const stillInSkus = nextSkus.some((s) => resolveSkuImages(s).includes(url));
+    if (!stillInProduct && !stillInVariants && !stillInSkus) {
       pendingUploadedImagesRef.current.delete(url);
       deleteImageFromR2(url);
     }
@@ -1120,6 +1196,164 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
   };
 
+  const updateSkuByCombinationKey = (
+    combinationKey: string,
+    updater: (skuItem: ProductSku) => ProductSku
+  ) => {
+    if (readOnly) return;
+    setSkus((prev) => {
+      const synced = generateHybridProductSkus(variants, prev);
+      return synced.map((s) => (s.combinationKey === combinationKey ? updater(s) : s));
+    });
+    setIsDirty(true);
+  };
+
+  const handleTriggerSkuPhotoUpload = (combinationKey: string) => {
+    if (readOnly) return;
+    setActiveSkuPhotoTargetKey(combinationKey);
+    skuPhotoInputRef.current?.click();
+  };
+
+  const handleSkuPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    if (readOnly) {
+      input.value = '';
+      return;
+    }
+    const files = Array.from(input.files || []);
+    const targetKey = activeSkuPhotoTargetKey;
+    input.value = '';
+    if (files.length === 0 || !targetKey) return;
+
+    const currentSku = effectiveSkus.find((s) => s.combinationKey === targetKey);
+    const existingCount = resolveSkuImages(currentSku).length;
+    const remainingSlots = Math.max(0, MAX_VARIANT_OPTION_IMAGES - existingCount);
+    if (remainingSlots <= 0) {
+      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por combinación.`, 'error');
+      setActiveSkuPhotoTargetKey(null);
+      return;
+    }
+
+    setUploadingSkuKey(targetKey);
+    const uploadedUrls: string[] = [];
+    try {
+      for (const file of files.slice(0, remainingSlots)) {
+        if (file.size > 25 * 1024 * 1024) {
+          notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
+          continue;
+        }
+        const res = await uploadImageToR2(file, 'products');
+        if (
+          res &&
+          res.success &&
+          res.url &&
+          !res.url.startsWith('blob:') &&
+          !res.url.startsWith('data:')
+        ) {
+          pendingUploadedImagesRef.current.add(res.url);
+          uploadedUrls.push(res.url);
+        } else {
+          notifyAction(res?.error || `No se pudo subir "${file.name}".`, 'error');
+        }
+      }
+      if (uploadedUrls.length > 0) {
+        updateSkuByCombinationKey(targetKey, (s) => {
+          const prevImgs = resolveSkuImages(s);
+          const nextImgs = resolveVariantOptionImages({
+            images: [...prevImgs, ...uploadedUrls],
+          });
+          return {
+            ...s,
+            images: nextImgs,
+            imageUrl: nextImgs[0] || undefined,
+          };
+        });
+      }
+    } catch (err: any) {
+      notifyAction(err?.message || 'Error al subir la foto de la combinación.', 'error');
+    } finally {
+      setUploadingSkuKey(null);
+      setActiveSkuPhotoTargetKey(null);
+    }
+  };
+
+  const handleAssignExistingProductImageToSku = (combinationKey: string, imgUrl: string) => {
+    if (readOnly) return;
+    let reachedLimit = false;
+    setSkus((prev) => {
+      const synced = generateHybridProductSkus(variants, prev);
+      return synced.map((s) => {
+        if (s.combinationKey !== combinationKey) return s;
+        const currentImgs = resolveSkuImages(s);
+        const exists = currentImgs.includes(imgUrl);
+        if (!exists && currentImgs.length >= MAX_VARIANT_OPTION_IMAGES) {
+          reachedLimit = true;
+          return s;
+        }
+        const nextImgs = exists
+          ? currentImgs.filter((u) => u !== imgUrl)
+          : resolveVariantOptionImages({ images: [...currentImgs, imgUrl] });
+        return {
+          ...s,
+          images: nextImgs,
+          imageUrl: nextImgs[0] || undefined,
+        };
+      });
+    });
+    if (reachedLimit) {
+      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por combinación.`, 'error');
+      return;
+    }
+    setIsDirty(true);
+  };
+
+  const handleRemoveSkuPhoto = (combinationKey: string, imgIdx: number) => {
+    if (readOnly) return;
+    let removedUrl: string | undefined;
+    let nextSkusSnapshot: ProductSku[] = [];
+    setSkus((prev) => {
+      const synced = generateHybridProductSkus(variants, prev);
+      const mapped = synced.map((s) => {
+        if (s.combinationKey !== combinationKey) return s;
+        const currentImgs = resolveSkuImages(s);
+        removedUrl = currentImgs[imgIdx];
+        const nextImgs = currentImgs.filter((_, idx) => idx !== imgIdx);
+        return {
+          ...s,
+          images: nextImgs,
+          imageUrl: nextImgs[0] || undefined,
+        };
+      });
+      nextSkusSnapshot = mapped;
+      return mapped;
+    });
+    if (removedUrl) {
+      cleanupPendingImageIfUnused(removedUrl, images, variants, nextSkusSnapshot);
+    }
+    setIsDirty(true);
+  };
+
+  const handleClearSkuPhotos = (combinationKey: string) => {
+    if (readOnly) return;
+    let removedUrls: string[] = [];
+    let nextSkusSnapshot: ProductSku[] = [];
+    setSkus((prev) => {
+      const synced = generateHybridProductSkus(variants, prev);
+      const mapped = synced.map((s) => {
+        if (s.combinationKey !== combinationKey) return s;
+        removedUrls = resolveSkuImages(s);
+        return { ...s, images: [], imageUrl: undefined };
+      });
+      nextSkusSnapshot = mapped;
+      return mapped;
+    });
+    for (const oldUrl of removedUrls) {
+      cleanupPendingImageIfUnused(oldUrl, images, variants, nextSkusSnapshot);
+    }
+    setIsDirty(true);
+    setSkuPhotoPopoverKey(null);
+  };
+
   const handleClearVariantOptionPhoto = (vIdx: number, oIdx: number) => {
     if (readOnly) return;
     let removedUrls: string[] = [];
@@ -1262,7 +1496,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
   };
 
-  const performSave = async (): Promise<boolean> => {
+  const performSave = async (options?: { closeAfterSave?: boolean }): Promise<boolean> => {
+    const closeAfterSave = options?.closeAfterSave ?? true;
     if (readOnly || isSaving) return false;
     setSaveError(null);
     if (isCreatingNew && isLimitReached) {
@@ -1274,36 +1509,66 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
     const now = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
+    const dupOptIdRemap = new Map<string, string>();
     const cleanedVariants = variantsEnabled
       ? variants
-          .map((v, vIdx) => ({
-            ...v,
-            id: isDuplicating ? `v-${now}-${rand}-${vIdx}` : v.id,
-            title: v.title.trim(),
-            options: v.options
-              .filter((o) => o.name.trim().length > 0 || o.price > 0)
-              .map((o, oIdx) => {
-                const tracksOpt = Boolean(o.manageStock);
-                const optQty =
-                  tracksOpt && o.stockQuantity !== undefined && o.stockQuantity !== null
-                    ? Number(o.stockQuantity)
-                    : undefined;
-                const cleanOptImgs = resolveVariantOptionImages(o);
-                return {
-                  ...o,
-                  id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
-                  name: o.name.trim(),
-                  price: priceByVariant ? Number(o.price) || 0 : 0,
-                  manageStock: tracksOpt,
-                  stockQuantity: optQty,
-                  hasStock: tracksOpt ? (optQty !== undefined ? optQty > 0 : true) : true,
-                  images: cleanOptImgs,
-                  imageUrl: cleanOptImgs[0] || undefined,
-                };
-              }),
-          }))
+          .map((v, vIdx) => {
+            const selType = v.selectionType || 'una';
+            const isComb = Boolean(v.isCombinable) && selType === 'una';
+            return {
+              ...v,
+              id: isDuplicating ? `v-${now}-${rand}-${vIdx}` : v.id,
+              title: v.title.trim(),
+              isCombinable: isComb,
+              isRequired: isComb ? true : v.isRequired,
+              options: v.options
+                .filter((o) => o.name.trim().length > 0 || o.price > 0)
+                .map((o, oIdx) => {
+                  const tracksOpt = Boolean(o.manageStock);
+                  const optQty =
+                    tracksOpt && o.stockQuantity !== undefined && o.stockQuantity !== null
+                      ? Number(o.stockQuantity)
+                      : undefined;
+                  const cleanOptImgs = resolveVariantOptionImages(o);
+                  const nextOptId = isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id;
+                  if (isDuplicating && o.id) {
+                    dupOptIdRemap.set(o.id, nextOptId);
+                  }
+                  return {
+                    ...o,
+                    id: nextOptId,
+                    name: o.name.trim(),
+                    price: priceByVariant ? Number(o.price) || 0 : 0,
+                    manageStock: tracksOpt,
+                    stockQuantity: optQty,
+                    hasStock: tracksOpt ? (optQty !== undefined ? optQty > 0 : true) : true,
+                    images: cleanOptImgs,
+                    imageUrl: cleanOptImgs[0] || undefined,
+                  };
+                }),
+            };
+          })
           .filter((v) => v.title.length > 0 || v.options.length > 0)
       : [];
+
+    const remappedSourceSkus = skus.map((s) => {
+      if (!isDuplicating) return s;
+      const nextOptIds = (Array.isArray(s.optionIds) ? s.optionIds : []).map(
+        (id) => dupOptIdRemap.get(id) || id
+      );
+      return {
+        ...s,
+        optionIds: nextOptIds,
+        combinationKey: buildSkuCombinationKey(nextOptIds),
+        barcode: undefined,
+      };
+    });
+    const finalSkus: ProductSku[] =
+      variantsEnabled && getCombinableVariants(cleanedVariants).length > 0
+        ? generateHybridProductSkus(cleanedVariants, remappedSourceSkus, {
+            idPrefix: `sku-${now}-${rand}`,
+          })
+        : [];
 
     const cleanImgs = images.filter(
       (img) =>
@@ -1315,6 +1580,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const keptVariantOptionImgs = cleanedVariants.flatMap((v) =>
       v.options.flatMap((o) => resolveVariantOptionImages(o))
     );
+    const keptSkuImgs = finalSkus.flatMap((s) => resolveSkuImages(s));
 
     const isConsult = isAvailable === 'A consultar:';
     const isOutOfStock = isAvailable === 'Sin stock:';
@@ -1413,6 +1679,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       isFeatured,
       badges: sanitizeProductBadges(selectedBadges),
       variants: cleanedVariants,
+      skus: finalSkus,
       wholesaleMinQuantity: moduleMayoristas
         ? Math.max(1, Math.trunc(Number(wholesaleMinQuantity) || 1))
         : initialProduct?.wholesaleMinQuantity ?? 1,
@@ -1436,7 +1703,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsSaving(true);
     try {
       await Promise.resolve(onAddProduct(newProduct));
-      const keptSet = new Set([...cleanImgs, ...keptVariantOptionImgs]);
+      const keptSet = new Set([...cleanImgs, ...keptVariantOptionImgs, ...keptSkuImgs]);
       for (const pendingUrl of pendingUploadedImagesRef.current) {
         if (!keptSet.has(pendingUrl)) {
           deleteImageFromR2(pendingUrl);
@@ -1444,7 +1711,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       }
       pendingUploadedImagesRef.current.clear();
       setIsDirty(false);
-      onClose();
+      if (closeAfterSave) {
+        onClose();
+      }
       return true;
     } catch (err: any) {
       setSaveError(
@@ -1630,6 +1899,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   accept="image/*,.avif"
                   multiple
                   onChange={handleVariantPhotoFileChange}
+                  className="hidden"
+                />
+                <input
+                  type="file"
+                  ref={skuPhotoInputRef}
+                  accept="image/*,.avif"
+                  multiple
+                  onChange={handleSkuPhotoFileChange}
                   className="hidden"
                 />
 
@@ -3259,22 +3536,47 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           ) : (
                             <div className="space-y-3 pt-2 border-t border-slate-200/70 animate-fade-in text-xs">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2.5">
-                                  <Switch
-                                    checked={v.isRequired}
-                                    disabled={readOnly}
-                                    aria-label="Variante obligatoria"
-                                    onCheckedChange={(checked) => {
-                                      if (readOnly) return;
-                                      const updated = [...variants];
-                                      updated[vIdx].isRequired = checked;
-                                      setVariants(updated);
-                                      setIsDirty(true);
-                                    }}
-                                  />
-                                  <span className="font-semibold text-slate-800">
-                                    Obligatorio
-                                  </span>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                  <div className="flex items-center gap-2.5">
+                                    <Switch
+                                      checked={Boolean(v.isRequired) || isCombinableVariantAxis(v)}
+                                      disabled={readOnly || isCombinableVariantAxis(v)}
+                                      aria-label="Variante obligatoria"
+                                      onCheckedChange={(checked) => {
+                                        if (readOnly) return;
+                                        const updated = [...variants];
+                                        updated[vIdx].isRequired = checked;
+                                        setVariants(updated);
+                                        setIsDirty(true);
+                                      }}
+                                    />
+                                    <span className="font-semibold text-slate-800">
+                                      Obligatorio
+                                    </span>
+                                  </div>
+
+                                  {v.selectionType === 'una' && (
+                                    <div className="flex items-center gap-2.5">
+                                      <Switch
+                                        checked={Boolean(v.isCombinable)}
+                                        disabled={readOnly}
+                                        aria-label="Combinar stock y precio (SKU)"
+                                        onCheckedChange={(checked) => {
+                                          if (readOnly) return;
+                                          const updated = [...variants];
+                                          updated[vIdx].isCombinable = checked;
+                                          if (checked) {
+                                            updated[vIdx].isRequired = true;
+                                          }
+                                          setVariants(updated);
+                                          setIsDirty(true);
+                                        }}
+                                      />
+                                      <span className="font-semibold text-[#1b4d3e]">
+                                        Combinar stock y precio (SKU)
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
 
                                 {variants.length > 1 && (
@@ -3283,12 +3585,19 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                     variant="ghost"
                                     size="xs"
                                     onClick={() => handleToggleVariantCollapse(v.id)}
-                                    className="text-slate-500 hover:text-slate-800"
+                                    className="text-slate-500 hover:text-slate-800 shrink-0"
                                   >
                                     Contraer
                                   </Button>
                                 )}
                               </div>
+
+                              {isCombinableVariantAxis(v) && (
+                                <div className="text-[11px] text-[#1b4d3e] bg-[#ecfdf5]/75 border border-[#1b4d3e]/15 rounded-xl px-2.5 py-1.5 leading-snug">
+                                  Este grupo define combinaciones con precio, stock y fotos propias en{' '}
+                                  <span className="font-semibold">Combinaciones / SKUs</span>.
+                                </div>
+                              )}
 
                               <div>
                                 <span className="block font-semibold text-slate-800 mb-1.5">
@@ -3306,6 +3615,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                         if (readOnly) return;
                                         const updated = [...variants];
                                         updated[vIdx].selectionType = opt;
+                                        if (opt !== 'una') {
+                                          updated[vIdx].isCombinable = false;
+                                        }
                                         setVariants(updated);
                                         setIsDirty(true);
                                       }}
@@ -3823,6 +4135,386 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         <IoAddOutline className="w-4 h-4" />
                         <span>Agregar otro grupo de variantes</span>
                       </Button>
+                    )}
+
+                    {effectiveSkus.length > 0 && (
+                      <div className="pt-3 mt-2 border-t border-slate-200 space-y-3 animate-fade-in">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-slate-900">
+                              Combinaciones / SKUs
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              Desactiva combinaciones inexistentes o define precio y stock por combinación
+                            </div>
+                          </div>
+                          <Badge
+                            variant="secondary"
+                            className="text-[11px] font-semibold bg-emerald-50 text-[#1b4d3e] border border-[#1b4d3e]/15 shrink-0 tabular-nums"
+                          >
+                            {effectiveSkus.filter((s) => s.visible !== false).length} de{' '}
+                            {effectiveSkus.length} activas
+                          </Badge>
+                        </div>
+
+                        {estimatedSkuComboCount > MAX_HYBRID_SKU_COMBINATIONS && (
+                          <Alert className="rounded-xl border-amber-200 bg-amber-50 text-amber-900 py-2.5 px-3">
+                            <IoAlertCircleOutline className="w-4 h-4 text-amber-600" />
+                            <AlertTitle className="text-xs font-semibold">
+                              Límite de combinaciones alcanzado
+                            </AlertTitle>
+                            <AlertDescription className="text-[11px] text-amber-800">
+                              Tienes {estimatedSkuComboCount} combinaciones posibles; se administran las
+                              primeras {MAX_HYBRID_SKU_COMBINATIONS}.
+                            </AlertDescription>
+                          </Alert>
+                        )}
+
+                        <div className="space-y-2">
+                          {effectiveSkus.map((skuItem) => {
+                            const skuPopKey = `sku-${skuItem.combinationKey}`;
+                            const isUploadingSku = uploadingSkuKey === skuItem.combinationKey;
+                            const skuImgs = resolveSkuImages(skuItem);
+                            const coverSkuImg = skuImgs[0];
+                            const isActive = skuItem.visible !== false;
+                            const isCodesExpanded = Boolean(
+                              expandedSkuCodeKeys[skuItem.combinationKey]
+                            );
+
+                            return (
+                              <Card
+                                key={skuItem.combinationKey}
+                                className={`rounded-2xl p-3 space-y-2.5 shadow-none transition-colors ${
+                                  isActive
+                                    ? 'bg-white border-slate-200'
+                                    : 'bg-slate-50/75 border-slate-200/70 opacity-75'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    {!readOnly ? (
+                                      <Popover
+                                        open={skuPhotoPopoverKey === skuPopKey}
+                                        onOpenChange={(open) =>
+                                          setSkuPhotoPopoverKey(open ? skuPopKey : null)
+                                        }
+                                      >
+                                        <PopoverTrigger asChild>
+                                          <button
+                                            type="button"
+                                            title={
+                                              skuImgs.length > 0
+                                                ? `Fotos de combinación (${skuImgs.length})`
+                                                : 'Agregar foto opcional'
+                                            }
+                                            className="relative w-9 h-9 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer"
+                                          >
+                                            {isUploadingSku ? (
+                                              <Spinner className="size-3.5 text-[#1b4d3e]" />
+                                            ) : coverSkuImg ? (
+                                              <img
+                                                src={coverSkuImg}
+                                                alt={skuItem.label}
+                                                referrerPolicy="no-referrer"
+                                                className="w-full h-full object-cover"
+                                              />
+                                            ) : (
+                                              <CameraPlusIcon className="w-4 h-4 text-slate-400" />
+                                            )}
+                                          </button>
+                                        </PopoverTrigger>
+                                        <PopoverContent
+                                          align="start"
+                                          className="w-64 p-3 rounded-2xl space-y-2.5 z-[160]"
+                                        >
+                                          <div className="text-xs font-semibold text-slate-800 truncate">
+                                            Fotos · {skuItem.label}
+                                          </div>
+                                          {skuImgs.length > 0 && (
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              {skuImgs.map((sImg, sImgIdx) => (
+                                                <div
+                                                  key={`${sImg}-${sImgIdx}`}
+                                                  className="relative w-11 h-11 rounded-lg overflow-hidden border border-slate-200 shrink-0"
+                                                >
+                                                  <img
+                                                    src={sImg}
+                                                    alt={`${skuItem.label} ${sImgIdx + 1}`}
+                                                    referrerPolicy="no-referrer"
+                                                    className="w-full h-full object-cover"
+                                                  />
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      handleRemoveSkuPhoto(
+                                                        skuItem.combinationKey,
+                                                        sImgIdx
+                                                      )
+                                                    }
+                                                    className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer"
+                                                    aria-label="Quitar foto"
+                                                  >
+                                                    <IoCloseOutline className="w-3 h-3" />
+                                                  </button>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="xs"
+                                            disabled={
+                                              isUploadingSku ||
+                                              skuImgs.length >= MAX_VARIANT_OPTION_IMAGES
+                                            }
+                                            onClick={() =>
+                                              handleTriggerSkuPhotoUpload(skuItem.combinationKey)
+                                            }
+                                            className="w-full justify-start rounded-xl h-8 text-xs"
+                                          >
+                                            <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
+                                            <span>
+                                              {skuImgs.length > 0 ? 'Agregar fotos' : 'Subir foto'}
+                                            </span>
+                                          </Button>
+                                          {images.length > 0 && (
+                                            <div className="space-y-1 pt-1 border-t border-slate-100">
+                                              <span className="text-[11px] text-slate-500 block">
+                                                Elegir de fotos del producto:
+                                              </span>
+                                              <div className="flex items-center gap-1.5 flex-wrap">
+                                                {images.map((gImg, gIdx) => {
+                                                  const isSelected = skuImgs.includes(gImg);
+                                                  return (
+                                                    <button
+                                                      key={`${gImg}-${gIdx}`}
+                                                      type="button"
+                                                      onClick={() =>
+                                                        handleAssignExistingProductImageToSku(
+                                                          skuItem.combinationKey,
+                                                          gImg
+                                                        )
+                                                      }
+                                                      className={`relative w-9 h-9 rounded-lg overflow-hidden border cursor-pointer ${
+                                                        isSelected
+                                                          ? 'border-2 border-[#1b4d3e]'
+                                                          : 'border-slate-200 hover:border-slate-400'
+                                                      }`}
+                                                    >
+                                                      <img
+                                                        src={gImg}
+                                                        alt={`Foto ${gIdx + 1}`}
+                                                        referrerPolicy="no-referrer"
+                                                        className="w-full h-full object-cover"
+                                                      />
+                                                    </button>
+                                                  );
+                                                })}
+                                              </div>
+                                            </div>
+                                          )}
+                                          {skuImgs.length > 0 && (
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="xs"
+                                              onClick={() =>
+                                                handleClearSkuPhotos(skuItem.combinationKey)
+                                              }
+                                              className="w-full justify-start rounded-xl h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                            >
+                                              <IoTrashOutline className="w-3.5 h-3.5" />
+                                              <span>Quitar fotos</span>
+                                            </Button>
+                                          )}
+                                        </PopoverContent>
+                                      </Popover>
+                                    ) : coverSkuImg ? (
+                                      <div className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden shrink-0">
+                                        <img
+                                          src={coverSkuImg}
+                                          alt={skuItem.label}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </div>
+                                    ) : null}
+
+                                    <div className="min-w-0">
+                                      <div
+                                        className={`text-xs font-semibold truncate ${
+                                          isActive
+                                            ? 'text-slate-900'
+                                            : 'text-slate-400 line-through'
+                                        }`}
+                                      >
+                                        {skuItem.label}
+                                      </div>
+                                      {(skuItem.sku || skuItem.barcode) && (
+                                        <div className="text-[10px] text-slate-400 truncate">
+                                          {[skuItem.sku ? `SKU: ${skuItem.sku}` : '', skuItem.barcode ? `Cód.: ${skuItem.barcode}` : '']
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {isActive && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedSkuCodeKeys((prev) => ({
+                                            ...prev,
+                                            [skuItem.combinationKey]: !prev[skuItem.combinationKey],
+                                          }))
+                                        }
+                                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800 px-1.5 py-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+                                      >
+                                        {isCodesExpanded ? 'Ocultar SKU' : 'SKU/Cód.'}
+                                      </button>
+                                    )}
+                                    <Switch
+                                      checked={isActive}
+                                      disabled={readOnly}
+                                      aria-label={`Disponibilidad de ${skuItem.label}`}
+                                      onCheckedChange={(checked) =>
+                                        updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
+                                          ...s,
+                                          visible: checked,
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                </div>
+
+                                {isActive && (
+                                  <div className="space-y-2 pt-1.5 border-t border-slate-100">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[11px] font-medium text-slate-500">
+                                          Precio
+                                        </span>
+                                        <InputGroup className="w-28 h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none">
+                                          <InputGroupAddon align="inline-start" className="pl-2">
+                                            <InputGroupText className="text-xs text-slate-400">
+                                              {currencySymbol}
+                                            </InputGroupText>
+                                          </InputGroupAddon>
+                                          <InputGroupInput
+                                            type="number"
+                                            step="any"
+                                            min="0"
+                                            disabled={readOnly}
+                                            value={skuItem.price === 0 ? '' : skuItem.price}
+                                            placeholder={price.trim() !== '' ? price.trim() : '0'}
+                                            onChange={(e) => {
+                                              const val = e.target.value;
+                                              const parsed =
+                                                val === '' ? 0 : Math.max(0, parseFloat(val) || 0);
+                                              updateSkuByCombinationKey(
+                                                skuItem.combinationKey,
+                                                (s) => ({ ...s, price: parsed })
+                                              );
+                                            }}
+                                            className="h-full px-1.5 text-xs text-slate-800 tabular-nums"
+                                          />
+                                        </InputGroup>
+                                      </div>
+
+                                      <div className="flex items-center gap-2">
+                                        <Switch
+                                          checked={Boolean(skuItem.manageStock)}
+                                          disabled={readOnly}
+                                          aria-label={`Controlar stock de ${skuItem.label}`}
+                                          onCheckedChange={(checked) =>
+                                            updateSkuByCombinationKey(
+                                              skuItem.combinationKey,
+                                              (s) => ({
+                                                ...s,
+                                                manageStock: checked,
+                                                hasStock: checked
+                                                  ? typeof s.stockQuantity === 'number'
+                                                    ? s.stockQuantity > 0
+                                                    : true
+                                                  : true,
+                                              })
+                                            )
+                                          }
+                                        />
+                                        <span className="text-[11px] font-medium text-slate-600">
+                                          Stock
+                                        </span>
+                                        {Boolean(skuItem.manageStock) && (
+                                          <Input
+                                            type="number"
+                                            min="0"
+                                            disabled={readOnly}
+                                            value={skuItem.stockQuantity ?? ''}
+                                            placeholder="0"
+                                            onChange={(e) => {
+                                              const raw = e.target.value.trim();
+                                              const parsed =
+                                                raw === ''
+                                                  ? undefined
+                                                  : Math.max(0, parseInt(raw, 10) || 0);
+                                              updateSkuByCombinationKey(
+                                                skuItem.combinationKey,
+                                                (s) => ({
+                                                  ...s,
+                                                  stockQuantity: parsed,
+                                                  hasStock:
+                                                    parsed !== undefined ? parsed > 0 : true,
+                                                })
+                                              );
+                                            }}
+                                            className="w-20 h-8 px-2 bg-slate-50 font-semibold text-xs tabular-nums"
+                                          />
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {isCodesExpanded && (
+                                      <div className="grid grid-cols-2 gap-2 pt-1">
+                                        <Input
+                                          type="text"
+                                          disabled={readOnly}
+                                          value={skuItem.sku || ''}
+                                          placeholder="SKU (opcional)"
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            updateSkuByCombinationKey(
+                                              skuItem.combinationKey,
+                                              (s) => ({ ...s, sku: val || undefined })
+                                            );
+                                          }}
+                                          className="h-8 bg-slate-50 text-xs"
+                                        />
+                                        <Input
+                                          type="text"
+                                          disabled={readOnly}
+                                          value={skuItem.barcode || ''}
+                                          placeholder="Cód. barras (opcional)"
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            updateSkuByCombinationKey(
+                                              skuItem.combinationKey,
+                                              (s) => ({ ...s, barcode: val || undefined })
+                                            );
+                                          }}
+                                          className="h-8 bg-slate-50 text-xs"
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </Card>
+                            );
+                          })}
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}

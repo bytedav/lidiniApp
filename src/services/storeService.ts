@@ -5,6 +5,7 @@ import { clearBootSnapshot } from '../lib/bootSnapshot';
 import { clearAllSessionSwrStores } from '../lib/swrStorage';
 import { validarNombre } from '@/lib/reserved';
 import { resolveVariantOptionImages } from '../../lib/variantImages';
+import { buildSkuCombinationKey } from '../../lib/variantCombinations';
 import { 
   Product, 
   StoreSettings, 
@@ -1310,6 +1311,7 @@ function mapRawOrder(o: any): Order {
       quantity: it.quantity || 1,
       imageUrl: it.imageUrl || it.image_url || null,
       productId: it.productId || null,
+      skuId: it.skuId || null,
       variantOptionIds: it.variantOptionIds || [],
     })),
     history: rawHistory.map((h: any): OrderHistoryEntry => ({
@@ -1514,39 +1516,75 @@ function mapRawProducts(rawProducts: any[]): Product[] {
     isFeatured: p.isFeatured ?? false,
     badges: sanitizeProductBadges(p.badges),
     isArchived: p.isArchived ?? false,
-    variants: (p.variants || []).map((v: any) => ({
-      id: v.id,
-      title: v.title,
-      isRequired: v.isRequired ?? false,
-      selectionType: (v.selectionType as any) || 'una',
-      minSelections: v.minSelections ?? undefined,
-      maxSelections: v.maxSelections ?? undefined,
-      options: (v.options || []).map((opt: any) => {
-        const manageStock =
-          opt.manageStock !== undefined
-            ? Boolean(opt.manageStock)
-            : Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number';
-        const hasStock = manageStock
-          ? typeof opt.stockQuantity === 'number'
-            ? opt.stockQuantity > 0
-            : opt.hasStock ?? true
-          : opt.hasStock ?? true;
-        const optImages = resolveVariantOptionImages(opt);
-        return {
-          id: opt.id,
-          name: opt.name,
-          price: Number(opt.price) || 0,
-          hasStock,
-          manageStock,
-          stockQuantity: opt.stockQuantity ?? undefined,
-          visible: opt.visible ?? true,
-          sku: opt.sku || undefined,
-          barcode: opt.barcode || undefined,
-          imageUrl: optImages[0] || undefined,
-          images: optImages,
-        };
-      }),
-    })),
+    variants: (p.variants || []).map((v: any) => {
+      const selType = (v.selectionType as any) || 'una';
+      return {
+        id: v.id,
+        title: v.title,
+        isRequired: v.isRequired ?? false,
+        isCombinable: Boolean(v.isCombinable) && selType === 'una',
+        selectionType: selType,
+        minSelections: v.minSelections ?? undefined,
+        maxSelections: v.maxSelections ?? undefined,
+        options: (v.options || []).map((opt: any) => {
+          const manageStock =
+            opt.manageStock !== undefined
+              ? Boolean(opt.manageStock)
+              : Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number';
+          const hasStock = manageStock
+            ? typeof opt.stockQuantity === 'number'
+              ? opt.stockQuantity > 0
+              : opt.hasStock ?? true
+            : opt.hasStock ?? true;
+          const optImages = resolveVariantOptionImages(opt);
+          return {
+            id: opt.id,
+            name: opt.name,
+            price: Number(opt.price) || 0,
+            hasStock,
+            manageStock,
+            stockQuantity: opt.stockQuantity ?? undefined,
+            visible: opt.visible ?? true,
+            sku: opt.sku || undefined,
+            barcode: opt.barcode || undefined,
+            imageUrl: optImages[0] || undefined,
+            images: optImages,
+          };
+        }),
+      };
+    }),
+    skus: Array.isArray(p.skus)
+      ? p.skus.map((s: any, sIdx: number) => {
+          const skuImgs = resolveVariantOptionImages(s);
+          const manageStock =
+            s.manageStock !== undefined
+              ? Boolean(s.manageStock)
+              : Boolean(s.hasStock) && typeof s.stockQuantity === 'number';
+          const stockQty =
+            manageStock && typeof s.stockQuantity === 'number' ? s.stockQuantity : undefined;
+          const hasStock = manageStock
+            ? stockQty !== undefined
+              ? stockQty > 0
+              : s.hasStock ?? true
+            : s.hasStock ?? true;
+          return {
+            id: String(s.id),
+            combinationKey: String(s.combinationKey || ''),
+            optionIds: Array.isArray(s.optionIds) ? s.optionIds.map(String) : [],
+            label: String(s.label || ''),
+            price: Number(s.price) || 0,
+            hasStock,
+            manageStock,
+            stockQuantity: stockQty,
+            visible: s.visible ?? true,
+            sku: s.sku || undefined,
+            barcode: s.barcode || undefined,
+            imageUrl: skuImgs[0] || undefined,
+            images: skuImgs,
+            sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
+          };
+        })
+      : [],
     wholesaleMinQuantity:
       typeof p.wholesaleMinQuantity === 'number' && p.wholesaleMinQuantity >= 1
         ? p.wholesaleMinQuantity
@@ -2167,7 +2205,7 @@ async function internalLoadStoreData(
 
       const { data: prodsData } = await supabase
         .from('products')
-        .select('*, category:categories(name), product_variants(*, product_variant_options(*)), product_wholesale_tiers(*)')
+        .select('*, category:categories(name), product_variants(*, product_variant_options(*)), product_skus(*), product_wholesale_tiers(*)')
         .eq('storeId', storeId)
         .order('sortOrder', { ascending: true })
         .order('createdAt', { ascending: true });
@@ -2190,39 +2228,75 @@ async function internalLoadStoreData(
           isFeatured: p.isFeatured ?? false,
           badges: sanitizeProductBadges(p.badges),
           isArchived: p.isArchived ?? false,
-          variants: (p.product_variants || []).map((v: any) => ({
-            id: v.id,
-            title: v.title,
-            isRequired: v.isRequired ?? false,
-            selectionType: (v.selectionType as 'una' | 'ilimitadas' | 'definir') || 'una',
-            minSelections: v.minSelections ?? undefined,
-            maxSelections: v.maxSelections ?? undefined,
-            options: (v.product_variant_options || []).map((opt: any) => {
-              const manageStock =
-                opt.manageStock !== undefined
-                  ? Boolean(opt.manageStock)
-                  : Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number';
-              const hasStock = manageStock
-                ? typeof opt.stockQuantity === 'number'
-                  ? opt.stockQuantity > 0
-                  : opt.hasStock ?? true
-                : opt.hasStock ?? true;
-              const optImages = resolveVariantOptionImages(opt);
-              return {
-                id: opt.id,
-                name: opt.name,
-                price: Number(opt.price) || 0,
-                hasStock,
-                manageStock,
-                stockQuantity: opt.stockQuantity ?? undefined,
-                visible: opt.visible ?? true,
-                sku: opt.sku || undefined,
-                barcode: opt.barcode || undefined,
-                imageUrl: optImages[0] || undefined,
-                images: optImages,
-              };
-            }),
-          })),
+          variants: (p.product_variants || []).map((v: any) => {
+            const selType = (v.selectionType as 'una' | 'ilimitadas' | 'definir') || 'una';
+            return {
+              id: v.id,
+              title: v.title,
+              isRequired: v.isRequired ?? false,
+              isCombinable: Boolean(v.isCombinable) && selType === 'una',
+              selectionType: selType,
+              minSelections: v.minSelections ?? undefined,
+              maxSelections: v.maxSelections ?? undefined,
+              options: (v.product_variant_options || []).map((opt: any) => {
+                const manageStock =
+                  opt.manageStock !== undefined
+                    ? Boolean(opt.manageStock)
+                    : Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number';
+                const hasStock = manageStock
+                  ? typeof opt.stockQuantity === 'number'
+                    ? opt.stockQuantity > 0
+                    : opt.hasStock ?? true
+                  : opt.hasStock ?? true;
+                const optImages = resolveVariantOptionImages(opt);
+                return {
+                  id: opt.id,
+                  name: opt.name,
+                  price: Number(opt.price) || 0,
+                  hasStock,
+                  manageStock,
+                  stockQuantity: opt.stockQuantity ?? undefined,
+                  visible: opt.visible ?? true,
+                  sku: opt.sku || undefined,
+                  barcode: opt.barcode || undefined,
+                  imageUrl: optImages[0] || undefined,
+                  images: optImages,
+                };
+              }),
+            };
+          }),
+          skus: Array.isArray(p.product_skus)
+            ? p.product_skus.map((s: any, sIdx: number) => {
+                const skuImgs = resolveVariantOptionImages(s);
+                const manageStock =
+                  s.manageStock !== undefined
+                    ? Boolean(s.manageStock)
+                    : Boolean(s.hasStock) && typeof s.stockQuantity === 'number';
+                const stockQty =
+                  manageStock && typeof s.stockQuantity === 'number' ? s.stockQuantity : undefined;
+                const hasStock = manageStock
+                  ? stockQty !== undefined
+                    ? stockQty > 0
+                    : s.hasStock ?? true
+                  : s.hasStock ?? true;
+                return {
+                  id: String(s.id),
+                  combinationKey: String(s.combinationKey || ''),
+                  optionIds: Array.isArray(s.optionIds) ? s.optionIds.map(String) : [],
+                  label: String(s.label || ''),
+                  price: Number(s.price) || 0,
+                  hasStock,
+                  manageStock,
+                  stockQuantity: stockQty,
+                  visible: s.visible ?? true,
+                  sku: s.sku || undefined,
+                  barcode: s.barcode || undefined,
+                  imageUrl: skuImgs[0] || undefined,
+                  images: skuImgs,
+                  sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
+                };
+              })
+            : [],
           wholesaleMinQuantity:
             typeof p.wholesaleMinQuantity === 'number' && p.wholesaleMinQuantity >= 1
               ? p.wholesaleMinQuantity
@@ -3042,12 +3116,14 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     await Promise.all(
       product.variants.map(async (v, vIdx) => {
         const vId = v.id || `var_${nowTs}_${vIdx}`;
+        const selType = v.selectionType || 'una';
         const { error: vErr } = await supabase.from('product_variants').upsert({
           id: vId,
           productId: product.id,
           title: v.title,
           isRequired: v.isRequired ?? false,
-          selectionType: v.selectionType || 'una',
+          isCombinable: Boolean(v.isCombinable) && selType === 'una',
+          selectionType: selType,
           minSelections: v.minSelections ?? null,
           maxSelections: v.maxSelections ?? null,
           sortOrder: vIdx,
@@ -3079,6 +3155,34 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
             })
           );
         }
+      })
+    );
+  }
+  await supabase.from('product_skus').delete().eq('productId', product.id);
+  if (Array.isArray(product.skus) && product.skus.length > 0) {
+    await supabase.from('product_skus').insert(
+      product.skus.map((s, sIdx) => {
+        const tracksSku = Boolean(s.manageStock);
+        const skuQty = tracksSku && typeof s.stockQuantity === 'number' ? s.stockQuantity : null;
+        const skuImgs = resolveVariantOptionImages(s);
+        const optIds = Array.isArray(s.optionIds) ? s.optionIds.map(String) : [];
+        return {
+          id: s.id || `sku_${Date.now()}_${sIdx}`,
+          productId: product.id,
+          combinationKey: s.combinationKey || buildSkuCombinationKey(optIds),
+          optionIds: optIds,
+          label: s.label || '',
+          price: Math.max(0, Number(s.price) || 0),
+          manageStock: tracksSku,
+          hasStock: tracksSku ? (skuQty !== null ? skuQty > 0 : s.hasStock ?? true) : true,
+          stockQuantity: skuQty,
+          visible: s.visible ?? true,
+          sku: typeof s.sku === 'string' && s.sku.trim() ? s.sku.trim() : null,
+          barcode: typeof s.barcode === 'string' && s.barcode.trim() ? s.barcode.trim() : null,
+          imageUrl: skuImgs[0] || null,
+          images: skuImgs,
+          sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
+        };
       })
     );
   }
@@ -3115,7 +3219,11 @@ export async function syncProductsBulkToSupabase(products: Product[], storeSlug?
     }
   }
 
-  const hasVariants = valid.some((p) => Array.isArray(p.variants) && p.variants.length > 0);
+  const hasVariants = valid.some(
+    (p) =>
+      (Array.isArray(p.variants) && p.variants.length > 0) ||
+      (Array.isArray(p.skus) && p.skus.length > 0)
+  );
   if (!hasVariants && cleanSlug) {
     try {
       let authHeader = await getClientAuthHeader();
@@ -3999,6 +4107,7 @@ export async function createOrderInSupabase(
           id: it.id,
           orderId: order.id,
           productId: it.productId || null,
+          skuId: it.skuId || null,
           name: it.name,
           price: it.price,
           quantity: it.quantity || 1,

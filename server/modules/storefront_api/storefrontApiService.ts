@@ -1209,6 +1209,7 @@ export async function getStorefrontCatalog(
           id: v.id,
           title: v.title,
           isRequired: v.isRequired,
+          isCombinable: Boolean(v.isCombinable) && (v.selectionType || 'una') === 'una',
           selectionType: v.selectionType,
           minSelections: v.minSelections,
           maxSelections: v.maxSelections,
@@ -1227,6 +1228,25 @@ export async function getStorefrontCatalog(
             };
           }),
         })),
+        skus: (p.skus || []).map((s: any) => {
+          const skuImages = resolveVariantOptionImages(s);
+          const skuPriceNum = Number(s.price) || 0;
+          return {
+            id: s.id,
+            combinationKey: s.combinationKey,
+            optionIds: Array.isArray(s.optionIds) ? s.optionIds : [],
+            label: s.label || '',
+            price: resolveVariantOptionDisplayPrice(Number(p.price), skuPriceNum),
+            hasCustomPrice: skuPriceNum > 0,
+            hasStock: s.hasStock !== false,
+            manageStock: Boolean(s.manageStock),
+            stockQuantity: s.stockQuantity ?? null,
+            sku: s.sku || null,
+            barcode: s.barcode || null,
+            imageUrl: skuImages[0] ?? null,
+            images: skuImages,
+          };
+        }),
       };
     }),
   };
@@ -1293,6 +1313,7 @@ export async function getStorefrontProductDetail(
       id: v.id,
       title: v.title,
       isRequired: v.isRequired,
+      isCombinable: Boolean(v.isCombinable) && (v.selectionType || 'una') === 'una',
       selectionType: v.selectionType,
       minSelections: v.minSelections,
       maxSelections: v.maxSelections,
@@ -1311,6 +1332,25 @@ export async function getStorefrontProductDetail(
         };
       }),
     })),
+    skus: (p.skus || []).map((s: any) => {
+      const skuImages = resolveVariantOptionImages(s);
+      const skuPriceNum = Number(s.price) || 0;
+      return {
+        id: s.id,
+        combinationKey: s.combinationKey,
+        optionIds: Array.isArray(s.optionIds) ? s.optionIds : [],
+        label: s.label || '',
+        price: resolveVariantOptionDisplayPrice(Number(p.price), skuPriceNum),
+        hasCustomPrice: skuPriceNum > 0,
+        hasStock: s.hasStock !== false,
+        manageStock: Boolean(s.manageStock),
+        stockQuantity: s.stockQuantity ?? null,
+        sku: s.sku || null,
+        barcode: s.barcode || null,
+        imageUrl: skuImages[0] ?? null,
+        images: skuImages,
+      };
+    }),
   };
 }
 

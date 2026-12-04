@@ -243,9 +243,24 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
               : []
           )
         : [];
+      const skuImageUrls = Array.isArray((prod as any)?.skus)
+        ? (prod as any).skus.flatMap((s: any) => {
+            const urls: string[] = [];
+            if (Array.isArray(s?.images)) {
+              for (const u of s.images) {
+                if (typeof u === 'string' && u.trim()) urls.push(u.trim());
+              }
+            }
+            if (typeof s?.imageUrl === 'string' && s.imageUrl.trim()) {
+              urls.push(s.imageUrl.trim());
+            }
+            return urls;
+          })
+        : [];
       const allProductMedia = [
         ...(Array.isArray(prod?.images) ? prod.images : []),
         ...optionImageUrls,
+        ...skuImageUrls,
       ];
       const result = await deleteCatalogProduct(serviceDeps, {
         productId,

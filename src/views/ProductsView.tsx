@@ -7,6 +7,7 @@ import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
 import { buildStorePublicChildUrl } from '@/lib/reserved';
 import { resolveProductCoverImage, resolveProductEffectiveImages } from '@/lib/variantImages';
+import { buildSkuCombinationKey } from '@/lib/variantCombinations';
 import { getActiveSession } from '../services/storeService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePrimaryStoreLink } from '../services/domainService';
@@ -221,8 +222,13 @@ const matchesProductSearch = (product: Product, rawQuery: string): boolean => {
   const variantTexts = Array.isArray(product.variants)
     ? product.variants.flatMap((v) => [
         v?.title || '',
-        ...(Array.isArray(v?.options) ? v.options.map((o) => o?.name || '') : []),
+        ...(Array.isArray(v?.options)
+          ? v.options.flatMap((o) => [o?.name || '', o?.sku || '', o?.barcode || ''])
+          : []),
       ])
+    : [];
+  const skuTexts = Array.isArray(product.skus)
+    ? product.skus.flatMap((s) => [s?.label || '', s?.sku || '', s?.barcode || ''])
     : [];
 
   const searchableText = normalizeSearchText(
@@ -233,7 +239,10 @@ const matchesProductSearch = (product: Product, rawQuery: string): boolean => {
       ...(Array.isArray(product.categories) ? product.categories : []),
       product.brand || '',
       product.baseProduct || '',
+      product.sku || '',
+      product.barcode || '',
       ...variantTexts,
+      ...skuTexts,
     ].join(' ')
   );
 
@@ -289,6 +298,14 @@ interface ProductsViewProps {
   currency?: string;
   catalogReady?: boolean;
   accessRole?: StoreAccessRole;
+  routeProductAction?: 'new' | 'edit' | null;
+  routeProductId?: string | null;
+  onRouteProductChange?: (
+    action: 'new' | 'edit' | null,
+    productId?: string | null,
+    mode?: 'push' | 'replace',
+    opts?: { force?: boolean }
+  ) => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -316,6 +333,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   currency = 'PEN',
   catalogReady = true,
   accessRole,
+  routeProductAction,
+  routeProductId,
+  onRouteProductChange,
 }) => {
   const { canManageCatalog, canManageBilling } = resolveStorePermissions(
     accessRole ? { currentUserAccessRole: accessRole } : null
@@ -347,6 +367,96 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const isLimitReached = effectiveProductLimit !== null && activeUnarchivedCount >= effectiveProductLimit;
   const [showLimitModal, setShowLimitModal] = useState(false);
   const [lockedArchivedProduct, setLockedArchivedProduct] = useState<Product | null>(null);
+
+  const openEditProduct = (prod: Product) => {
+    if (prod.isArchived) {
+      setLockedArchivedProduct(prod);
+      return;
+    }
+    setDuplicatingProduct(null);
+    setEditingProduct(prod);
+    setIsDrawerOpen(true);
+    onRouteProductChange?.('edit', prod.id, 'push');
+  };
+
+  const openNewProduct = () => {
+    if (!canManageCatalog) return;
+    if (isLimitReached) {
+      setShowLimitModal(true);
+      return;
+    }
+    setEditingProduct(null);
+    setDuplicatingProduct(null);
+    setIsDrawerOpen(true);
+    onRouteProductChange?.('new', null, 'push');
+  };
+
+  const openDuplicateProduct = (duplicated: Product) => {
+    if (!canManageCatalog) return;
+    setEditingProduct(null);
+    setDuplicatingProduct(duplicated);
+    setIsDrawerOpen(true);
+    onRouteProductChange?.('new', null, 'push');
+  };
+
+  const closeProductDrawer = (mode: 'push' | 'replace' = 'push', force = false) => {
+    setIsDrawerOpen(false);
+    setEditingProduct(null);
+    setDuplicatingProduct(null);
+    if (routeProductAction !== undefined && routeProductAction !== null) {
+      onRouteProductChange?.(null, null, mode, force ? { force: true } : undefined);
+    }
+  };
+
+  useEffect(() => {
+    if (routeProductAction === 'edit' && routeProductId) {
+      const match = products.find((p) => p.id === routeProductId);
+      if (match) {
+        if (match.isArchived) {
+          setLockedArchivedProduct(match);
+          setIsDrawerOpen(false);
+          setEditingProduct(null);
+          setDuplicatingProduct(null);
+          onRouteProductChange?.(null, null, 'replace', { force: true });
+          return;
+        }
+        setDuplicatingProduct(null);
+        setEditingProduct(match);
+        setIsDrawerOpen(true);
+      } else if (catalogReady) {
+        notifyAction('No se encontró el producto solicitado.', 'error');
+        setIsDrawerOpen(false);
+        setEditingProduct(null);
+        setDuplicatingProduct(null);
+        onRouteProductChange?.(null, null, 'replace', { force: true });
+      }
+      return;
+    }
+
+    if (routeProductAction === 'new') {
+      if (!canManageCatalog) {
+        onRouteProductChange?.(null, null, 'replace', { force: true });
+        return;
+      }
+      if (isLimitReached) {
+        setShowLimitModal(true);
+        setIsDrawerOpen(false);
+        setEditingProduct(null);
+        setDuplicatingProduct(null);
+        onRouteProductChange?.(null, null, 'replace', { force: true });
+        return;
+      }
+      setEditingProduct(null);
+      setIsDrawerOpen(true);
+      return;
+    }
+
+    if (routeProductAction !== undefined) {
+      setIsDrawerOpen(false);
+      setEditingProduct(null);
+      setDuplicatingProduct(null);
+    }
+  }, [routeProductAction, routeProductId, products, catalogReady, canManageCatalog, isLimitReached]);
 
   // Modal/Sheet/Menu states
 
@@ -1105,7 +1215,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       if (onlyWithVariants && (!Array.isArray(prod.variants) || prod.variants.length === 0)) return false;
       if (onlyFeatured && !prod.isFeatured) return false;
-      if (onlyWithCodes && !((prod.sku || '').trim() || (prod.barcode || '').trim())) return false;
+      if (onlyWithCodes) {
+        const hasProdCode = Boolean((prod.sku || '').trim() || (prod.barcode || '').trim());
+        const hasSkuCode =
+          Array.isArray(prod.skus) &&
+          prod.skus.some((s) => Boolean((s?.sku || '').trim() || (s?.barcode || '').trim()));
+        if (!hasProdCode && !hasSkuCode) return false;
+      }
       if (moduleMayoristas && onlyWholesale) {
         const hasWholesaleTiers = Array.isArray(prod.wholesaleTiers) && prod.wholesaleTiers.length > 0;
         const hasMinQty = (prod.wholesaleMinQuantity ?? 1) > 1;
@@ -1238,6 +1354,37 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       c++;
     }
     const now = Date.now();
+    const optIdRemap = new Map<string, string>();
+    const clonedVariants = Array.isArray(prod.variants)
+      ? prod.variants.map((v, vIdx) => ({
+          ...v,
+          id: `v-${now}-${vIdx}`,
+          options: Array.isArray(v.options)
+            ? v.options.map((o, oIdx) => {
+                const nextOptId = `opt-${now}-${vIdx}-${oIdx}`;
+                if (o.id) optIdRemap.set(o.id, nextOptId);
+                return {
+                  ...o,
+                  id: nextOptId,
+                };
+              })
+            : [],
+        }))
+      : [];
+    const clonedSkus = Array.isArray(prod.skus)
+      ? prod.skus.map((s, sIdx) => {
+          const nextOptIds = (Array.isArray(s.optionIds) ? s.optionIds : []).map(
+            (id) => optIdRemap.get(id) || id
+          );
+          return {
+            ...s,
+            id: `sku-${now}-${sIdx}`,
+            optionIds: nextOptIds,
+            combinationKey: buildSkuCombinationKey(nextOptIds),
+            barcode: undefined,
+          };
+        })
+      : [];
     const duplicatedProduct: Product = {
       ...prod,
       id: `prod-${now}`,
@@ -1253,22 +1400,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             id: `wt-${now}-${tIdx}`,
           }))
         : [],
-      variants: Array.isArray(prod.variants)
-        ? prod.variants.map((v, vIdx) => ({
-            ...v,
-            id: `v-${now}-${vIdx}`,
-            options: Array.isArray(v.options)
-              ? v.options.map((o, oIdx) => ({
-                  ...o,
-                  id: `opt-${now}-${vIdx}-${oIdx}`,
-                }))
-              : [],
-          }))
-        : [],
+      variants: clonedVariants,
+      skus: clonedSkus,
     };
-    setEditingProduct(null);
-    setDuplicatingProduct(duplicatedProduct);
-    setIsDrawerOpen(true);
+    openDuplicateProduct(duplicatedProduct);
   };
 
   const openWholesaleModal = (prod: Product) => {
@@ -3201,15 +3336,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           return (
             <div className="flex items-center gap-3 min-w-0">
               <div
-                onClick={() => {
-                  if (isArchived) {
-                    setLockedArchivedProduct(prod);
-                    return;
-                  }
-                  setDuplicatingProduct(null);
-                  setEditingProduct(prod);
-                  setIsDrawerOpen(true);
-                }}
+                onClick={() => openEditProduct(prod)}
                 className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center overflow-hidden relative shrink-0 cursor-pointer"
               >
                 {resolveProductCoverImage(prod) ? (
@@ -3237,15 +3364,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      if (isArchived) {
-                        setLockedArchivedProduct(prod);
-                        return;
-                      }
-                      setDuplicatingProduct(null);
-                      setEditingProduct(prod);
-                      setIsDrawerOpen(true);
-                    }}
+                    onClick={() => openEditProduct(prod)}
                     className={`text-sm font-bold text-left truncate cursor-pointer hover:text-[#164e43] transition-colors ${
                       isArchived ? 'text-slate-500' : 'text-slate-900'
                     }`}
@@ -3535,15 +3654,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 type="button"
                 variant="link"
                 size="sm"
-                onClick={() => {
-                  if (isArchived) {
-                    setLockedArchivedProduct(prod);
-                    return;
-                  }
-                  setDuplicatingProduct(null);
-                  setEditingProduct(prod);
-                  setIsDrawerOpen(true);
-                }}
+                onClick={() => openEditProduct(prod)}
                 className="h-10 md:h-7 text-sm md:text-xs font-semibold text-[#164e43] hover:text-[#123e35] px-1.5"
               >
                 {canManageCatalog ? 'Editar' : 'Ver'}
@@ -3834,15 +3945,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => {
-                        if (isLimitReached) {
-                          setShowLimitModal(true);
-                        } else {
-                          setEditingProduct(null);
-                          setDuplicatingProduct(null);
-                          setIsDrawerOpen(true);
-                        }
-                      }}
+                      onClick={openNewProduct}
                       className={isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'}
                     >
                       <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
@@ -3978,15 +4081,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     {/* Primary CTA */}
                     <Button
                       type="button"
-                      onClick={() => {
-                        if (isLimitReached) {
-                          setShowLimitModal(true);
-                        } else {
-                          setEditingProduct(null);
-                          setDuplicatingProduct(null);
-                          setIsDrawerOpen(true);
-                        }
-                      }}
+                      onClick={openNewProduct}
                       className={`whitespace-nowrap shadow-2xs ${
                         isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'
                       }`}
@@ -4548,15 +4643,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <EmptyContent className="flex-row justify-center gap-2.5">
                   <Button
                     type="button"
-                    onClick={() => {
-                      if (isLimitReached) {
-                        setShowLimitModal(true);
-                      } else {
-                        setEditingProduct(null);
-                        setDuplicatingProduct(null);
-                        setIsDrawerOpen(true);
-                      }
-                    }}
+                    onClick={openNewProduct}
                     className="bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs sm:text-sm font-semibold rounded-xl"
                   >
                     <IoAddOutline className="w-4 h-4" />
@@ -4952,13 +5039,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             <div
                               onClick={() => {
                                 if (mobileSelectionMode && canManageCatalog) return;
-                                if (isArchived) {
-                                  setLockedArchivedProduct(prod);
-                                  return;
-                                }
-                                setDuplicatingProduct(null);
-                                setEditingProduct(prod);
-                                setIsDrawerOpen(true);
+                                openEditProduct(prod);
                               }}
                               className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden relative cursor-pointer mt-0.5"
                             >
@@ -4985,13 +5066,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 type="button"
                                 onClick={() => {
                                   if (mobileSelectionMode && canManageCatalog) return;
-                                  if (isArchived) {
-                                    setLockedArchivedProduct(prod);
-                                    return;
-                                  }
-                                  setDuplicatingProduct(null);
-                                  setEditingProduct(prod);
-                                  setIsDrawerOpen(true);
+                                  openEditProduct(prod);
                                 }}
                                 className="text-sm font-semibold text-slate-900 text-left truncate block w-full cursor-pointer"
                               >
@@ -5138,15 +5213,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                onClick={() => {
-                                  if (isArchived) {
-                                    setLockedArchivedProduct(prod);
-                                    return;
-                                  }
-                                  setDuplicatingProduct(null);
-                                  setEditingProduct(prod);
-                                  setIsDrawerOpen(true);
-                                }}
+                                onClick={() => openEditProduct(prod)}
                                 aria-label={canManageCatalog ? 'Editar producto' : 'Ver producto'}
                                 className="hover:text-[#1b4d3e]"
                               >
@@ -8515,53 +8582,55 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </DialogContent>
       </Dialog>
 
-      {/* Add / Edit Product Drawer */}
-      <AddProductDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => {
-          setIsDrawerOpen(false);
-          setEditingProduct(null);
-          setDuplicatingProduct(null);
-        }}
-        onAddProduct={async (savedProduct) => {
-          if (editingProduct) {
-            if (onUpdateProduct) {
-              await onUpdateProduct(savedProduct);
-            } else if (onUpdateProducts) {
-              const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-              await onUpdateProducts(updated);
+      {/* Add / Edit Product Drawer (mounted only while open and keyed by product route) */}
+      {isDrawerOpen && (
+        <AddProductDrawer
+          key={
+            editingProduct?.id
+              ? `edit-${editingProduct.id}`
+              : duplicatingProduct?.id
+                ? `dup-${duplicatingProduct.id}`
+                : 'new-product'
+          }
+          isOpen={isDrawerOpen}
+          onClose={() => closeProductDrawer('push', true)}
+          onAddProduct={async (savedProduct) => {
+            if (editingProduct) {
+              if (onUpdateProduct) {
+                await onUpdateProduct(savedProduct);
+              } else if (onUpdateProducts) {
+                const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
+                await onUpdateProducts(updated);
+              }
+            } else {
+              await onAddProduct(savedProduct);
             }
-          } else {
-            await onAddProduct(savedProduct);
-          }
-          const savedCategory = (savedProduct.category || 'General').trim() || 'General';
-          if (
-            selectedCategoryFilter !== 'Categorías' &&
-            selectedCategoryFilter.trim().toLowerCase() !== savedCategory.toLowerCase()
-          ) {
-            setSelectedCategoryFilter('Categorías');
-          }
-          if (searchTerm && !matchesProductSearch(savedProduct, searchTerm)) {
-            setSearchTerm('');
-          }
-          setEditingProduct(null);
-          setDuplicatingProduct(null);
-          setIsDrawerOpen(false);
-          notifyAction('¡Producto guardado!', 'success');
-        }}
-        existingCategories={categories}
-        categoriesFull={normalizedCategoryItems}
-        onCreateCategory={onCreateCategory}
-        brandsFull={normalizedBrandItems}
-        onCreateBrand={onCreateBrand}
-        initialProduct={editingProduct || duplicatingProduct}
-        isDuplicating={Boolean(duplicatingProduct && !editingProduct)}
-        isLimitReached={isLimitReached}
-        effectiveLimit={effectiveProductLimit}
-        moduleMayoristas={moduleMayoristas}
-        currency={currency}
-        readOnly={!canManageCatalog}
-      />
+            const savedCategory = (savedProduct.category || 'General').trim() || 'General';
+            if (
+              selectedCategoryFilter !== 'Categorías' &&
+              selectedCategoryFilter.trim().toLowerCase() !== savedCategory.toLowerCase()
+            ) {
+              setSelectedCategoryFilter('Categorías');
+            }
+            if (searchTerm && !matchesProductSearch(savedProduct, searchTerm)) {
+              setSearchTerm('');
+            }
+            notifyAction('¡Producto guardado!', 'success');
+          }}
+          existingCategories={categories}
+          categoriesFull={normalizedCategoryItems}
+          onCreateCategory={onCreateCategory}
+          brandsFull={normalizedBrandItems}
+          onCreateBrand={onCreateBrand}
+          initialProduct={editingProduct || duplicatingProduct}
+          isDuplicating={Boolean(duplicatingProduct && !editingProduct)}
+          isLimitReached={isLimitReached}
+          effectiveLimit={effectiveProductLimit}
+          moduleMayoristas={moduleMayoristas}
+          currency={currency}
+          readOnly={!canManageCatalog}
+        />
+      )}
     </div>
   );
 };

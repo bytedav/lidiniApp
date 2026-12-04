@@ -23,14 +23,12 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { formatPriceNumber } from '../../utils/formatMoney';
+import { resolveProductCoverImage } from '../../../lib/variantImages';
+import { hasActiveSkuMatrix, validateHybridVariantSelection } from '../../../lib/variantCombinations';
 import {
-  resolveIndependentVariantUnitPrice,
-  resolveVariantOptionDisplayPrice,
-} from '../../../lib/variantPricing';
-import {
-  resolveProductCoverImage,
-  resolveSelectedVariantOptionCoverImage,
-} from '../../../lib/variantImages';
+  HybridVariantPicker,
+  HybridVariantPickerSelection,
+} from '../../components/HybridVariantPicker';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
 import {
   Dialog,
@@ -67,6 +65,7 @@ interface CartDraftItem {
   key: string;
   productId?: string;
   variantOptionIds?: string[];
+  skuId?: string | null;
   name: string;
   price: number;
   quantity: number;
@@ -146,9 +145,24 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
     const q = productSearch.trim().toLowerCase();
     return products
       .filter((p) => p.isAvailable !== false && !p.isArchived)
-      .filter((p) =>
-        !q ? true : p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q)
-      );
+      .filter((p) => {
+        if (!q) return true;
+        if (
+          p.name.toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q) ||
+          (p.sku || '').toLowerCase().includes(q) ||
+          (p.barcode || '').toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        return (p.skus || []).some(
+          (s) =>
+            s.visible !== false &&
+            ((s.sku || '').toLowerCase().includes(q) ||
+              (s.barcode || '').toLowerCase().includes(q) ||
+              (s.label || '').toLowerCase().includes(q))
+        );
+      });
   }, [products, productSearch]);
 
   const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
@@ -180,19 +194,18 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
 
   const addCatalogProduct = (
     product: Product,
-    optionIds?: string[],
-    optionLabels?: string[],
-    optionPrice = 0
+    selection?: HybridVariantPickerSelection
   ) => {
+    const optionIds = selection?.optionIds || [];
+    const optionLabels = selection?.optionLabels || [];
+    const matchedSkuId = selection?.matchedSku?.id || null;
     const displayName =
-      optionLabels && optionLabels.length > 0
+      optionLabels.length > 0
         ? `${product.name} (${optionLabels.join(', ')})`
         : product.name;
-    const key = `${product.id}_${(optionIds || []).join('-')}`;
-    const price = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
-    const img =
-      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
-      resolveProductCoverImage(product);
+    const key = `${product.id}_${matchedSkuId ? `sku:${matchedSkuId}_` : ''}${optionIds.slice().sort().join('-')}`;
+    const price = selection ? selection.unitPrice : Number(product.price || 0);
+    const img = selection?.coverImage || resolveProductCoverImage(product);
 
     setCartItems((prev) => {
       const idx = prev.findIndex((x) => x.key === key);
@@ -204,7 +217,8 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
         {
           key,
           productId: product.id,
-          variantOptionIds: optionIds || [],
+          variantOptionIds: optionIds,
+          skuId: matchedSkuId,
           name: displayName,
           price,
           quantity: 1,
@@ -215,17 +229,32 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
   };
 
   const handleProductAddClick = (product: Product) => {
-    if (product.variants && product.variants.length > 0) {
-      const firstGroup = product.variants[0];
-      if (firstGroup?.options?.length > 1) {
-        setVariantPickerProduct(product);
-        return;
+    const hasVariants = Boolean(product.variants && product.variants.length > 0);
+    if (hasVariants || hasActiveSkuMatrix(product)) {
+      const singleGroup =
+        product.variants.length === 1 && !product.variants[0].isCombinable
+          ? product.variants[0]
+          : null;
+      const visibleSingleOpts = singleGroup
+        ? (singleGroup.options || []).filter((o) => o.visible !== false)
+        : [];
+      if (singleGroup && visibleSingleOpts.length === 1 && singleGroup.selectionType === 'una') {
+        const opt = visibleSingleOpts[0];
+        const val = validateHybridVariantSelection(product, [opt.id]);
+        if (val.ok) {
+          addCatalogProduct(product, {
+            optionIds: [opt.id],
+            optionLabels: [opt.name],
+            matchedSku: null,
+            unitPrice: Number(opt.price || 0) > 0 ? Number(opt.price) : Number(product.price || 0),
+            coverImage: opt.images?.[0] || opt.imageUrl || resolveProductCoverImage(product),
+            quantity: 1,
+          });
+          return;
+        }
       }
-      const opt = firstGroup?.options?.[0];
-      if (opt) {
-        addCatalogProduct(product, [opt.id], [opt.name], Number(opt.price || 0));
-        return;
-      }
+      setVariantPickerProduct(product);
+      return;
     }
     addCatalogProduct(product);
   };
@@ -316,6 +345,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
           imageUrl: it.imageUrl || null,
           productId: it.productId || null,
           variantOptionIds: it.variantOptionIds || [],
+          skuId: it.skuId || null,
         })),
       };
 
@@ -851,40 +881,26 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
           if (!open) setVariantPickerProduct(null);
         }}
       >
-        <DialogContent className="sm:max-w-sm max-h-[85dvh] flex flex-col overflow-hidden p-4 gap-3 z-[165]">
+        <DialogContent className="sm:max-w-md max-h-[85dvh] flex flex-col overflow-hidden p-4 gap-3 z-[165]">
           <DialogHeader className="pr-8">
             <DialogTitle className="text-sm truncate">
               {variantPickerProduct?.name}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto">
-            {(variantPickerProduct?.variants?.[0]?.options || []).map((opt) => (
-              <Button
-                key={opt.id}
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  if (!variantPickerProduct) return;
-                  addCatalogProduct(
-                    variantPickerProduct,
-                    [opt.id],
-                    [opt.name],
-                    Number(opt.price || 0)
-                  );
+          {variantPickerProduct && (
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <HybridVariantPicker
+                product={variantPickerProduct}
+                currency={settings.currency || 'PEN'}
+                confirmLabel="Agregar"
+                onCancel={() => setVariantPickerProduct(null)}
+                onConfirm={(sel) => {
+                  addCatalogProduct(variantPickerProduct, sel);
                   setVariantPickerProduct(null);
                 }}
-                className="w-full justify-between hover:border-emerald-300 hover:bg-[#f0fdf4] text-xs"
-              >
-                <span>{opt.name}</span>
-                <span className="text-[#164e43] tabular-nums">
-                  {formatMoney(
-                    resolveVariantOptionDisplayPrice(variantPickerProduct?.price, opt.price),
-                    settings.currency || 'PEN'
-                  )}
-                </span>
-              </Button>
-            ))}
-          </div>
+              />
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </>

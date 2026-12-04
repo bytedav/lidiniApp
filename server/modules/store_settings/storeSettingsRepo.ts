@@ -137,6 +137,7 @@ const STORE_CATALOG_SQL = `
               'id', pv.id,
               'title', pv.title,
               'isRequired', pv."isRequired",
+              'isCombinable', pv."isCombinable",
               'selectionType', pv."selectionType",
               'minSelections', pv."minSelections",
               'maxSelections', pv."maxSelections",
@@ -150,6 +151,11 @@ const STORE_CATALOG_SQL = `
           )
           FROM product_variants pv
           WHERE pv."productId" = pr.id
+        ), '[]'::json),
+        'skus', COALESCE((
+          SELECT json_agg(row_to_json(ps) ORDER BY ps."sortOrder" ASC, ps.id ASC)
+          FROM product_skus ps
+          WHERE ps."productId" = pr.id
         ), '[]'::json)
       ) ORDER BY pr."sortOrder" ASC, pr."createdAt" ASC
     )
@@ -287,6 +293,7 @@ const STORE_ORDERS_SQL = `
               'price', oi.price,
               'quantity', oi.quantity,
               'productId', oi."productId",
+              'skuId', oi."skuId",
               'imageUrl', COALESCE(NULLIF(oi."imageUrl", ''), pr.images[1]),
               'variantOptionIds', oi."variantOptionIds"
             )
@@ -696,6 +703,7 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
                 'id', pv.id,
                 'title', pv.title,
                 'isRequired', pv."isRequired",
+                'isCombinable', pv."isCombinable",
                 'selectionType', pv."selectionType",
                 'minSelections', pv."minSelections",
                 'maxSelections', pv."maxSelections",
@@ -709,6 +717,11 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
             )
             FROM product_variants pv
             WHERE pv."productId" = pr.id
+          ), '[]'::json),
+          'skus', COALESCE((
+            SELECT json_agg(row_to_json(ps) ORDER BY ps."sortOrder" ASC, ps.id ASC)
+            FROM product_skus ps
+            WHERE ps."productId" = pr.id
           ), '[]'::json)
         ) ORDER BY pr."sortOrder" ASC, pr."createdAt" ASC
       )
@@ -1105,6 +1118,9 @@ export async function findPublicStorefrontBySlugPrismaFallback(
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
           },
+          skus: {
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          },
           wholesaleTiers: {
             orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
           },
@@ -1173,6 +1189,9 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
+          },
+          skus: {
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
           },
           wholesaleTiers: {
             orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -1326,6 +1345,9 @@ export async function findStoreSectionsBySlugPrismaFallback(
         variants: {
           orderBy: { sortOrder: 'asc' },
           include: { options: { orderBy: { sortOrder: 'asc' } } },
+        },
+        skus: {
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         },
         wholesaleTiers: {
           orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],

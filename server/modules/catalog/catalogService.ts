@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { resolveVariantOptionImages } from '../../../lib/variantImages';
+import { buildSkuCombinationKey, resolveSkuImages } from '../../../lib/variantCombinations';
 import { bumpStoreEtagVersion, domainEventBus } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
@@ -162,6 +163,7 @@ export async function syncCatalogProduct(
 
   const hasVariantsArray = Array.isArray(product.variants);
   const hasVariantsInput = hasVariantsArray && product.variants.length > 0;
+  const hasSkusArray = Array.isArray(product.skus);
   const incomingVarIds = hasVariantsInput
     ? product.variants
         .map((v: any) => v?.id)
@@ -175,6 +177,11 @@ export async function syncCatalogProduct(
               .filter((id: any): id is string => typeof id === 'string' && id.length > 0)
           : []
       )
+    : [];
+  const incomingSkuIds = hasSkusArray
+    ? product.skus
+        .map((s: any) => s?.id)
+        .filter((id: any): id is string => typeof id === 'string' && id.length > 0)
     : [];
 
   const hasExplicitSortOrder =
@@ -202,7 +209,8 @@ export async function syncCatalogProduct(
       ? false
       : product.isAvailable ?? true;
 
-  const shouldSnapshotVariants = hasVariantsInput || Boolean(existingProdOwner && hasVariantsArray);
+  const shouldSnapshotVariants =
+    hasVariantsInput || hasSkusArray || Boolean(existingProdOwner && hasVariantsArray);
   const [saved, variantsSnapshot] = await Promise.all([
     upsertSingleProductRowInRepo(prisma, {
       catSeedId,
@@ -242,14 +250,26 @@ export async function syncCatalogProduct(
       wholesaleSumVariants,
     }),
     shouldSnapshotVariants
-      ? findProductVariantsSnapshotInRepo(prisma, product.id, incomingVarIds, incomingOptIds)
-      : Promise.resolve([[], [], []] as const),
+      ? findProductVariantsSnapshotInRepo(
+          prisma,
+          product.id,
+          incomingVarIds,
+          incomingOptIds,
+          incomingSkuIds
+        )
+      : Promise.resolve([[], [], [], [], []] as const),
   ]);
 
-  const [existingVariants, foreignVariants, foreignOptions] = variantsSnapshot;
+  const [existingVariants, foreignVariants, foreignOptions, existingSkus, foreignSkus] =
+    variantsSnapshot;
 
   let variantsPayload: Parameters<typeof syncProductPostOpsInRepo>[1]['variantsPayload'] = null;
+  let skusPayload: Parameters<typeof syncProductPostOpsInRepo>[1]['skusPayload'] = null;
   const keptVariantImageUrls: string[] = [];
+  const keptSkuImageUrls: string[] = [];
+  const optIdRemap = new Map<string, string>();
+  const combinableOptionNameMap = new Map<string, string>();
+  let combinableAxesCount = 0;
   if (hasVariantsInput && hasDatabase) {
     const nowTs = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
@@ -262,6 +282,7 @@ export async function syncCatalogProduct(
     const vIds: string[] = [];
     const vTitles: string[] = [];
     const vReq: boolean[] = [];
+    const vCombinable: boolean[] = [];
     const vSelType: string[] = [];
     const vMinSel: Array<number | null> = [];
     const vMaxSel: Array<number | null> = [];
@@ -293,11 +314,17 @@ export async function syncCatalogProduct(
       const rawVId = v.id && !foreignVarIdSet.has(v.id) ? v.id : `var_${nowTs}_${rand}_${vIdx}`;
       const existingVar = variantById.get(rawVId) || variantByTitle.get(safeTitle);
       const resolvedVId = existingVar?.id || rawVId;
+      const selType = v.selectionType || 'una';
+      const isComb = Boolean(v.isCombinable) && selType === 'una';
+      if (isComb && Array.isArray(v.options) && v.options.length > 0) {
+        combinableAxesCount += 1;
+      }
 
       vIds.push(resolvedVId);
       vTitles.push(safeTitle);
-      vReq.push(v.isRequired ?? false);
-      vSelType.push(v.selectionType || 'una');
+      vReq.push(isComb ? true : v.isRequired ?? false);
+      vCombinable.push(isComb);
+      vSelType.push(selType);
       vMinSel.push(v.minSelections ?? null);
       vMaxSel.push(v.maxSelections ?? null);
       vSort.push(vIdx);
@@ -317,11 +344,20 @@ export async function syncCatalogProduct(
           }
           seenOptNames.add(safeOptName.toLowerCase());
 
+          const originalOptId = typeof opt?.id === 'string' ? opt.id.trim() : '';
           const rawOptId =
-            opt.id && !foreignOptIdSet.has(opt.id)
-              ? opt.id
+            originalOptId && !foreignOptIdSet.has(originalOptId)
+              ? originalOptId
               : `opt_${nowTs}_${rand}_${vIdx}_${oIdx}`;
           const resolvedOptId = optById.get(rawOptId) || optByName.get(safeOptName) || rawOptId;
+          if (originalOptId) {
+            optIdRemap.set(originalOptId, resolvedOptId);
+          }
+          optIdRemap.set(resolvedOptId, resolvedOptId);
+          if (isComb) {
+            combinableOptionNameMap.set(resolvedOptId, safeOptName);
+          }
+
           const optManageStk =
             opt.manageStock !== undefined
               ? Boolean(opt.manageStock)
@@ -360,6 +396,7 @@ export async function syncCatalogProduct(
         vIds,
         vTitles,
         vReq,
+        vCombinable,
         vSelType,
         vMinSel,
         vMaxSel,
@@ -377,6 +414,113 @@ export async function syncCatalogProduct(
         oBarcodes,
         oImageUrls,
         oImagesJson,
+      };
+    }
+  }
+
+  if (hasSkusArray && hasDatabase && combinableAxesCount > 0) {
+    const nowTsSku = Date.now();
+    const randSku = Math.random().toString(36).slice(2, 6);
+    const foreignSkuIdSet = new Set((foreignSkus || []).map((fs: any) => fs.id));
+    const existingSkuById = new Map((existingSkus || []).map((es: any) => [es.id, es.id]));
+    const existingSkuByKey = new Map(
+      (existingSkus || []).map((es: any) => [es.combinationKey, es.id])
+    );
+    const seenCombKeys = new Set<string>();
+
+    const sIds: string[] = [];
+    const sCombKeys: string[] = [];
+    const sOptIdsJson: string[] = [];
+    const sLabels: string[] = [];
+    const sPrices: number[] = [];
+    const sHasStk: boolean[] = [];
+    const sMgrStk: boolean[] = [];
+    const sStkQty: Array<number | null> = [];
+    const sVis: boolean[] = [];
+    const sSkus: Array<string | null> = [];
+    const sBarcodes: Array<string | null> = [];
+    const sImageUrls: Array<string | null> = [];
+    const sImagesJson: string[] = [];
+    const sSorts: number[] = [];
+
+    product.skus.forEach((rawSku: any, sIdx: number) => {
+      if (!rawSku) return;
+      const rawOptIds = Array.isArray(rawSku.optionIds)
+        ? rawSku.optionIds.map((id: any) => String(id || '').trim()).filter(Boolean)
+        : [];
+      const mappedOptIds = rawOptIds
+        .map((id: string) => optIdRemap.get(id) || id)
+        .filter((id: string) => combinableOptionNameMap.has(id));
+      const uniqueMappedOptIds = Array.from(new Set<string>(mappedOptIds));
+      if (uniqueMappedOptIds.length !== combinableAxesCount) return;
+
+      const combKey = buildSkuCombinationKey(uniqueMappedOptIds);
+      if (!combKey || seenCombKeys.has(combKey)) return;
+      seenCombKeys.add(combKey);
+
+      const rawSkuId =
+        typeof rawSku.id === 'string' && rawSku.id.trim() && !foreignSkuIdSet.has(rawSku.id.trim())
+          ? rawSku.id.trim()
+          : `sku_${nowTsSku}_${randSku}_${sIdx}`;
+      const resolvedSkuId =
+        existingSkuById.get(rawSkuId) || existingSkuByKey.get(combKey) || rawSkuId;
+
+      const derivedLabel = uniqueMappedOptIds
+        .map((oid) => combinableOptionNameMap.get(oid) || oid)
+        .join(' / ');
+      const skuManageStk =
+        rawSku.manageStock !== undefined
+          ? Boolean(rawSku.manageStock)
+          : Boolean(
+              rawSku.hasStock &&
+                rawSku.stockQuantity !== undefined &&
+                rawSku.stockQuantity !== null
+            );
+      const skuQty = skuManageStk
+        ? rawSku.stockQuantity !== undefined &&
+          rawSku.stockQuantity !== null &&
+          Number.isFinite(Number(rawSku.stockQuantity))
+          ? Math.max(0, Math.trunc(Number(rawSku.stockQuantity)))
+          : 0
+        : null;
+      const skuHasStk = skuManageStk ? (skuQty ?? 0) > 0 : rawSku.hasStock !== false;
+      const cleanSkuImgs = resolveSkuImages(rawSku);
+      for (const imgUrl of cleanSkuImgs) {
+        keptSkuImageUrls.push(imgUrl);
+      }
+
+      sIds.push(resolvedSkuId);
+      sCombKeys.push(combKey);
+      sOptIdsJson.push(JSON.stringify(uniqueMappedOptIds));
+      sLabels.push(String(rawSku.label || derivedLabel || '').trim() || derivedLabel);
+      sPrices.push(Math.max(0, Number(rawSku.price) || 0));
+      sHasStk.push(skuHasStk);
+      sMgrStk.push(skuManageStk);
+      sStkQty.push(skuQty);
+      sVis.push(rawSku.visible !== false);
+      sSkus.push(rawSku.sku ? String(rawSku.sku).trim() : null);
+      sBarcodes.push(rawSku.barcode ? String(rawSku.barcode).trim() : null);
+      sImageUrls.push(cleanSkuImgs[0] ?? null);
+      sImagesJson.push(JSON.stringify(cleanSkuImgs));
+      sSorts.push(sIdx);
+    });
+
+    if (sIds.length > 0) {
+      skusPayload = {
+        sIds,
+        sCombKeys,
+        sOptIdsJson,
+        sLabels,
+        sPrices,
+        sHasStk,
+        sMgrStk,
+        sStkQty,
+        sVis,
+        sSkus,
+        sBarcodes,
+        sImageUrls,
+        sImagesJson,
+        sSorts,
       };
     }
   }
@@ -425,6 +569,9 @@ export async function syncCatalogProduct(
     ? product.categories.map((n: any) => String(n || '').trim()).filter(Boolean)
     : [];
 
+  const shouldPruneSkus =
+    hasSkusArray || (hasVariantsArray && combinableAxesCount === 0);
+
   const deletedCatImgs = await syncProductPostOpsInRepo(prisma, {
     storeId,
     productId: product.id,
@@ -433,6 +580,8 @@ export async function syncCatalogProduct(
     extraCategoryNames,
     pruneMissingVariants: hasVariantsArray,
     variantsPayload,
+    pruneMissingSkus: shouldPruneSkus,
+    skusPayload,
     wholesaleTiersPayload,
   });
 
@@ -453,6 +602,16 @@ export async function syncCatalogProduct(
           if (oldUrl && !keptVarImgSet.has(oldUrl)) {
             removedMediaUrls.push(oldUrl);
           }
+        }
+      }
+    }
+  }
+  if (shouldPruneSkus && Array.isArray(existingSkus) && existingSkus.length > 0) {
+    const keptSkuImgSet = new Set(keptSkuImageUrls.map((u) => u.trim()));
+    for (const es of existingSkus) {
+      for (const oldUrl of resolveSkuImages(es as any)) {
+        if (oldUrl && !keptSkuImgSet.has(oldUrl)) {
+          removedMediaUrls.push(oldUrl);
         }
       }
     }

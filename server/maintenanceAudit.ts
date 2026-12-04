@@ -1338,6 +1338,13 @@ export async function runDatabaseOrphansAudit(
     ),
     countSql(
       deps.prisma,
+      `SELECT COUNT(*)::bigint AS cnt FROM public.product_skus ps
+       LEFT JOIN public.products p ON p.id = ps."productId"
+       WHERE p.id IS NULL OR ${remainingStoreIdCheck('p."storeId"')}`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
       `SELECT COUNT(*)::bigint AS cnt FROM public.product_variants pv
        LEFT JOIN public.products p ON p.id = pv."productId"
        WHERE p.id IS NULL OR ${remainingStoreIdCheck('p."storeId"')}`,
@@ -1832,6 +1839,14 @@ export async function runDatabaseOrphansAudit(
               SELECT 1 FROM public.product_variants pv
               LEFT JOIN public.products p ON p.id = pv."productId"
               WHERE pv.id = pvo."variantId" AND (p.id IS NULL OR ${remainingStoreCheck('p')})
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_skus ps
+         WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = ps."productId")
+            OR EXISTS (
+              SELECT 1 FROM public.products p WHERE p.id = ps."productId" AND ${remainingStoreCheck('p')}
             )`,
         ...paramArr
       );

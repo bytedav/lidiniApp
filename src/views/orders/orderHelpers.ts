@@ -14,6 +14,7 @@ import {
   resolveProductCoverImage,
   resolveSelectedVariantOptionCoverImage,
 } from '../../../lib/variantImages';
+import { resolveHybridCoverImage, resolveSkuImages } from '../../../lib/variantCombinations';
 
 export type OrderTableTab = 'por-confirmar' | 'pagos-por-validar' | 'en-curso' | 'terminados';
 export type OrderBoardTab = 'por-confirmar' | 'en-curso' | 'completados' | 'cancelados';
@@ -471,7 +472,13 @@ export function getPrimaryItemImage(order: Order, products: Product[] = []): str
     if (item.productId) {
       const match = products.find((p) => p.id === item.productId);
       if (match) {
+        const directSku = item.skuId
+          ? (match.skus || []).find((s) => s.id === item.skuId)
+          : undefined;
+        const directSkuImgs = directSku ? resolveSkuImages(directSku) : [];
         const resolved =
+          directSkuImgs[0] ||
+          resolveHybridCoverImage(match, item.variantOptionIds) ||
           resolveSelectedVariantOptionCoverImage(match.variants, item.variantOptionIds) ||
           resolveProductCoverImage(match);
         if (resolved) return resolved;
@@ -486,7 +493,13 @@ export function getItemImage(item: OrderItem, products: Product[] = []): string 
   if (item.productId) {
     const match = products.find((p) => p.id === item.productId);
     if (match) {
+      const directSku = item.skuId
+        ? (match.skus || []).find((s) => s.id === item.skuId)
+        : undefined;
+      const directSkuImgs = directSku ? resolveSkuImages(directSku) : [];
       return (
+        directSkuImgs[0] ||
+        resolveHybridCoverImage(match, item.variantOptionIds) ||
         resolveSelectedVariantOptionCoverImage(match.variants, item.variantOptionIds) ||
         resolveProductCoverImage(match)
       );

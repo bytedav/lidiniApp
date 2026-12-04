@@ -12,9 +12,18 @@ import {
   DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
 } from './agentConfigTypes';
 import {
-  resolveIndependentVariantUnitPrice,
+  resolveHybridVariantUnitPrice,
   resolveVariantOptionDisplayPrice,
 } from '../../lib/variantPricing';
+import {
+  findMatchingProductSku,
+  getCombinableVariants,
+  getSkuRemainingStock,
+  hasActiveSkuMatrix,
+  isCombinableOptionReachable,
+  isCombinableVariantAxis,
+  validateHybridVariantSelection,
+} from '../../lib/variantCombinations';
 import { resolveVariantOptionImages } from '../../lib/variantImages';
 
 export interface CartSelectedOption {
@@ -31,6 +40,9 @@ export interface CartItemState {
   basePrice: number;
   quantity: number;
   selectedOptions: CartSelectedOption[];
+  skuId?: string | null;
+  skuLabel?: string | null;
+  skuPrice?: number | null;
   category?: string;
   categoryId?: string | null;
 }
@@ -150,6 +162,7 @@ export interface AiTurnResult {
       name: string;
       price: number;
       quantity: number;
+      skuId?: string | null;
       variantOptionIds: string[];
     }>;
   } | null;
@@ -1156,10 +1169,105 @@ function isVariantOptionAvailable(
   return true;
 }
 
+function buildCartSkuReservedMap(
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext
+): Map<string, number> {
+  const reserved = new Map<string, number>();
+  for (const item of state.items || []) {
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    let skuId = item.skuId || null;
+    if (!skuId) {
+      const prod = ctx.products.find((p) => p.id === item.productId);
+      if (prod && hasActiveSkuMatrix(prod)) {
+        const matched = findMatchingProductSku(
+          prod,
+          (item.selectedOptions || []).map((o) => o.optionId)
+        );
+        skuId = matched?.id || null;
+      }
+    }
+    if (skuId) {
+      reserved.set(skuId, (reserved.get(skuId) || 0) + qty);
+    }
+  }
+  return reserved;
+}
+
+function resolveCartItemHybridPriceAndSku(
+  item: CartItemState,
+  ctx: ChatbotStoreContext
+): { unitPrice: number; skuId: string | null } {
+  const prod = ctx.products.find((p) => p.id === item.productId);
+  const selectedOpts = Array.isArray(item.selectedOptions) ? item.selectedOptions : [];
+  if (prod && hasActiveSkuMatrix(prod)) {
+    const matchedSku =
+      findMatchingProductSku(
+        prod,
+        selectedOpts.map((o) => o.optionId)
+      ) ||
+      (item.skuId ? (prod.skus || []).find((s) => s.id === item.skuId) || null : null);
+    const combinableIds = new Set(
+      (prod.variants || []).filter((v) => isCombinableVariantAxis(v)).map((v) => v.id)
+    );
+    const modifierPrices = selectedOpts
+      .filter((o) => !combinableIds.has(o.variantId))
+      .map((o) => o.price);
+    return {
+      skuId: matchedSku?.id || item.skuId || null,
+      unitPrice: resolveHybridVariantUnitPrice({
+        basePrice: item.basePrice,
+        matchedSkuPrice: matchedSku?.price ?? item.skuPrice ?? null,
+        modifierOptionPrices: modifierPrices,
+        fallbackOptionPrices: selectedOpts.map((o) => o.price),
+      }),
+    };
+  }
+  return {
+    skuId: item.skuId || null,
+    unitPrice: resolveHybridVariantUnitPrice({
+      basePrice: item.basePrice,
+      matchedSkuPrice: item.skuPrice ?? null,
+      fallbackOptionPrices: selectedOpts.map((o) => o.price),
+    }),
+  };
+}
+
+function getSelectedByVariantRecord(
+  selectedOptions: CartSelectedOption[],
+  excludeVariantId?: string
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const sel of selectedOptions || []) {
+    if (!sel?.variantId || !sel?.optionId) continue;
+    if (excludeVariantId && sel.variantId === excludeVariantId) continue;
+    if (!out[sel.variantId]) out[sel.variantId] = [];
+    out[sel.variantId].push(sel.optionId);
+  }
+  return out;
+}
+
+function getAvailableOptionsForProductVariant(
+  product: ChatbotStoreProduct,
+  variant: ChatbotStoreVariant,
+  alreadySelected: CartSelectedOption[] = [],
+  skuReservedMap?: Map<string, number>
+): ChatbotStoreProduct['variants'][number]['options'] {
+  const baseAvail = variant.options.filter(isVariantOptionAvailable);
+  if (!hasActiveSkuMatrix(product) || !isCombinableVariantAxis(variant)) {
+    return baseAvail;
+  }
+  const selectedByVar = getSelectedByVariantRecord(alreadySelected, variant.id);
+  return baseAvail.filter((opt) =>
+    isCombinableOptionReachable(product, variant.id, opt.id, selectedByVar, skuReservedMap)
+  );
+}
+
 function getMissingVariantsForProduct(
   product: ChatbotStoreProduct,
   selectedOptions: CartSelectedOption[],
-  askedVariantIds: string[]
+  askedVariantIds: string[],
+  skuReservedMap?: Map<string, number>
 ): {
   requiredMissing: ChatbotStoreVariant[];
   optionalUnasked: ChatbotStoreVariant[];
@@ -1168,13 +1276,19 @@ function getMissingVariantsForProduct(
   const optionalUnasked: ChatbotStoreVariant[] = [];
 
   for (const v of product.variants) {
-    const availableOpts = v.options.filter(isVariantOptionAvailable);
+    const availableOpts = getAvailableOptionsForProductVariant(
+      product,
+      v,
+      selectedOptions,
+      skuReservedMap
+    );
     if (availableOpts.length === 0) continue;
     const count = selectedOptions.filter((o) => o.variantId === v.id).length;
-    const minNeeded = v.isRequired ? Math.max(1, v.minSelections || 1) : 0;
+    const isRequired = Boolean(v.isRequired) || isCombinableVariantAxis(v);
+    const minNeeded = isRequired ? Math.max(1, v.minSelections || 1) : 0;
     if (count < minNeeded) {
       requiredMissing.push(v);
-    } else if (!v.isRequired && !askedVariantIds.includes(v.id)) {
+    } else if (!isRequired && !askedVariantIds.includes(v.id)) {
       optionalUnasked.push(v);
     }
   }
@@ -1191,35 +1305,82 @@ async function composeVariantPrompt(params: {
   customerName?: string | null;
   addedPrefix?: string[];
   errorHint?: string;
+  alreadySelected?: CartSelectedOption[];
+  skuReservedMap?: Map<string, number>;
 }): Promise<string> {
-  const { product, variantsToAsk, ctx, state, recentHistory, customerName, addedPrefix, errorHint } = params;
-  const requiredVars = variantsToAsk.filter((v) => v.isRequired);
-  const optionalVars = variantsToAsk.filter((v) => !v.isRequired);
+  const {
+    product,
+    variantsToAsk,
+    ctx,
+    state,
+    recentHistory,
+    customerName,
+    addedPrefix,
+    errorHint,
+    alreadySelected = [],
+    skuReservedMap,
+  } = params;
+  const requiredVars = variantsToAsk.filter((v) => v.isRequired || isCombinableVariantAxis(v));
+  const optionalVars = variantsToAsk.filter((v) => !v.isRequired && !isCombinableVariantAxis(v));
+  const usesSkuMatrix = hasActiveSkuMatrix(product);
   const variantFacts = variantsToAsk
     .map((v) => {
-      const availableOpts = v.options.filter(isVariantOptionAvailable);
+      const availableOpts = getAvailableOptionsForProductVariant(
+        product,
+        v,
+        alreadySelected,
+        skuReservedMap
+      );
+      const isComb = usesSkuMatrix && isCombinableVariantAxis(v);
       return {
         title: v.title,
-        required: v.isRequired,
+        required: Boolean(v.isRequired) || isComb,
         selectionRule:
           v.selectionType === 'una'
             ? 'elige 1'
             : v.maxSelections
               ? `hasta ${v.maxSelections}`
               : 'las que quieras',
-        options: availableOpts.map((opt, idx) => ({
-          index: idx + 1,
-          name: opt.name,
-          price:
-            opt.price > 0
-              ? formatMoney(
-                  resolveVariantOptionDisplayPrice(product.price, opt.price),
+        options: availableOpts.map((opt, idx) => {
+          let displayPrice: string | null = null;
+          let stockRemaining: number | undefined =
+            typeof opt.stockQuantity === 'number' ? opt.stockQuantity : undefined;
+          if (isComb) {
+            const hypIds = [
+              ...alreadySelected.filter((o) => o.variantId !== v.id).map((o) => o.optionId),
+              opt.id,
+            ];
+            const exactSku = findMatchingProductSku(product, hypIds);
+            if (exactSku) {
+              if (exactSku.price > 0) {
+                displayPrice = formatMoney(
+                  exactSku.price,
                   ctx.currencySymbol,
                   ctx.hideDecimals
-                )
-              : null,
-          ...(typeof opt.stockQuantity === 'number' ? { stockRemaining: opt.stockQuantity } : {}),
-        })),
+                );
+              }
+              const rem = getSkuRemainingStock(
+                exactSku,
+                skuReservedMap ? skuReservedMap.get(exactSku.id) || 0 : 0
+              );
+              if (Number.isFinite(rem)) {
+                stockRemaining = rem;
+              }
+            }
+          } else if (opt.price > 0) {
+            displayPrice = formatMoney(
+              resolveVariantOptionDisplayPrice(product.price, opt.price),
+              ctx.currencySymbol,
+              ctx.hideDecimals
+            );
+          }
+          return {
+            index: idx + 1,
+            name: opt.name,
+            price: displayPrice,
+            ...(typeof stockRemaining === 'number' ? { stockRemaining } : {}),
+          };
+        }),
       };
     })
     .filter((vf) => vf.options.length > 0);
@@ -1452,10 +1613,7 @@ function evaluateSinglePromotion(
   if (eligibleItems.length === 0) return null;
 
   const eligibleSubtotal = eligibleItems.reduce((sum, it) => {
-    const unitPrice = resolveIndependentVariantUnitPrice(
-      it.basePrice,
-      it.selectedOptions.map((o) => o.price)
-    );
+    const { unitPrice } = resolveCartItemHybridPriceAndSku(it, ctx);
     return sum + unitPrice * (Number(it.quantity) || 1);
   }, 0);
   if (eligibleSubtotal <= 0) return null;
@@ -1470,10 +1628,7 @@ function evaluateSinglePromotion(
     const payQ = Math.max(1, Math.min(buyQ - 1, Number(promo.payQuantity) || 1));
     const unitPrices: number[] = [];
     for (const it of eligibleItems) {
-      const unitPrice = resolveIndependentVariantUnitPrice(
-        it.basePrice,
-        it.selectedOptions.map((o) => o.price)
-      );
+      const { unitPrice } = resolveCartItemHybridPriceAndSku(it, ctx);
       const qty = Math.max(1, Number(it.quantity) || 1);
       for (let q = 0; q < qty; q++) {
         unitPrices.push(unitPrice);
@@ -1574,10 +1729,7 @@ function computeCartTotals(
 } {
   let subtotal = 0;
   for (const item of state.items) {
-    const unitPrice = resolveIndependentVariantUnitPrice(
-      item.basePrice,
-      item.selectedOptions.map((o) => o.price)
-    );
+    const { unitPrice } = resolveCartItemHybridPriceAndSku(item, ctx);
     subtotal += unitPrice * (Number(item.quantity) || 1);
   }
 
@@ -1673,10 +1825,7 @@ function computeCartTotals(
 function formatCartItemsSummary(state: ConversationCartState, ctx: ChatbotStoreContext): string {
   return state.items
     .map((item) => {
-      const unitPrice = resolveIndependentVariantUnitPrice(
-        item.basePrice,
-        item.selectedOptions.map((o) => o.price)
-      );
+      const { unitPrice } = resolveCartItemHybridPriceAndSku(item, ctx);
       const lineTotal = unitPrice * item.quantity;
       const optsText =
         item.selectedOptions.length > 0
@@ -3116,11 +3265,12 @@ async function classifyWithAi(
     ...(p.manageStock ? { stockRemaining: p.stockQuantity } : {}),
     variants: p.variants.map((v) => ({
       title: v.title,
-      isRequired: v.isRequired,
+      isRequired: Boolean(v.isRequired) || Boolean(v.isCombinable),
+      isCombinable: Boolean(v.isCombinable),
       maxSelections: v.maxSelections,
       options: v.options.map((o) => ({
         name: o.name,
-        price: resolveVariantOptionDisplayPrice(p.price, o.price),
+        price: v.isCombinable ? p.price : resolveVariantOptionDisplayPrice(p.price, o.price),
         ...(o.sku ? { sku: o.sku } : {}),
         ...(o.hasStock === false
           ? { available: false }
@@ -3129,6 +3279,16 @@ async function classifyWithAi(
             : {}),
       })),
     })),
+    ...(hasActiveSkuMatrix(p) && p.skus && p.skus.length > 0
+      ? {
+          combinations: p.skus.slice(0, 60).map((s) => ({
+            label: s.label,
+            price: s.price > 0 ? s.price : p.price,
+            ...(s.sku ? { sku: s.sku } : {}),
+            ...(s.manageStock && s.stockQuantity != null ? { stockRemaining: s.stockQuantity } : {}),
+          })),
+        }
+      : {}),
   }));
 
   const unavailableCompact = (ctx.unavailableProducts || []).slice(0, 30).map((u) => ({
@@ -3597,7 +3757,24 @@ async function classifyWithAi(
       missingCheckoutFields,
       cartItems: state.items.map((i) => ({ productName: i.productName, quantity: i.quantity })),
       pendingProduct: pendingProd
-        ? { id: pendingProd.id, name: pendingProd.name, variants: pendingProd.variants }
+        ? {
+            id: pendingProd.id,
+            name: pendingProd.name,
+            alreadySelected: (state.pendingProduct?.selectedOptions || []).map((o) => ({
+              variant: o.variantTitle,
+              option: o.optionName,
+            })),
+            variants: pendingProd.variants,
+            ...(hasActiveSkuMatrix(pendingProd) && pendingProd.skus
+              ? {
+                  combinations: pendingProd.skus.slice(0, 60).map((s) => ({
+                    label: s.label,
+                    price: s.price > 0 ? s.price : pendingProd.price,
+                    ...(s.manageStock && s.stockQuantity != null ? { stockRemaining: s.stockQuantity } : {}),
+                  })),
+                }
+              : {}),
+          }
         : null,
       currentCheckoutField: currentField
         ? {
@@ -3828,7 +4005,8 @@ function matchOptionsFromTexts(
   product: ChatbotStoreProduct,
   texts: string[],
   askedVariants: ChatbotStoreVariant[],
-  alreadySelected: CartSelectedOption[] = []
+  alreadySelected: CartSelectedOption[] = [],
+  skuReservedMap?: Map<string, number>
 ): {
   matched: CartSelectedOption[];
   limitErrorVariant: ChatbotStoreVariant | null;
@@ -3841,11 +4019,20 @@ function matchOptionsFromTexts(
     ...askedVariants,
     ...product.variants.filter((v) => !askedIds.has(v.id)),
   ];
+  const usesSkuMatrix = hasActiveSkuMatrix(product);
 
   const pushIfNew = (v: ChatbotStoreVariant, opt: ChatbotStoreProduct['variants'][number]['options'][number]) => {
     if (!isVariantOptionAvailable(opt)) {
       if (!unavailableOptionName) unavailableOptionName = opt.name;
       return;
+    }
+    if (usesSkuMatrix && isCombinableVariantAxis(v)) {
+      const combined = [...alreadySelected, ...matched];
+      const selByVar = getSelectedByVariantRecord(combined, v.id);
+      if (!isCombinableOptionReachable(product, v.id, opt.id, selByVar, skuReservedMap)) {
+        if (!unavailableOptionName) unavailableOptionName = opt.name;
+        return;
+      }
     }
     if (
       !matched.some((m) => m.optionId === opt.id) &&
@@ -3868,7 +4055,7 @@ function matchOptionsFromTexts(
     }
 
     // Numeric selection applies to the first required (or open) variant in askedVariants
-    // using only currently available options (matching what composeVariantPrompt lists).
+    // using only currently reachable & available options (matching what composeVariantPrompt lists).
     const num = Number(token);
     if (Number.isInteger(num) && num >= 1 && askedVariants.length > 0) {
       const countForVariant = (v: ChatbotStoreVariant) =>
@@ -3878,21 +4065,28 @@ function matchOptionsFromTexts(
       const targetVar =
         askedVariants.find((v) => {
           const cur = countForVariant(v);
-          const minNeeded = v.isRequired ? Math.max(1, v.minSelections || 1) : 0;
-          return v.isRequired && cur < minNeeded;
+          const isReq = Boolean(v.isRequired) || isCombinableVariantAxis(v);
+          const minNeeded = isReq ? Math.max(1, v.minSelections || 1) : 0;
+          return isReq && cur < minNeeded;
         }) ||
         askedVariants.find((v) => {
           const cur = countForVariant(v);
-          return v.isRequired && (v.maxSelections === null || cur < v.maxSelections);
+          const isReq = Boolean(v.isRequired) || isCombinableVariantAxis(v);
+          return isReq && (v.maxSelections === null || cur < v.maxSelections);
         }) ||
         askedVariants.find((v) => {
           const cur = countForVariant(v);
           return v.maxSelections === null || cur < v.maxSelections;
         }) ||
-        askedVariants.find((v) => v.isRequired) ||
+        askedVariants.find((v) => v.isRequired || isCombinableVariantAxis(v)) ||
         askedVariants[0];
 
-      const availOpts = targetVar.options.filter(isVariantOptionAvailable);
+      const availOpts = getAvailableOptionsForProductVariant(
+        product,
+        targetVar,
+        [...alreadySelected, ...matched],
+        skuReservedMap
+      );
       const opt = availOpts[num - 1];
       if (opt) {
         pushIfNew(targetVar, opt);
@@ -4083,9 +4277,10 @@ async function processPendingProductsQueue(
       }
     }
 
+    const skuReservedMap = buildCartSkuReservedMap(state, ctx);
     const preMatched =
       mp.optionNames && mp.optionNames.length > 0
-        ? matchOptionsFromTexts(prod, mp.optionNames, prod.variants)
+        ? matchOptionsFromTexts(prod, mp.optionNames, prod.variants, [], skuReservedMap)
         : { matched: [], limitErrorVariant: null, unavailableOptionName: null };
 
     if (preMatched.limitErrorVariant) {
@@ -4106,6 +4301,8 @@ async function processPendingProductsQueue(
         customerName,
         addedPrefix: addedNames,
         errorHint: `En "${preMatched.limitErrorVariant.title}" el máximo es ${preMatched.limitErrorVariant.maxSelections}.`,
+        alreadySelected: [],
+        skuReservedMap,
       });
       return {
         replyText: promptMsg,
@@ -4116,7 +4313,7 @@ async function processPendingProductsQueue(
       };
     }
 
-    const missing = getMissingVariantsForProduct(prod, preMatched.matched, []);
+    const missing = getMissingVariantsForProduct(prod, preMatched.matched, [], skuReservedMap);
     const toAsk = [...missing.requiredMissing, ...missing.optionalUnasked];
     if (toAsk.length > 0 || preMatched.unavailableOptionName) {
       const variantsForPrompt = toAsk.length > 0 ? toAsk : prod.variants;
@@ -4136,9 +4333,11 @@ async function processPendingProductsQueue(
         recentHistory,
         customerName,
         addedPrefix: addedNames,
+        alreadySelected: preMatched.matched,
+        skuReservedMap,
         ...(preMatched.unavailableOptionName
           ? {
-              errorHint: `La opción "${preMatched.unavailableOptionName}" está agotada en este momento. Elige otra disponible:`,
+              errorHint: `La opción "${preMatched.unavailableOptionName}" está agotada o no disponible en esa combinación. Elige otra disponible:`,
             }
           : {}),
       });
@@ -4151,12 +4350,78 @@ async function processPendingProductsQueue(
       };
     }
 
+    const hybridCheck = validateHybridVariantSelection(
+      prod,
+      preMatched.matched.map((o) => o.optionId),
+      { skuReservedMap }
+    );
+    if (!hybridCheck.ok) {
+      const combIds = new Set(
+        getCombinableVariants(prod.variants).map((v) => v.id)
+      );
+      const modifiersOnly = preMatched.matched.filter((o) => !combIds.has(o.variantId));
+      state.step = 'configuring_product';
+      state.pendingQueue = queue;
+      state.pendingProduct = {
+        productId: prod.id,
+        quantity: qty,
+        selectedOptions: modifiersOnly,
+        askedVariantIds: [],
+      };
+      const promptMsg = await composeVariantPrompt({
+        product: prod,
+        variantsToAsk: getCombinableVariants(prod.variants),
+        ctx,
+        state,
+        recentHistory,
+        customerName,
+        addedPrefix: addedNames,
+        alreadySelected: modifiersOnly,
+        skuReservedMap,
+        errorHint: hybridCheck.error,
+      });
+      return {
+        replyText: promptMsg,
+        replyMessages: [promptMsg],
+        outboundMessages: [{ text: promptMsg }],
+        nextState: state,
+        ...checkoutMeta,
+      };
+    }
+
+    let matchedSkuId: string | null = hybridCheck.matchedSku?.id ?? null;
+    let matchedSkuLabel: string | null = hybridCheck.matchedSku?.label ?? null;
+    let matchedSkuPrice: number | null =
+      hybridCheck.matchedSku && Number(hybridCheck.matchedSku.price) > 0
+        ? Number(hybridCheck.matchedSku.price)
+        : null;
+
+    if (hybridCheck.matchedSku) {
+      const remSku = getSkuRemainingStock(
+        hybridCheck.matchedSku,
+        skuReservedMap.get(hybridCheck.matchedSku.id) || 0
+      );
+      if (remSku <= 0) {
+        stockIssues.push(`La combinación "${hybridCheck.matchedSku.label || prod.name}" está agotada.`);
+        continue;
+      }
+      if (Number.isFinite(remSku) && qty > remSku) {
+        stockIssues.push(
+          `Solo quedan ${remSku} unidad(es) disponibles de "${prod.name}" (${hybridCheck.matchedSku.label || ''}).`
+        );
+        qty = remSku;
+      }
+    }
+
     state.items.push({
       productId: prod.id,
       productName: prod.name,
       basePrice: prod.price,
       quantity: qty,
       selectedOptions: preMatched.matched,
+      skuId: matchedSkuId,
+      skuLabel: matchedSkuLabel,
+      skuPrice: matchedSkuPrice,
       category: prod.category,
       categoryId: prod.categoryId ?? null,
     });
@@ -5994,10 +6259,12 @@ async function runChatbotAiTurnCore(params: {
       };
     }
 
+    const skuReservedMap = buildCartSkuReservedMap(state, ctx);
     const { requiredMissing, optionalUnasked } = getMissingVariantsForProduct(
       prod,
       state.pendingProduct.selectedOptions,
-      state.pendingProduct.askedVariantIds
+      state.pendingProduct.askedVariantIds,
+      skuReservedMap
     );
     const askedVariants = [...requiredMissing, ...optionalUnasked];
     const tokens =
@@ -6012,7 +6279,8 @@ async function runChatbotAiTurnCore(params: {
       prod,
       tokens,
       askedVariants,
-      state.pendingProduct.selectedOptions
+      state.pendingProduct.selectedOptions,
+      skuReservedMap
     );
     if (unavailableOptionName) {
       const promptMsg = await composeVariantPrompt({
@@ -6022,7 +6290,9 @@ async function runChatbotAiTurnCore(params: {
         state,
         recentHistory,
         customerName,
-        errorHint: `La opción "${unavailableOptionName}" está agotada en este momento. Elige otra opción disponible:`,
+        alreadySelected: state.pendingProduct.selectedOptions,
+        skuReservedMap,
+        errorHint: `La opción "${unavailableOptionName}" está agotada o no disponible en esa combinación. Elige otra opción disponible:`,
       });
       return {
         replyText: promptMsg,
@@ -6039,6 +6309,8 @@ async function runChatbotAiTurnCore(params: {
         state,
         recentHistory,
         customerName,
+        alreadySelected: state.pendingProduct.selectedOptions,
+        skuReservedMap,
         errorHint: `En "${limitErrorVariant.title}" puedes elegir máximo ${limitErrorVariant.maxSelections}.`,
       });
       return {
@@ -6063,7 +6335,8 @@ async function runChatbotAiTurnCore(params: {
     const after = getMissingVariantsForProduct(
       prod,
       state.pendingProduct.selectedOptions,
-      state.pendingProduct.askedVariantIds
+      state.pendingProduct.askedVariantIds,
+      skuReservedMap
     );
 
     if (after.requiredMissing.length > 0) {
@@ -6074,7 +6347,39 @@ async function runChatbotAiTurnCore(params: {
         state,
         recentHistory,
         customerName,
+        alreadySelected: state.pendingProduct.selectedOptions,
+        skuReservedMap,
         errorHint: matched.length === 0 ? 'No reconocí esa opción en la lista disponible.' : undefined,
+      });
+      return {
+        replyText: promptMsg,
+        replyMessages: [promptMsg],
+        outboundMessages: [{ text: promptMsg }],
+        nextState: state,
+      };
+    }
+
+    const hybridCheck = validateHybridVariantSelection(
+      prod,
+      state.pendingProduct.selectedOptions.map((o) => o.optionId),
+      { skuReservedMap }
+    );
+    if (!hybridCheck.ok) {
+      const combIds = new Set(getCombinableVariants(prod.variants).map((v) => v.id));
+      state.pendingProduct.selectedOptions = state.pendingProduct.selectedOptions.filter(
+        (o) => !combIds.has(o.variantId)
+      );
+      const combVars = getCombinableVariants(prod.variants);
+      const promptMsg = await composeVariantPrompt({
+        product: prod,
+        variantsToAsk: combVars.length > 0 ? combVars : prod.variants,
+        ctx,
+        state,
+        recentHistory,
+        customerName,
+        alreadySelected: state.pendingProduct.selectedOptions,
+        skuReservedMap,
+        errorHint: hybridCheck.error,
       });
       return {
         replyText: promptMsg,
@@ -6086,7 +6391,27 @@ async function runChatbotAiTurnCore(params: {
 
     let finalQty = state.pendingProduct.quantity;
     let stockCapNote: string | undefined;
-    if (prod.manageStock && typeof prod.stockQuantity === 'number') {
+    if (hybridCheck.matchedSku) {
+      const remSku = getSkuRemainingStock(
+        hybridCheck.matchedSku,
+        skuReservedMap.get(hybridCheck.matchedSku.id) || 0
+      );
+      if (remSku <= 0) {
+        state.pendingProduct = null;
+        return processPendingProductsQueue(
+          state,
+          ctx,
+          [],
+          `Ya no queda stock disponible de "${prod.name}" (${hybridCheck.matchedSku.label || ''}).`,
+          recentHistory,
+          customerName
+        );
+      }
+      if (Number.isFinite(remSku) && finalQty > remSku) {
+        stockCapNote = `Solo quedan ${remSku} unidad(es) disponibles de "${prod.name}" (${hybridCheck.matchedSku.label || ''}).`;
+        finalQty = remSku;
+      }
+    } else if (prod.manageStock && typeof prod.stockQuantity === 'number') {
       const alreadyInCart = state.items
         .filter((it) => it.productId === prod.id)
         .reduce((acc, it) => acc + (Number(it.quantity) || 1), 0);
@@ -6114,6 +6439,12 @@ async function runChatbotAiTurnCore(params: {
       basePrice: prod.price,
       quantity: finalQty,
       selectedOptions: state.pendingProduct.selectedOptions,
+      skuId: hybridCheck.matchedSku?.id ?? null,
+      skuLabel: hybridCheck.matchedSku?.label ?? null,
+      skuPrice:
+        hybridCheck.matchedSku && Number(hybridCheck.matchedSku.price) > 0
+          ? Number(hybridCheck.matchedSku.price)
+          : null,
       category: prod.category,
       categoryId: prod.categoryId ?? null,
     });
@@ -6797,19 +7128,20 @@ async function runChatbotAiTurnCore(params: {
           discountAmount: totals.discount || 0,
           couponCode: totals.appliedPromotion?.code || state.couponCode || null,
           giftDescription: totals.appliedPromotion?.giftDescription || null,
-          items: state.items.map((it) => ({
-            productId: it.productId,
-            name:
-              it.selectedOptions.length > 0
-                ? `${it.productName} (${it.selectedOptions.map((o) => o.optionName).join(', ')})`
-                : it.productName,
-            price: resolveIndependentVariantUnitPrice(
-              it.basePrice,
-              it.selectedOptions.map((o) => o.price)
-            ),
-            quantity: it.quantity,
-            variantOptionIds: it.selectedOptions.map((o) => o.optionId),
-          })),
+          items: state.items.map((it) => {
+            const { unitPrice, skuId } = resolveCartItemHybridPriceAndSku(it, ctx);
+            return {
+              productId: it.productId,
+              name:
+                it.selectedOptions.length > 0
+                  ? `${it.productName} (${it.selectedOptions.map((o) => o.optionName).join(', ')})`
+                  : it.productName,
+              price: unitPrice,
+              quantity: it.quantity,
+              skuId,
+              variantOptionIds: it.selectedOptions.map((o) => o.optionId),
+            };
+          }),
         },
       };
     }

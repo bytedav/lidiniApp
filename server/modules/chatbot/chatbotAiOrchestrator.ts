@@ -1590,6 +1590,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
               price: it.price,
               quantity: it.quantity,
               productId: it.productId || null,
+              skuId: it.skuId || null,
               variantOptionIds: it.variantOptionIds || [],
             })),
           },

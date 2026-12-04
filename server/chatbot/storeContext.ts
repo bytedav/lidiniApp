@@ -3,6 +3,10 @@ import {
   resolveProductEffectiveImages,
   resolveVariantOptionImages,
 } from '../../lib/variantImages';
+import {
+  isCombinableVariantAxis,
+  isSkuAvailable,
+} from '../../lib/variantCombinations';
 import { sanitizeProductBadges } from '../modules/catalog/catalogRepo';
 import { derivePickupDaysMode } from '../modules/shipping_payments/shippingPaymentsService';
 import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
@@ -24,10 +28,27 @@ export interface ChatbotStoreVariant {
   id: string;
   title: string;
   isRequired: boolean;
+  isCombinable?: boolean;
   selectionType: 'una' | 'ilimitadas' | 'definir';
   minSelections: number;
   maxSelections: number | null;
   options: ChatbotStoreProductOption[];
+}
+
+export interface ChatbotStoreProductSku {
+  id: string;
+  combinationKey: string;
+  optionIds: string[];
+  label: string;
+  price: number;
+  hasStock: boolean;
+  manageStock: boolean;
+  stockQuantity: number | null;
+  visible: boolean;
+  sku?: string | null;
+  barcode?: string | null;
+  imageUrl?: string | null;
+  images?: string[];
 }
 
 export interface ChatbotStoreProduct {
@@ -57,6 +78,7 @@ export interface ChatbotStoreProduct {
   wholesaleSumVariants?: boolean;
   wholesaleTiers?: Array<{ id: string; minQuantity: number; unitPrice: number; sortOrder?: number }>;
   variants: ChatbotStoreVariant[];
+  skus?: ChatbotStoreProductSku[];
 }
 
 export interface ChatbotUnavailableProduct {
@@ -669,117 +691,181 @@ export function buildStoreContextFromFullStore(
   const rawProducts: any[] = Array.isArray(fullStore?.products) ? fullStore.products : [];
   const unavailableProducts: ChatbotUnavailableProduct[] = [];
 
-  const sellableProducts: ChatbotStoreProduct[] = rawProducts
-    .filter((p) => {
-      if (!p || p.isArchived) return false;
-      const pType = String(p.productType || 'Disponible:');
-      const outOfStock =
-        p.manageStock &&
-        (p.hasStock === false || (typeof p.stockQuantity === 'number' && p.stockQuantity <= 0));
-      if (p.isAvailable === false || pType === 'Oculto:' || pType === 'Sin stock:' || pType === 'A consultar:' || outOfStock) {
-        if (pType !== 'Oculto:') {
-          unavailableProducts.push({
-            id: String(p.id),
-            name: String(p.name || '').trim(),
-            price: Number(p.price) || 0,
-            category: String(p.categoryName || p.category || 'General').trim() || 'General',
-            description: String(p.description || '').trim(),
-            productType: outOfStock && pType === 'Disponible:' ? 'Sin stock:' : pType,
-          });
-        }
-        return false;
-      }
-      return true;
-    })
-    .map((p) => {
-      const normalizedVariants = (Array.isArray(p.variants) ? p.variants : []).map((v: any) => {
-        const selType =
-          v.selectionType === 'ilimitadas' || v.selectionType === 'definir'
-            ? v.selectionType
-            : 'una';
-        const minSel =
-          typeof v.minSelections === 'number'
-            ? v.minSelections
-            : v.isRequired
-              ? 1
-              : 0;
-        const maxSel =
-          selType === 'una'
-            ? 1
-            : selType === 'definir'
-              ? typeof v.maxSelections === 'number'
-                ? v.maxSelections
-                : 1
-              : null;
+  const sellableProducts: ChatbotStoreProduct[] = [];
+  for (const p of rawProducts) {
+    if (!p || p.isArchived) continue;
+    const pType = String(p.productType || 'Disponible:');
+    const rawVariants: any[] = Array.isArray(p.variants) ? p.variants : [];
+    const rawSkus: any[] = Array.isArray(p.skus) ? p.skus : [];
+    const hasCombinableAxis = rawVariants.some((v) =>
+      isCombinableVariantAxis({
+        id: String(v?.id || ''),
+        title: String(v?.title || ''),
+        isCombinable: Boolean(v?.isCombinable),
+        selectionType: v?.selectionType || 'una',
+        options: Array.isArray(v?.options) ? v.options : [],
+      })
+    );
+    const availableSkus: ChatbotStoreProductSku[] = rawSkus
+      .filter((s) => s && s.visible !== false)
+      .map((s) => {
+        const imgs = resolveVariantOptionImages(s);
+        const manageStock =
+          s.manageStock !== undefined
+            ? Boolean(s.manageStock)
+            : Boolean(s.hasStock) && typeof s.stockQuantity === 'number';
+        const stockQty =
+          manageStock && typeof s.stockQuantity === 'number' ? s.stockQuantity : null;
+        const hasStock = manageStock
+          ? stockQty !== null
+            ? stockQty > 0
+            : s.hasStock !== false
+          : s.hasStock !== false;
         return {
-          id: String(v.id),
-          title: String(v.title || '').trim(),
-          isRequired: Boolean(v.isRequired) || minSel > 0,
-          selectionType: selType,
-          minSelections: minSel,
-          maxSelections: maxSel,
-          options: (Array.isArray(v.options) ? v.options : [])
-            .filter(
-              (o: any) =>
-                o &&
-                o.visible !== false &&
-                !(o.hasStock === true && typeof o.stockQuantity === 'number' && o.stockQuantity <= 0)
-            )
-            .map((o: any) => {
-              const optImages = resolveVariantOptionImages(o);
-              return {
-                id: String(o.id),
-                name: String(o.name || '').trim(),
-                price: Number(o.price) || 0,
-                hasStock: o.hasStock !== false,
-                stockQuantity: typeof o.stockQuantity === 'number' ? o.stockQuantity : null,
-                visible: o.visible !== false,
-                sku: o.sku ? String(o.sku) : null,
-                barcode: o.barcode ? String(o.barcode) : null,
-                imageUrl: optImages[0] ?? null,
-                images: optImages,
-              };
-            }),
+          id: String(s.id),
+          combinationKey: String(s.combinationKey || ''),
+          optionIds: Array.isArray(s.optionIds) ? s.optionIds.map(String) : [],
+          label: String(s.label || '').trim(),
+          price: Number(s.price) || 0,
+          hasStock,
+          manageStock,
+          stockQuantity: stockQty,
+          visible: s.visible !== false,
+          sku: s.sku ? String(s.sku) : null,
+          barcode: s.barcode ? String(s.barcode) : null,
+          imageUrl: imgs[0] ?? null,
+          images: imgs,
         };
-      });
+      })
+      .filter((s) => isSkuAvailable(s));
 
+    const skuMatrixExhausted = hasCombinableAxis && rawSkus.length > 0 && availableSkus.length === 0;
+    const outOfStock =
+      skuMatrixExhausted ||
+      (p.manageStock &&
+        (p.hasStock === false || (typeof p.stockQuantity === 'number' && p.stockQuantity <= 0)));
+    if (p.isAvailable === false || pType === 'Oculto:' || pType === 'Sin stock:' || pType === 'A consultar:' || outOfStock) {
+      if (pType !== 'Oculto:') {
+        unavailableProducts.push({
+          id: String(p.id),
+          name: String(p.name || '').trim(),
+          price: Number(p.price) || 0,
+          category: String(p.categoryName || p.category || 'General').trim() || 'General',
+          description: String(p.description || '').trim(),
+          productType: outOfStock && pType === 'Disponible:' ? 'Sin stock:' : pType,
+        });
+      }
+      continue;
+    }
+
+    const reachableCombinableOptionIds = new Set<string>();
+    for (const s of availableSkus) {
+      for (const optId of s.optionIds) {
+        if (optId) reachableCombinableOptionIds.add(optId);
+      }
+      if (s.optionIds.length === 0 && s.combinationKey) {
+        for (const optId of s.combinationKey.split('|')) {
+          if (optId) reachableCombinableOptionIds.add(optId.trim());
+        }
+      }
+    }
+
+    const normalizedVariants: ChatbotStoreVariant[] = rawVariants.map((v: any) => {
+      const selType =
+        v.selectionType === 'ilimitadas' || v.selectionType === 'definir'
+          ? v.selectionType
+          : 'una';
+      const isCombinable = Boolean(v.isCombinable) && selType === 'una';
+      const minSel =
+        typeof v.minSelections === 'number'
+          ? v.minSelections
+          : v.isRequired || isCombinable
+            ? 1
+            : 0;
+      const maxSel =
+        selType === 'una'
+          ? 1
+          : selType === 'definir'
+            ? typeof v.maxSelections === 'number'
+              ? v.maxSelections
+              : 1
+            : null;
       return {
-        id: String(p.id),
-        name: String(p.name || '').trim(),
-        price: Number(p.price) || 0,
-        previousPrice:
-          p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : null,
-        categoryId: p.categoryId ? String(p.categoryId) : null,
-        category: String(p.categoryName || p.category || 'General').trim() || 'General',
-        description: String(p.description || '').trim(),
-        images: resolveProductEffectiveImages({ images: p.images, variants: normalizedVariants }),
-        productType: String(p.productType || 'Disponible:'),
-        isAvailable: p.isAvailable !== false,
-        isFeatured: Boolean(p.isFeatured),
-        badges: sanitizeProductBadges(p.badges),
-        sku: p.sku ? String(p.sku) : null,
-        barcode: p.barcode ? String(p.barcode) : null,
-        weight: p.weight !== null && p.weight !== undefined ? Number(p.weight) : null,
-        depth: p.depth !== null && p.depth !== undefined ? Number(p.depth) : null,
-        height: p.height !== null && p.height !== undefined ? Number(p.height) : null,
-        width: p.width !== null && p.width !== undefined ? Number(p.width) : null,
-        hasStock: p.hasStock !== false,
-        manageStock: Boolean(p.manageStock),
-        stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
-        wholesaleMinQuantity: Number(p.wholesaleMinQuantity) || 1,
-        wholesaleMinMessage: p.wholesaleMinMessage ? String(p.wholesaleMinMessage) : null,
-        wholesaleSumVariants: p.wholesaleSumVariants !== false,
-        wholesaleTiers: Array.isArray(p.wholesaleTiers)
-          ? p.wholesaleTiers.map((wt: any) => ({
-              id: String(wt.id || ''),
-              minQuantity: Number(wt.minQuantity) || 1,
-              unitPrice: Number(wt.unitPrice) || 0,
-              sortOrder: Number(wt.sortOrder) || 0,
-            }))
-          : [],
-        variants: normalizedVariants,
+        id: String(v.id),
+        title: String(v.title || '').trim(),
+        isRequired: Boolean(v.isRequired) || isCombinable || minSel > 0,
+        isCombinable,
+        selectionType: selType,
+        minSelections: minSel,
+        maxSelections: maxSel,
+        options: (Array.isArray(v.options) ? v.options : [])
+          .filter((o: any) => {
+            if (!o || o.visible === false) return false;
+            if (isCombinable && availableSkus.length > 0) {
+              return reachableCombinableOptionIds.has(String(o.id));
+            }
+            return !(o.hasStock === true && typeof o.stockQuantity === 'number' && o.stockQuantity <= 0);
+          })
+          .map((o: any) => {
+            const optImages = resolveVariantOptionImages(o);
+            return {
+              id: String(o.id),
+              name: String(o.name || '').trim(),
+              price: Number(o.price) || 0,
+              hasStock: o.hasStock !== false,
+              stockQuantity: typeof o.stockQuantity === 'number' ? o.stockQuantity : null,
+              visible: o.visible !== false,
+              sku: o.sku ? String(o.sku) : null,
+              barcode: o.barcode ? String(o.barcode) : null,
+              imageUrl: optImages[0] ?? null,
+              images: optImages,
+            };
+          }),
       };
     });
+
+    sellableProducts.push({
+      id: String(p.id),
+      name: String(p.name || '').trim(),
+      price: Number(p.price) || 0,
+      previousPrice:
+        p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : null,
+      categoryId: p.categoryId ? String(p.categoryId) : null,
+      category: String(p.categoryName || p.category || 'General').trim() || 'General',
+      description: String(p.description || '').trim(),
+      images: resolveProductEffectiveImages({
+        images: p.images,
+        variants: normalizedVariants,
+        skus: availableSkus,
+      }),
+      productType: String(p.productType || 'Disponible:'),
+      isAvailable: p.isAvailable !== false,
+      isFeatured: Boolean(p.isFeatured),
+      badges: sanitizeProductBadges(p.badges),
+      sku: p.sku ? String(p.sku) : null,
+      barcode: p.barcode ? String(p.barcode) : null,
+      weight: p.weight !== null && p.weight !== undefined ? Number(p.weight) : null,
+      depth: p.depth !== null && p.depth !== undefined ? Number(p.depth) : null,
+      height: p.height !== null && p.height !== undefined ? Number(p.height) : null,
+      width: p.width !== null && p.width !== undefined ? Number(p.width) : null,
+      hasStock: p.hasStock !== false,
+      manageStock: Boolean(p.manageStock),
+      stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
+      wholesaleMinQuantity: Number(p.wholesaleMinQuantity) || 1,
+      wholesaleMinMessage: p.wholesaleMinMessage ? String(p.wholesaleMinMessage) : null,
+      wholesaleSumVariants: p.wholesaleSumVariants !== false,
+      wholesaleTiers: Array.isArray(p.wholesaleTiers)
+        ? p.wholesaleTiers.map((wt: any) => ({
+            id: String(wt.id || ''),
+            minQuantity: Number(wt.minQuantity) || 1,
+            unitPrice: Number(wt.unitPrice) || 0,
+            sortOrder: Number(wt.sortOrder) || 0,
+          }))
+        : [],
+      variants: normalizedVariants,
+      ...(availableSkus.length > 0 ? { skus: availableSkus } : {}),
+    });
+  }
 
   const categories: string[] = [];
   const seenCat = new Set<string>();

@@ -10,14 +10,12 @@ import {
   StoreSettings,
 } from '../../types';
 import { fetchPromotions } from '../../services/promotionService';
+import { resolveProductCoverImage } from '../../../lib/variantImages';
+import { hasActiveSkuMatrix } from '../../../lib/variantCombinations';
 import {
-  resolveIndependentVariantUnitPrice,
-  resolveVariantOptionDisplayPrice,
-} from '../../../lib/variantPricing';
-import {
-  resolveProductCoverImage,
-  resolveSelectedVariantOptionCoverImage,
-} from '../../../lib/variantImages';
+  HybridVariantPicker,
+  HybridVariantPickerSelection,
+} from '../../components/HybridVariantPicker';
 import {
   downloadComandaA4,
   downloadComandaTicket,
@@ -179,6 +177,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   // Add/swap product picker modal
   const [pickerMode, setPickerMode] = useState<'none' | { kind: 'add' } | { kind: 'swap'; itemId: string }>('none');
   const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerVariantProduct, setPickerVariantProduct] = useState<Product | null>(null);
 
   // Client & Delivery inline editor
   const [editingCustomer, setEditingCustomer] = useState(false);
@@ -209,6 +208,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     setEditPromoOpen(false);
     setPickerMode('none');
     setPickerSearch('');
+    setPickerVariantProduct(null);
     setEditingCustomer(false);
     setEditingBilling(false);
 
@@ -288,7 +288,23 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     const q = pickerSearch.trim().toLowerCase();
     return products
       .filter((p) => p.isAvailable !== false && !p.isArchived)
-      .filter((p) => (!q ? true : p.name.toLowerCase().includes(q)));
+      .filter((p) => {
+        if (!q) return true;
+        if (
+          p.name.toLowerCase().includes(q) ||
+          (p.sku || '').toLowerCase().includes(q) ||
+          (p.barcode || '').toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        return (p.skus || []).some(
+          (s) =>
+            s.visible !== false &&
+            ((s.sku || '').toLowerCase().includes(q) ||
+              (s.barcode || '').toLowerCase().includes(q) ||
+              (s.label || '').toLowerCase().includes(q))
+        );
+      });
   }, [products, pickerSearch]);
 
   const shippingOptions = useMemo(() => {
@@ -456,6 +472,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           id: it.id,
           productId: it.productId || null,
           variantOptionIds: it.variantOptionIds || [],
+          skuId: it.skuId || null,
           name: it.name,
           price: Number(it.price || 0),
           quantity: Math.max(1, Number(it.quantity) || 1),
@@ -480,13 +497,17 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     }
   };
 
-  const handlePickProduct = (product: Product, optionId?: string, optionName?: string, optionPrice = 0) => {
-    const finalName = optionName ? `${product.name} (${optionName})` : product.name;
-    const finalPrice = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
-    const optionIds = optionId ? [optionId] : [];
-    const img =
-      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
-      resolveProductCoverImage(product);
+  const handlePickProduct = (
+    product: Product,
+    selection?: HybridVariantPickerSelection
+  ) => {
+    const optionIds = selection?.optionIds || [];
+    const optionLabels = selection?.optionLabels || [];
+    const matchedSkuId = selection?.matchedSku?.id || null;
+    const finalName =
+      optionLabels.length > 0 ? `${product.name} (${optionLabels.join(', ')})` : product.name;
+    const finalPrice = selection ? selection.unitPrice : Number(product.price || 0);
+    const img = selection?.coverImage || resolveProductCoverImage(product);
 
     if (pickerMode !== 'none' && pickerMode.kind === 'swap') {
       const swapId = pickerMode.itemId;
@@ -497,6 +518,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 ...it,
                 productId: product.id,
                 variantOptionIds: optionIds,
+                skuId: matchedSkuId,
                 name: finalName,
                 price: finalPrice,
                 imageUrl: img,
@@ -511,6 +533,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           id: `OI-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           productId: product.id,
           variantOptionIds: optionIds,
+          skuId: matchedSkuId,
           name: finalName,
           price: finalPrice,
           quantity: 1,
@@ -518,6 +541,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         },
       ]);
     }
+    setPickerVariantProduct(null);
     setPickerMode('none');
     setPickerSearch('');
   };
@@ -1749,91 +1773,103 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       <Dialog
         open={pickerMode !== 'none' && !isReadOnly}
         onOpenChange={(next) => {
-          if (!next) setPickerMode('none');
+          if (!next) {
+            setPickerVariantProduct(null);
+            setPickerMode('none');
+          }
         }}
       >
         <DialogContent className="w-full h-dvh max-w-none rounded-none sm:h-auto sm:w-[calc(100%-2rem)] sm:max-w-lg sm:max-h-[85dvh] sm:rounded-3xl p-0 gap-0 overflow-hidden flex flex-col">
           <DialogHeader className="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 sm:py-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
             <DialogTitle className="text-base font-bold text-slate-900">
-              {pickerMode !== 'none' && pickerMode.kind === 'swap'
-                ? 'Cambiar producto'
-                : 'Agregar producto'}
+              {pickerVariantProduct
+                ? `Configurar ${pickerVariantProduct.name}`
+                : pickerMode !== 'none' && pickerMode.kind === 'swap'
+                  ? 'Cambiar producto'
+                  : 'Agregar producto'}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Selecciona un producto del catálogo para agregarlo o reemplazarlo
             </DialogDescription>
           </DialogHeader>
-          <div className="p-3 border-b border-slate-100 shrink-0">
-            <div className="relative">
-              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <Input
-                type="text"
-                value={pickerSearch}
-                onChange={(e) => setPickerSearch(e.target.value)}
-                placeholder="Buscar producto..."
-                className="h-11 sm:h-9 pl-9 rounded-xl border-slate-200 text-base sm:text-sm"
+
+          {pickerVariantProduct ? (
+            <div className="p-4 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <HybridVariantPicker
+                product={pickerVariantProduct}
+                currency={order.currency || settings.currency || 'PEN'}
+                confirmLabel={
+                  pickerMode !== 'none' && pickerMode.kind === 'swap'
+                    ? 'Cambiar producto'
+                    : 'Agregar producto'
+                }
+                cancelLabel="Volver a la lista"
+                onCancel={() => setPickerVariantProduct(null)}
+                onConfirm={(sel) => handlePickProduct(pickerVariantProduct, sel)}
               />
             </div>
-          </div>
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0">
-            {pickerProducts.map((product) => {
-              const thumb = resolveProductCoverImage(product);
-              const firstOptions = product.variants?.[0]?.options || [];
-              return (
-                <div key={product.id} className="p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {thumb ? (
-                        <img
-                          src={thumb}
-                          alt={product.name}
-                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                          <IoCubeOutline className="w-5 h-5" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-slate-900 truncate">{product.name}</div>
-                        <div className="text-xs text-slate-500 tabular-nums">
-                          {formatMoney(product.price)}
+          ) : (
+            <>
+              <div className="p-3 border-b border-slate-100 shrink-0">
+                <div className="relative">
+                  <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    type="text"
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    placeholder="Buscar producto..."
+                    className="h-11 sm:h-9 pl-9 rounded-xl border-slate-200 text-base sm:text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-100 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0">
+                {pickerProducts.map((product) => {
+                  const thumb = resolveProductCoverImage(product);
+                  const hasVariantsOrMatrix =
+                    (product.variants && product.variants.length > 0) ||
+                    hasActiveSkuMatrix(product);
+                  return (
+                    <div key={product.id} className="p-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt={product.name}
+                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                            <IoCubeOutline className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 truncate">{product.name}</div>
+                          <div className="text-xs text-slate-500 tabular-nums">
+                            {hasVariantsOrMatrix ? 'Con variantes · ' : ''}
+                            {formatMoney(product.price, order.currency)}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    {firstOptions.length === 0 && (
                       <Button
                         type="button"
                         size="xs"
-                        onClick={() => handlePickProduct(product)}
+                        onClick={() => {
+                          if (hasVariantsOrMatrix) {
+                            setPickerVariantProduct(product);
+                          } else {
+                            handlePickProduct(product);
+                          }
+                        }}
                         className="h-11 sm:h-7 px-3 sm:px-2.5 rounded-xl text-xs font-bold shrink-0"
                       >
-                        Elegir
+                        {hasVariantsOrMatrix ? 'Opciones' : 'Elegir'}
                       </Button>
-                    )}
-                  </div>
-                  {firstOptions.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pl-12">
-                      {firstOptions.map((opt) => (
-                        <Button
-                          key={opt.id}
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={() =>
-                            handlePickProduct(product, opt.id, opt.name, Number(opt.price || 0))
-                          }
-                          className="h-11 sm:h-7 rounded-lg bg-slate-50 hover:border-[#164e43] hover:bg-[#ecfdf5] text-xs font-semibold text-slate-800 tabular-nums"
-                        >
-                          {opt.name} ({formatMoney(resolveVariantOptionDisplayPrice(product.price, opt.price))})
-                        </Button>
-                      ))}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </Sheet>

@@ -14,13 +14,21 @@ import {
   resolveSelectedVariantOptionCoverImage,
   resolveVariantOptionCoverImage,
 } from '../../../lib/variantImages';
-import { resolveIndependentVariantUnitPrice } from '../../../lib/variantPricing';
+import { resolveHybridVariantUnitPrice } from '../../../lib/variantPricing';
+import {
+  findMatchingProductSku,
+  getModifierVariants,
+  hasActiveSkuMatrix,
+  resolveHybridCoverImage,
+  validateHybridVariantSelection,
+} from '../../../lib/variantCombinations';
 import {
   applyOrderPatchTransactionInRepo,
   bulkUpdateOrdersWithHistoryInRepo,
   createOrderRecordInRepo,
   createStoreCustomerEventSafeInRepo,
   createStoreCustomerInRepo,
+  decrementProductSkusStockInRepo,
   deleteOrderAtomicSqlInRepo,
   deleteOrderByIdInRepo,
   findActiveShippingZonesWithTypesInRepo,
@@ -204,6 +212,7 @@ export function serializeFullOrder(order: any) {
       price: Number(it.price || 0),
       quantity: it.quantity || 1,
       productId: it.productId || null,
+      skuId: it.skuId || null,
       imageUrl: it.imageUrl || it.product?.images?.[0] || null,
       variantOptionIds: it.variantOptionIds || [],
     })),
@@ -735,6 +744,7 @@ export async function patchFullOrder(
     price: number;
     quantity: number;
     productId: string | null;
+    skuId?: string | null;
     imageUrl: string | null;
     variantOptionIds: string[];
   }> | null = null;
@@ -760,8 +770,10 @@ export async function patchFullOrder(
       const pid = it.productId ? String(it.productId).trim() : null;
       const optionIds = Array.isArray(it.variantOptionIds) ? it.variantOptionIds.map(String) : [];
       const dbProd = pid ? prodById.get(pid) : undefined;
+      const matchedSku = dbProd ? findMatchingProductSku(dbProd as any, optionIds) : null;
       const fallbackImg = dbProd
-        ? resolveSelectedVariantOptionCoverImage(dbProd.variants as any, optionIds) ||
+        ? resolveHybridCoverImage(dbProd as any, optionIds) ||
+          resolveSelectedVariantOptionCoverImage(dbProd.variants as any, optionIds) ||
           resolveProductCoverImage(dbProd as any)
         : null;
       return {
@@ -769,6 +781,7 @@ export async function patchFullOrder(
         price: Math.max(0, Number(it.price) || 0),
         quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
         productId: pid,
+        skuId: matchedSku?.id || (it.skuId ? String(it.skuId).trim() : null),
         imageUrl: it.imageUrl ? String(it.imageUrl) : fallbackImg,
         variantOptionIds: optionIds,
       };
@@ -1347,6 +1360,7 @@ export async function createFullOrder(
     price: number;
     quantity: number;
     productId: string | null;
+    skuId?: string | null;
     imageUrl: string | null;
     variantOptionIds: string[];
   }> = [];
@@ -1372,6 +1386,7 @@ export async function createFullOrder(
     const isWholesaleEnabled = Boolean((targetStore as any)?.moduleMayoristas);
     const requestedProductTotals = new Map<string, number>();
     const requestedOptionTotals = new Map<string, { qty: number; productId: string }>();
+    const requestedSkuTotals = new Map<string, { qty: number; productId: string; sku: any }>();
     const evaluableItems: Array<{
       productId: string | null;
       categoryId: string | null;
@@ -1451,12 +1466,43 @@ export async function createFullOrder(
             )
           )
         : [];
+
+      const hybridValidation = validateHybridVariantSelection(dbProduct as any, requestedOptionIds);
+      if (!hybridValidation.ok) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error:
+            hybridValidation.error ||
+            `Configuración de variantes inválida para "${dbProduct.name}".`,
+        };
+      }
+
+      const matchedSku = hybridValidation.matchedSku;
+      if (matchedSku?.id) {
+        const prevSku = requestedSkuTotals.get(matchedSku.id);
+        requestedSkuTotals.set(matchedSku.id, {
+          qty: (prevSku?.qty || 0) + qty,
+          productId: pid,
+          sku: matchedSku,
+        });
+      }
+
       for (const optId of requestedOptionIds) {
         const prev = requestedOptionTotals.get(optId);
         requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
       }
 
+      const modifierOptIdSet = new Set<string>(
+        getModifierVariants(dbProduct.variants as any).flatMap((mv) =>
+          (mv.options || []).map((o) => o.id)
+        )
+      );
       const selectedOptionPrices = requestedOptionIds.map((id) => optionMap.get(id)?.price || 0);
+      const modifierOptionPrices = requestedOptionIds
+        .filter((id) => modifierOptIdSet.has(id))
+        .map((id) => optionMap.get(id)?.price || 0);
+
       let baseProductPrice = Number(dbProduct.price) || 0;
       let wholesaleApplied = false;
       const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
@@ -1475,9 +1521,16 @@ export async function createFullOrder(
       }
       const unitPrice = wholesaleApplied
         ? Math.max(0, Number(baseProductPrice.toFixed(2)))
-        : resolveIndependentVariantUnitPrice(baseProductPrice, selectedOptionPrices);
+        : resolveHybridVariantUnitPrice({
+            basePrice: baseProductPrice,
+            matchedSkuPrice: matchedSku ? Number(matchedSku.price) : undefined,
+            modifierOptionPrices,
+            fallbackOptionPrices: selectedOptionPrices,
+          });
       const optionImageUrl =
-        requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+        resolveHybridCoverImage(dbProduct as any, requestedOptionIds) ||
+        requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) ||
+        null;
 
       itemsSubtotal += unitPrice * qty;
       evaluableItems.push({
@@ -1494,9 +1547,8 @@ export async function createFullOrder(
         price: unitPrice,
         quantity: qty,
         productId: dbProduct.id,
-        imageUrl:
-          optionImageUrl ||
-          resolveProductCoverImage(dbProduct as any),
+        skuId: matchedSku?.id || null,
+        imageUrl: optionImageUrl || resolveProductCoverImage(dbProduct as any),
         variantOptionIds: requestedOptionIds,
       });
     }
@@ -1513,6 +1565,22 @@ export async function createFullOrder(
                 dbProduct.stockQuantity <= 0
                   ? `"${dbProduct.name}" ya no tiene stock disponible.`
                   : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`,
+            };
+          }
+        }
+      }
+      for (const [, info] of requestedSkuTotals.entries()) {
+        const dbProduct = productMap.get(info.productId);
+        const skuObj = info.sku;
+        if (skuObj && skuObj.manageStock && typeof skuObj.stockQuantity === 'number') {
+          if (info.qty > skuObj.stockQuantity) {
+            return {
+              ok: false,
+              httpStatus: 400,
+              error:
+                skuObj.stockQuantity <= 0
+                  ? `"${dbProduct?.name || 'Producto'} (${skuObj.label || skuObj.combinationKey})" ya no tiene stock disponible.`
+                  : `Stock insuficiente para "${dbProduct?.name || 'Producto'} (${skuObj.label || skuObj.combinationKey})" (disponible: ${skuObj.stockQuantity}).`,
             };
           }
         }
@@ -1614,8 +1682,10 @@ export async function createFullOrder(
           )
         : [];
       const dbProd = pid ? ownerProductMap.get(pid) : undefined;
+      const matchedSku = dbProd ? findMatchingProductSku(dbProd as any, optionIds) : null;
       const fallbackImg = dbProd
-        ? resolveSelectedVariantOptionCoverImage(dbProd.variants as any, optionIds) ||
+        ? resolveHybridCoverImage(dbProd as any, optionIds) ||
+          resolveSelectedVariantOptionCoverImage(dbProd.variants as any, optionIds) ||
           resolveProductCoverImage(dbProd as any)
         : null;
       return {
@@ -1623,6 +1693,7 @@ export async function createFullOrder(
         price: Math.max(0, Number(it.price) || 0),
         quantity: Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1)),
         productId: pid,
+        skuId: matchedSku?.id || (it.skuId ? String(it.skuId).trim() : null),
         imageUrl: it.imageUrl ? String(it.imageUrl) : fallbackImg,
         variantOptionIds: optionIds,
       };
@@ -1631,6 +1702,7 @@ export async function createFullOrder(
     if (hasDatabase && providedOrderOrigin === 'Caja' && !isTestOrder) {
       const reqProdTotals = new Map<string, number>();
       const reqOptTotals = new Map<string, { qty: number; productId: string }>();
+      const reqSkuTotals = new Map<string, { qty: number; productId: string; sku: any }>();
       for (const it of normalizedItems) {
         if (!it.productId) continue;
         const dbP = ownerProductMap.get(it.productId);
@@ -1646,6 +1718,24 @@ export async function createFullOrder(
             httpStatus: 400,
             error: `El producto "${it.name}" ya no está disponible para la venta en Caja.`,
           };
+        }
+        if (hasActiveSkuMatrix(dbP as any)) {
+          const valRes = validateHybridVariantSelection(dbP as any, it.variantOptionIds);
+          if (!valRes.ok) {
+            return {
+              ok: false,
+              httpStatus: 400,
+              error: valRes.error || `Combinación inválida para "${it.name}".`,
+            };
+          }
+          if (valRes.matchedSku?.id) {
+            const prevSku = reqSkuTotals.get(valRes.matchedSku.id);
+            reqSkuTotals.set(valRes.matchedSku.id, {
+              qty: (prevSku?.qty || 0) + it.quantity,
+              productId: it.productId,
+              sku: valRes.matchedSku,
+            });
+          }
         }
         reqProdTotals.set(it.productId, (reqProdTotals.get(it.productId) || 0) + it.quantity);
         for (const optId of it.variantOptionIds) {
@@ -1663,6 +1753,25 @@ export async function createFullOrder(
               dbP.stockQuantity <= 0
                 ? `"${dbP.name}" ya no tiene stock disponible.`
                 : `Stock insuficiente para "${dbP.name}" (disponible: ${dbP.stockQuantity}).`,
+          };
+        }
+      }
+      for (const [, info] of reqSkuTotals.entries()) {
+        const dbP = ownerProductMap.get(info.productId);
+        const skuObj = info.sku;
+        if (
+          skuObj &&
+          skuObj.manageStock &&
+          typeof skuObj.stockQuantity === 'number' &&
+          info.qty > skuObj.stockQuantity
+        ) {
+          return {
+            ok: false,
+            httpStatus: 400,
+            error:
+              skuObj.stockQuantity <= 0
+                ? `"${dbP?.name || 'Producto'} (${skuObj.label || skuObj.combinationKey})" ya no tiene stock disponible.`
+                : `Stock insuficiente para "${dbP?.name || 'Producto'} (${skuObj.label || skuObj.combinationKey})" (disponible: ${skuObj.stockQuantity}).`,
           };
         }
       }
@@ -1952,6 +2061,25 @@ export async function createFullOrder(
   }
 
   const createdOrder: any = orderSettlement.value;
+  if (
+    hasDatabase &&
+    !createdOrder.isTestOrder &&
+    resolvedStage !== 'cancelado' &&
+    resolvedStage !== 'rechazado'
+  ) {
+    const skuDeductMap = new Map<string, number>();
+    for (const ni of normalizedItems) {
+      if (ni.skuId) {
+        skuDeductMap.set(ni.skuId, (skuDeductMap.get(ni.skuId) || 0) + ni.quantity);
+      }
+    }
+    if (skuDeductMap.size > 0) {
+      await decrementProductSkusStockInRepo(
+        prisma,
+        Array.from(skuDeductMap.entries()).map(([skuId, quantity]) => ({ skuId, quantity }))
+      );
+    }
+  }
   if (!createdOrder.store) {
     createdOrder.store = {
       id: targetStore.id,
@@ -2248,6 +2376,7 @@ export async function previewPublicStorefrontOrder(
   const isWholesaleEnabled = Boolean(targetStore.moduleMayoristas);
   const requestedProductTotals = new Map<string, number>();
   const requestedOptionTotals = new Map<string, { qty: number; productId: string }>();
+  const requestedSkuTotals = new Map<string, { qty: number; productId: string; sku: any }>();
   const evaluableItems: Array<{
     productId: string | null;
     categoryId: string | null;
@@ -2257,6 +2386,7 @@ export async function previewPublicStorefrontOrder(
   }> = [];
   const previewItems: Array<{
     productId: string;
+    skuId?: string | null;
     name: string;
     quantity: number;
     unitPrice: number;
@@ -2343,12 +2473,43 @@ export async function previewPublicStorefrontOrder(
           )
         )
       : [];
+
+    const hybridValidation = validateHybridVariantSelection(dbProduct as any, requestedOptionIds);
+    if (!hybridValidation.ok) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error:
+          hybridValidation.error ||
+          `Configuración de variantes inválida para "${dbProduct.name}".`,
+      };
+    }
+
+    const matchedSku = hybridValidation.matchedSku;
+    if (matchedSku?.id) {
+      const prevSku = requestedSkuTotals.get(matchedSku.id);
+      requestedSkuTotals.set(matchedSku.id, {
+        qty: (prevSku?.qty || 0) + qty,
+        productId: pid,
+        sku: matchedSku,
+      });
+    }
+
     for (const optId of requestedOptionIds) {
       const prev = requestedOptionTotals.get(optId);
       requestedOptionTotals.set(optId, { qty: (prev?.qty || 0) + qty, productId: pid });
     }
 
+    const modifierOptIdSet = new Set<string>(
+      getModifierVariants(dbProduct.variants as any).flatMap((mv) =>
+        (mv.options || []).map((o) => o.id)
+      )
+    );
     const selectedOptionPrices = requestedOptionIds.map((id) => optionMap.get(id)?.price || 0);
+    const modifierOptionPrices = requestedOptionIds
+      .filter((id) => modifierOptIdSet.has(id))
+      .map((id) => optionMap.get(id)?.price || 0);
+
     let baseProductPrice = Number(dbProduct.price) || 0;
     let wholesaleApplied = false;
     const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
@@ -2368,10 +2529,17 @@ export async function previewPublicStorefrontOrder(
 
     const unitPrice = wholesaleApplied
       ? Math.max(0, Number(baseProductPrice.toFixed(2)))
-      : resolveIndependentVariantUnitPrice(baseProductPrice, selectedOptionPrices);
+      : resolveHybridVariantUnitPrice({
+          basePrice: baseProductPrice,
+          matchedSkuPrice: matchedSku ? Number(matchedSku.price) : undefined,
+          modifierOptionPrices,
+          fallbackOptionPrices: selectedOptionPrices,
+        });
     const lineTotal = Number((unitPrice * qty).toFixed(2));
     const optionImageUrl =
-      requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
+      resolveHybridCoverImage(dbProduct as any, requestedOptionIds) ||
+      requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) ||
+      null;
 
     itemsSubtotal += lineTotal;
     itemsCount += qty;
@@ -2386,6 +2554,7 @@ export async function previewPublicStorefrontOrder(
     });
     previewItems.push({
       productId: dbProduct.id,
+      skuId: matchedSku?.id || null,
       name: dbProduct.name,
       quantity: qty,
       unitPrice,
@@ -2393,9 +2562,7 @@ export async function previewPublicStorefrontOrder(
       optionsDelta: 0,
       wholesaleApplied,
       lineTotal,
-      imageUrl:
-        optionImageUrl ||
-        resolveProductCoverImage(dbProduct as any),
+      imageUrl: optionImageUrl || resolveProductCoverImage(dbProduct as any),
       variantOptionIds: requestedOptionIds,
     });
   }
@@ -2411,6 +2578,22 @@ export async function previewPublicStorefrontOrder(
             dbProduct.stockQuantity <= 0
               ? `"${dbProduct.name}" ya no tiene stock disponible.`
               : `Stock insuficiente para "${dbProduct.name}" (disponible: ${dbProduct.stockQuantity}).`,
+        };
+      }
+    }
+  }
+  for (const [, info] of requestedSkuTotals.entries()) {
+    const dbProduct = productMap.get(info.productId);
+    const skuObj = info.sku;
+    if (skuObj && skuObj.manageStock && typeof skuObj.stockQuantity === 'number') {
+      if (info.qty > skuObj.stockQuantity) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error:
+            skuObj.stockQuantity <= 0
+              ? `"${dbProduct?.name || 'Producto'} (${skuObj.label || skuObj.combinationKey})" ya no tiene stock disponible.`
+              : `Stock insuficiente para "${dbProduct?.name || 'Producto'} (${skuObj.label || skuObj.combinationKey})" (disponible: ${skuObj.stockQuantity}).`,
         };
       }
     }

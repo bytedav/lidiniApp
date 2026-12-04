@@ -107,10 +107,28 @@ export interface ProductVariant {
   id: string;
   title: string;
   isRequired: boolean;
+  isCombinable?: boolean;
   selectionType: 'una' | 'ilimitadas' | 'definir';
   minSelections?: number;
   maxSelections?: number;
   options: ProductVariantOption[];
+}
+
+export interface ProductSku {
+  id: string;
+  combinationKey: string;
+  optionIds: string[];
+  label?: string;
+  price: number;
+  hasStock: boolean;
+  manageStock?: boolean;
+  stockQuantity?: number;
+  visible: boolean;
+  sku?: string;
+  barcode?: string;
+  imageUrl?: string;
+  images?: string[];
+  sortOrder?: number;
 }
 
 export interface ProductWholesaleTier {
@@ -144,6 +162,7 @@ export interface Product {
   badges: string[];
   isArchived?: boolean;
   variants: ProductVariant[];
+  skus?: ProductSku[];
   wholesaleMinQuantity?: number;
   wholesaleMinMessage?: string;
   wholesaleSumVariants?: boolean;
@@ -823,6 +842,8 @@ export interface OrderItem {
   imageUrl?: string | null;
   /** IDs de las opciones de variante elegidas (para descontar su stock por pedido) */
   variantOptionIds?: string[];
+  /** ID del SKU plano combinado elegido (si el producto usa combinaciones Híbrido Modular) */
+  skuId?: string | null;
 }
 
 export type OnlinePaymentStatus =

@@ -6,6 +6,7 @@ import {
   Order,
   OrderItem,
   Product,
+  ProductSku,
   ProductVariantOption,
   StoreCustomer,
   StoreSettings,
@@ -20,11 +21,19 @@ import {
 import { notifyAction } from '../components/ActionToast';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { formatPriceNumber } from '../utils/formatMoney';
-import { resolveIndependentVariantUnitPrice } from '../../lib/variantPricing';
+import { resolveHybridVariantUnitPrice } from '../../lib/variantPricing';
+import { resolveProductCoverImage } from '../../lib/variantImages';
 import {
-  resolveProductCoverImage,
-  resolveSelectedVariantOptionCoverImage,
-} from '../../lib/variantImages';
+  findMatchingProductSku,
+  getCombinableVariants,
+  getModifierVariants,
+  getSkuRemainingStock,
+  hasActiveSkuMatrix,
+  isCombinableOptionReachable,
+  isCombinableVariantAxis,
+  resolveHybridCoverImage,
+  validateHybridVariantSelection,
+} from '../../lib/variantCombinations';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card } from '../components/ui/card';
@@ -108,6 +117,7 @@ interface CajaCartItem {
   imageUrl?: string | null;
   variantOptionIds: string[];
   variantLabel?: string;
+  skuId?: string | null;
 }
 
 interface CajaViewProps {
@@ -126,7 +136,14 @@ interface CajaViewProps {
     order: Order
   ) => Promise<{ success: boolean; order?: Order; error?: string }>;
   onOpenOrderInTerminados?: (order: Order) => void;
-  onLocalStockDeduct?: (items: Array<{ productId?: string | null; quantity: number; variantOptionIds?: string[] }>) => void;
+  onLocalStockDeduct?: (
+    items: Array<{
+      productId?: string | null;
+      quantity: number;
+      variantOptionIds?: string[];
+      skuId?: string | null;
+    }>
+  ) => void;
   onCustomerSaved?: (customer: StoreCustomer) => void;
   onContactsSynced?: (contacts: StoreCustomer[]) => void;
   onOpenInContacts?: (customerId?: string) => void;
@@ -226,14 +243,18 @@ function isOptionStockTracked(opt: ProductVariantOption): boolean {
 function getCartUsageMaps(items: CajaCartItem[], excludeKey?: string) {
   const productQtyMap = new Map<string, number>();
   const optionQtyMap = new Map<string, number>();
+  const skuQtyMap = new Map<string, number>();
   for (const it of items) {
     if (excludeKey && it.key === excludeKey) continue;
     productQtyMap.set(it.productId, (productQtyMap.get(it.productId) || 0) + it.quantity);
+    if (it.skuId) {
+      skuQtyMap.set(it.skuId, (skuQtyMap.get(it.skuId) || 0) + it.quantity);
+    }
     for (const optId of it.variantOptionIds || []) {
       optionQtyMap.set(optId, (optionQtyMap.get(optId) || 0) + it.quantity);
     }
   }
-  return { productQtyMap, optionQtyMap };
+  return { productQtyMap, optionQtyMap, skuQtyMap };
 }
 
 function getOptionRemainingStock(
@@ -251,12 +272,67 @@ function getSelectionRemainingStock(
   excludeKey?: string
 ): number {
   if (!isProductSellableInCaja(product)) return 0;
-  const { productQtyMap, optionQtyMap } = getCartUsageMaps(cartItems, excludeKey);
+  const { productQtyMap, optionQtyMap, skuQtyMap } = getCartUsageMaps(cartItems, excludeKey);
   let limit = isProductStockTracked(product)
     ? Math.max(0, Number(product.stockQuantity) - (productQtyMap.get(product.id) || 0))
     : Infinity;
 
   if (limit <= 0) return 0;
+
+  if (hasActiveSkuMatrix(product)) {
+    const combinableAxes = getCombinableVariants(product.variants);
+    const allChosenIds: string[] = [];
+    const partialChosenIds: string[] = [];
+    let allAxesPicked = true;
+    for (const axis of combinableAxes) {
+      const picked = (chosenMap[axis.id] || []).filter(Boolean);
+      if (picked.length === 0) {
+        allAxesPicked = false;
+      } else {
+        allChosenIds.push(picked[0]);
+        partialChosenIds.push(picked[0]);
+      }
+    }
+
+    if (allAxesPicked) {
+      const matchedSku = findMatchingProductSku(product, allChosenIds);
+      if (!matchedSku || matchedSku.visible === false) return 0;
+      const skuRem = getSkuRemainingStock(matchedSku, skuQtyMap.get(matchedSku.id) || 0);
+      limit = Math.min(limit, skuRem);
+    } else {
+      let bestPartial = 0;
+      for (const sku of product.skus || []) {
+        if (!sku || sku.visible === false) continue;
+        const skuOptSet = new Set(sku.optionIds || []);
+        if (!partialChosenIds.every((id) => skuOptSet.has(id))) continue;
+        const rem = getSkuRemainingStock(sku, skuQtyMap.get(sku.id) || 0);
+        if (rem === Infinity) {
+          bestPartial = Infinity;
+          break;
+        }
+        bestPartial = Math.max(bestPartial, rem);
+      }
+      limit = Math.min(limit, bestPartial);
+    }
+
+    if (limit <= 0) return 0;
+
+    for (const v of getModifierVariants(product.variants)) {
+      const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
+      if (v.isRequired && visibleOpts.length > 0) {
+        const hasAnyOptStock = visibleOpts.some((o) => getOptionRemainingStock(o, optionQtyMap) > 0);
+        if (!hasAnyOptStock) return 0;
+      }
+      const chosenIds = chosenMap[v.id] || [];
+      for (const optId of chosenIds) {
+        const opt = (v.options || []).find((o) => o.id === optId);
+        if (opt && isOptionStockTracked(opt)) {
+          limit = Math.min(limit, getOptionRemainingStock(opt, optionQtyMap));
+        }
+      }
+    }
+    return Math.max(0, limit);
+  }
 
   for (const v of product.variants || []) {
     const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
@@ -277,12 +353,44 @@ function getSelectionRemainingStock(
 
 function getProductTotalAvailableStock(product: Product, cartItems: CajaCartItem[]): number {
   if (!isProductSellableInCaja(product)) return 0;
-  const { productQtyMap, optionQtyMap } = getCartUsageMaps(cartItems);
+  const { productQtyMap, optionQtyMap, skuQtyMap } = getCartUsageMaps(cartItems);
   let limit = isProductStockTracked(product)
     ? Math.max(0, Number(product.stockQuantity) - (productQtyMap.get(product.id) || 0))
     : Infinity;
 
   if (limit <= 0) return 0;
+
+  if (hasActiveSkuMatrix(product)) {
+    let bestSku = 0;
+    for (const sku of product.skus || []) {
+      if (!sku || sku.visible === false) continue;
+      const rem = getSkuRemainingStock(sku, skuQtyMap.get(sku.id) || 0);
+      if (rem === Infinity) {
+        bestSku = Infinity;
+        break;
+      }
+      bestSku = Math.max(bestSku, rem);
+    }
+    limit = Math.min(limit, bestSku);
+    if (limit <= 0) return 0;
+
+    for (const v of getModifierVariants(product.variants)) {
+      if (!v.isRequired) continue;
+      const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
+      if (visibleOpts.length === 0) continue;
+      let groupBest = 0;
+      for (const o of visibleOpts) {
+        const rem = getOptionRemainingStock(o, optionQtyMap);
+        if (rem === Infinity) {
+          groupBest = Infinity;
+          break;
+        }
+        groupBest = Math.max(groupBest, rem);
+      }
+      limit = Math.min(limit, groupBest);
+    }
+    return Math.max(0, limit);
+  }
 
   for (const v of product.variants || []) {
     if (!v.isRequired) continue;
@@ -627,7 +735,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
     }
   }, [paymentMethods, selectedPaymentMethod]);
 
-  // Available catalog products filtered by search (name, category, id, sku, barcode, variant option sku/barcode)
+  // Available catalog products filtered by search (name, category, id, sku, barcode, option/sku codes)
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products
@@ -640,6 +748,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
           p.id.toLowerCase().includes(q) ||
           (p.sku || '').toLowerCase().includes(q) ||
           (p.barcode || '').toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        if (
+          (p.skus || []).some(
+            (s) =>
+              s.visible !== false &&
+              ((s.sku || '').toLowerCase().includes(q) ||
+                (s.barcode || '').toLowerCase().includes(q) ||
+                (s.label || '').toLowerCase().includes(q))
+          )
         ) {
           return true;
         }
@@ -710,9 +829,13 @@ export const CajaView: React.FC<CajaViewProps> = ({
     const errorMessages: string[] = [];
     const totalProd = new Map<string, number>();
     const totalOpt = new Map<string, number>();
+    const totalSku = new Map<string, number>();
 
     for (const it of cartItems) {
       totalProd.set(it.productId, (totalProd.get(it.productId) || 0) + it.quantity);
+      if (it.skuId) {
+        totalSku.set(it.skuId, (totalSku.get(it.skuId) || 0) + it.quantity);
+      }
       for (const optId of it.variantOptionIds || []) {
         totalOpt.set(optId, (totalOpt.get(optId) || 0) + it.quantity);
       }
@@ -739,8 +862,41 @@ export const CajaView: React.FC<CajaViewProps> = ({
           continue;
         }
       }
+
+      if (hasActiveSkuMatrix(prod)) {
+        const matchedSku =
+          findMatchingProductSku(prod, it.variantOptionIds) ||
+          (it.skuId ? (prod.skus || []).find((s) => s.id === it.skuId) : null);
+        if (!matchedSku || matchedSku.visible === false || matchedSku.hasStock === false) {
+          const msg = `La combinación "${it.variantLabel || it.name}" de "${prod.name}" ya no está disponible.`;
+          issueByKey.set(it.key, 'No disponible');
+          errorMessages.push(msg);
+          continue;
+        }
+        if (
+          matchedSku.manageStock &&
+          typeof matchedSku.stockQuantity === 'number' &&
+          Number.isFinite(matchedSku.stockQuantity)
+        ) {
+          const req = totalSku.get(matchedSku.id) || it.quantity;
+          const avail = Math.max(0, Number(matchedSku.stockQuantity));
+          if (req > avail) {
+            const msg =
+              avail <= 0
+                ? `"${prod.name} (${matchedSku.label || it.variantLabel})" se quedó sin stock.`
+                : `Stock insuficiente para "${prod.name} (${matchedSku.label || it.variantLabel})" (disponible: ${avail}).`;
+            issueByKey.set(it.key, avail <= 0 ? 'Combinación agotada' : `Stock máx: ${avail}`);
+            errorMessages.push(msg);
+            continue;
+          }
+        }
+      }
+
+      const variantsToCheck = hasActiveSkuMatrix(prod)
+        ? getModifierVariants(prod.variants)
+        : prod.variants || [];
       for (const optId of it.variantOptionIds || []) {
-        const opt = (prod.variants || [])
+        const opt = variantsToCheck
           .flatMap((v) => v.options || [])
           .find((o) => o.id === optId);
         if (opt && isOptionStockTracked(opt)) {
@@ -782,10 +938,41 @@ export const CajaView: React.FC<CajaViewProps> = ({
     preselectedOptionIds?: string[]
   ) => {
     const editingKey = existingItem?.key;
-    const { optionQtyMap } = getCartUsageMaps(cartItems, editingKey);
+    const { optionQtyMap, skuQtyMap } = getCartUsageMaps(cartItems, editingKey);
     const initVariants: Record<string, string[]> = {};
+    const matrixActive = hasActiveSkuMatrix(product);
+
     if (product.variants && product.variants.length > 0) {
+      if (matrixActive && !existingItem) {
+        const preSet = new Set((preselectedOptionIds || []).filter(Boolean));
+        const matchingPreSku = (product.skus || []).find((s) => {
+          if (!s || s.visible === false) return false;
+          if (getSkuRemainingStock(s, skuQtyMap.get(s.id) || 0) <= 0) return false;
+          const sSet = new Set(s.optionIds || []);
+          return preSet.size > 0 && Array.from(preSet).every((id) => sSet.has(id));
+        });
+        const firstAvailSku =
+          matchingPreSku ||
+          (product.skus || []).find(
+            (s) => s && s.visible !== false && getSkuRemainingStock(s, skuQtyMap.get(s.id) || 0) > 0
+          ) ||
+          (product.skus || []).find((s) => s && s.visible !== false);
+
+        const preferredSkuSet = new Set(firstAvailSku?.optionIds || []);
+        for (const axis of getCombinableVariants(product.variants)) {
+          const hit = (axis.options || []).find(
+            (o) =>
+              o.visible !== false &&
+              (preSet.has(o.id) || preferredSkuSet.has(o.id))
+          );
+          initVariants[axis.id] = hit ? [hit.id] : [];
+        }
+      }
+
       for (const v of product.variants) {
+        if (!existingItem && matrixActive && isCombinableVariantAxis(v)) {
+          continue;
+        }
         if (existingItem) {
           const matchedIds = v.options
             .filter((o) => existingItem.variantOptionIds.includes(o.id))
@@ -853,6 +1040,23 @@ export const CajaView: React.FC<CajaViewProps> = ({
     );
   }, [productModalState, modalEditingUsageMaps]);
 
+  const modalSelectedOptionIds = useMemo(() => {
+    if (!productModalState) return [];
+    const out: string[] = [];
+    for (const v of productModalState.product.variants || []) {
+      const chosen = selectedVariantOptions[v.id] || [];
+      for (const opt of v.options || []) {
+        if (chosen.includes(opt.id)) out.push(opt.id);
+      }
+    }
+    return out;
+  }, [productModalState, selectedVariantOptions]);
+
+  const modalMatchedSku = useMemo<ProductSku | null>(() => {
+    if (!productModalState || !hasActiveSkuMatrix(productModalState.product)) return null;
+    return (findMatchingProductSku(productModalState.product, modalSelectedOptionIds) as ProductSku | null) || null;
+  }, [productModalState, modalSelectedOptionIds]);
+
   const modalMaxQty = useMemo(() => {
     if (!productModalState) return Infinity;
     return getSelectionRemainingStock(
@@ -865,18 +1069,30 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
   const modalComputedPrice = useMemo(() => {
     if (!productModalState) return 0;
-    const base = Number(productModalState.product.price || 0);
-    const chosenPrices: number[] = [];
-    for (const v of productModalState.product.variants || []) {
+    const prod = productModalState.product;
+    const base = Number(prod.price || 0);
+    const modifierPrices: number[] = [];
+    const fallbackPrices: number[] = [];
+
+    for (const v of prod.variants || []) {
       const chosenIds = selectedVariantOptions[v.id] || [];
+      const isAxis = isCombinableVariantAxis(v);
       for (const opt of v.options || []) {
         if (chosenIds.includes(opt.id)) {
-          chosenPrices.push(Number(opt.price || 0));
+          const p = Number(opt.price || 0);
+          fallbackPrices.push(p);
+          if (!isAxis) modifierPrices.push(p);
         }
       }
     }
-    return resolveIndependentVariantUnitPrice(base, chosenPrices);
-  }, [productModalState, selectedVariantOptions]);
+
+    return resolveHybridVariantUnitPrice({
+      basePrice: base,
+      matchedSkuPrice: modalMatchedSku?.price,
+      modifierOptionPrices: modifierPrices,
+      fallbackOptionPrices: fallbackPrices,
+    });
+  }, [productModalState, selectedVariantOptions, modalMatchedSku]);
 
   const toggleModalVariantOption = (
     variantId: string,
@@ -926,23 +1142,24 @@ export const CajaView: React.FC<CajaViewProps> = ({
       return;
     }
 
-    // Check required variants & definir minimums
+    const optionIds: string[] = [];
+    const optionLabels: string[] = [];
     for (const v of product.variants || []) {
-      const visibleOpts = (v.options || []).filter((o) => o.visible !== false);
       const chosen = selectedVariantOptions[v.id] || [];
-      if (v.isRequired && visibleOpts.length > 0 && chosen.length === 0) {
-        notifyAction(`Selecciona una opción en "${v.title}"`, 'error');
-        return;
+      for (const opt of v.options || []) {
+        if (chosen.includes(opt.id)) {
+          optionIds.push(opt.id);
+          optionLabels.push(opt.name);
+        }
       }
-      if (
-        v.selectionType === 'definir' &&
-        v.minSelections &&
-        (v.isRequired || chosen.length > 0) &&
-        chosen.length < v.minSelections
-      ) {
-        notifyAction(`Selecciona al menos ${v.minSelections} opciones en "${v.title}"`, 'error');
-        return;
-      }
+    }
+
+    const validation = validateHybridVariantSelection(product, optionIds, {
+      skuReservedMap: modalEditingUsageMaps.skuQtyMap,
+    });
+    if (!validation.ok) {
+      notifyAction(validation.error || `Completa las opciones de "${product.name}".`, 'error');
+      return;
     }
 
     const availableMax = getSelectionRemainingStock(
@@ -961,23 +1178,12 @@ export const CajaView: React.FC<CajaViewProps> = ({
       return;
     }
 
-    const optionIds: string[] = [];
-    const optionLabels: string[] = [];
-    for (const v of product.variants || []) {
-      const chosen = selectedVariantOptions[v.id] || [];
-      for (const opt of v.options || []) {
-        if (chosen.includes(opt.id)) {
-          optionIds.push(opt.id);
-          optionLabels.push(opt.name);
-        }
-      }
-    }
-
+    const matchedSkuId = validation.matchedSku?.id || null;
     const variantLabel = optionLabels.length > 0 ? optionLabels.join(', ') : undefined;
     const displayName = variantLabel ? `${product.name} (${variantLabel})` : product.name;
-    const key = `${product.id}_${optionIds.slice().sort().join('-')}`;
+    const key = `${product.id}_${matchedSkuId ? `sku:${matchedSkuId}_` : ''}${optionIds.slice().sort().join('-')}`;
     const img =
-      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
+      resolveHybridCoverImage(product, optionIds) ||
       resolveProductCoverImage(product);
 
     setCartItems((prev) => {
@@ -994,6 +1200,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   name: displayName,
                   variantOptionIds: optionIds,
                   variantLabel,
+                  skuId: matchedSkuId,
+                  imageUrl: img,
                 }
               : it
           );
@@ -1005,7 +1213,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       if (existingIdx >= 0) {
         next = next.map((it, idx) =>
           idx === existingIdx
-            ? { ...it, quantity: it.quantity + modalQty, price: modalComputedPrice }
+            ? { ...it, quantity: it.quantity + modalQty, price: modalComputedPrice, skuId: matchedSkuId, imageUrl: img }
             : it
         );
       } else {
@@ -1021,6 +1229,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
             imageUrl: img,
             variantOptionIds: optionIds,
             variantLabel,
+            skuId: matchedSkuId,
           },
         ];
       }
@@ -1139,6 +1348,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       quantity: it.quantity,
       imageUrl: it.imageUrl || null,
       variantOptionIds: it.variantOptionIds,
+      skuId: it.skuId || null,
     }));
 
     const resolvedCustomerId = selectedCustomer?.id || undefined;
@@ -1180,6 +1390,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
           productId: it.productId,
           quantity: it.quantity,
           variantOptionIds: it.variantOptionIds,
+          skuId: it.skuId || null,
         }))
       );
 
@@ -1266,6 +1477,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
     const findMatchInList = (list: Product[]) => {
       let optIds: string[] | undefined;
       let foundOpt: ProductVariantOption | undefined;
+      let foundSku: ProductSku | undefined;
       let found = list.find(
         (p) =>
           (p.barcode || '').trim().toLowerCase() === clean ||
@@ -1274,6 +1486,18 @@ export const CajaView: React.FC<CajaViewProps> = ({
       );
       if (!found) {
         for (const p of list) {
+          const matchedSku = (p.skus || []).find(
+            (s) =>
+              s.visible !== false &&
+              ((s.barcode || '').trim().toLowerCase() === clean ||
+                (s.sku || '').trim().toLowerCase() === clean)
+          );
+          if (matchedSku) {
+            found = p;
+            optIds = matchedSku.optionIds;
+            foundSku = matchedSku;
+            break;
+          }
           for (const v of p.variants || []) {
             const matchedOpt = (v.options || []).find(
               (o) =>
@@ -1296,10 +1520,10 @@ export const CajaView: React.FC<CajaViewProps> = ({
           list.find((p) => p.name.toLowerCase() === clean) ||
           list.find((p) => p.name.toLowerCase().includes(clean));
       }
-      return { found, optIds, foundOpt };
+      return { found, optIds, foundOpt, foundSku };
     };
 
-    const { found: match, optIds: matchedOptionIds, foundOpt } = findMatchInList(activeProds);
+    const { found: match, optIds: matchedOptionIds, foundOpt, foundSku } = findMatchInList(activeProds);
 
     if (!match) {
       const inactiveMatch = findMatchInList(products.filter((p) => !p.isArchived)).found;
@@ -1318,8 +1542,10 @@ export const CajaView: React.FC<CajaViewProps> = ({
     setScanCodeInput('');
 
     if (match.variants && match.variants.length > 0) {
-      const { optionQtyMap } = getCartUsageMaps(cartItems);
-      if (foundOpt && getOptionRemainingStock(foundOpt, optionQtyMap) <= 0) {
+      const { optionQtyMap, skuQtyMap } = getCartUsageMaps(cartItems);
+      if (foundSku && getSkuRemainingStock(foundSku, skuQtyMap.get(foundSku.id) || 0) <= 0) {
+        notifyAction(`La combinación "${foundSku.label || foundSku.sku || ''}" de "${match.name}" no tiene stock disponible.`, 'error');
+      } else if (foundOpt && getOptionRemainingStock(foundOpt, optionQtyMap) <= 0) {
         notifyAction(`La opción "${foundOpt.name}" de "${match.name}" no tiene stock disponible.`, 'error');
       }
       openProductQuantityModal(match, undefined, matchedOptionIds);
@@ -2605,9 +2831,14 @@ export const CajaView: React.FC<CajaViewProps> = ({
               <DialogHeader className="px-4 lg:px-5 pt-2.5 lg:pt-4 pb-2.5 pr-11 flex-row items-center justify-between gap-3 space-y-0 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
-                    {resolveProductCoverImage(productModalState.product) ? (
+                    {(resolveHybridCoverImage(productModalState.product, modalSelectedOptionIds) ||
+                      resolveProductCoverImage(productModalState.product)) ? (
                       <img
-                        src={resolveProductCoverImage(productModalState.product) || undefined}
+                        src={
+                          resolveHybridCoverImage(productModalState.product, modalSelectedOptionIds) ||
+                          resolveProductCoverImage(productModalState.product) ||
+                          undefined
+                        }
                         alt={productModalState.product.name}
                         loading="lazy"
                         decoding="async"
@@ -2618,9 +2849,16 @@ export const CajaView: React.FC<CajaViewProps> = ({
                       <HangerIcon className="w-[1.125rem] h-[1.125rem] text-slate-400" />
                     )}
                   </div>
-                  <DialogTitle className="text-[0.9375rem] font-bold text-slate-950 truncate text-left">
-                    {productModalState.product.name}
-                  </DialogTitle>
+                  <div className="min-w-0">
+                    <DialogTitle className="text-[0.9375rem] font-bold text-slate-950 truncate text-left">
+                      {productModalState.product.name}
+                    </DialogTitle>
+                    {modalMatchedSku?.sku && (
+                      <div className="text-[0.6875rem] text-slate-400 font-medium truncate">
+                        SKU: {modalMatchedSku.sku}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <span className="text-[0.8125rem] font-medium text-slate-500 tabular-nums shrink-0">
@@ -2633,16 +2871,45 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 {productModalState.product.variants &&
                   productModalState.product.variants.length > 0 && (
                     <div className="space-y-3 pt-1">
+                      {hasActiveSkuMatrix(productModalState.product) && (
+                        <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-slate-700 truncate">
+                            {modalMatchedSku
+                              ? modalMatchedSku.label || 'Combinación seleccionada'
+                              : 'Elige una opción por cada grupo combinable'}
+                          </span>
+                          {modalMatchedSku && (
+                            <span
+                              className={`shrink-0 font-semibold tabular-nums ${
+                                modalMaxQty <= 0 ? 'text-rose-600' : 'text-[#164e43]'
+                              }`}
+                            >
+                              {modalMaxQty <= 0
+                                ? 'Agotado'
+                                : Number.isFinite(modalMaxQty)
+                                  ? `${modalMaxQty} disp.`
+                                  : 'En stock'}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {productModalState.product.variants.map((variant) => {
                         const chosenIds = selectedVariantOptions[variant.id] || [];
+                        const isAxis =
+                          hasActiveSkuMatrix(productModalState.product) &&
+                          isCombinableVariantAxis(variant);
+
                         return (
                           <div key={variant.id} className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
                               <span className="font-semibold text-slate-800">
                                 {variant.title}
                               </span>
-                              {variant.isRequired && (
-                                <span className="text-xs lg:text-[0.6875rem] text-slate-400">Obligatorio</span>
+                              {(variant.isRequired || isAxis) && (
+                                <span className="text-xs lg:text-[0.6875rem] text-slate-400">
+                                  Obligatorio
+                                </span>
                               )}
                             </div>
                             <div className="flex flex-wrap gap-1.5">
@@ -2650,6 +2917,60 @@ export const CajaView: React.FC<CajaViewProps> = ({
                                 .filter((o) => o.visible !== false)
                                 .map((opt) => {
                                   const active = chosenIds.includes(opt.id);
+                                  if (isAxis) {
+                                    const reachable =
+                                      modalProductBaseRemaining > 0 &&
+                                      isCombinableOptionReachable(
+                                        productModalState.product,
+                                        variant.id,
+                                        opt.id,
+                                        selectedVariantOptions,
+                                        modalEditingUsageMaps.skuQtyMap
+                                      );
+
+                                    return (
+                                      <Button
+                                        key={opt.id}
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={!active && !reachable}
+                                        onClick={() =>
+                                          toggleModalVariantOption(
+                                            variant.id,
+                                            opt.id,
+                                            'una',
+                                            1
+                                          )
+                                        }
+                                        title={
+                                          !active && !reachable
+                                            ? 'Combinación no disponible o agotada'
+                                            : opt.name
+                                        }
+                                        className={`min-h-10 lg:min-h-0 h-auto px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 ${
+                                          active
+                                            ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5]/90'
+                                            : !reachable
+                                              ? 'bg-slate-50 border-slate-200 text-slate-400 line-through opacity-55'
+                                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        {(opt.images?.[0] || opt.imageUrl) && (
+                                          <img
+                                            src={opt.images?.[0] || opt.imageUrl}
+                                            alt={opt.name}
+                                            loading="lazy"
+                                            decoding="async"
+                                            referrerPolicy="no-referrer"
+                                            className="w-5 h-5 rounded-md object-cover border border-slate-200 shrink-0"
+                                          />
+                                        )}
+                                        <span>{opt.name}</span>
+                                      </Button>
+                                    );
+                                  }
+
                                   const optTracked = isOptionStockTracked(opt);
                                   const optRemaining = getOptionRemainingStock(
                                     opt,
@@ -2683,35 +3004,35 @@ export const CajaView: React.FC<CajaViewProps> = ({
                                           ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5]/90'
                                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                                       }`}
-                                     >
-                                       {(opt.images?.[0] || opt.imageUrl) && (
-                                         <img
-                                           src={opt.images?.[0] || opt.imageUrl}
-                                           alt={opt.name}
-                                           loading="lazy"
-                                           decoding="async"
-                                           referrerPolicy="no-referrer"
-                                           className="w-5 h-5 rounded-md object-cover border border-slate-200 shrink-0"
-                                         />
-                                       )}
-                                       <span>
-                                         {opt.name}
-                                         {Number(opt.price || 0) > 0 ? ` · S/ ${formatCajaMoney(opt.price)}` : ''}
-                                       </span>
-                                       {optTracked && (
-                                         <span
-                                           className={`text-xs lg:text-[0.65625rem] ${
-                                             effectiveOptRemaining <= 0
-                                               ? 'text-rose-500 font-semibold'
-                                               : 'text-slate-400'
-                                           }`}
-                                         >
-                                           {effectiveOptRemaining <= 0
-                                             ? '· Agotado'
-                                             : `· ${effectiveOptRemaining} disp.`}
-                                         </span>
-                                       )}
-                                     </Button>
+                                    >
+                                      {(opt.images?.[0] || opt.imageUrl) && (
+                                        <img
+                                          src={opt.images?.[0] || opt.imageUrl}
+                                          alt={opt.name}
+                                          loading="lazy"
+                                          decoding="async"
+                                          referrerPolicy="no-referrer"
+                                          className="w-5 h-5 rounded-md object-cover border border-slate-200 shrink-0"
+                                        />
+                                      )}
+                                      <span>
+                                        {opt.name}
+                                        {Number(opt.price || 0) > 0 ? ` · S/ ${formatCajaMoney(opt.price)}` : ''}
+                                      </span>
+                                      {optTracked && (
+                                        <span
+                                          className={`text-xs lg:text-[0.65625rem] ${
+                                            effectiveOptRemaining <= 0
+                                              ? 'text-rose-500 font-semibold'
+                                              : 'text-slate-400'
+                                          }`}
+                                        >
+                                          {effectiveOptRemaining <= 0
+                                            ? '· Agotado'
+                                            : `· ${effectiveOptRemaining} disp.`}
+                                        </span>
+                                      )}
+                                    </Button>
                                   );
                                 })}
                             </div>

@@ -212,6 +212,9 @@ export async function findStoreProductsImagesByIdsInRepo(
       variants: {
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         select: {
+          id: true,
+          isCombinable: true,
+          selectionType: true,
           options: {
             where: { visible: true },
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -222,6 +225,17 @@ export async function findStoreProductsImagesByIdsInRepo(
               images: true,
             },
           },
+        },
+      },
+      skus: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          combinationKey: true,
+          optionIds: true,
+          visible: true,
+          imageUrl: true,
+          images: true,
         },
       },
     },
@@ -238,6 +252,7 @@ export async function applyOrderPatchTransactionInRepo(
       price: number;
       quantity: number;
       productId: string | null;
+      skuId?: string | null;
       imageUrl: string | null;
       variantOptionIds: string[];
     }> | null;
@@ -313,9 +328,13 @@ export async function findPublicAvailableStoreProductsInRepo(
     include: {
       productCategories: { select: { categoryId: true } },
       variants: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         include: {
-          options: true,
+          options: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
         },
+      },
+      skus: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       },
       wholesaleTiers: {
         orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -335,15 +354,42 @@ export async function findStoreProductsWithVariantsByIdsInRepo(
     include: {
       productCategories: { select: { categoryId: true } },
       variants: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         include: {
-          options: true,
+          options: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
         },
+      },
+      skus: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       },
       wholesaleTiers: {
         orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
       },
     },
   });
+}
+
+export async function decrementProductSkusStockInRepo(
+  prisma: PrismaClient,
+  deductions: Array<{ skuId: string; quantity: number }>
+) {
+  if (!process.env.DATABASE_URL || deductions.length === 0) return;
+  const skuIds = deductions.map((d) => d.skuId);
+  const qtys = deductions.map((d) => Math.max(1, Math.trunc(d.quantity)));
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE "product_skus" AS ps
+       SET "stockQuantity" = GREATEST(0, COALESCE(ps."stockQuantity", 0) - d.qty),
+           "hasStock" = (GREATEST(0, COALESCE(ps."stockQuantity", 0) - d.qty) > 0),
+           "updatedAt" = NOW()
+       FROM unnest($1::text[], $2::int4[]) AS d(id, qty)
+       WHERE ps.id = d.id
+         AND ps."manageStock" = true
+         AND ps."stockQuantity" IS NOT NULL`,
+      skuIds,
+      qtys
+    )
+    .catch(() => {});
 }
 
 export async function findActiveShippingZonesWithTypesInRepo(

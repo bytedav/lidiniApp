@@ -463,6 +463,12 @@ export default function App() {
   );
   const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(null);
   const [promoId, setPromoId] = useState<string | null>(null);
+  const [productAction, setProductAction] = useState<'new' | 'edit' | null>(
+    initialDash?.tab === 'productos' ? initialDash.productAction ?? null : null
+  );
+  const [productId, setProductId] = useState<string | null>(
+    initialDash?.tab === 'productos' ? initialDash.productId ?? null : null
+  );
   const [contactId, setContactId] = useState<string | null>(null);
   const [miWebRail, setMiWebRail] = useState<MiWebRail>('diseno');
   const [miWebDrill, setMiWebDrill] = useState<MiWebDrill | null>(null);
@@ -547,6 +553,8 @@ export default function App() {
     promoFilter,
     promoAction,
     promoId,
+    productAction,
+    productId,
     contactId,
     miWebRail,
     miWebDrill,
@@ -563,6 +571,13 @@ export default function App() {
         ? 'catalogo-visual'
         : 'mis-productos'
     );
+    if (safeTab === 'productos') {
+      setProductAction(nextState.productAction ?? null);
+      setProductId(nextState.productId ?? null);
+    } else {
+      setProductAction(null);
+      setProductId(null);
+    }
     if (safeTab === 'configuracion') {
       const nextSub = nextState.subtab || 'cuenta';
       setSettingsSubTab(nextSub);
@@ -3766,6 +3781,8 @@ export default function App() {
       return {
         tab: 'productos',
         subtab: subtab === 'catalogo-visual' ? 'catalogo-visual' : 'mis-productos',
+        productAction: null,
+        productId: null,
       };
     }
     if (tab === 'configuracion') {
@@ -3836,7 +3853,12 @@ export default function App() {
   };
 
   const handleLocalStockDeduct = (
-    deductItems: Array<{ productId?: string | null; quantity: number; variantOptionIds?: string[] }>
+    deductItems: Array<{
+      productId?: string | null;
+      quantity: number;
+      variantOptionIds?: string[];
+      skuId?: string | null;
+    }>
   ) => {
     if (!deductItems || deductItems.length === 0) return;
     setProducts((prev) =>
@@ -3856,12 +3878,33 @@ export default function App() {
           };
         }
 
+        const skuQtyMap = new Map<string, number>();
         const optionQtyMap = new Map<string, number>();
         matching.forEach((it) => {
+          const qty = Math.max(0, Number(it.quantity || 0));
+          if (it.skuId) {
+            skuQtyMap.set(it.skuId, (skuQtyMap.get(it.skuId) || 0) + qty);
+          }
           (it.variantOptionIds || []).forEach((optId) => {
-            optionQtyMap.set(optId, (optionQtyMap.get(optId) || 0) + Math.max(0, Number(it.quantity || 0)));
+            optionQtyMap.set(optId, (optionQtyMap.get(optId) || 0) + qty);
           });
         });
+
+        if (skuQtyMap.size > 0 && Array.isArray(nextProd.skus) && nextProd.skus.length > 0) {
+          nextProd = {
+            ...nextProd,
+            skus: nextProd.skus.map((sku) => {
+              const sub = skuQtyMap.get(sku.id);
+              if (!sub || !sku.manageStock || typeof sku.stockQuantity !== 'number') return sku;
+              const nextSkuStock = Math.max(0, sku.stockQuantity - sub);
+              return {
+                ...sku,
+                stockQuantity: nextSkuStock,
+                hasStock: nextSkuStock > 0,
+              };
+            }),
+          };
+        }
 
         if (optionQtyMap.size > 0 && Array.isArray(nextProd.variants) && nextProd.variants.length > 0) {
           nextProd = {
@@ -4706,6 +4749,20 @@ export default function App() {
                   onUpdateBrand={handleUpdateBrand}
                   onDeleteBrand={handleDeleteBrand}
                   onSaveCatalogOrder={handleSaveCatalogOrder}
+                  routeProductAction={productAction}
+                  routeProductId={productId}
+                  onRouteProductChange={(act, pId, mode, opts) =>
+                    navigateDashboardRoute(
+                      {
+                        tab: 'productos',
+                        subtab: 'mis-productos',
+                        productAction: act,
+                        productId: pId ?? null,
+                      },
+                      mode ?? 'push',
+                      opts
+                    )
+                  }
                 />
               )}
               {resolveStorePermissions(settings).canAccessReports && activeTab === 'reportes' && (

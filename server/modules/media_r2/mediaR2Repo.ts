@@ -248,6 +248,12 @@ export async function checkAssetOwnedByOtherUserInDb(
        WHERE ${notAuthorizedPredicate}
          AND (pvo."imageUrl" LIKE $2 OR EXISTS (SELECT 1 FROM unnest(pvo."images") img WHERE img LIKE $2))
        UNION ALL
+       SELECT 1 AS found FROM product_skus ps
+       JOIN products p ON p.id = ps."productId"
+       JOIN stores s ON s.id = p."storeId"
+       WHERE ${notAuthorizedPredicate}
+         AND (ps."imageUrl" LIKE $2 OR EXISTS (SELECT 1 FROM unnest(ps."images") img WHERE img LIKE $2))
+       UNION ALL
        SELECT 1 AS found FROM balance_transactions bt
        JOIN stores s ON s.id = bt."storeId"
        WHERE ${notAuthorizedPredicate}

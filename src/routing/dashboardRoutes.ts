@@ -61,6 +61,8 @@ export interface DashboardRouteState {
   promoFilter?: PromotionsStatusTab;
   promoAction?: 'new' | 'edit' | null;
   promoId?: string | null;
+  productAction?: 'new' | 'edit' | null;
+  productId?: string | null;
   contactId?: string | null;
   miWebRail?: MiWebRail;
   miWebDrill?: MiWebDrill | null;
@@ -385,6 +387,12 @@ export function pathFromState(state: DashboardRouteState): string {
       if (state.subtab === 'catalogo-visual') {
         return `${DASHBOARD_BASE}/productos/catalogo-visual`;
       }
+      if (state.productAction === 'new') {
+        return `${DASHBOARD_BASE}/productos/nuevo`;
+      }
+      if (state.productAction === 'edit' && state.productId) {
+        return `${DASHBOARD_BASE}/productos/${encodeURIComponent(state.productId)}`;
+      }
       return `${DASHBOARD_BASE}/productos`;
     }
 
@@ -588,12 +596,56 @@ export function stateFromPath(pathname: string): DashboardRouteState | null {
     }
 
     case 'productos': {
-      if (seg2) return null;
       if (!seg1 || seg1 === 'mis-productos') {
-        return { tab: 'productos', subtab: 'mis-productos' };
+        if (seg2) return null;
+        return {
+          tab: 'productos',
+          subtab: 'mis-productos',
+          productAction: null,
+          productId: null,
+        };
       }
-      if (VALID_PRODUCTS_SUBTABS.has(seg1 as ProductsSubTab)) {
-        return { tab: 'productos', subtab: seg1 };
+      if (seg1 === 'catalogo-visual') {
+        if (seg2) return null;
+        return {
+          tab: 'productos',
+          subtab: 'catalogo-visual',
+          productAction: null,
+          productId: null,
+        };
+      }
+      if (seg1 === 'nuevo' || seg1 === 'nueva') {
+        if (seg2) return null;
+        return {
+          tab: 'productos',
+          subtab: 'mis-productos',
+          productAction: 'new',
+          productId: null,
+        };
+      }
+      if (seg1 === 'editar' && seg2) {
+        let decodedId = rawSegments[2];
+        try {
+          decodedId = decodeURIComponent(rawSegments[2]);
+        } catch {}
+        return {
+          tab: 'productos',
+          subtab: 'mis-productos',
+          productAction: 'edit',
+          productId: decodedId,
+        };
+      }
+      if (!seg2 && seg1) {
+        let decodedId = rawSegments[1];
+        try {
+          decodedId = decodeURIComponent(rawSegments[1]);
+        } catch {}
+        return {
+          tab: 'productos',
+          subtab: 'mis-productos',
+          productAction: 'edit',
+          productId: decodedId,
+        };
       }
       return null;
     }
@@ -858,9 +910,10 @@ export function isDashboardStateAllowedForRole(
       return true;
     case 'productos':
       return (
-        !state.subtab ||
-        state.subtab === 'mis-productos' ||
-        state.subtab === 'catalogo-visual'
+        (!state.subtab ||
+          state.subtab === 'mis-productos' ||
+          state.subtab === 'catalogo-visual') &&
+        state.productAction !== 'new'
       );
     case 'chatbot':
       return !state.subtab || state.subtab === 'inbox';
@@ -910,6 +963,12 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
     if (state.chatbotFilter === 'unattended') return 'No atendidas · Conversaciones · Lidini';
     if (state.chatbotFilter === 'sales') return 'Ventas · Conversaciones · Lidini';
     return 'Conversaciones · Lidini';
+  }
+  if (state.tab === 'productos') {
+    if (state.productAction === 'new') return 'Nuevo producto · Lidini';
+    if (state.productAction === 'edit') return 'Editar producto · Lidini';
+    if (state.subtab === 'catalogo-visual') return 'Catálogo visual · Lidini';
+    return 'Productos · Lidini';
   }
   if (state.tab === 'promociones') {
     if (state.promoAction === 'new') return 'Nueva promoción · Lidini';

@@ -72,6 +72,9 @@ export async function findProductForDeleteInRepo(prisma: PrismaClient, productId
           },
         },
       },
+      skus: {
+        select: { imageUrl: true, images: true },
+      },
       store: {
         select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
       },
@@ -349,7 +352,8 @@ export async function findProductVariantsSnapshotInRepo(
   prisma: PrismaClient,
   productId: string,
   incomingVarIds: string[],
-  incomingOptIds: string[]
+  incomingOptIds: string[],
+  incomingSkuIds: string[] = []
 ) {
   return Promise.all([
     prisma.productVariant.findMany({
@@ -372,6 +376,18 @@ export async function findProductVariantsSnapshotInRepo(
           select: { id: true },
         })
       : Promise.resolve([]),
+    hasDatabaseUrl() && typeof (prisma as any)?.productSku?.findMany === 'function'
+      ? (prisma as any).productSku.findMany({
+          where: { productId },
+          select: { id: true, combinationKey: true, imageUrl: true, images: true },
+        })
+      : Promise.resolve([]),
+    hasDatabaseUrl() && incomingSkuIds.length > 0 && typeof (prisma as any)?.productSku?.findMany === 'function'
+      ? (prisma as any).productSku.findMany({
+          where: { id: { in: incomingSkuIds }, productId: { not: productId } },
+          select: { id: true },
+        })
+      : Promise.resolve([]),
   ]);
 }
 
@@ -388,6 +404,7 @@ export async function syncProductPostOpsInRepo(
       vIds: string[];
       vTitles: string[];
       vReq: boolean[];
+      vCombinable?: boolean[];
       vSelType: string[];
       vMinSel: Array<number | null>;
       vMaxSel: Array<number | null>;
@@ -405,6 +422,23 @@ export async function syncProductPostOpsInRepo(
       oBarcodes: Array<string | null>;
       oImageUrls: Array<string | null>;
       oImagesJson: string[];
+    } | null;
+    pruneMissingSkus?: boolean;
+    skusPayload?: {
+      sIds: string[];
+      sCombKeys: string[];
+      sOptIdsJson: string[];
+      sLabels: string[];
+      sPrices: number[];
+      sHasStk: boolean[];
+      sMgrStk: boolean[];
+      sStkQty: Array<number | null>;
+      sVis: boolean[];
+      sSkus: Array<string | null>;
+      sBarcodes: Array<string | null>;
+      sImageUrls: Array<string | null>;
+      sImagesJson: string[];
+      sSorts: number[];
     } | null;
     wholesaleTiersPayload?: {
       tIds: string[];
@@ -441,6 +475,10 @@ export async function syncProductPostOpsInRepo(
   const v = params.variantsPayload;
   if (hasDatabaseUrl()) {
     if (v && v.vIds.length > 0) {
+      const vCombFlags =
+        Array.isArray(v.vCombinable) && v.vCombinable.length === v.vIds.length
+          ? v.vCombinable
+          : v.vIds.map(() => false);
       postSaveOps.push(
         (async () => {
           if (params.pruneMissingVariants) {
@@ -465,16 +503,17 @@ export async function syncProductPostOpsInRepo(
           await prisma.$executeRawUnsafe(
             `WITH v_up AS (
                INSERT INTO "product_variants" (
-                 "id", "productId", "title", "isRequired", "selectionType", "minSelections", "maxSelections", "sortOrder"
+                 "id", "productId", "title", "isRequired", "isCombinable", "selectionType", "minSelections", "maxSelections", "sortOrder"
                )
                SELECT
-                 v.id, $1, v.title, v.is_req, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
+                 v.id, $1, v.title, v.is_req, v.is_comb, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
                FROM unnest(
-                 $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[]
-               ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord)
+                 $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[], $22::boolean[]
+               ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord, is_comb)
                ON CONFLICT ("id") DO UPDATE SET
                  "title" = EXCLUDED."title",
                  "isRequired" = EXCLUDED."isRequired",
+                 "isCombinable" = EXCLUDED."isCombinable",
                  "selectionType" = EXCLUDED."selectionType",
                  "minSelections" = EXCLUDED."minSelections",
                  "maxSelections" = EXCLUDED."maxSelections",
@@ -537,7 +576,8 @@ export async function syncProductPostOpsInRepo(
             v.oSkus,
             v.oBarcodes,
             v.oImageUrls,
-            v.oImagesJson
+            v.oImagesJson,
+            vCombFlags
           );
         })()
       );
@@ -545,6 +585,93 @@ export async function syncProductPostOpsInRepo(
       postSaveOps.push(
         prisma.$executeRawUnsafe(
           `DELETE FROM "product_variants" WHERE "productId" = $1`,
+          params.productId
+        )
+      );
+    }
+
+    const sk = params.skusPayload;
+    if (sk && sk.sIds.length > 0) {
+      postSaveOps.push(
+        (async () => {
+          await prisma.$executeRawUnsafe(
+            `DELETE FROM "product_skus"
+             WHERE "productId" = $1
+               AND id <> ALL($2::text[])`,
+            params.productId,
+            sk.sIds
+          );
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO "product_skus" (
+               "id", "productId", "combinationKey", "optionIds", "label", "price",
+               "hasStock", "manageStock", "stockQuantity", "visible",
+               "sku", "barcode", "imageUrl", "images", "sortOrder", "updatedAt"
+             )
+             SELECT
+               s.id,
+               $1,
+               s.comb_key,
+               COALESCE(
+                 ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(s.opt_ids_json, ''), '[]')::jsonb)),
+                 ARRAY[]::text[]
+               ),
+               s.label,
+               s.price::numeric(10,2),
+               s.has_stk,
+               s.mgr_stk,
+               s.stk_qty,
+               s.vis,
+               s.sku,
+               s.barcode,
+               s.image_url,
+               COALESCE(
+                 ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(s.images_json, ''), '[]')::jsonb)),
+                 ARRAY[]::text[]
+               ),
+               s.sort_ord,
+               NOW()
+             FROM unnest(
+               $2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[],
+               $7::boolean[], $8::boolean[], $9::int4[], $10::boolean[],
+               $11::text[], $12::text[], $13::text[], $14::text[], $15::int4[]
+             ) AS s(id, comb_key, opt_ids_json, label, price, has_stk, mgr_stk, stk_qty, vis, sku, barcode, image_url, images_json, sort_ord)
+             ON CONFLICT ("id") DO UPDATE SET
+               "combinationKey" = EXCLUDED."combinationKey",
+               "optionIds" = EXCLUDED."optionIds",
+               "label" = EXCLUDED."label",
+               "price" = EXCLUDED."price",
+               "hasStock" = EXCLUDED."hasStock",
+               "manageStock" = EXCLUDED."manageStock",
+               "stockQuantity" = EXCLUDED."stockQuantity",
+               "visible" = EXCLUDED."visible",
+               "sku" = EXCLUDED."sku",
+               "barcode" = EXCLUDED."barcode",
+               "imageUrl" = EXCLUDED."imageUrl",
+               "images" = EXCLUDED."images",
+               "sortOrder" = EXCLUDED."sortOrder",
+               "updatedAt" = NOW()`,
+            params.productId,
+            sk.sIds,
+            sk.sCombKeys,
+            sk.sOptIdsJson,
+            sk.sLabels,
+            sk.sPrices,
+            sk.sHasStk,
+            sk.sMgrStk,
+            sk.sStkQty,
+            sk.sVis,
+            sk.sSkus,
+            sk.sBarcodes,
+            sk.sImageUrls,
+            sk.sImagesJson,
+            sk.sSorts
+          );
+        })()
+      );
+    } else if (params.pruneMissingSkus || (params.pruneMissingVariants && (!v || v.vIds.length === 0))) {
+      postSaveOps.push(
+        prisma.$executeRawUnsafe(
+          `DELETE FROM "product_skus" WHERE "productId" = $1`,
           params.productId
         )
       );
@@ -1787,6 +1914,16 @@ export async function findCatalogProductsInRepo(
               { sku: { contains: filters.search, mode: 'insensitive' } },
               { barcode: { contains: filters.search, mode: 'insensitive' } },
               { brand: { name: { contains: filters.search, mode: 'insensitive' } } },
+              {
+                skus: {
+                  some: {
+                    OR: [
+                      { sku: { contains: filters.search, mode: 'insensitive' } },
+                      { barcode: { contains: filters.search, mode: 'insensitive' } },
+                    ],
+                  },
+                },
+              },
             ],
           }
         : {}),
@@ -1797,6 +1934,9 @@ export async function findCatalogProductsInRepo(
       variants: {
         orderBy: { sortOrder: 'asc' },
         include: { options: { orderBy: { sortOrder: 'asc' } } },
+      },
+      skus: {
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       },
       wholesaleTiers: {
         orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -2045,6 +2185,16 @@ export async function findPaginatedCatalogProductsInRepo(
           { sku: { contains: cleanSearch, mode: 'insensitive' } },
           { barcode: { contains: cleanSearch, mode: 'insensitive' } },
           { brand: { name: { contains: cleanSearch, mode: 'insensitive' } } },
+          {
+            skus: {
+              some: {
+                OR: [
+                  { sku: { contains: cleanSearch, mode: 'insensitive' } },
+                  { barcode: { contains: cleanSearch, mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
         ],
       }
     : {};
@@ -2071,6 +2221,9 @@ export async function findPaginatedCatalogProductsInRepo(
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
+          },
+          skus: {
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
           },
           wholesaleTiers: {
             orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -2163,6 +2316,7 @@ export async function findPaginatedCatalogProductsInRepo(
                 id: pv.id,
                 title: pv.title,
                 isRequired: Boolean(pv.isRequired),
+                isCombinable: Boolean(pv.isCombinable) && pv.selectionType === 'una',
                 selectionType: pv.selectionType,
                 minSelections: pv.minSelections ?? null,
                 maxSelections: pv.maxSelections ?? null,
@@ -2178,6 +2332,27 @@ export async function findPaginatedCatalogProductsInRepo(
                     })
                   : [],
               }))
+            : [],
+          skus: Array.isArray(pr.skus)
+            ? pr.skus.map((ps: any) => {
+                const skuImgs = resolveVariantOptionImages(ps);
+                return {
+                  id: ps.id,
+                  combinationKey: ps.combinationKey,
+                  optionIds: Array.isArray(ps.optionIds) ? ps.optionIds : [],
+                  label: ps.label || '',
+                  price: Number(ps.price) || 0,
+                  hasStock: ps.hasStock !== false,
+                  manageStock: Boolean(ps.manageStock),
+                  stockQuantity: ps.stockQuantity ?? null,
+                  visible: ps.visible !== false,
+                  sku: ps.sku || null,
+                  barcode: ps.barcode || null,
+                  images: skuImgs,
+                  imageUrl: skuImgs[0] ?? null,
+                  sortOrder: ps.sortOrder ?? 0,
+                };
+              })
             : [],
         };
       }),

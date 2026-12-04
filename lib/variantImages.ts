@@ -67,10 +67,17 @@ export interface ProductFallbackVariant {
   options?: Array<ProductFallbackVariantOption | null | undefined> | null;
 }
 
+export interface ProductFallbackSku {
+  visible?: unknown;
+  images?: unknown;
+  imageUrl?: unknown;
+}
+
 export interface ProductWithVariantImages {
   imageUrl?: unknown;
   images?: unknown;
   variants?: Array<ProductFallbackVariant | null | undefined> | null;
+  skus?: Array<ProductFallbackSku | null | undefined> | null;
 }
 
 export interface VariantCoverFallbackInfo {
@@ -150,13 +157,38 @@ export function resolveProductFallbackVariantImages(
   return out;
 }
 
+export function resolveProductFallbackSkuImages(
+  skus: Array<ProductFallbackSku | null | undefined> | null | undefined,
+  maxCount = MAX_VARIANT_OPTION_IMAGES
+): string[] {
+  if (!Array.isArray(skus)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const sku of skus) {
+    if (!sku || sku.visible === false) continue;
+    const skuImgs = resolveVariantOptionImages(sku);
+    for (const url of skuImgs) {
+      if (!seen.has(url)) {
+        seen.add(url);
+        out.push(url);
+        if (out.length >= maxCount) return out;
+      }
+    }
+  }
+
+  return out;
+}
+
 export function resolveProductEffectiveImages(
   product: ProductWithVariantImages | null | undefined,
   maxCount = MAX_VARIANT_OPTION_IMAGES
 ): string[] {
   const direct = resolveProductDirectImages(product, maxCount);
   if (direct.length > 0) return direct;
-  return resolveProductFallbackVariantImages(product?.variants, maxCount);
+  const varImgs = resolveProductFallbackVariantImages(product?.variants, maxCount);
+  if (varImgs.length > 0) return varImgs;
+  return resolveProductFallbackSkuImages(product?.skus, maxCount);
 }
 
 export function resolveProductCoverImage(
@@ -164,7 +196,10 @@ export function resolveProductCoverImage(
 ): string | null {
   const direct = resolveProductDirectImages(product, 1);
   if (direct.length > 0) return direct[0];
-  return resolveProductFallbackVariantCover(product?.variants)?.url ?? null;
+  const varCover = resolveProductFallbackVariantCover(product?.variants)?.url ?? null;
+  if (varCover) return varCover;
+  const skuImgs = resolveProductFallbackSkuImages(product?.skus, 1);
+  return skuImgs[0] ?? null;
 }
 
 export function resolveSelectedVariantOptionCoverImage(

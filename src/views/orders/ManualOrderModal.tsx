@@ -8,14 +8,12 @@ import {
   StoreSettings,
 } from '../../types';
 import { fetchPromotions } from '../../services/promotionService';
+import { resolveProductCoverImage } from '../../../lib/variantImages';
+import { hasActiveSkuMatrix, validateHybridVariantSelection } from '../../../lib/variantCombinations';
 import {
-  resolveIndependentVariantUnitPrice,
-  resolveVariantOptionDisplayPrice,
-} from '../../../lib/variantPricing';
-import {
-  resolveProductCoverImage,
-  resolveSelectedVariantOptionCoverImage,
-} from '../../../lib/variantImages';
+  HybridVariantPicker,
+  HybridVariantPickerSelection,
+} from '../../components/HybridVariantPicker';
 import {
   computeItemsSubtotal,
   computePromotionDiscount,
@@ -71,6 +69,7 @@ interface CartDraftItem {
   key: string;
   productId?: string;
   variantOptionIds?: string[];
+  skuId?: string | null;
   name: string;
   price: number;
   quantity: number;
@@ -179,7 +178,24 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     const q = productSearch.trim().toLowerCase();
     return products
       .filter((p) => p.isAvailable !== false && !p.isArchived)
-      .filter((p) => (!q ? true : p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q)));
+      .filter((p) => {
+        if (!q) return true;
+        if (
+          p.name.toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q) ||
+          (p.sku || '').toLowerCase().includes(q) ||
+          (p.barcode || '').toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        return (p.skus || []).some(
+          (s) =>
+            s.visible !== false &&
+            ((s.sku || '').toLowerCase().includes(q) ||
+              (s.barcode || '').toLowerCase().includes(q) ||
+              (s.label || '').toLowerCase().includes(q))
+        );
+      });
   }, [products, productSearch]);
 
   const selectedPromo = useMemo(
@@ -216,13 +232,18 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   if (!open) return null;
 
-  const addCatalogProduct = (product: Product, optionIds?: string[], optionLabels?: string[], optionPrice = 0) => {
-    const displayName = optionLabels && optionLabels.length > 0 ? `${product.name} (${optionLabels.join(', ')})` : product.name;
-    const key = `${product.id}_${(optionIds || []).join('-')}`;
-    const price = resolveIndependentVariantUnitPrice(product.price, [optionPrice]);
-    const img =
-      resolveSelectedVariantOptionCoverImage(product.variants, optionIds) ||
-      resolveProductCoverImage(product);
+  const addCatalogProduct = (
+    product: Product,
+    selection?: HybridVariantPickerSelection
+  ) => {
+    const optionIds = selection?.optionIds || [];
+    const optionLabels = selection?.optionLabels || [];
+    const matchedSkuId = selection?.matchedSku?.id || null;
+    const displayName =
+      optionLabels.length > 0 ? `${product.name} (${optionLabels.join(', ')})` : product.name;
+    const key = `${product.id}_${matchedSkuId ? `sku:${matchedSkuId}_` : ''}${optionIds.slice().sort().join('-')}`;
+    const price = selection ? selection.unitPrice : Number(product.price || 0);
+    const img = selection?.coverImage || resolveProductCoverImage(product);
 
     setCartItems((prev) => {
       const idx = prev.findIndex((x) => x.key === key);
@@ -234,7 +255,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
         {
           key,
           productId: product.id,
-          variantOptionIds: optionIds || [],
+          variantOptionIds: optionIds,
+          skuId: matchedSkuId,
           name: displayName,
           price,
           quantity: 1,
@@ -245,17 +267,32 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   };
 
   const handleProductAddClick = (product: Product) => {
-    if (product.variants && product.variants.length > 0) {
-      const firstGroup = product.variants[0];
-      if (firstGroup?.options?.length > 1) {
-        setVariantPickerProduct(product);
-        return;
+    const hasVariants = Boolean(product.variants && product.variants.length > 0);
+    if (hasVariants || hasActiveSkuMatrix(product)) {
+      const singleGroup =
+        product.variants.length === 1 && !product.variants[0].isCombinable
+          ? product.variants[0]
+          : null;
+      const visibleSingleOpts = singleGroup
+        ? (singleGroup.options || []).filter((o) => o.visible !== false)
+        : [];
+      if (singleGroup && visibleSingleOpts.length === 1 && singleGroup.selectionType === 'una') {
+        const opt = visibleSingleOpts[0];
+        const val = validateHybridVariantSelection(product, [opt.id]);
+        if (val.ok) {
+          addCatalogProduct(product, {
+            optionIds: [opt.id],
+            optionLabels: [opt.name],
+            matchedSku: null,
+            unitPrice: Number(opt.price || 0) > 0 ? Number(opt.price) : Number(product.price || 0),
+            coverImage: opt.images?.[0] || opt.imageUrl || resolveProductCoverImage(product),
+            quantity: 1,
+          });
+          return;
+        }
       }
-      const opt = firstGroup?.options?.[0];
-      if (opt) {
-        addCatalogProduct(product, [opt.id], [opt.name], Number(opt.price || 0));
-        return;
-      }
+      setVariantPickerProduct(product);
+      return;
     }
     addCatalogProduct(product);
   };
@@ -366,6 +403,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
           imageUrl: it.imageUrl || null,
           productId: it.productId || null,
           variantOptionIds: it.variantOptionIds || [],
+          skuId: it.skuId || null,
         })),
       };
 
@@ -819,40 +857,19 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 <div className="p-3.5 rounded-2xl border border-[#164e43]/30 bg-[#ecfdf5]/50 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-bold text-slate-900">
-                      Elige variante para {variantPickerProduct.name}
+                      Configurar {variantPickerProduct.name}
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setVariantPickerProduct(null)}
-                      className="h-11 sm:h-7 px-3 sm:px-2 text-xs font-semibold text-slate-500 hover:text-slate-800"
-                    >
-                      Cerrar
-                    </Button>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(variantPickerProduct.variants?.[0]?.options || []).map((opt) => (
-                      <Button
-                        key={opt.id}
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => {
-                          addCatalogProduct(
-                            variantPickerProduct,
-                            [opt.id],
-                            [opt.name],
-                            Number(opt.price || 0)
-                          );
-                          setVariantPickerProduct(null);
-                        }}
-                        className="h-11 sm:h-7 rounded-xl bg-white border-slate-200 hover:border-[#164e43] text-xs font-semibold text-slate-800 tabular-nums"
-                      >
-                        {opt.name} · {formatMoney(resolveVariantOptionDisplayPrice(variantPickerProduct.price, opt.price))}
-                      </Button>
-                    ))}
-                  </div>
+                  <HybridVariantPicker
+                    product={variantPickerProduct}
+                    currency={settings.currency || 'PEN'}
+                    confirmLabel="Agregar al pedido"
+                    onCancel={() => setVariantPickerProduct(null)}
+                    onConfirm={(sel) => {
+                      addCatalogProduct(variantPickerProduct, sel);
+                      setVariantPickerProduct(null);
+                    }}
+                  />
                 </div>
               )}
 
