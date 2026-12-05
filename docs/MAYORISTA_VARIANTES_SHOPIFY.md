@@ -176,3 +176,27 @@ Para minimizar riesgo en producción y no afectar tiendas activas:
 - **Sobrescritura por SKU**: Producto con regla general `-10%` desde 12 uds, y SKU "Pro" con tramo fijo propio `12 uds → S/ 130.00` → SKU "Estándar" aplica `-10%`, SKU "Pro" cobra S/ 130.00.
 - **Pedido mínimo y múltiplos**: `wholesaleMinQuantity = 12`, `wholesaleStepQuantity = 6` → rechaza `10` (menor al mínimo) y rechaza `15` (no es múltiplo de 6), acepta `12` y `18`.
 - **Paridad Preview vs Orden**: `previewOrder` y `createOrder` en `ordersService.ts` devuelven exactamente el mismo `unitPrice`, `wholesaleApplied` y `itemsSubtotal`.
+
+---
+
+## 5. Priorización Práctica, Escalabilidad y Evolución Futura
+
+### 5.1 Qué implementar primero (mejor relación valor / complejidad)
+1. **Prioridad Alta (arranque recomendado — Fase 1):** implementar **`% de descuento` + `Precio fijo`** a nivel del producto junto con `lib/wholesalePricing.ts`.
+   - Resuelve de inmediato el ~80–90% de los casos reales de variantes con precios distintos y funciona de forma natural con **"Sumar variantes"**.
+   - Mantiene la UI simple para el dueño de tienda y el contexto liviano para el Chatbot de WhatsApp.
+2. **Bajo demanda real (Fase 2 — Excepciones por SKU):** activar solo si los comercios realmente venden variantes con márgenes incompatibles con un `%` común (como alternativa simple mientras tanto, se pueden publicar como productos separados).
+3. **Bajo demanda real (Fase 3 — Múltiplos/Incrementos):** activar si los comercios venden estrictamente por cajas/paquetes cerrados (ej. de 6 en 6 o por docena).
+
+### 5.2 Reglas de Escalabilidad Técnica
+- **Costo cero en consultas para Fase 1 y 3:** `discountType`, `discountPercent` y `wholesaleStepQuantity` viven en las tablas/filas existentes y se evalúan en memoria en tiempo `O(tramos)` por ítem sin añadir `JOIN`s.
+- **Modelo disperso (*sparse*) para excepciones por SKU:** en `product_sku_wholesale_tiers`, **solo se insertan filas para los SKUs que sobrescriben la regla general**. Nunca duplicar tramos en todos los SKUs si heredan del producto.
+- **Protección de tokens del Chatbot IA (`server/chatbot/storeContext.ts`):** al serializar un producto para el modelo de IA, enviar la regla general del producto y listar únicamente los SKUs que tengan excepción propia (indicando que el resto hereda la regla general), evitando inflar el prompt en productos con muchas combinaciones.
+
+### 5.3 Evolución Futura sin Reescritura (Capa 3 Opcional)
+Si a futuro se requiere vender al por mayor con reglas que hoy exceden el alcance *por producto*:
+- **Mezcla entre productos distintos** (ej. *"Lleva 12+ unidades combinando cualquier producto de la categoría Polos"*), o
+- **Listas de precios B2B por segmento de cliente** (ej. *Mayorista Estándar* vs *Distribuidor VIP* desde CRM `ContactSegment`),
+
+se podrá añadir una **Capa 3** encima de `lib/wholesalePricing.ts` (evaluada antes o después del tramo del producto según prioridad de tienda) sin tener que modificar la estructura de las Capas 1 y 2.
+
