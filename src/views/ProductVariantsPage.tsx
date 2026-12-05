@@ -1157,13 +1157,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const pendingUploadedImagesRef = useRef<Set<string>>(new Set());
   const autoBarcodeByKeyRef = useRef<Map<string, string>>(new Map());
 
-  const buildCollapsedMap = (list: ProductVariant[]): Record<string, boolean> => {
-    const map: Record<string, boolean> = {};
-    for (const v of list) {
-      map[v.id] = true;
-    }
-    return map;
-  };
+  const COMBINATIONS_SECTION_ID = '__combinations__';
 
   const [variants, setVariants] = useState<ProductVariant[]>(() =>
     normalizeProductVariants(product)
@@ -1172,10 +1166,8 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const [variantsEnabled, setVariantsEnabled] = useState<boolean>(() =>
     Boolean(product?.variants && product.variants.length > 0)
   );
-  const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>(() =>
-    buildCollapsedMap(normalizeProductVariants(product))
-  );
-  const [isCombinationsCollapsed, setIsCombinationsCollapsed] = useState<boolean>(true);
+  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(null);
+  const isCombinationsCollapsed = expandedSectionId !== COMBINATIONS_SECTION_ID;
   const [activeVariantPhotoTarget, setActiveVariantPhotoTarget] = useState<{
     vIdx: number;
     oIdx: number;
@@ -1208,8 +1200,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     setVariants(normVars);
     setSkus(normSkus);
     setVariantsEnabled(normVars.length > 0);
-    setCollapsedVariants(buildCollapsedMap(normVars));
-    setIsCombinationsCollapsed(true);
+    setExpandedSectionId(null);
     setVariantPhotoPopoverKey(null);
     setActiveCodeModalKey(null);
     autoBarcodeByKeyRef.current.clear();
@@ -1466,11 +1457,15 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
 
   const handleRemoveGroup = (vIdx: number) => {
     if (readOnly) return;
+    const removedId = variants[vIdx]?.id;
     setVariants((prev) => {
       const next = prev.filter((_, idx) => idx !== vIdx);
       if (next.length === 0) setVariantsEnabled(false);
       return next;
     });
+    if (removedId) {
+      setExpandedSectionId((prev) => (prev === removedId ? null : prev));
+    }
     setIsDirty(true);
   };
 
@@ -1499,7 +1494,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
         options: presetOptions,
       },
     ]);
-    setCollapsedVariants((prev) => ({ ...prev, [newVariantId]: false }));
+    setExpandedSectionId(newVariantId);
     setIsDirty(true);
   };
 
@@ -2120,7 +2115,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                       variant={v}
                       vIdx={vIdx}
                       totalGroups={variants.length}
-                      isCollapsed={Boolean(collapsedVariants[v.id])}
+                      isCollapsed={expandedSectionId !== v.id}
                       readOnly={readOnly}
                       currencySymbol={currencySymbol}
                       basePricePlaceholder={basePriceStr}
@@ -2129,10 +2124,10 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                       variantPhotoPopoverKey={variantPhotoPopoverKey}
                       setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
                       onToggleCollapse={(id) =>
-                        setCollapsedVariants((prev) => ({ ...prev, [id]: !prev[id] }))
+                        setExpandedSectionId((prev) => (prev === id ? null : id))
                       }
                       onCollapseGroup={(id) =>
-                        setCollapsedVariants((prev) => ({ ...prev, [id]: true }))
+                        setExpandedSectionId((prev) => (prev === id ? null : prev))
                       }
                       onMoveGroup={handleMoveGroup}
                       onUpdateGroup={handleUpdateGroup}
@@ -2166,7 +2161,11 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => setIsCombinationsCollapsed((prev) => !prev)}
+                  onClick={() =>
+                    setExpandedSectionId((prev) =>
+                      prev === COMBINATIONS_SECTION_ID ? null : COMBINATIONS_SECTION_ID
+                    )
+                  }
                   className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
                 >
                   <span className="text-sm font-bold text-slate-900">Combinaciones</span>
@@ -2275,7 +2274,11 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    onClick={() => setIsCombinationsCollapsed((prev) => !prev)}
+                    onClick={() =>
+                      setExpandedSectionId((prev) =>
+                        prev === COMBINATIONS_SECTION_ID ? null : COMBINATIONS_SECTION_ID
+                      )
+                    }
                     aria-label={
                       isCombinationsCollapsed ? 'Expandir combinaciones' : 'Contraer combinaciones'
                     }
