@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Product, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
+import { ProductVariantsPage } from './ProductVariantsPage';
 import { buildStorePublicChildUrl } from '@/lib/reserved';
 import { resolveProductCoverImage, resolveProductEffectiveImages } from '@/lib/variantImages';
 import { buildSkuCombinationKey } from '@/lib/variantCombinations';
@@ -130,7 +131,8 @@ import {
   IoRemoveOutline,
   IoPricetagOutline,
   IoTableRowsOutline,
-  IoImageOutline
+  IoImageOutline,
+  IoLayersOutline
 } from '../components/Icons';
 
 // Custom icons matching pixel-perfect toolbar specification (image_dee2ad36.png)
@@ -298,10 +300,10 @@ interface ProductsViewProps {
   currency?: string;
   catalogReady?: boolean;
   accessRole?: StoreAccessRole;
-  routeProductAction?: 'new' | 'edit' | null;
+  routeProductAction?: 'new' | 'edit' | 'variants' | null;
   routeProductId?: string | null;
   onRouteProductChange?: (
-    action: 'new' | 'edit' | null,
+    action: 'new' | 'edit' | 'variants' | null,
     productId?: string | null,
     mode?: 'push' | 'replace',
     opts?: { force?: boolean }
@@ -399,6 +401,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     onRouteProductChange?.('new', null, 'push');
   };
 
+  const isVariantsPageOpen = routeProductAction === 'variants' && Boolean(routeProductId);
+
+  const openProductVariants = (prod: Product) => {
+    if (prod.isArchived) {
+      setLockedArchivedProduct(prod);
+      return;
+    }
+    setIsDrawerOpen(false);
+    setEditingProduct(null);
+    setDuplicatingProduct(null);
+    onRouteProductChange?.('variants', prod.id, 'push');
+  };
+
   const closeProductDrawer = (mode: 'push' | 'replace' = 'push', force = false) => {
     setIsDrawerOpen(false);
     setEditingProduct(null);
@@ -409,6 +424,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   useEffect(() => {
+    if (routeProductAction === 'variants' && routeProductId) {
+      setIsDrawerOpen(false);
+      setEditingProduct(null);
+      setDuplicatingProduct(null);
+      const match = products.find((p) => p.id === routeProductId);
+      if (match) {
+        if (match.isArchived) {
+          setLockedArchivedProduct(match);
+          onRouteProductChange?.(null, null, 'replace', { force: true });
+        }
+      } else if (catalogReady) {
+        notifyAction('No se encontró el producto solicitado.', 'error');
+        onRouteProductChange?.(null, null, 'replace', { force: true });
+      }
+      return;
+    }
+
     if (routeProductAction === 'edit' && routeProductId) {
       const match = products.find((p) => p.id === routeProductId);
       if (match) {
@@ -3396,16 +3428,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   )}
                 </div>
                 {(variantCount > 0 || prod.sku) && (
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">
-                    {[
-                      variantCount > 0
-                        ? `${variantCount} grupo${variantCount > 1 ? 's' : ''} de variantes`
-                        : '',
-                      prod.sku ? `SKU: ${prod.sku}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5 truncate">
+                    {variantCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openProductVariants(prod)}
+                        className="font-medium text-[#164e43] hover:underline cursor-pointer truncate"
+                        title="Administrar variantes"
+                      >
+                        {variantCount} grupo{variantCount > 1 ? 's' : ''} de variantes
+                      </button>
+                    )}
+                    {variantCount > 0 && prod.sku && <span aria-hidden="true">·</span>}
+                    {prod.sku && <span className="truncate">SKU: {prod.sku}</span>}
+                  </div>
                 )}
               </div>
             </div>
@@ -3673,6 +3709,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1.5 z-[135]">
                   <DropdownMenuItem
+                    onSelect={() => openProductVariants(prod)}
+                    className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                  >
+                    <IoLayersOutline className="w-4 h-4 text-slate-400" />
+                    <span>{canManageCatalog ? 'Variantes' : 'Ver variantes'}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     onSelect={() => handleCopyProductLink(prod.id)}
                     className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
                   >
@@ -3737,7 +3780,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   desktopPageProductsRef.current = desktopTableRows.map((r) => r.original);
 
   const desktopProductsScrollRef = useRef<HTMLDivElement | null>(null);
-  const shouldVirtualizeDesktopProducts = !isDrawerOpen && desktopTableRows.length > 20;
+  const shouldVirtualizeDesktopProducts =
+    !isDrawerOpen && !isVariantsPageOpen && desktopTableRows.length > 20;
   const desktopProductsVirtualizer = useVirtualizer({
     count: shouldVirtualizeDesktopProducts ? desktopTableRows.length : 0,
     getScrollElement: () => desktopProductsScrollRef.current,
@@ -3852,7 +3896,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const mobileProductsListRef = useRef<HTMLDivElement | null>(null);
   const [mobileProductsOffsetTop, setMobileProductsOffsetTop] = useState(0);
   const shouldVirtualizeMobileProducts =
-    !isDrawerOpen && filteredAndSortedProducts.length > 25;
+    !isDrawerOpen && !isVariantsPageOpen && filteredAndSortedProducts.length > 25;
   const mobileProductsVirtualizer = useWindowVirtualizer({
     count: shouldVirtualizeMobileProducts ? filteredAndSortedProducts.length : 0,
     estimateSize: () => 114,
@@ -3874,12 +3918,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   return (
     <div
       className={
-        isDrawerOpen
+        isDrawerOpen || isVariantsPageOpen
           ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-4 md:py-1.5 overflow-hidden'
           : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-4 pt-0 md:pt-1.5 pb-1.5 md:pb-2 md:overflow-hidden'
       }
     >
-      {!isDrawerOpen && (
+      {!isDrawerOpen && !isVariantsPageOpen && (
         <>
           {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
           <div className="sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 pt-1.5 pb-1.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 mb-1.5 md:mb-2 space-y-1.5 md:space-y-2 shrink-0">
@@ -4972,6 +5016,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       }
                     ) => {
                       const isArchived = Boolean(prod.isArchived);
+                      const variantCount = Array.isArray(prod.variants) ? prod.variants.length : 0;
                       const statusInfo = getProductStatusInfo(prod);
                       const isChecked = mobileSelectionMode && selectedIds.has(prod.id);
                       const stockText =
@@ -5155,6 +5200,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                     })`
                                   : ''}
                               </p>
+                              {variantCount > 0 && (
+                                <p className="text-xs text-slate-500">
+                                  {!mobileSelectionMode ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openProductVariants(prod)}
+                                      className="font-medium text-[#164e43] hover:underline cursor-pointer"
+                                    >
+                                      {variantCount} grupo{variantCount > 1 ? 's' : ''} de variantes
+                                    </button>
+                                  ) : (
+                                    <span className="font-medium text-[#164e43]">
+                                      {variantCount} grupo{variantCount > 1 ? 's' : ''} de variantes
+                                    </span>
+                                  )}
+                                </p>
+                              )}
                               {moduleMayoristas && (() => {
                                 const tiers = Array.isArray(prod.wholesaleTiers) ? prod.wholesaleTiers : [];
                                 const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
@@ -8582,6 +8644,34 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         </DialogContent>
       </Dialog>
 
+      {/* Product Variants Full Page (/dashboard/productos/:productId/variantes/) */}
+      {isVariantsPageOpen && (
+        <ProductVariantsPage
+          key={`variants-${routeProductId}`}
+          product={routeProductId ? products.find((p) => p.id === routeProductId) || null : null}
+          catalogReady={catalogReady}
+          currency={currency}
+          readOnly={!canManageCatalog}
+          onSaveProduct={async (savedProduct) => {
+            if (onUpdateProduct) {
+              await onUpdateProduct(savedProduct);
+            } else if (onUpdateProducts) {
+              const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
+              await onUpdateProducts(updated);
+            }
+            notifyAction('¡Variantes guardadas!', 'success');
+          }}
+          onBackToProduct={() => {
+            if (routeProductId) {
+              onRouteProductChange?.('edit', routeProductId, 'push');
+            } else {
+              onRouteProductChange?.(null, null, 'push');
+            }
+          }}
+          onBackToProducts={() => onRouteProductChange?.(null, null, 'push')}
+        />
+      )}
+
       {/* Add / Edit Product Drawer (mounted only while open and keyed by product route) */}
       {isDrawerOpen && (
         <AddProductDrawer
@@ -8616,6 +8706,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               setSearchTerm('');
             }
             notifyAction('¡Producto guardado!', 'success');
+          }}
+          onOpenVariantsPage={(targetProductId) => {
+            setIsDrawerOpen(false);
+            setEditingProduct(null);
+            setDuplicatingProduct(null);
+            onRouteProductChange?.('variants', targetProductId, 'push', { force: true });
           }}
           existingCategories={categories}
           categoriesFull={normalizedCategoryItems}

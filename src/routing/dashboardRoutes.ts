@@ -61,7 +61,7 @@ export interface DashboardRouteState {
   promoFilter?: PromotionsStatusTab;
   promoAction?: 'new' | 'edit' | null;
   promoId?: string | null;
-  productAction?: 'new' | 'edit' | null;
+  productAction?: 'new' | 'edit' | 'variants' | null;
   productId?: string | null;
   contactId?: string | null;
   miWebRail?: MiWebRail;
@@ -390,6 +390,9 @@ export function pathFromState(state: DashboardRouteState): string {
       if (state.productAction === 'new') {
         return `${DASHBOARD_BASE}/productos/nuevo`;
       }
+      if (state.productAction === 'variants' && state.productId) {
+        return `${DASHBOARD_BASE}/productos/${encodeURIComponent(state.productId)}/variantes/`;
+      }
       if (state.productAction === 'edit' && state.productId) {
         return `${DASHBOARD_BASE}/productos/${encodeURIComponent(state.productId)}`;
       }
@@ -632,6 +635,26 @@ export function stateFromPath(pathname: string): DashboardRouteState | null {
           tab: 'productos',
           subtab: 'mis-productos',
           productAction: 'edit',
+          productId: decodedId,
+        };
+      }
+      if (
+        seg1 &&
+        seg1 !== 'mis-productos' &&
+        seg1 !== 'catalogo-visual' &&
+        seg1 !== 'nuevo' &&
+        seg1 !== 'nueva' &&
+        seg1 !== 'editar' &&
+        seg2 === 'variantes'
+      ) {
+        let decodedId = rawSegments[1];
+        try {
+          decodedId = decodeURIComponent(rawSegments[1]);
+        } catch {}
+        return {
+          tab: 'productos',
+          subtab: 'mis-productos',
+          productAction: 'variants',
           productId: decodedId,
         };
       }
@@ -966,6 +989,7 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
   }
   if (state.tab === 'productos') {
     if (state.productAction === 'new') return 'Nuevo producto · Lidini';
+    if (state.productAction === 'variants') return 'Variantes · Producto · Lidini';
     if (state.productAction === 'edit') return 'Editar producto · Lidini';
     if (state.subtab === 'catalogo-visual') return 'Catálogo visual · Lidini';
     return 'Productos · Lidini';

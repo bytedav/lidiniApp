@@ -463,7 +463,7 @@ export default function App() {
   );
   const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(null);
   const [promoId, setPromoId] = useState<string | null>(null);
-  const [productAction, setProductAction] = useState<'new' | 'edit' | null>(
+  const [productAction, setProductAction] = useState<'new' | 'edit' | 'variants' | null>(
     initialDash?.tab === 'productos' ? initialDash.productAction ?? null : null
   );
   const [productId, setProductId] = useState<string | null>(
@@ -648,7 +648,7 @@ export default function App() {
     const currentPath =
       typeof window !== 'undefined' ? normPath(window.location.pathname) : DEFAULT_DASHBOARD_PATH;
     const effectiveMode: 'push' | 'replace' =
-      resolved.redirected || currentPath === canonicalPath ? 'replace' : mode;
+      resolved.redirected || currentPath === normPath(canonicalPath) ? 'replace' : mode;
 
     const commit = () => {
       applyDashboardState(resolved.state);

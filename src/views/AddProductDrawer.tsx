@@ -3,34 +3,29 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Product, ProductSku, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
-  MAX_VARIANT_OPTION_IMAGES,
   resolveProductFallbackVariantCover,
   resolveVariantOptionImages,
 } from '../../lib/variantImages';
 import {
-  MAX_HYBRID_SKU_COMBINATIONS,
   buildSkuCombinationKey,
-  estimateHybridCombinationCount,
   generateHybridProductSkus,
   getCombinableVariants,
-  isCombinableVariantAxis,
   resolveSkuImages,
 } from '../../lib/variantCombinations';
 import {
   IoCloseOutline,
   IoAddOutline,
-  IoEyeOutline,
-  IoEyeOffOutline,
   IoChevronDownOutline,
   IoChevronBackOutline,
   IoChevronForwardOutline,
   IoTrashOutline,
   IoAlertCircleOutline,
   IoArrowBackOutline,
+  IoArrowForwardOutline,
   IoRemoveOutline,
   IoCheckmarkOutline,
   IoRefreshOutline,
-  IoPencilOutline,
+  IoLayersOutline,
 } from '../components/Icons';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
@@ -38,7 +33,6 @@ import { notifyAction } from '../components/ActionToast';
 import { formatPriceNumber } from '../utils/formatMoney';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
 import { Checkbox } from '../components/ui/checkbox';
 import {
   Dialog,
@@ -66,7 +60,6 @@ import {
 import { Switch } from '../components/ui/switch';
 import { Textarea } from '../components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
-import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { Spinner } from '../components/ui/spinner';
 
 const generateAutoBarcode = (): string => {
@@ -122,9 +115,10 @@ interface AddProductDrawerProps {
   moduleMayoristas?: boolean;
   currency?: string;
   readOnly?: boolean;
+  onOpenVariantsPage?: (productId: string) => void;
 }
 
-type MoreOptionsPage = 'menu' | 'minOrder' | 'variants' | 'dimensions' | 'codes';
+type MoreOptionsPage = 'menu' | 'minOrder' | 'dimensions' | 'codes';
 
 export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   isOpen,
@@ -142,11 +136,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   moduleMayoristas = false,
   currency = 'PEN',
   readOnly = false,
+  onOpenVariantsPage,
 }) => {
   const isCreatingNew = !initialProduct || isDuplicating;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const variantPhotoInputRef = useRef<HTMLInputElement>(null);
-  const skuPhotoInputRef = useRef<HTMLInputElement>(null);
   const currencyCode = (currency || 'PEN').toUpperCase();
   const currencySymbol =
     currencyCode === 'USD' ? '$' : currencyCode === 'EUR' ? '€' : 'S/';
@@ -212,17 +205,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const [skus, setSkus] = useState<ProductSku[]>([]);
   const [variantsEnabled, setVariantsEnabled] = useState(false);
   const [priceByVariant, setPriceByVariant] = useState(false);
-  const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>({});
-  const [activeVariantPhotoTarget, setActiveVariantPhotoTarget] = useState<{
-    vIdx: number;
-    oIdx: number;
-  } | null>(null);
-  const [uploadingOptionKey, setUploadingOptionKey] = useState<string | null>(null);
-  const [variantPhotoPopoverKey, setVariantPhotoPopoverKey] = useState<string | null>(null);
-  const [activeSkuPhotoTargetKey, setActiveSkuPhotoTargetKey] = useState<string | null>(null);
-  const [uploadingSkuKey, setUploadingSkuKey] = useState<string | null>(null);
-  const [skuPhotoPopoverKey, setSkuPhotoPopoverKey] = useState<string | null>(null);
-  const [expandedSkuCodeKeys, setExpandedSkuCodeKeys] = useState<Record<string, boolean>>({});
 
   // Wholesale (Mayoristas) state
   const [wholesaleMinQuantity, setWholesaleMinQuantity] = useState<number>(1);
@@ -284,7 +266,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       const form = formRef.current;
       if (!form) return false;
       if (!form.reportValidity()) return false;
-      return await performSave({ closeAfterSave: false });
+      return Boolean(await performSave({ closeAfterSave: false }));
     },
     discard: () => {
       cleanupPendingUnsavedImages();
@@ -452,17 +434,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           (v.options || []).some((o) => Number(o.price || 0) > 0)
         );
         setPriceByVariant(hasOptPrices);
-        const defaultCollapsedMap: Record<string, boolean> = {};
-        normalizedVariants.forEach((v) => {
-          defaultCollapsedMap[v.id] = true;
-        });
-        setCollapsedVariants(defaultCollapsedMap);
       } else {
         setVariants([]);
         setSkus([]);
         setVariantsEnabled(false);
         setPriceByVariant(false);
-        setCollapsedVariants({});
       }
 
       const initMinQty =
@@ -490,9 +466,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setIsAddingTierRow(false);
       setDraftTierQty('');
       setDraftTierPrice('');
-      setVariantPhotoPopoverKey(null);
-      setSkuPhotoPopoverKey(null);
-      setExpandedSkuCodeKeys({});
       setIsDirty(false);
     } else {
       setName('');
@@ -521,7 +494,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setSkus([]);
       setVariantsEnabled(false);
       setPriceByVariant(false);
-      setCollapsedVariants({});
       setWholesaleMinQuantity(1);
       setWholesaleMinMessage('');
       setWholesaleSumVariants(true);
@@ -530,9 +502,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setIsAddingTierRow(false);
       setDraftTierQty('');
       setDraftTierPrice('');
-      setVariantPhotoPopoverKey(null);
-      setSkuPhotoPopoverKey(null);
-      setExpandedSkuCodeKeys({});
       setIsDirty(false);
     }
   }, [initialProduct?.id, isDuplicating, isOpen]);
@@ -869,16 +838,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     [images.length, variantsEnabled, variants]
   );
 
-  const effectiveSkus = useMemo(() => {
-    if (!variantsEnabled || getCombinableVariants(variants).length === 0) return [];
-    return generateHybridProductSkus(variants, skus);
-  }, [variantsEnabled, variants, skus]);
-
-  const estimatedSkuComboCount = useMemo(
-    () => (variantsEnabled ? estimateHybridCombinationCount(variants) : 0),
-    [variantsEnabled, variants]
-  );
-
   if (!isOpen) return null;
 
   const handleRequestClose = () => requestLeave(onClose);
@@ -1003,383 +962,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     notifyAction('Foto principal actualizada', 'success');
   };
 
-  const cleanupPendingImageIfUnused = (
-    url: string,
-    nextImages: string[],
-    nextVariants: ProductVariant[],
-    nextSkus: ProductSku[] = skus
-  ) => {
-    if (!url || !pendingUploadedImagesRef.current.has(url)) return;
-    const stillInProduct = nextImages.includes(url);
-    const stillInVariants = nextVariants.some((v) =>
-      (v.options || []).some((o) => resolveVariantOptionImages(o).includes(url))
-    );
-    const stillInSkus = nextSkus.some((s) => resolveSkuImages(s).includes(url));
-    if (!stillInProduct && !stillInVariants && !stillInSkus) {
-      pendingUploadedImagesRef.current.delete(url);
-      deleteImageFromR2(url);
-    }
-  };
 
-  const handleTriggerVariantOptionUpload = (vIdx: number, oIdx: number) => {
-    if (readOnly) return;
-    setActiveVariantPhotoTarget({ vIdx, oIdx });
-    variantPhotoInputRef.current?.click();
-  };
-
-  const handleVariantPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    if (readOnly) {
-      input.value = '';
-      return;
-    }
-    const files = Array.from(input.files || []);
-    const target = activeVariantPhotoTarget;
-    input.value = '';
-    if (files.length === 0 || !target) return;
-
-    const currentOpt = variants[target.vIdx]?.options[target.oIdx];
-    const existingCount = resolveVariantOptionImages(currentOpt).length;
-    const remainingSlots = Math.max(0, MAX_VARIANT_OPTION_IMAGES - existingCount);
-    if (remainingSlots <= 0) {
-      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por opción.`, 'error');
-      setActiveVariantPhotoTarget(null);
-      return;
-    }
-
-    const opKey = `${target.vIdx}-${target.oIdx}`;
-    setUploadingOptionKey(opKey);
-    const uploadedUrls: string[] = [];
-    try {
-      for (const file of files.slice(0, remainingSlots)) {
-        if (file.size > 25 * 1024 * 1024) {
-          notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
-          continue;
-        }
-        const res = await uploadImageToR2(file, 'products');
-        if (
-          res &&
-          res.success &&
-          res.url &&
-          !res.url.startsWith('blob:') &&
-          !res.url.startsWith('data:')
-        ) {
-          pendingUploadedImagesRef.current.add(res.url);
-          uploadedUrls.push(res.url);
-        } else {
-          notifyAction(res?.error || `No se pudo subir "${file.name}".`, 'error');
-        }
-      }
-
-      if (files.length > remainingSlots) {
-        notifyAction(
-          `Solo se agregaron ${remainingSlots} foto(s) (máximo ${MAX_VARIANT_OPTION_IMAGES} por opción).`,
-          'info'
-        );
-      }
-
-      if (uploadedUrls.length > 0) {
-        setVariants((prev) => {
-          const next = [...prev];
-          const group = next[target.vIdx];
-          const opt = group?.options[target.oIdx];
-          if (!group || !opt) return prev;
-          const prevImgs = resolveVariantOptionImages(opt);
-          const nextImgs = resolveVariantOptionImages({
-            images: [...prevImgs, ...uploadedUrls],
-          });
-          const nextOptions = [...group.options];
-          nextOptions[target.oIdx] = {
-            ...opt,
-            images: nextImgs,
-            imageUrl: nextImgs[0] || undefined,
-          };
-          next[target.vIdx] = { ...group, options: nextOptions };
-          return next;
-        });
-        setIsDirty(true);
-      }
-    } catch (err: any) {
-      notifyAction(err?.message || 'Error al subir la foto de la variante.', 'error');
-    } finally {
-      setUploadingOptionKey(null);
-      setActiveVariantPhotoTarget(null);
-    }
-  };
-
-  const handleAssignExistingProductImageToOption = (
-    vIdx: number,
-    oIdx: number,
-    imgUrl: string
-  ) => {
-    if (readOnly) return;
-    let reachedLimit = false;
-    setVariants((prev) => {
-      const next = [...prev];
-      const group = next[vIdx];
-      const opt = group?.options[oIdx];
-      if (!group || !opt) return prev;
-      const currentImgs = resolveVariantOptionImages(opt);
-      const exists = currentImgs.includes(imgUrl);
-      if (!exists && currentImgs.length >= MAX_VARIANT_OPTION_IMAGES) {
-        reachedLimit = true;
-        return prev;
-      }
-      const nextImgs = exists
-        ? currentImgs.filter((u) => u !== imgUrl)
-        : resolveVariantOptionImages({ images: [...currentImgs, imgUrl] });
-      const nextOptions = [...group.options];
-      nextOptions[oIdx] = {
-        ...opt,
-        images: nextImgs,
-        imageUrl: nextImgs[0] || undefined,
-      };
-      next[vIdx] = { ...group, options: nextOptions };
-      return next;
-    });
-    if (reachedLimit) {
-      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por opción.`, 'error');
-      return;
-    }
-    setIsDirty(true);
-  };
-
-  const handleSetVariantOptionCoverPhoto = (vIdx: number, oIdx: number, imgIdx: number) => {
-    if (readOnly || imgIdx <= 0) return;
-    setVariants((prev) => {
-      const next = [...prev];
-      const group = next[vIdx];
-      const opt = group?.options[oIdx];
-      if (!group || !opt) return prev;
-      const currentImgs = resolveVariantOptionImages(opt);
-      const selected = currentImgs[imgIdx];
-      if (!selected) return prev;
-      const nextImgs = [selected, ...currentImgs.filter((_, idx) => idx !== imgIdx)];
-      const nextOptions = [...group.options];
-      nextOptions[oIdx] = {
-        ...opt,
-        images: nextImgs,
-        imageUrl: nextImgs[0] || undefined,
-      };
-      next[vIdx] = { ...group, options: nextOptions };
-      return next;
-    });
-    setIsDirty(true);
-    notifyAction('Foto principal de la opción actualizada', 'success');
-  };
-
-  const handleRemoveVariantOptionPhoto = (vIdx: number, oIdx: number, imgIdx: number) => {
-    if (readOnly) return;
-    let removedUrl: string | undefined;
-    let nextSnapshot: ProductVariant[] = [];
-    setVariants((prev) => {
-      const next = [...prev];
-      const group = next[vIdx];
-      const opt = group?.options[oIdx];
-      if (!group || !opt) return prev;
-      const currentImgs = resolveVariantOptionImages(opt);
-      removedUrl = currentImgs[imgIdx];
-      const nextImgs = currentImgs.filter((_, idx) => idx !== imgIdx);
-      const nextOptions = [...group.options];
-      nextOptions[oIdx] = {
-        ...opt,
-        images: nextImgs,
-        imageUrl: nextImgs[0] || undefined,
-      };
-      next[vIdx] = { ...group, options: nextOptions };
-      nextSnapshot = next;
-      return next;
-    });
-    if (removedUrl) {
-      cleanupPendingImageIfUnused(removedUrl, images, nextSnapshot);
-    }
-    setIsDirty(true);
-  };
-
-  const updateSkuByCombinationKey = (
-    combinationKey: string,
-    updater: (skuItem: ProductSku) => ProductSku
-  ) => {
-    if (readOnly) return;
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      return synced.map((s) => (s.combinationKey === combinationKey ? updater(s) : s));
-    });
-    setIsDirty(true);
-  };
-
-  const handleTriggerSkuPhotoUpload = (combinationKey: string) => {
-    if (readOnly) return;
-    setActiveSkuPhotoTargetKey(combinationKey);
-    skuPhotoInputRef.current?.click();
-  };
-
-  const handleSkuPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    if (readOnly) {
-      input.value = '';
-      return;
-    }
-    const files = Array.from(input.files || []);
-    const targetKey = activeSkuPhotoTargetKey;
-    input.value = '';
-    if (files.length === 0 || !targetKey) return;
-
-    const currentSku = effectiveSkus.find((s) => s.combinationKey === targetKey);
-    const existingCount = resolveSkuImages(currentSku).length;
-    const remainingSlots = Math.max(0, MAX_VARIANT_OPTION_IMAGES - existingCount);
-    if (remainingSlots <= 0) {
-      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por combinación.`, 'error');
-      setActiveSkuPhotoTargetKey(null);
-      return;
-    }
-
-    setUploadingSkuKey(targetKey);
-    const uploadedUrls: string[] = [];
-    try {
-      for (const file of files.slice(0, remainingSlots)) {
-        if (file.size > 25 * 1024 * 1024) {
-          notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
-          continue;
-        }
-        const res = await uploadImageToR2(file, 'products');
-        if (
-          res &&
-          res.success &&
-          res.url &&
-          !res.url.startsWith('blob:') &&
-          !res.url.startsWith('data:')
-        ) {
-          pendingUploadedImagesRef.current.add(res.url);
-          uploadedUrls.push(res.url);
-        } else {
-          notifyAction(res?.error || `No se pudo subir "${file.name}".`, 'error');
-        }
-      }
-      if (uploadedUrls.length > 0) {
-        updateSkuByCombinationKey(targetKey, (s) => {
-          const prevImgs = resolveSkuImages(s);
-          const nextImgs = resolveVariantOptionImages({
-            images: [...prevImgs, ...uploadedUrls],
-          });
-          return {
-            ...s,
-            images: nextImgs,
-            imageUrl: nextImgs[0] || undefined,
-          };
-        });
-      }
-    } catch (err: any) {
-      notifyAction(err?.message || 'Error al subir la foto de la combinación.', 'error');
-    } finally {
-      setUploadingSkuKey(null);
-      setActiveSkuPhotoTargetKey(null);
-    }
-  };
-
-  const handleAssignExistingProductImageToSku = (combinationKey: string, imgUrl: string) => {
-    if (readOnly) return;
-    let reachedLimit = false;
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      return synced.map((s) => {
-        if (s.combinationKey !== combinationKey) return s;
-        const currentImgs = resolveSkuImages(s);
-        const exists = currentImgs.includes(imgUrl);
-        if (!exists && currentImgs.length >= MAX_VARIANT_OPTION_IMAGES) {
-          reachedLimit = true;
-          return s;
-        }
-        const nextImgs = exists
-          ? currentImgs.filter((u) => u !== imgUrl)
-          : resolveVariantOptionImages({ images: [...currentImgs, imgUrl] });
-        return {
-          ...s,
-          images: nextImgs,
-          imageUrl: nextImgs[0] || undefined,
-        };
-      });
-    });
-    if (reachedLimit) {
-      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por combinación.`, 'error');
-      return;
-    }
-    setIsDirty(true);
-  };
-
-  const handleRemoveSkuPhoto = (combinationKey: string, imgIdx: number) => {
-    if (readOnly) return;
-    let removedUrl: string | undefined;
-    let nextSkusSnapshot: ProductSku[] = [];
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      const mapped = synced.map((s) => {
-        if (s.combinationKey !== combinationKey) return s;
-        const currentImgs = resolveSkuImages(s);
-        removedUrl = currentImgs[imgIdx];
-        const nextImgs = currentImgs.filter((_, idx) => idx !== imgIdx);
-        return {
-          ...s,
-          images: nextImgs,
-          imageUrl: nextImgs[0] || undefined,
-        };
-      });
-      nextSkusSnapshot = mapped;
-      return mapped;
-    });
-    if (removedUrl) {
-      cleanupPendingImageIfUnused(removedUrl, images, variants, nextSkusSnapshot);
-    }
-    setIsDirty(true);
-  };
-
-  const handleClearSkuPhotos = (combinationKey: string) => {
-    if (readOnly) return;
-    let removedUrls: string[] = [];
-    let nextSkusSnapshot: ProductSku[] = [];
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      const mapped = synced.map((s) => {
-        if (s.combinationKey !== combinationKey) return s;
-        removedUrls = resolveSkuImages(s);
-        return { ...s, images: [], imageUrl: undefined };
-      });
-      nextSkusSnapshot = mapped;
-      return mapped;
-    });
-    for (const oldUrl of removedUrls) {
-      cleanupPendingImageIfUnused(oldUrl, images, variants, nextSkusSnapshot);
-    }
-    setIsDirty(true);
-    setSkuPhotoPopoverKey(null);
-  };
-
-  const handleClearVariantOptionPhoto = (vIdx: number, oIdx: number) => {
-    if (readOnly) return;
-    let removedUrls: string[] = [];
-    let nextSnapshot: ProductVariant[] = [];
-    setVariants((prev) => {
-      const next = [...prev];
-      const group = next[vIdx];
-      const opt = group?.options[oIdx];
-      if (!group || !opt) return prev;
-      removedUrls = resolveVariantOptionImages(opt);
-      const nextOptions = [...group.options];
-      nextOptions[oIdx] = {
-        ...opt,
-        images: [],
-        imageUrl: undefined,
-      };
-      next[vIdx] = { ...group, options: nextOptions };
-      nextSnapshot = next;
-      return next;
-    });
-    for (const oldUrl of removedUrls) {
-      cleanupPendingImageIfUnused(oldUrl, images, nextSnapshot);
-    }
-    setIsDirty(true);
-    setVariantPhotoPopoverKey(null);
-  };
 
   const parsedDraftTierQty = Math.trunc(Number(draftTierQty));
   const parsedDraftTierPrice = Number(draftTierPrice);
@@ -1418,74 +1001,35 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
   };
 
-  const handleAddOption = (variantIndex: number) => {
-    if (readOnly) return;
-    setIsDirty(true);
-    const updated = [...variants];
-    updated[variantIndex].options.push({
-      id: `opt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      name: '',
-      price: 0,
-      hasStock: true,
-      manageStock: false,
-      stockQuantity: undefined,
-      visible: true,
-    });
-    setVariants(updated);
-  };
-
-  const handleRemoveOption = (variantIndex: number, optionIndex: number) => {
-    if (readOnly) return;
-    setIsDirty(true);
-    const updated = [...variants];
-    updated[variantIndex].options.splice(optionIndex, 1);
-    setVariants(updated);
-  };
-
-  const handleToggleVariantCollapse = (variantId: string) => {
-    setCollapsedVariants((prev) => ({
-      ...prev,
-      [variantId]: !prev[variantId],
-    }));
-  };
-
-  const handleAddVariant = () => {
-    if (readOnly) return;
-    setIsDirty(true);
-    const newVariantId = `v-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-    setVariants((prev) => [
-      ...prev,
-      {
-        id: newVariantId,
-        title: '',
-        isRequired: true,
-        selectionType: 'una',
-        options: [
-          {
-            id: `opt-${Date.now()}-1`,
-            name: '',
-            price: 0,
-            hasStock: true,
-            manageStock: false,
-            stockQuantity: undefined,
-            visible: true,
-          },
-        ],
-      },
-    ]);
-    setCollapsedVariants((prev) => ({
-      ...prev,
-      [newVariantId]: false,
-    }));
-  };
-
   const handleToggleVariantsSwitch = (nextChecked: boolean) => {
     if (readOnly) return;
     setVariantsEnabled(nextChecked);
     setIsDirty(true);
-    if (nextChecked && variants.length === 0) {
-      handleAddVariant();
+  };
+
+  const handleOpenVariantsPage = async () => {
+    if (!onOpenVariantsPage) return;
+    if (isCreatingNew) {
+      if (readOnly || isLimitReached) return;
+      const form = formRef.current;
+      if (form && !form.reportValidity()) return;
+      const savedId = await performSave({ closeAfterSave: false });
+      if (savedId) {
+        onOpenVariantsPage(savedId);
+      }
+      return;
     }
+    const existingId = initialProduct?.id;
+    if (!existingId) return;
+    if (!readOnly && isDirty) {
+      const form = formRef.current;
+      if (form && !form.reportValidity()) return;
+      const savedId = await performSave({ closeAfterSave: false });
+      if (!savedId) return;
+      onOpenVariantsPage(savedId);
+      return;
+    }
+    onOpenVariantsPage(existingId);
   };
 
   const parsedQty = stockQuantity === '' ? 0 : Math.max(0, parseInt(stockQuantity, 10) || 0);
@@ -1496,15 +1040,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsDirty(true);
   };
 
-  const performSave = async (options?: { closeAfterSave?: boolean }): Promise<boolean> => {
+  const performSave = async (options?: { closeAfterSave?: boolean }): Promise<string | null> => {
     const closeAfterSave = options?.closeAfterSave ?? true;
-    if (readOnly || isSaving) return false;
+    if (readOnly || isSaving) return null;
     setSaveError(null);
     if (isCreatingNew && isLimitReached) {
       setSaveError(
         `Has alcanzado el límite de ${effectiveLimit || ''} productos de tu plan. No puedes agregar más productos sin ampliar tu plan.`
       );
-      return false;
+      return null;
     }
 
     const now = Date.now();
@@ -1714,13 +1258,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       if (closeAfterSave) {
         onClose();
       }
-      return true;
+      return newProduct.id;
     } catch (err: any) {
       setSaveError(
         err?.message ||
           'No se pudo guardar el producto. Verifica tu sesión o conexión e intenta nuevamente.'
       );
-      return false;
+      return null;
     } finally {
       setIsSaving(false);
     }
@@ -1891,22 +1435,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   accept="image/*,.avif"
                   multiple
                   onChange={handleImageFileChange}
-                  className="hidden"
-                />
-                <input
-                  type="file"
-                  ref={variantPhotoInputRef}
-                  accept="image/*,.avif"
-                  multiple
-                  onChange={handleVariantPhotoFileChange}
-                  className="hidden"
-                />
-                <input
-                  type="file"
-                  ref={skuPhotoInputRef}
-                  accept="image/*,.avif"
-                  multiple
-                  onChange={handleSkuPhotoFileChange}
                   className="hidden"
                 />
 
@@ -2978,17 +2506,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
                 )}
 
-                {/* 6. Activar variantes */}
-                <div className="border-t border-slate-200/80 pt-3.5 space-y-3">
+                {/* 6. Variantes */}
+                <div className="border-t border-slate-200/80 pt-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900">
-                        Activar variantes
-                      </div>
-                      <div className="hidden md:block text-xs text-slate-500">
-                        Agrega tallas, colores, sabores u opciones personalizables
-                      </div>
-                    </div>
+                    <span className="text-sm font-semibold text-slate-900">Variantes</span>
                     <Switch
                       checked={variantsEnabled}
                       disabled={readOnly}
@@ -2998,41 +2519,42 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
 
                   {variantsEnabled && (
-                    <div className="space-y-3 pt-1 animate-fade-in">
-                      <div className="relative rounded-2xl border border-slate-300/90 bg-white px-4 py-3 flex items-center justify-between gap-3">
-                        <span className="absolute -top-2 left-3 bg-white px-1.5 text-xs md:text-[0.6875rem] font-medium text-slate-500">
-                          Variantes · opcional
-                        </span>
-                        <span className="text-sm font-medium text-slate-800 truncate">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 flex items-center justify-between gap-3 animate-fade-in">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <IoLayersOutline className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+                        <span className="text-sm font-medium text-slate-800 truncate tabular-nums">
                           {(() => {
+                            if (variants.length === 0) return 'Sin grupos configurados';
                             const totalOpts = variants.reduce(
                               (acc, v) => acc + (v.options?.length || 0),
                               0
                             );
-                            if (variants.length === 0) return 'Sin variantes configuradas';
-                            return `${variants.length} ${variants.length === 1 ? 'variante' : 'variantes'} · ${totalOpts} ${totalOpts === 1 ? 'opción' : 'opciones'}`;
+                            const combSkusCount = skus.length;
+                            return [
+                              `${variants.length} ${variants.length === 1 ? 'grupo' : 'grupos'}`,
+                              `${totalOpts} ${totalOpts === 1 ? 'opción' : 'opciones'}`,
+                              combSkusCount > 0 ? `${combSkusCount} SKUs` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ');
                           })()}
                         </span>
+                      </div>
+                      {onOpenVariantsPage && (
                         <Button
                           type="button"
                           variant="soft"
                           size="xs"
-                          onClick={() => {
-                            setMoreOptionsPage('variants');
-                            setShowMoreOptionsModal(true);
-                          }}
-                          className="rounded-full px-3.5 h-10 md:h-8 text-sm md:text-xs font-semibold shrink-0"
+                          disabled={isSaving}
+                          onClick={() => void handleOpenVariantsPage()}
+                          className="rounded-lg px-3 h-9 md:h-8 text-xs font-semibold shrink-0 whitespace-nowrap"
                         >
-                          {readOnly ? (
-                            <span>Ver</span>
-                          ) : (
-                            <>
-                              <IoPencilOutline className="w-3.5 h-3.5" />
-                              <span>Editar</span>
-                            </>
-                          )}
+                          <span>
+                            {readOnly ? 'Ver' : variants.length > 0 ? 'Administrar' : 'Configurar'}
+                          </span>
+                          <IoArrowForwardOutline className="w-3.5 h-3.5" />
                         </Button>
-                      </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -3221,7 +2743,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       </form>
 
       {/* ====================================================================
-          MODAL / BOTTOM SHEET: MÁS OPCIONES (Variantes, Peso/Dimensiones, Códigos POS)
+          MODAL / BOTTOM SHEET: MÁS OPCIONES (Pedido mínimo, Peso/Dimensiones, Códigos POS)
           ==================================================================== */}
       <Dialog open={showMoreOptionsModal} onOpenChange={setShowMoreOptionsModal}>
         <DialogContent
@@ -3234,11 +2756,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 ? 'Más opciones'
                 : moreOptionsPage === 'minOrder'
                   ? 'Pedido mínimo'
-                  : moreOptionsPage === 'variants'
-                    ? 'Variantes'
-                    : moreOptionsPage === 'dimensions'
-                      ? 'Peso y dimensiones'
-                      : 'Código de barras y SKU'}
+                  : moreOptionsPage === 'dimensions'
+                    ? 'Peso y dimensiones'
+                    : 'Código de barras y SKU'}
             </DialogTitle>
             <button
               type="button"
@@ -3284,21 +2804,27 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setMoreOptionsPage('variants')}
-                  className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900">
-                      Tallas, colores y variantes
+                {onOpenVariantsPage && (
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setShowMoreOptionsModal(false);
+                      void handleOpenVariantsPage();
+                    }}
+                    className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900">
+                        Variantes
+                      </div>
+                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                        {variantsSummary}
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-500 truncate mt-0.5">
-                      {variantsSummary}
-                    </div>
-                  </div>
-                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                </button>
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -3420,1104 +2946,6 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     className="h-10 rounded-xl border-slate-200 text-sm"
                   />
                 </div>
-              </div>
-            )}
-
-            {moreOptionsPage === 'variants' && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4 py-1">
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900">
-                      Activar variantes
-                    </div>
-                    <div className="hidden md:block text-xs text-slate-500">
-                      Agrega tallas, colores, sabores u opciones personalizables
-                    </div>
-                  </div>
-                  <Switch
-                    checked={variantsEnabled}
-                    disabled={readOnly}
-                    aria-label="Activar variantes"
-                    onCheckedChange={handleToggleVariantsSwitch}
-                  />
-                </div>
-
-                {variantsEnabled && (
-                  <div className="space-y-3 animate-fade-in">
-                    <div className="flex items-center justify-between gap-4 py-1.5 px-3 rounded-xl bg-slate-50 border border-slate-200/80">
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900">
-                          Precio por variante
-                        </div>
-                        <div className="hidden md:block text-xs md:text-[0.6875rem] text-slate-500">
-                          Define un precio final propio por cada opción (reemplaza al precio base)
-                        </div>
-                      </div>
-                      <Switch
-                        checked={priceByVariant}
-                        disabled={readOnly}
-                        aria-label="Precio por variante en modal"
-                        onCheckedChange={(checked) => {
-                          if (readOnly) return;
-                          setPriceByVariant(checked);
-                          setIsDirty(true);
-                        }}
-                      />
-                    </div>
-                    {variants.map((v, vIdx) => {
-                      const isCollapsed = Boolean(collapsedVariants[v.id]);
-                      return (
-                        <Card
-                          key={v.id}
-                          className="rounded-2xl p-3.5 bg-slate-50/75 space-y-3 shadow-none"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <Input
-                              type="text"
-                              disabled={readOnly}
-                              value={v.title}
-                              placeholder="Ej.: Talla, Color, Sabor"
-                              onChange={(e) => {
-                                if (readOnly) return;
-                                const updated = [...variants];
-                                updated[vIdx].title = e.target.value;
-                                setVariants(updated);
-                                setIsDirty(true);
-                              }}
-                              className="font-semibold text-sm rounded-xl flex-1 min-w-0 placeholder:font-normal"
-                            />
-                            {!readOnly && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                                onClick={() => {
-                                  const updated = variants.filter((_, idx) => idx !== vIdx);
-                                  setVariants(updated);
-                                  if (updated.length === 0) setVariantsEnabled(false);
-                                  setIsDirty(true);
-                                }}
-                                className="text-slate-400 hover:text-rose-600 hover:bg-slate-200/60 shrink-0"
-                                title="Eliminar variante"
-                              >
-                                <IoCloseOutline className="w-4 h-4" />
-                              </Button>
-                            )}
-                          </div>
-
-                          {isCollapsed ? (
-                            <div
-                              onClick={() => handleToggleVariantCollapse(v.id)}
-                              className="flex items-center justify-between text-xs text-slate-600 cursor-pointer hover:bg-slate-100 px-2.5 py-2 rounded-xl transition-colors border-t border-slate-200/60"
-                            >
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-medium text-slate-800">
-                                  {v.options.length}{' '}
-                                  {v.options.length === 1 ? 'opción' : 'opciones'}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span
-                                  className={
-                                    v.isRequired
-                                      ? 'text-[#1b4d3e] font-semibold'
-                                      : 'text-slate-500'
-                                  }
-                                >
-                                  {v.isRequired ? 'Obligatorio' : 'Opcional'}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span className="capitalize">Elección: {v.selectionType}</span>
-                              </div>
-                              <span className="text-[#1b4d3e] font-semibold flex items-center gap-0.5 shrink-0">
-                                <span>{readOnly ? 'Ver' : 'Editar'}</span>
-                                <IoChevronDownOutline className="w-3.5 h-3.5" />
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="space-y-3 pt-2 border-t border-slate-200/70 animate-fade-in text-xs">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                                  <div className="flex items-center gap-2.5">
-                                    <Switch
-                                      checked={Boolean(v.isRequired) || isCombinableVariantAxis(v)}
-                                      disabled={readOnly || isCombinableVariantAxis(v)}
-                                      aria-label="Variante obligatoria"
-                                      onCheckedChange={(checked) => {
-                                        if (readOnly) return;
-                                        const updated = [...variants];
-                                        updated[vIdx].isRequired = checked;
-                                        setVariants(updated);
-                                        setIsDirty(true);
-                                      }}
-                                    />
-                                    <span className="font-semibold text-slate-800">
-                                      Obligatorio
-                                    </span>
-                                  </div>
-
-                                  {v.selectionType === 'una' && (
-                                    <div className="flex items-center gap-2.5">
-                                      <Switch
-                                        checked={Boolean(v.isCombinable)}
-                                        disabled={readOnly}
-                                        aria-label="Combinar stock y precio (SKU)"
-                                        onCheckedChange={(checked) => {
-                                          if (readOnly) return;
-                                          const updated = [...variants];
-                                          updated[vIdx].isCombinable = checked;
-                                          if (checked) {
-                                            updated[vIdx].isRequired = true;
-                                          }
-                                          setVariants(updated);
-                                          setIsDirty(true);
-                                        }}
-                                      />
-                                      <span className="font-semibold text-[#1b4d3e]">
-                                        Combinar stock y precio (SKU)
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-
-                                {variants.length > 1 && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="xs"
-                                    onClick={() => handleToggleVariantCollapse(v.id)}
-                                    className="text-slate-500 hover:text-slate-800 shrink-0"
-                                  >
-                                    Contraer
-                                  </Button>
-                                )}
-                              </div>
-
-                              {isCombinableVariantAxis(v) && (
-                                <div className="text-[11px] text-[#1b4d3e] bg-[#ecfdf5]/75 border border-[#1b4d3e]/15 rounded-xl px-2.5 py-1.5 leading-snug">
-                                  Este grupo define combinaciones con precio, stock y fotos propias en{' '}
-                                  <span className="font-semibold">Combinaciones / SKUs</span>.
-                                </div>
-                              )}
-
-                              <div>
-                                <span className="block font-semibold text-slate-800 mb-1.5">
-                                  ¿Cuántas opciones podrá elegir?
-                                </span>
-                                <div className="flex gap-2 flex-wrap">
-                                  {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
-                                    <Button
-                                      key={opt}
-                                      type="button"
-                                      disabled={readOnly}
-                                      variant={v.selectionType === opt ? 'soft' : 'outline'}
-                                      size="xs"
-                                      onClick={() => {
-                                        if (readOnly) return;
-                                        const updated = [...variants];
-                                        updated[vIdx].selectionType = opt;
-                                        if (opt !== 'una') {
-                                          updated[vIdx].isCombinable = false;
-                                        }
-                                        setVariants(updated);
-                                        setIsDirty(true);
-                                      }}
-                                      className={`capitalize h-10 md:h-8 px-3 text-sm md:text-xs ${
-                                        v.selectionType === opt
-                                          ? 'border border-[#1b4d3e]'
-                                          : 'text-slate-600'
-                                      }`}
-                                    >
-                                      {opt}
-                                    </Button>
-                                  ))}
-                                </div>
-
-                                {v.selectionType === 'definir' && (
-                                  <div className="grid grid-cols-2 gap-3 pt-2.5 mt-2 bg-white p-3 rounded-xl border border-slate-200">
-                                    <div>
-                                      <Label className="block font-semibold text-slate-700 mb-1 text-xs">
-                                        Mínimo
-                                      </Label>
-                                      <Input
-                                        type="number"
-                                        min="1"
-                                        disabled={readOnly}
-                                        value={v.minSelections ?? 1}
-                                        onChange={(e) => {
-                                          if (readOnly) return;
-                                          const updated = [...variants];
-                                          updated[vIdx].minSelections =
-                                            parseInt(e.target.value, 10) || 1;
-                                          setVariants(updated);
-                                          setIsDirty(true);
-                                        }}
-                                        className="h-10 md:h-8 bg-slate-50 text-base md:text-xs"
-                                      />
-                                    </div>
-                                    <div>
-                                      <Label className="block font-semibold text-slate-700 mb-1 text-xs">
-                                        Máximo
-                                      </Label>
-                                      <Input
-                                        type="number"
-                                        min="1"
-                                        disabled={readOnly}
-                                        value={v.maxSelections ?? 3}
-                                        onChange={(e) => {
-                                          if (readOnly) return;
-                                          const updated = [...variants];
-                                          updated[vIdx].maxSelections =
-                                            parseInt(e.target.value, 10) || 1;
-                                          setVariants(updated);
-                                          setIsDirty(true);
-                                        }}
-                                        className="h-10 md:h-8 bg-slate-50 text-base md:text-xs"
-                                      />
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="space-y-2.5 pt-1">
-                                <span className="block font-semibold text-slate-800">
-                                  Opciones
-                                </span>
-                                {v.options.map((opt, oIdx) => {
-                                  const modalPopKey = `modal-${v.id}-${opt.id}`;
-                                  const opUploadKey = `${vIdx}-${oIdx}`;
-                                  const isUploadingOpt = uploadingOptionKey === opUploadKey;
-                                  const optImages = resolveVariantOptionImages(opt);
-                                  const coverOptImg = optImages[0];
-                                  return (
-                                  <div
-                                    key={opt.id}
-                                    className="bg-white p-3 sm:p-2.5 rounded-xl border border-slate-200 space-y-2.5 sm:space-y-2"
-                                  >
-                                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-1.5">
-                                      {!readOnly ? (
-                                        <Popover
-                                          open={variantPhotoPopoverKey === modalPopKey}
-                                          onOpenChange={(open) =>
-                                            setVariantPhotoPopoverKey(open ? modalPopKey : null)
-                                          }
-                                        >
-                                          <PopoverTrigger asChild>
-                                            <button
-                                              type="button"
-                                              title={
-                                                optImages.length > 0
-                                                  ? `Gestionar fotos (${optImages.length})`
-                                                  : 'Agregar fotos opcionales'
-                                              }
-                                              className="order-1 relative w-10 h-10 md:w-8 md:h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                                            >
-                                              {isUploadingOpt ? (
-                                                <Spinner className="size-3.5 text-[#1b4d3e]" />
-                                              ) : coverOptImg ? (
-                                                <>
-                                                  <img
-                                                    src={coverOptImg}
-                                                    alt={opt.name || 'Opción'}
-                                                    referrerPolicy="no-referrer"
-                                                    className="w-full h-full object-cover"
-                                                  />
-                                                  {optImages.length > 1 && (
-                                                    <span className="absolute bottom-0.5 right-0.5 px-1 min-w-[16px] h-4 rounded bg-slate-900/80 text-white text-[10px] font-semibold flex items-center justify-center leading-none tabular-nums">
-                                                      {optImages.length}
-                                                    </span>
-                                                  )}
-                                                </>
-                                              ) : (
-                                                <CameraPlusIcon className="w-4 h-4 text-slate-400" />
-                                              )}
-                                            </button>
-                                          </PopoverTrigger>
-                                          <PopoverContent
-                                            align="start"
-                                            className="w-72 p-3 rounded-2xl space-y-2.5 z-[160]"
-                                          >
-                                            <div className="flex items-center justify-between gap-2 px-0.5">
-                                              <span className="text-xs font-semibold text-slate-800 truncate">
-                                                Fotos · {opt.name?.trim() || 'Opción'}
-                                              </span>
-                                              {optImages.length > 0 && (
-                                                <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
-                                                  {optImages.length} {optImages.length === 1 ? 'foto' : 'fotos'}
-                                                </span>
-                                              )}
-                                            </div>
-
-                                            {optImages.length > 0 && (
-                                              <div className="space-y-1.5">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                  {optImages.map((oImg, imgIdx) => (
-                                                    <div
-                                                      key={`${oImg}-${imgIdx}`}
-                                                      onClick={() => {
-                                                        if (imgIdx > 0) {
-                                                          handleSetVariantOptionCoverPhoto(vIdx, oIdx, imgIdx);
-                                                        }
-                                                      }}
-                                                      title={
-                                                        imgIdx === 0
-                                                          ? 'Foto principal'
-                                                          : 'Usar como foto principal'
-                                                      }
-                                                      className={`relative w-12 h-12 rounded-xl overflow-hidden bg-slate-100 shrink-0 ${
-                                                        imgIdx === 0
-                                                          ? 'border-2 border-[#1b4d3e]'
-                                                          : 'border border-slate-200 hover:border-[#1b4d3e] cursor-pointer'
-                                                      }`}
-                                                    >
-                                                      <img
-                                                        src={oImg}
-                                                        alt={`Foto ${imgIdx + 1}`}
-                                                        referrerPolicy="no-referrer"
-                                                        className="w-full h-full object-cover"
-                                                      />
-                                                      {imgIdx === 0 && (
-                                                        <span className="absolute bottom-0 left-0 px-1 py-0.5 rounded-tr-md bg-[#1b4d3e] text-white text-[9px] font-semibold leading-none">
-                                                          Principal
-                                                        </span>
-                                                      )}
-                                                      <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          handleRemoveVariantOptionPhoto(vIdx, oIdx, imgIdx);
-                                                        }}
-                                                        aria-label={`Quitar foto ${imgIdx + 1}`}
-                                                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer"
-                                                      >
-                                                        <IoCloseOutline className="w-3 h-3" />
-                                                      </button>
-                                                    </div>
-                                                  ))}
-                                                </div>
-                                                {optImages.length > 1 && (
-                                                  <p className="text-[11px] text-slate-400 leading-tight">
-                                                    Toca una foto para ponerla como principal.
-                                                  </p>
-                                                )}
-                                              </div>
-                                            )}
-
-                                            <Button
-                                              type="button"
-                                              variant="outline"
-                                              size="xs"
-                                              disabled={
-                                                isUploadingOpt ||
-                                                optImages.length >= MAX_VARIANT_OPTION_IMAGES
-                                              }
-                                              onClick={() =>
-                                                handleTriggerVariantOptionUpload(vIdx, oIdx)
-                                              }
-                                              className="w-full justify-start rounded-xl h-10 md:h-8 text-sm md:text-xs"
-                                            >
-                                              {isUploadingOpt ? (
-                                                <Spinner className="size-3.5 text-[#1b4d3e]" />
-                                              ) : (
-                                                <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
-                                              )}
-                                              <span>
-                                                {optImages.length > 0 ? 'Agregar más fotos' : 'Subir fotos'}
-                                              </span>
-                                            </Button>
-
-                                            {images.length > 0 && (
-                                              <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
-                                                <span className="text-xs md:text-[0.6875rem] text-slate-500 px-0.5 block">
-                                                  Elegir de fotos del producto:
-                                                </span>
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                  {images.map((gImg, gIdx) => {
-                                                    const isSelected = optImages.includes(gImg);
-                                                    return (
-                                                      <button
-                                                        key={`${gImg}-${gIdx}`}
-                                                        type="button"
-                                                        onClick={() =>
-                                                          handleAssignExistingProductImageToOption(
-                                                            vIdx,
-                                                            oIdx,
-                                                            gImg
-                                                          )
-                                                        }
-                                                        className={`relative w-10 h-10 md:w-9 md:h-9 rounded-lg overflow-hidden border cursor-pointer ${
-                                                          isSelected
-                                                            ? 'border-2 border-[#1b4d3e]'
-                                                            : 'border-slate-200 hover:border-slate-400'
-                                                        }`}
-                                                      >
-                                                        <img
-                                                          src={gImg}
-                                                          alt={`Foto ${gIdx + 1}`}
-                                                          referrerPolicy="no-referrer"
-                                                          className="w-full h-full object-cover"
-                                                        />
-                                                        {isSelected && (
-                                                          <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#1b4d3e] text-white flex items-center justify-center shadow-xs">
-                                                            <IoCheckmarkOutline className="w-2.5 h-2.5" />
-                                                          </span>
-                                                        )}
-                                                      </button>
-                                                    );
-                                                  })}
-                                                </div>
-                                              </div>
-                                            )}
-
-                                            {optImages.length > 0 && (
-                                              <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="xs"
-                                                onClick={() =>
-                                                  handleClearVariantOptionPhoto(vIdx, oIdx)
-                                                }
-                                                className="w-full justify-start rounded-xl h-10 md:h-8 text-sm md:text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                                              >
-                                                <IoTrashOutline className="w-3.5 h-3.5" />
-                                                <span>
-                                                  {optImages.length > 1
-                                                    ? 'Quitar todas las fotos'
-                                                    : 'Quitar foto'}
-                                                </span>
-                                              </Button>
-                                            )}
-                                          </PopoverContent>
-                                        </Popover>
-                                      ) : coverOptImg ? (
-                                        <div className="order-1 relative w-10 h-10 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
-                                          <img
-                                            src={coverOptImg}
-                                            alt={opt.name || 'Opción'}
-                                            referrerPolicy="no-referrer"
-                                            className="w-full h-full object-cover"
-                                          />
-                                          {optImages.length > 1 && (
-                                            <span className="absolute bottom-0.5 right-0.5 px-1 min-w-[16px] h-4 rounded bg-slate-900/80 text-white text-[10px] font-semibold flex items-center justify-center leading-none tabular-nums">
-                                              {optImages.length}
-                                            </span>
-                                          )}
-                                        </div>
-                                      ) : null}
-
-                                      <Input
-                                        type="text"
-                                        disabled={readOnly}
-                                        value={opt.name}
-                                        placeholder="Ej.: M, Rojo, 250ml"
-                                        onChange={(e) => {
-                                          if (readOnly) return;
-                                          const updated = [...variants];
-                                          updated[vIdx].options[oIdx].name = e.target.value;
-                                          setVariants(updated);
-                                          setIsDirty(true);
-                                        }}
-                                        className="order-2 flex-1 min-w-0 h-10 md:h-8 bg-slate-50 text-base md:text-xs"
-                                      />
-                                      {(priceByVariant || Number(opt.price || 0) > 0) && (
-                                        <div className="order-5 w-full flex items-center justify-between gap-3 pt-2 mt-0.5 border-t border-slate-100 sm:order-3 sm:w-auto sm:pt-0 sm:mt-0 sm:border-0 shrink-0">
-                                          <span className="text-xs font-medium text-slate-600 sm:hidden">
-                                            Precio final
-                                          </span>
-                                          <InputGroup className="w-32 sm:w-24 h-10 md:h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none shrink-0">
-                                            <InputGroupAddon align="inline-start" className="pl-2.5 sm:pl-2">
-                                              <InputGroupText className="text-xs font-medium text-slate-400">
-                                                {currencySymbol}
-                                              </InputGroupText>
-                                            </InputGroupAddon>
-                                            <InputGroupInput
-                                              type="number"
-                                              step="any"
-                                              min="0"
-                                              disabled={readOnly}
-                                              value={opt.price === 0 ? '' : opt.price}
-                                              placeholder={price.trim() !== '' ? price.trim() : '0'}
-                                              onChange={(e) => {
-                                                if (readOnly) return;
-                                                const updated = [...variants];
-                                                const val = e.target.value;
-                                                updated[vIdx].options[oIdx].price =
-                                                  val === '' ? 0 : Math.max(0, parseFloat(val) || 0);
-                                                setVariants(updated);
-                                                setIsDirty(true);
-                                              }}
-                                              className="h-full px-1.5 sm:px-1 text-base md:text-xs text-slate-800 tabular-nums"
-                                            />
-                                          </InputGroup>
-                                        </div>
-                                      )}
-                                      <div className="order-3 sm:order-4 flex items-center gap-1 sm:gap-0.5 shrink-0">
-                                        <Button
-                                          type="button"
-                                          disabled={readOnly}
-                                          variant="ghost"
-                                          size="icon-xs"
-                                          onClick={() => {
-                                            if (readOnly) return;
-                                            const updated = [...variants];
-                                            updated[vIdx].options[oIdx].visible = !opt.visible;
-                                            setVariants(updated);
-                                            setIsDirty(true);
-                                          }}
-                                          className="size-9 sm:size-7 shrink-0"
-                                          title={opt.visible ? 'Visible' : 'Oculta'}
-                                        >
-                                          {opt.visible ? (
-                                            <IoEyeOutline className="w-4 h-4 text-[#1b4d3e]" />
-                                          ) : (
-                                            <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
-                                          )}
-                                        </Button>
-                                        {!readOnly && (
-                                          <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            onClick={() => handleRemoveOption(vIdx, oIdx)}
-                                            className="size-9 sm:size-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
-                                            title="Eliminar opción"
-                                          >
-                                            <IoCloseOutline className="w-4 h-4" />
-                                          </Button>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {optImages.length > 1 && (
-                                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                                        {optImages.map((oImg, imgIdx) => (
-                                          <div
-                                            key={`${oImg}-${imgIdx}`}
-                                            onClick={() => {
-                                              if (!readOnly && imgIdx > 0) {
-                                                handleSetVariantOptionCoverPhoto(vIdx, oIdx, imgIdx);
-                                              }
-                                            }}
-                                            title={
-                                              imgIdx === 0
-                                                ? 'Foto principal'
-                                                : !readOnly
-                                                  ? 'Usar como foto principal'
-                                                  : undefined
-                                            }
-                                            className={`relative w-10 h-10 md:w-9 md:h-9 rounded-lg overflow-hidden bg-slate-50 shrink-0 ${
-                                              imgIdx === 0
-                                                ? 'border-2 border-[#1b4d3e]'
-                                                : !readOnly
-                                                  ? 'border border-slate-200 hover:border-[#1b4d3e] cursor-pointer'
-                                                  : 'border border-slate-200'
-                                            }`}
-                                          >
-                                            <img
-                                              src={oImg}
-                                              alt={`${opt.name || 'Opción'} ${imgIdx + 1}`}
-                                              referrerPolicy="no-referrer"
-                                              className="w-full h-full object-cover"
-                                            />
-                                            {!readOnly && (
-                                              <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  handleRemoveVariantOptionPhoto(vIdx, oIdx, imgIdx);
-                                                }}
-                                                aria-label={`Quitar foto ${imgIdx + 1}`}
-                                                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer"
-                                              >
-                                                <IoCloseOutline className="w-3 h-3" />
-                                              </button>
-                                            )}
-                                          </div>
-                                        ))}
-                                        {!readOnly && optImages.length < MAX_VARIANT_OPTION_IMAGES && (
-                                          <button
-                                            type="button"
-                                            disabled={isUploadingOpt}
-                                            onClick={() => handleTriggerVariantOptionUpload(vIdx, oIdx)}
-                                            title="Agregar más fotos"
-                                            aria-label="Agregar más fotos"
-                                            className="w-10 h-10 md:w-9 md:h-9 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 text-slate-500 hover:text-[#1b4d3e] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                                          >
-                                            {isUploadingOpt ? (
-                                              <Spinner className="size-3.5 text-[#1b4d3e]" />
-                                            ) : (
-                                              <IoAddOutline className="w-4 h-4" />
-                                            )}
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 sm:pt-1.5 border-t border-slate-100">
-                                      <div className="flex items-center gap-2">
-                                        <Switch
-                                          checked={Boolean(opt.manageStock)}
-                                          disabled={readOnly}
-                                          aria-label="Stock por opción"
-                                          onCheckedChange={(checked) => {
-                                            if (readOnly) return;
-                                            const updated = [...variants];
-                                            const targetOpt = updated[vIdx].options[oIdx];
-                                            targetOpt.manageStock = checked;
-                                            targetOpt.hasStock = checked
-                                              ? typeof targetOpt.stockQuantity === 'number'
-                                                ? targetOpt.stockQuantity > 0
-                                                : true
-                                              : true;
-                                            setVariants(updated);
-                                            setIsDirty(true);
-                                          }}
-                                        />
-                                        <span className="text-xs text-slate-600 font-medium">
-                                          Stock por opción
-                                        </span>
-                                      </div>
-
-                                      {Boolean(opt.manageStock) && (
-                                        <Input
-                                          type="number"
-                                          min="0"
-                                          disabled={readOnly}
-                                          value={opt.stockQuantity ?? ''}
-                                          placeholder="Ilimitado"
-                                          onChange={(e) => {
-                                            if (readOnly) return;
-                                            const updated = [...variants];
-                                            const raw = e.target.value.trim();
-                                            const parsed =
-                                              raw === ''
-                                                ? undefined
-                                                : Math.max(0, parseInt(raw, 10) || 0);
-                                            updated[vIdx].options[oIdx].stockQuantity = parsed;
-                                            updated[vIdx].options[oIdx].hasStock =
-                                              parsed !== undefined ? parsed > 0 : true;
-                                            setVariants(updated);
-                                            setIsDirty(true);
-                                          }}
-                                          className="w-28 sm:w-24 h-10 md:h-7 px-2.5 bg-slate-50 font-semibold text-base md:text-xs tabular-nums"
-                                        />
-                                      )}
-                                    </div>
-                                  </div>
-                                  );
-                                })}
-
-                                {!readOnly && (
-                                  <Button
-                                    type="button"
-                                    variant="link"
-                                    size="xs"
-                                    onClick={() => handleAddOption(vIdx)}
-                                    className="h-auto p-0 pt-1 font-bold"
-                                  >
-                                    <IoAddOutline className="w-4 h-4" />
-                                    <span>Agregar opción</span>
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </Card>
-                      );
-                    })}
-
-                    {!readOnly && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleAddVariant}
-                        className="w-full rounded-xl border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#ecfdf5]"
-                      >
-                        <IoAddOutline className="w-4 h-4" />
-                        <span>Agregar otro grupo de variantes</span>
-                      </Button>
-                    )}
-
-                    {effectiveSkus.length > 0 && (
-                      <div className="pt-3 mt-2 border-t border-slate-200 space-y-3 animate-fade-in">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="text-xs font-bold text-slate-900">
-                              Combinaciones / SKUs
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              Desactiva combinaciones inexistentes o define precio y stock por combinación
-                            </div>
-                          </div>
-                          <Badge
-                            variant="secondary"
-                            className="text-[11px] font-semibold bg-emerald-50 text-[#1b4d3e] border border-[#1b4d3e]/15 shrink-0 tabular-nums"
-                          >
-                            {effectiveSkus.filter((s) => s.visible !== false).length} de{' '}
-                            {effectiveSkus.length} activas
-                          </Badge>
-                        </div>
-
-                        {estimatedSkuComboCount > MAX_HYBRID_SKU_COMBINATIONS && (
-                          <Alert className="rounded-xl border-amber-200 bg-amber-50 text-amber-900 py-2.5 px-3">
-                            <IoAlertCircleOutline className="w-4 h-4 text-amber-600" />
-                            <AlertTitle className="text-xs font-semibold">
-                              Límite de combinaciones alcanzado
-                            </AlertTitle>
-                            <AlertDescription className="text-[11px] text-amber-800">
-                              Tienes {estimatedSkuComboCount} combinaciones posibles; se administran las
-                              primeras {MAX_HYBRID_SKU_COMBINATIONS}.
-                            </AlertDescription>
-                          </Alert>
-                        )}
-
-                        <div className="space-y-2">
-                          {effectiveSkus.map((skuItem) => {
-                            const skuPopKey = `sku-${skuItem.combinationKey}`;
-                            const isUploadingSku = uploadingSkuKey === skuItem.combinationKey;
-                            const skuImgs = resolveSkuImages(skuItem);
-                            const coverSkuImg = skuImgs[0];
-                            const isActive = skuItem.visible !== false;
-                            const isCodesExpanded = Boolean(
-                              expandedSkuCodeKeys[skuItem.combinationKey]
-                            );
-
-                            return (
-                              <Card
-                                key={skuItem.combinationKey}
-                                className={`rounded-2xl p-3 space-y-2.5 shadow-none transition-colors ${
-                                  isActive
-                                    ? 'bg-white border-slate-200'
-                                    : 'bg-slate-50/75 border-slate-200/70 opacity-75'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    {!readOnly ? (
-                                      <Popover
-                                        open={skuPhotoPopoverKey === skuPopKey}
-                                        onOpenChange={(open) =>
-                                          setSkuPhotoPopoverKey(open ? skuPopKey : null)
-                                        }
-                                      >
-                                        <PopoverTrigger asChild>
-                                          <button
-                                            type="button"
-                                            title={
-                                              skuImgs.length > 0
-                                                ? `Fotos de combinación (${skuImgs.length})`
-                                                : 'Agregar foto opcional'
-                                            }
-                                            className="relative w-9 h-9 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer"
-                                          >
-                                            {isUploadingSku ? (
-                                              <Spinner className="size-3.5 text-[#1b4d3e]" />
-                                            ) : coverSkuImg ? (
-                                              <img
-                                                src={coverSkuImg}
-                                                alt={skuItem.label}
-                                                referrerPolicy="no-referrer"
-                                                className="w-full h-full object-cover"
-                                              />
-                                            ) : (
-                                              <CameraPlusIcon className="w-4 h-4 text-slate-400" />
-                                            )}
-                                          </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent
-                                          align="start"
-                                          className="w-64 p-3 rounded-2xl space-y-2.5 z-[160]"
-                                        >
-                                          <div className="text-xs font-semibold text-slate-800 truncate">
-                                            Fotos · {skuItem.label}
-                                          </div>
-                                          {skuImgs.length > 0 && (
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                              {skuImgs.map((sImg, sImgIdx) => (
-                                                <div
-                                                  key={`${sImg}-${sImgIdx}`}
-                                                  className="relative w-11 h-11 rounded-lg overflow-hidden border border-slate-200 shrink-0"
-                                                >
-                                                  <img
-                                                    src={sImg}
-                                                    alt={`${skuItem.label} ${sImgIdx + 1}`}
-                                                    referrerPolicy="no-referrer"
-                                                    className="w-full h-full object-cover"
-                                                  />
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                      handleRemoveSkuPhoto(
-                                                        skuItem.combinationKey,
-                                                        sImgIdx
-                                                      )
-                                                    }
-                                                    className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer"
-                                                    aria-label="Quitar foto"
-                                                  >
-                                                    <IoCloseOutline className="w-3 h-3" />
-                                                  </button>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          )}
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="xs"
-                                            disabled={
-                                              isUploadingSku ||
-                                              skuImgs.length >= MAX_VARIANT_OPTION_IMAGES
-                                            }
-                                            onClick={() =>
-                                              handleTriggerSkuPhotoUpload(skuItem.combinationKey)
-                                            }
-                                            className="w-full justify-start rounded-xl h-8 text-xs"
-                                          >
-                                            <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
-                                            <span>
-                                              {skuImgs.length > 0 ? 'Agregar fotos' : 'Subir foto'}
-                                            </span>
-                                          </Button>
-                                          {images.length > 0 && (
-                                            <div className="space-y-1 pt-1 border-t border-slate-100">
-                                              <span className="text-[11px] text-slate-500 block">
-                                                Elegir de fotos del producto:
-                                              </span>
-                                              <div className="flex items-center gap-1.5 flex-wrap">
-                                                {images.map((gImg, gIdx) => {
-                                                  const isSelected = skuImgs.includes(gImg);
-                                                  return (
-                                                    <button
-                                                      key={`${gImg}-${gIdx}`}
-                                                      type="button"
-                                                      onClick={() =>
-                                                        handleAssignExistingProductImageToSku(
-                                                          skuItem.combinationKey,
-                                                          gImg
-                                                        )
-                                                      }
-                                                      className={`relative w-9 h-9 rounded-lg overflow-hidden border cursor-pointer ${
-                                                        isSelected
-                                                          ? 'border-2 border-[#1b4d3e]'
-                                                          : 'border-slate-200 hover:border-slate-400'
-                                                      }`}
-                                                    >
-                                                      <img
-                                                        src={gImg}
-                                                        alt={`Foto ${gIdx + 1}`}
-                                                        referrerPolicy="no-referrer"
-                                                        className="w-full h-full object-cover"
-                                                      />
-                                                    </button>
-                                                  );
-                                                })}
-                                              </div>
-                                            </div>
-                                          )}
-                                          {skuImgs.length > 0 && (
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="xs"
-                                              onClick={() =>
-                                                handleClearSkuPhotos(skuItem.combinationKey)
-                                              }
-                                              className="w-full justify-start rounded-xl h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                                            >
-                                              <IoTrashOutline className="w-3.5 h-3.5" />
-                                              <span>Quitar fotos</span>
-                                            </Button>
-                                          )}
-                                        </PopoverContent>
-                                      </Popover>
-                                    ) : coverSkuImg ? (
-                                      <div className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden shrink-0">
-                                        <img
-                                          src={coverSkuImg}
-                                          alt={skuItem.label}
-                                          referrerPolicy="no-referrer"
-                                          className="w-full h-full object-cover"
-                                        />
-                                      </div>
-                                    ) : null}
-
-                                    <div className="min-w-0">
-                                      <div
-                                        className={`text-xs font-semibold truncate ${
-                                          isActive
-                                            ? 'text-slate-900'
-                                            : 'text-slate-400 line-through'
-                                        }`}
-                                      >
-                                        {skuItem.label}
-                                      </div>
-                                      {(skuItem.sku || skuItem.barcode) && (
-                                        <div className="text-[10px] text-slate-400 truncate">
-                                          {[skuItem.sku ? `SKU: ${skuItem.sku}` : '', skuItem.barcode ? `Cód.: ${skuItem.barcode}` : '']
-                                            .filter(Boolean)
-                                            .join(' · ')}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    {isActive && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setExpandedSkuCodeKeys((prev) => ({
-                                            ...prev,
-                                            [skuItem.combinationKey]: !prev[skuItem.combinationKey],
-                                          }))
-                                        }
-                                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800 px-1.5 py-1 rounded-lg hover:bg-slate-100 cursor-pointer"
-                                      >
-                                        {isCodesExpanded ? 'Ocultar SKU' : 'SKU/Cód.'}
-                                      </button>
-                                    )}
-                                    <Switch
-                                      checked={isActive}
-                                      disabled={readOnly}
-                                      aria-label={`Disponibilidad de ${skuItem.label}`}
-                                      onCheckedChange={(checked) =>
-                                        updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
-                                          ...s,
-                                          visible: checked,
-                                        }))
-                                      }
-                                    />
-                                  </div>
-                                </div>
-
-                                {isActive && (
-                                  <div className="space-y-2 pt-1.5 border-t border-slate-100">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-[11px] font-medium text-slate-500">
-                                          Precio
-                                        </span>
-                                        <InputGroup className="w-28 h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none">
-                                          <InputGroupAddon align="inline-start" className="pl-2">
-                                            <InputGroupText className="text-xs text-slate-400">
-                                              {currencySymbol}
-                                            </InputGroupText>
-                                          </InputGroupAddon>
-                                          <InputGroupInput
-                                            type="number"
-                                            step="any"
-                                            min="0"
-                                            disabled={readOnly}
-                                            value={skuItem.price === 0 ? '' : skuItem.price}
-                                            placeholder={price.trim() !== '' ? price.trim() : '0'}
-                                            onChange={(e) => {
-                                              const val = e.target.value;
-                                              const parsed =
-                                                val === '' ? 0 : Math.max(0, parseFloat(val) || 0);
-                                              updateSkuByCombinationKey(
-                                                skuItem.combinationKey,
-                                                (s) => ({ ...s, price: parsed })
-                                              );
-                                            }}
-                                            className="h-full px-1.5 text-xs text-slate-800 tabular-nums"
-                                          />
-                                        </InputGroup>
-                                      </div>
-
-                                      <div className="flex items-center gap-2">
-                                        <Switch
-                                          checked={Boolean(skuItem.manageStock)}
-                                          disabled={readOnly}
-                                          aria-label={`Controlar stock de ${skuItem.label}`}
-                                          onCheckedChange={(checked) =>
-                                            updateSkuByCombinationKey(
-                                              skuItem.combinationKey,
-                                              (s) => ({
-                                                ...s,
-                                                manageStock: checked,
-                                                hasStock: checked
-                                                  ? typeof s.stockQuantity === 'number'
-                                                    ? s.stockQuantity > 0
-                                                    : true
-                                                  : true,
-                                              })
-                                            )
-                                          }
-                                        />
-                                        <span className="text-[11px] font-medium text-slate-600">
-                                          Stock
-                                        </span>
-                                        {Boolean(skuItem.manageStock) && (
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            disabled={readOnly}
-                                            value={skuItem.stockQuantity ?? ''}
-                                            placeholder="0"
-                                            onChange={(e) => {
-                                              const raw = e.target.value.trim();
-                                              const parsed =
-                                                raw === ''
-                                                  ? undefined
-                                                  : Math.max(0, parseInt(raw, 10) || 0);
-                                              updateSkuByCombinationKey(
-                                                skuItem.combinationKey,
-                                                (s) => ({
-                                                  ...s,
-                                                  stockQuantity: parsed,
-                                                  hasStock:
-                                                    parsed !== undefined ? parsed > 0 : true,
-                                                })
-                                              );
-                                            }}
-                                            className="w-20 h-8 px-2 bg-slate-50 font-semibold text-xs tabular-nums"
-                                          />
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {isCodesExpanded && (
-                                      <div className="grid grid-cols-2 gap-2 pt-1">
-                                        <Input
-                                          type="text"
-                                          disabled={readOnly}
-                                          value={skuItem.sku || ''}
-                                          placeholder="SKU (opcional)"
-                                          onChange={(e) => {
-                                            const val = e.target.value;
-                                            updateSkuByCombinationKey(
-                                              skuItem.combinationKey,
-                                              (s) => ({ ...s, sku: val || undefined })
-                                            );
-                                          }}
-                                          className="h-8 bg-slate-50 text-xs"
-                                        />
-                                        <Input
-                                          type="text"
-                                          disabled={readOnly}
-                                          value={skuItem.barcode || ''}
-                                          placeholder="Cód. barras (opcional)"
-                                          onChange={(e) => {
-                                            const val = e.target.value;
-                                            updateSkuByCombinationKey(
-                                              skuItem.combinationKey,
-                                              (s) => ({ ...s, barcode: val || undefined })
-                                            );
-                                          }}
-                                          className="h-8 bg-slate-50 text-xs"
-                                        />
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </Card>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
