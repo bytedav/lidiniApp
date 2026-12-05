@@ -650,7 +650,6 @@ interface SortableVariantGroupProps {
   totalGroups: number;
   isCollapsed: boolean;
   readOnly: boolean;
-  priceByVariant: boolean;
   currencySymbol: string;
   basePricePlaceholder: string;
   productGalleryImages: string[];
@@ -683,7 +682,6 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
   totalGroups,
   isCollapsed,
   readOnly,
-  priceByVariant,
   currencySymbol,
   basePricePlaceholder,
   productGalleryImages,
@@ -723,7 +721,7 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
 
   const isComb = isCombinableVariantAxis(variant);
   const showPriceColumn =
-    (!isComb && priceByVariant) || variant.options.some((o) => Number(o.price || 0) > 0);
+    !isComb || variant.options.some((o) => Number(o.price || 0) > 0);
   const showStockColumn =
     !isComb || variant.options.some((o) => Boolean(o.manageStock));
 
@@ -1084,11 +1082,6 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const [variantsEnabled, setVariantsEnabled] = useState<boolean>(() =>
     Boolean(product?.variants && product.variants.length > 0)
   );
-  const [priceByVariant, setPriceByVariant] = useState<boolean>(() =>
-    normalizeProductVariants(product).some((v) =>
-      (v.options || []).some((o) => Number(o.price || 0) > 0)
-    )
-  );
   const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>({});
   const [activeVariantPhotoTarget, setActiveVariantPhotoTarget] = useState<{
     vIdx: number;
@@ -1122,9 +1115,6 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     setVariants(normVars);
     setSkus(normSkus);
     setVariantsEnabled(normVars.length > 0);
-    setPriceByVariant(
-      normVars.some((v) => (v.options || []).some((o) => Number(o.price || 0) > 0))
-    );
     setCollapsedVariants({});
     setVariantPhotoPopoverKey(null);
     setSkuPhotoPopoverKey(null);
@@ -1236,7 +1226,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                   return {
                     ...o,
                     name: o.name.trim(),
-                    price: priceByVariant ? Number(o.price) || 0 : 0,
+                    price: Number(o.price) || 0,
                     manageStock: tracksOpt,
                     stockQuantity: optQty,
                     hasStock: tracksOpt ? (optQty !== undefined ? optQty > 0 : true) : true,
@@ -2008,24 +1998,6 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                 />
                 <span className="text-sm font-semibold text-slate-900">Variantes activas</span>
               </label>
-
-              {variantsEnabled && (
-                <label className="flex items-center gap-2.5 cursor-pointer select-none sm:pl-6 sm:border-l sm:border-slate-200">
-                  <Switch
-                    checked={priceByVariant}
-                    disabled={readOnly}
-                    aria-label="Precio propio por opción"
-                    onCheckedChange={(checked) => {
-                      if (readOnly) return;
-                      setPriceByVariant(checked);
-                      setIsDirty(true);
-                    }}
-                  />
-                  <span className="text-sm font-medium text-slate-800">
-                    Precio propio por opción
-                  </span>
-                </label>
-              )}
             </div>
 
             {variantsEnabled && (
@@ -2126,7 +2098,6 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                         totalGroups={variants.length}
                         isCollapsed={Boolean(collapsedVariants[v.id])}
                         readOnly={readOnly}
-                        priceByVariant={priceByVariant}
                         currencySymbol={currencySymbol}
                         basePricePlaceholder={basePriceStr}
                         productGalleryImages={productGalleryImages}
