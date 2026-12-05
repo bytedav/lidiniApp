@@ -6,6 +6,7 @@ import {
   sendPasswordResetEmail,
   completePendingStoreRegistration,
   signInWithGoogleOAuth,
+  clearExplicitOnboardingIntent,
   type StoreInvitePreview,
 } from '../services/storeService';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -94,6 +95,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
+    clearExplicitOnboardingIntent();
     setIsLoading(true);
     setErrorMessage(null);
     setInfoMessage(null);
@@ -153,6 +155,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   const handleGoogleSignIn = async () => {
     if (isLoading || isGoogleLoading) return;
+    clearExplicitOnboardingIntent();
     setIsGoogleLoading(true);
     setErrorMessage(null);
     setInfoMessage(null);

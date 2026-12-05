@@ -11,6 +11,9 @@ import { AuthFramedStage, GoogleLogoIcon } from '../components/AuthFramedStage';
 import {
   registerUserAccount,
   signInWithGoogleOAuth,
+  markExplicitOnboardingIntent,
+  clearExplicitOnboardingIntent,
+  getPendingInviteToken,
   type StoreInvitePreview,
 } from '../services/storeService';
 import { Alert, AlertDescription } from '../components/ui/alert';
@@ -94,11 +97,20 @@ export const SignupView: React.FC<SignupViewProps> = ({
 
   const handleGoogleSignup = async () => {
     if (isLoading || isGoogleLoading) return;
+    const isInviteFlow = Boolean(invitePreview || getPendingInviteToken());
+    if (isInviteFlow) {
+      clearExplicitOnboardingIntent();
+    } else {
+      markExplicitOnboardingIntent();
+    }
     setIsGoogleLoading(true);
     setErrorMessage(null);
     try {
       const res = await signInWithGoogleOAuth();
       if (!res.success) {
+        if (!isInviteFlow) {
+          clearExplicitOnboardingIntent();
+        }
         if (!res.cancelled || res.error) {
           setErrorMessage(res.error || 'No se pudo continuar con Google.');
         }
@@ -113,6 +125,9 @@ export const SignupView: React.FC<SignupViewProps> = ({
         setIsGoogleLoading(false);
       }
     } catch (err: any) {
+      if (!isInviteFlow) {
+        clearExplicitOnboardingIntent();
+      }
       setErrorMessage(err?.message || 'No se pudo conectar con Google.');
       setIsGoogleLoading(false);
     }
@@ -137,6 +152,13 @@ export const SignupView: React.FC<SignupViewProps> = ({
     if (password.length < 8) {
       setErrorMessage('La contraseña debe tener al menos 8 caracteres.');
       return;
+    }
+
+    const isInviteFlow = Boolean(invitePreview || getPendingInviteToken());
+    if (isInviteFlow) {
+      clearExplicitOnboardingIntent();
+    } else {
+      markExplicitOnboardingIntent();
     }
 
     submittingRef.current = true;

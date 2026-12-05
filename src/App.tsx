@@ -74,6 +74,9 @@ import {
   getPendingInviteToken,
   setPendingInviteToken,
   clearPendingInviteToken,
+  markExplicitOnboardingIntent,
+  clearExplicitOnboardingIntent,
+  hasExplicitOnboardingIntent,
   fetchStoreInvitationPreview,
   acceptStoreInvitationByToken,
   invalidateResolvedStoreCache,
@@ -1063,6 +1066,7 @@ export default function App() {
     try {
       const res = await acceptStoreInvitationByToken(token);
       if (res.success && res.storeUsername) {
+        clearExplicitOnboardingIntent();
         clearPendingInviteToken();
         setInviteToken(null);
         setInvitePreview(null);
@@ -1215,6 +1219,7 @@ export default function App() {
         }
       }
       if ((isAdminPath(rawPath) || route === 'admin') && verified.isAdmin) {
+        clearExplicitOnboardingIntent();
         pendingBusinessSelectorRef.current = false;
         setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
@@ -1250,32 +1255,45 @@ export default function App() {
         liveRoute === 'create-organization' ||
         route === 'create-store' ||
         liveRoute === 'create-store';
+      const hasExplicitOnboarding = hasExplicitOnboardingIntent();
 
       if (!hasBusinesses && !verified.isAdmin) {
         pendingBusinessSelectorRef.current = false;
-        setOauthPendingEmail(verified.email || null);
-        setIsCreatingAdditionalBusiness(false);
+        if (hasExplicitOnboarding || wantsCreateOrg) {
+          setOauthPendingEmail(verified.email || null);
+          setIsCreatingAdditionalBusiness(false);
 
-        if (!verified.hasPhone) {
-          setScreen('capture-phone');
-          setCanonicalUrl('/capture-phone');
-          document.title = 'Tu teléfono · Lidini';
+          if (hasExplicitOnboarding && !verified.hasPhone) {
+            setScreen('capture-phone');
+            setCanonicalUrl('/capture-phone');
+            document.title = 'Tu teléfono · Lidini';
+            return;
+          }
+          if (
+            hasExplicitOnboarding &&
+            (route === 'welcome-form' ||
+              liveRoute === 'welcome-form' ||
+              (!verified.hasCompletedOnboarding && !wantsCreateOrg))
+          ) {
+            const step = getWelcomeFormStepFromLocation();
+            setScreen('welcome-form');
+            setCanonicalUrl('/welcome-form', `?step=${step}`);
+            document.title = `Configuración (${step}/6) · Lidini`;
+            return;
+          }
+          setScreen('create-organization');
+          setCanonicalUrl('/crear-negocio');
+          document.title = 'Sobre tu negocio · Lidini';
           return;
         }
-        if (
-          route === 'welcome-form' ||
-          liveRoute === 'welcome-form' ||
-          (!verified.hasCompletedOnboarding && !wantsCreateOrg)
-        ) {
-          const step = getWelcomeFormStepFromLocation();
-          setScreen('welcome-form');
-          setCanonicalUrl('/welcome-form', `?step=${step}`);
-          document.title = `Configuración (${step}/6) · Lidini`;
-          return;
-        }
-        setScreen('create-organization');
-        setCanonicalUrl('/crear-negocio');
-        document.title = 'Sobre tu negocio · Lidini';
+
+        // Si el usuario inició sesión (contraseña o Google) o perdió su invitación sin haber iniciado
+        // explícitamente un registro/creación de negocio, enviarlo al selector /negocios en lugar de atraparlo en onboarding.
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
+        setScreen('businesses');
+        setCanonicalUrl('/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
         return;
       }
 
@@ -1284,6 +1302,7 @@ export default function App() {
           ? verified.storeCreationQuota.canCreateStore
           : !hasOwnedBusiness;
         if (!canCreateByQuota) {
+          clearExplicitOnboardingIntent();
           pendingBusinessSelectorRef.current = false;
           setOauthPendingEmail(null);
           setIsCreatingAdditionalBusiness(false);
@@ -1307,6 +1326,7 @@ export default function App() {
         liveRoute === 'signup' ||
         pendingBusinessSelectorRef.current
       ) {
+        clearExplicitOnboardingIntent();
         pendingBusinessSelectorRef.current = false;
         setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
@@ -1317,6 +1337,7 @@ export default function App() {
       }
 
       if (verified.slug) {
+        clearExplicitOnboardingIntent();
         setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         const needsLoad =
@@ -1350,6 +1371,7 @@ export default function App() {
           return;
         }
       } else if (verified.isAdmin) {
+        clearExplicitOnboardingIntent();
         setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
         const parsedAdmin = adminTabFromPath(rawPath);
@@ -1361,6 +1383,7 @@ export default function App() {
         document.title = getAdminPageTitle(parsedAdmin.tab);
         return;
       } else if (verified.email) {
+        clearExplicitOnboardingIntent();
         pendingBusinessSelectorRef.current = false;
         resetStoreState();
         setOauthPendingEmail(null);
@@ -1502,9 +1525,11 @@ export default function App() {
       return true;
     }
 
-    // Callback OAuth (Google): continúa hacia resolveRoute para mostrar el selector de negocios o completar alta
+    // Callback OAuth (Google): continúa hacia resolveRoute para mostrar el selector de negocios o completar alta explícita
     if (outcome.flow === 'oauth' && outcome.hasSession) {
-      pendingBusinessSelectorRef.current = true;
+      if (!hasExplicitOnboardingIntent()) {
+        pendingBusinessSelectorRef.current = true;
+      }
       return false;
     }
 
@@ -2353,6 +2378,7 @@ export default function App() {
 
   const handleOpenBusinessesSelector = () => {
     const commit = () => {
+      clearExplicitOnboardingIntent();
       setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       const sess = getActiveSession();
@@ -2438,6 +2464,7 @@ export default function App() {
     setOauthPendingEmail(emailForAccount || null);
 
     if (!hasOwnedBusiness && !hasInvitedOrAccessibleBusinesses && !isUserAdmin) {
+      markExplicitOnboardingIntent();
       if (!sess?.hasPhone) {
         window.history.pushState(null, '', '/capture-phone');
         setScreen('capture-phone');
@@ -2452,6 +2479,8 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+    } else {
+      clearExplicitOnboardingIntent();
     }
 
     window.history.pushState(null, '', '/crear-negocio');
@@ -2545,31 +2574,31 @@ export default function App() {
     }
 
     if (!slug && !isAdmin && resolvedStores.length === 0) {
-      setOauthPendingEmail(sess?.email || userAccountEmail || null);
-      setIsCreatingAdditionalBusiness(false);
-      if (!sess?.hasPhone) {
-        setScreen('capture-phone');
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/capture-phone');
-          document.title = 'Tu teléfono · Lidini';
+      if (hasExplicitOnboardingIntent()) {
+        setOauthPendingEmail(sess?.email || userAccountEmail || null);
+        setIsCreatingAdditionalBusiness(false);
+        if (!sess?.hasPhone) {
+          setScreen('capture-phone');
+          if (typeof window !== 'undefined') {
+            window.history.pushState(null, '', '/capture-phone');
+            document.title = 'Tu teléfono · Lidini';
+          }
+        } else if (!sess?.hasCompletedOnboarding) {
+          setScreen('welcome-form');
+          if (typeof window !== 'undefined') {
+            window.history.pushState(null, '', '/welcome-form?step=1');
+            document.title = 'Configuración (1/6) · Lidini';
+          }
+        } else {
+          setScreen('create-organization');
+          if (typeof window !== 'undefined') {
+            window.history.pushState(null, '', '/crear-negocio');
+            document.title = 'Sobre tu negocio · Lidini';
+          }
         }
-      } else if (!sess?.hasCompletedOnboarding) {
-        setScreen('welcome-form');
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/welcome-form?step=1');
-          document.title = 'Configuración (1/6) · Lidini';
-        }
-      } else {
-        setScreen('create-organization');
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', '/crear-negocio');
-          document.title = 'Sobre tu negocio · Lidini';
-        }
+        return true;
       }
-      return true;
-    }
 
-    if (resolvedStores.length > 0 || isAdmin || !slug) {
       setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       setScreen('businesses');
@@ -2580,6 +2609,19 @@ export default function App() {
       return true;
     }
 
+    if (resolvedStores.length > 0 || isAdmin || !slug) {
+      clearExplicitOnboardingIntent();
+      setOauthPendingEmail(null);
+      setIsCreatingAdditionalBusiness(false);
+      setScreen('businesses');
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', '/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
+      }
+      return true;
+    }
+
+    clearExplicitOnboardingIntent();
     setPreferredStoreSlug(slug);
     const ok = await loadDataForSlug(slug);
     if (!ok) return false;
@@ -2628,6 +2670,7 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    clearExplicitOnboardingIntent();
     if (oauthPendingEmail) {
       try {
         await clearActiveSession();
@@ -2650,14 +2693,27 @@ export default function App() {
     setPreferredStoreSlug(null);
 
     const pendingInvite = getPendingInviteToken();
+    const hadInvite = Boolean(pendingInvite || inviteToken || invitePreview);
     if (pendingInvite) {
       const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite, { isNewAccount: true });
       if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
+        clearExplicitOnboardingIntent();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
     }
 
+    if (hadInvite) {
+      clearExplicitOnboardingIntent();
+      setOauthPendingEmail(null);
+      setScreen('businesses');
+      setCanonicalUrl('/negocios');
+      document.title = 'Selecciona una cuenta · Lidini';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    markExplicitOnboardingIntent();
     const hasPhone =
       typeof account.hasPhone === 'boolean'
         ? account.hasPhone
@@ -2676,6 +2732,7 @@ export default function App() {
 
   const handleCreateStoreSuccess = (newStore: StoreSettings) => {
     const wasAdditional = isCreatingAdditionalBusiness;
+    clearExplicitOnboardingIntent();
     setOauthPendingEmail(null);
     setIsCreatingAdditionalBusiness(false);
     resetStoreState();

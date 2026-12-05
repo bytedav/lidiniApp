@@ -1,7 +1,7 @@
 import { clearSupabaseCookieMirror, supabase } from '../utils/supabase';
 import { authRedirectUrl } from './authRedirect';
 import { CLIENT_TAB_ID } from '../utils/clientTabId';
-import { clearBootSnapshot } from '../lib/bootSnapshot';
+import { clearBootSnapshot, readBootSnapshot } from '../lib/bootSnapshot';
 import { clearAllSessionSwrStores } from '../lib/swrStorage';
 import { validarNombre } from '@/lib/reserved';
 import { resolveVariantOptionImages } from '../../lib/variantImages';
@@ -136,6 +136,31 @@ export function setPreferredStoreSlug(slug?: string | null): void {
       window.sessionStorage?.removeItem(SELECTED_STORE_STORAGE_KEY);
     }
   } catch {}
+}
+
+const EXPLICIT_ONBOARDING_INTENT_KEY = 'lidini_explicit_onboarding_intent';
+
+export function markExplicitOnboardingIntent(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.setItem(EXPLICIT_ONBOARDING_INTENT_KEY, '1');
+  } catch {}
+}
+
+export function clearExplicitOnboardingIntent(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.removeItem(EXPLICIT_ONBOARDING_INTENT_KEY);
+  } catch {}
+}
+
+export function hasExplicitOnboardingIntent(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage?.getItem(EXPLICIT_ONBOARDING_INTENT_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 let inMemorySession: LidiniSession | null = null;
@@ -540,6 +565,7 @@ export function clearActiveSession(): Promise<void> {
     clearBootSnapshot();
     clearAllSessionSwrStores();
     setPreferredStoreSlug(null);
+    clearExplicitOnboardingIntent();
     clearClientAccessToken();
     clearPrefetchedStoreCache();
     wipeBrowserAuthStorage();
@@ -577,6 +603,246 @@ export function clearActiveSession(): Promise<void> {
   return clearingPromise;
 }
 
+async function buildFallbackSessionFromSupabase(
+  authUserOverride?: { id: string; email?: string | null; user_metadata?: any } | null,
+  preferredSlugOverride?: string
+): Promise<LidiniSession | null> {
+  try {
+    let user = authUserOverride || null;
+    if (!user) {
+      const userRes = await withTimeout(supabase.auth.getUser(), 4000, null);
+      user = userRes?.data?.user || null;
+    }
+    if (!user) {
+      const sessRes = await withTimeout(supabase.auth.getSession(), 2000, null);
+      user = sessRes?.data?.session?.user || null;
+    }
+    if (!user) return null;
+
+    const cleanEmail = String(user.email || '').trim().toLowerCase();
+    const prevMem = inMemorySession && inMemorySession.userId === user.id ? inMemorySession : null;
+    const rawBootSnap = readBootSnapshot();
+    const bootSnap = rawBootSnap && rawBootSnap.userId === user.id ? rawBootSnap : null;
+
+    let dbUser: {
+      id?: string;
+      role?: string;
+      fullName?: string;
+      phone?: string;
+      phoneCountryCode?: string;
+      onboardingCompletedAt?: string | null;
+    } | null = null;
+
+    const userSelect = 'id, role, fullName, phone, phoneCountryCode, onboardingCompletedAt';
+    const { data: userById } = await supabase
+      .from('users')
+      .select(userSelect)
+      .eq('id', user.id)
+      .maybeSingle();
+    dbUser = userById || null;
+
+    if (!dbUser && cleanEmail) {
+      const { data: userByEmail } = await supabase
+        .from('users')
+        .select(userSelect)
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+      dbUser = userByEmail || null;
+    }
+
+    const effectiveUserId = dbUser?.id || user.id;
+    const storeSelect = 'id, username, businessName, category, logoUrl, isDisabled, suspensionReason';
+    const memberSelect =
+      'id, role, status, store:stores!inner(id, username, businessName, category, logoUrl, isDisabled, suspensionReason, deletedAt)';
+
+    const [
+      ownedByUserRes,
+      ownedByIdRes,
+      ownedByEmailRes,
+      memberByUserRes,
+      memberByIdRes,
+      memberByEmailRes,
+    ] = await Promise.allSettled([
+      supabase
+        .from('stores')
+        .select(storeSelect)
+        .is('deletedAt', null)
+        .eq('userId', user.id)
+        .order('createdAt', { ascending: true }),
+      effectiveUserId !== user.id
+        ? supabase
+            .from('stores')
+            .select(storeSelect)
+            .is('deletedAt', null)
+            .eq('userId', effectiveUserId)
+            .order('createdAt', { ascending: true })
+        : Promise.resolve({ data: [] as any[] }),
+      cleanEmail
+        ? supabase
+            .from('stores')
+            .select(storeSelect)
+            .is('deletedAt', null)
+            .eq('emailNormalized', cleanEmail)
+            .order('createdAt', { ascending: true })
+        : Promise.resolve({ data: [] as any[] }),
+      supabase
+        .from('store_members')
+        .select(memberSelect)
+        .is('store.deletedAt', null)
+        .eq('userId', user.id)
+        .order('createdAt', { ascending: true }),
+      effectiveUserId !== user.id
+        ? supabase
+            .from('store_members')
+            .select(memberSelect)
+            .is('store.deletedAt', null)
+            .eq('userId', effectiveUserId)
+            .order('createdAt', { ascending: true })
+        : Promise.resolve({ data: [] as any[] }),
+      cleanEmail
+        ? supabase
+            .from('store_members')
+            .select(memberSelect)
+            .is('store.deletedAt', null)
+            .ilike('email', cleanEmail)
+            .order('createdAt', { ascending: true })
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    const byStoreId = new Map<string, AccessibleBusinessSummary>();
+    const addOwnedRows = (rows: any[] | null | undefined) => {
+      if (!Array.isArray(rows)) return;
+      for (const r of rows) {
+        if (!r?.id || !r?.username) continue;
+        byStoreId.set(String(r.id), {
+          id: String(r.id),
+          username: String(r.username),
+          businessName: String(r.businessName || r.username),
+          category: String(r.category || ''),
+          logoUrl: r.logoUrl || null,
+          isDisabled: Boolean(r.isDisabled),
+          suspensionReason: r.suspensionReason || null,
+          accessType: 'owner',
+          accessRole: 'Propietario',
+          membershipStatus: 'active',
+        });
+      }
+    };
+    const addMemberRows = (rows: any[] | null | undefined) => {
+      if (!Array.isArray(rows)) return;
+      for (const m of rows) {
+        const s = Array.isArray(m?.store) ? m.store[0] : m?.store;
+        if (!s?.id || !s?.username || s.deletedAt) continue;
+        const normalizedStatus = String(m.status || '').trim().toLowerCase();
+        if (normalizedStatus !== 'active' && normalizedStatus !== 'pending') continue;
+        const storeId = String(s.id);
+        if (byStoreId.has(storeId)) continue;
+        const role: 'Admin' | 'Usuario' =
+          String(m.role || '').trim().toLowerCase() === 'admin' ? 'Admin' : 'Usuario';
+        byStoreId.set(storeId, {
+          id: storeId,
+          username: String(s.username),
+          businessName: String(s.businessName || s.username),
+          category: String(s.category || ''),
+          logoUrl: s.logoUrl || null,
+          isDisabled: Boolean(s.isDisabled),
+          suspensionReason: s.suspensionReason || null,
+          accessType: 'member',
+          accessRole: role,
+          membershipStatus: normalizedStatus === 'pending' ? 'pending' : 'active',
+          memberId: String(m.id || ''),
+        });
+      }
+    };
+
+    if (ownedByUserRes.status === 'fulfilled') addOwnedRows(ownedByUserRes.value?.data);
+    if (ownedByIdRes.status === 'fulfilled') addOwnedRows((ownedByIdRes.value as any)?.data);
+    if (ownedByEmailRes.status === 'fulfilled') addOwnedRows((ownedByEmailRes.value as any)?.data);
+    if (memberByUserRes.status === 'fulfilled') addMemberRows(memberByUserRes.value?.data);
+    if (memberByIdRes.status === 'fulfilled') addMemberRows((memberByIdRes.value as any)?.data);
+    if (memberByEmailRes.status === 'fulfilled') addMemberRows((memberByEmailRes.value as any)?.data);
+
+    let stores = Array.from(byStoreId.values());
+    if (stores.length === 0) {
+      if (prevMem?.stores && prevMem.stores.length > 0) {
+        stores = prevMem.stores;
+      } else if (bootSnap?.userBusinesses && bootSnap.userBusinesses.length > 0) {
+        stores = bootSnap.userBusinesses;
+      }
+    }
+
+    const activeStores = stores.filter((s) => s.membershipStatus !== 'pending');
+    const cleanPreferred = (preferredSlugOverride || getPreferredStoreSlug() || '').trim().toLowerCase();
+    const matchedPreferred = cleanPreferred
+      ? activeStores.find((s) => s.username.toLowerCase() === cleanPreferred)
+      : undefined;
+    const selectedStore =
+      matchedPreferred || activeStores.find((s) => s.accessType === 'owner') || activeStores[0];
+
+    const resolvedSlug =
+      selectedStore?.username ||
+      (cleanPreferred && (prevMem?.slug === cleanPreferred || bootSnap?.slug === cleanPreferred)
+        ? cleanPreferred
+        : '') ||
+      prevMem?.slug ||
+      bootSnap?.slug ||
+      '';
+
+    const resolvedRole = dbUser?.role || prevMem?.role || 'user';
+    const isAdmin =
+      resolvedRole === 'admin' ||
+      resolvedRole === 'superadmin' ||
+      Boolean(prevMem?.isAdmin) ||
+      Boolean(bootSnap?.isUserAdmin);
+
+    const metaPhone = String((user.user_metadata as any)?.phone || '').trim();
+    const resolvedPhone = String(dbUser?.phone || metaPhone || prevMem?.phone || '').trim();
+    const resolvedCountryCode =
+      String(dbUser?.phoneCountryCode || prevMem?.phoneCountryCode || '+51').trim() || '+51';
+    const hasPhone =
+      resolvedPhone.replace(/\D/g, '').length >= 6 || Boolean(prevMem?.hasPhone);
+    const hasCompletedOnboarding =
+      Boolean(dbUser?.onboardingCompletedAt) || Boolean(prevMem?.hasCompletedOnboarding);
+
+    const currentUserAccessRole: 'Propietario' | 'Admin' | 'Usuario' =
+      selectedStore?.accessRole ||
+      prevMem?.currentUserAccessRole ||
+      bootSnap?.settings?.currentUserAccessRole ||
+      (isAdmin ? 'Admin' : 'Propietario');
+
+    const sess: LidiniSession = {
+      userId: user.id,
+      email: cleanEmail || prevMem?.email || bootSnap?.userAccountEmail || '',
+      fullName: String(
+        dbUser?.fullName ||
+          (user.user_metadata as any)?.full_name ||
+          (user.user_metadata as any)?.name ||
+          prevMem?.fullName ||
+          ''
+      ).trim(),
+      slug: resolvedSlug,
+      isAdmin,
+      role: resolvedRole,
+      hasPhone,
+      phone: resolvedPhone,
+      phoneCountryCode: resolvedCountryCode,
+      hasCompletedOnboarding,
+      stores,
+      ...(prevMem?.storeCreationQuota
+        ? { storeCreationQuota: prevMem.storeCreationQuota }
+        : bootSnap?.storeCreationQuota
+          ? { storeCreationQuota: bootSnap.storeCreationQuota }
+          : {}),
+      currentUserAccessRole,
+      timestamp: Date.now(),
+    };
+    inMemorySession = sess;
+    return sess;
+  } catch {
+    return null;
+  }
+}
+
 // Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
 export async function getVerifiedSession(options?: { includeStore?: boolean }): Promise<LidiniSession | null> {
   // Cortocircuito inmediato (0ms) si no existe ninguna cookie ni token de Supabase en el navegador
@@ -585,9 +851,10 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
     return null;
   }
 
+  const preferredSlug = getPreferredStoreSlug();
+
   try {
     const authHeader = await getClientAuthHeader();
-    const preferredSlug = getPreferredStoreSlug();
     const params = new URLSearchParams();
     if (options?.includeStore) params.set('includeStore', '1');
     if (preferredSlug) params.set('storeSlug', preferredSlug);
@@ -596,7 +863,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
     let res = await fetch(url, {
       credentials: 'include',
       cache: 'no-store',
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(6000),
       headers: {
         'Accept': 'application/json',
         ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -608,7 +875,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
         res = await fetch(url, {
           credentials: 'include',
           cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
+          signal: AbortSignal.timeout(6000),
           headers: {
             'Accept': 'application/json',
             'Authorization': refreshed,
@@ -657,43 +924,19 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
         inMemorySession = sess;
         return sess;
       }
-    }
-    if (res.status === 401) {
       inMemorySession = null;
       return null;
     }
+    if (res.status === 401 || res.status === 403) {
+      inMemorySession = null;
+      return null;
+    }
+    // Errores temporales 5xx/429: pasar al respaldo de cliente en lugar de cerrar sesión
+    throw new Error(`HTTP_${res.status}`);
   } catch {
-    // Si la API falla por red, validar en cliente usando getUser()
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: dbUser } = await supabase
-          .from('users')
-          .select('role')
-          .eq('id', user.id)
-          .maybeSingle();
-
-        const { data: store } = await supabase
-          .from('stores')
-          .select('username')
-          .eq('userId', user.id)
-          .maybeSingle();
-
-        const isAdmin = dbUser?.role === 'admin' || dbUser?.role === 'superadmin';
-        const sess: LidiniSession = {
-          userId: user.id,
-          email: user.email || '',
-          slug: store?.username || '',
-          isAdmin,
-          role: dbUser?.role || 'user',
-          timestamp: Date.now(),
-        };
-        inMemorySession = sess;
-        return sess;
-      }
-    } catch {}
+    // Si la API falla por red o error temporal, reconstruir sesión completa vía Supabase + snapshot
+    return buildFallbackSessionFromSupabase(null, preferredSlug);
   }
-  return null;
 }
 
 export function translateAuthError(errMsg: string): string {
@@ -860,6 +1103,14 @@ export async function validateLoginCredentials(
     let isAdmin = false;
     let role = 'user';
     let fallbackStores: AccessibleBusinessSummary[] = [];
+    let hasPhone = false;
+    let phone = '';
+    let phoneCountryCode = '+51';
+    let hasCompletedOnboarding = false;
+    let storeCreationQuota: import('../types').StoreCreationQuota | undefined;
+    let currentUserAccessRole: 'Propietario' | 'Admin' | 'Usuario' | undefined;
+    let fullName = '';
+    let resolvedFromMe = false;
 
     try {
       const token = authData.session?.access_token;
@@ -869,65 +1120,72 @@ export async function validateLoginCredentials(
           'Accept': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         },
+        signal: AbortSignal.timeout(6000),
       });
       if (meRes.ok) {
         const meData = await meRes.json();
-        if (meData?.store?.username) {
-          storeSlug = meData.store.username;
-        }
-        if (Array.isArray(meData?.stores)) {
-          fallbackStores = meData.stores;
-        }
-        if (meData?.isAdmin) {
-          isAdmin = true;
-        }
-        if (meData?.user?.role) {
-          role = meData.user.role;
+        if (meData?.authenticated) {
+          resolvedFromMe = true;
+          if (meData?.store?.username) {
+            storeSlug = meData.store.username;
+          }
+          if (Array.isArray(meData?.stores)) {
+            fallbackStores = meData.stores;
+          }
+          if (meData?.isAdmin) {
+            isAdmin = true;
+          }
+          if (meData?.user?.role) {
+            role = meData.user.role;
+          }
+          if (typeof meData?.user?.fullName === 'string') {
+            fullName = meData.user.fullName.trim();
+          }
+          hasPhone = Boolean(meData?.hasPhone);
+          phone = typeof meData?.phone === 'string' ? meData.phone : '';
+          phoneCountryCode = typeof meData?.phoneCountryCode === 'string' ? meData.phoneCountryCode : '+51';
+          hasCompletedOnboarding = Boolean(meData?.hasCompletedOnboarding);
+          if (meData?.storeCreationQuota) {
+            storeCreationQuota = meData.storeCreationQuota;
+          }
+          if (meData?.currentUserAccessRole) {
+            currentUserAccessRole = meData.currentUserAccessRole;
+          }
         }
       }
     } catch {}
 
-    // Si aún no se obtuvo el slug, consultar tablas vía cliente
-    if (!storeSlug) {
-      const { data: store } = await supabase
-        .from('stores')
-        .select('username')
-        .eq('userId', userId)
-        .maybeSingle();
-
-      if (store?.username) {
-        storeSlug = store.username;
-      } else {
-        const { data: storeByEmail } = await supabase
-          .from('stores')
-          .select('username')
-          .eq('email', cleanEmail)
-          .maybeSingle();
-
-        if (storeByEmail?.username) {
-          storeSlug = storeByEmail.username;
-        }
+    if (!resolvedFromMe) {
+      const fallbackSess = await buildFallbackSessionFromSupabase(authData.user);
+      if (fallbackSess) {
+        storeSlug = fallbackSess.slug;
+        isAdmin = fallbackSess.isAdmin;
+        role = fallbackSess.role;
+        fallbackStores = fallbackSess.stores || [];
+        hasPhone = Boolean(fallbackSess.hasPhone);
+        phone = fallbackSess.phone || '';
+        phoneCountryCode = fallbackSess.phoneCountryCode || '+51';
+        hasCompletedOnboarding = Boolean(fallbackSess.hasCompletedOnboarding);
+        storeCreationQuota = fallbackSess.storeCreationQuota;
+        currentUserAccessRole = fallbackSess.currentUserAccessRole;
+        fullName = fallbackSess.fullName || '';
       }
-    }
-
-    if (!isAdmin) {
-      const { data: userRow } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', userId)
-        .maybeSingle();
-
-      isAdmin = userRow?.role === 'admin' || userRow?.role === 'superadmin';
-      if (userRow?.role) role = userRow.role;
     }
 
     setActiveSession({
       userId,
       email: cleanEmail,
+      fullName,
       slug: storeSlug,
       isAdmin,
       role: role || (isAdmin ? 'admin' : 'user'),
+      hasPhone,
+      phone,
+      phoneCountryCode,
+      hasCompletedOnboarding,
       stores: fallbackStores,
+      ...(storeCreationQuota ? { storeCreationQuota } : {}),
+      ...(currentUserAccessRole ? { currentUserAccessRole } : {}),
     });
 
     if (storeSlug) {
@@ -938,7 +1196,13 @@ export async function validateLoginCredentials(
       return { success: true, slug: '', stores: fallbackStores, isAdmin: true, noStore: false };
     }
 
-    return { success: true, slug: '', stores: fallbackStores, isAdmin: false, noStore: true };
+    return {
+      success: true,
+      slug: '',
+      stores: fallbackStores,
+      isAdmin: false,
+      noStore: fallbackStores.length === 0,
+    };
   } catch (err: any) {
     return { success: false, error: translateAuthError(err?.message || '') };
   }
