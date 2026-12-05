@@ -176,7 +176,6 @@ interface SortableOptionRowProps {
   readOnly: boolean;
   showPriceColumn: boolean;
   showStockColumn: boolean;
-  isCombinableGroup: boolean;
   currencySymbol: string;
   basePricePlaceholder: string;
   productGalleryImages: string[];
@@ -207,7 +206,6 @@ const SortableOptionRow: React.FC<SortableOptionRowProps> = ({
   readOnly,
   showPriceColumn,
   showStockColumn,
-  isCombinableGroup,
   currencySymbol,
   basePricePlaceholder,
   productGalleryImages,
@@ -552,12 +550,6 @@ const SortableOptionRow: React.FC<SortableOptionRowProps> = ({
           </div>
         )}
 
-        {!showStockColumn && isCombinableGroup && (
-          <div className="hidden lg:flex items-center justify-end w-28 shrink-0">
-            <span className="text-[11px] text-slate-400">Stock en SKU</span>
-          </div>
-        )}
-
         {/* Actions: Visibility & Remove */}
         <div className="flex items-center gap-0.5 shrink-0 ml-auto md:ml-0">
           <Button
@@ -737,6 +729,11 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
     }
   };
 
+  const optionSummaryText =
+    variant.options.length > 0
+      ? variant.options.map((o) => o.name.trim() || 'Sin nombre').join(' · ')
+      : 'Sin opciones';
+
   return (
     <section
       ref={setNodeRef}
@@ -745,191 +742,83 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
         isDragging ? 'border-[#1b4d3e] shadow-md opacity-90 z-20 relative' : 'border-slate-200/90'
       }`}
     >
-      {/* Group Header Bar */}
-      <div className="bg-slate-50/80 border-b border-slate-200/80 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        {/* Left: Drag Handle + Order + Group Name */}
-        <div className="flex items-center gap-2 flex-1 min-w-[210px]">
-          {!readOnly && (
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                ref={setActivatorNodeRef}
-                type="button"
-                {...attributes}
-                {...listeners}
-                aria-label={`Arrastrar grupo ${variant.title || vIdx + 1}`}
-                title="Arrastrar grupo para reordenar"
-                className="p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-grab active:cursor-grabbing touch-none"
-              >
-                <GripVertical className="w-4 h-4" />
-              </button>
-              <div className="flex items-center">
+      {isCollapsed ? (
+        /* Ultra-compact 1-row collapsed state for laptop & mobile */
+        <div className="px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            {!readOnly && (
+              <div className="flex items-center shrink-0">
                 <button
+                  ref={setActivatorNodeRef}
                   type="button"
-                  disabled={vIdx === 0}
-                  onClick={() => onMoveGroup(vIdx, -1)}
-                  aria-label="Mover grupo arriba"
-                  title="Subir orden"
-                  className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 disabled:opacity-25 disabled:cursor-default cursor-pointer"
+                  {...attributes}
+                  {...listeners}
+                  aria-label={`Arrastrar grupo ${variant.title || vIdx + 1}`}
+                  title="Arrastrar para reordenar"
+                  className="p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-grab active:cursor-grabbing touch-none"
                 >
-                  <IoChevronUpOutline className="w-3.5 h-3.5" />
+                  <GripVertical className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  disabled={vIdx === totalGroups - 1}
-                  onClick={() => onMoveGroup(vIdx, 1)}
-                  aria-label="Mover grupo abajo"
-                  title="Bajar orden"
-                  className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 disabled:opacity-25 disabled:cursor-default cursor-pointer"
-                >
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          <span className="text-xs font-bold text-slate-400 tabular-nums shrink-0">
-            #{vIdx + 1}
-          </span>
-
-          <Input
-            type="text"
-            disabled={readOnly}
-            value={variant.title}
-            placeholder="Nombre del grupo (ej.: Talla, Color)"
-            onChange={(e) =>
-              onUpdateGroup(vIdx, (curr) => ({ ...curr, title: e.target.value }))
-            }
-            className="h-9 bg-white font-semibold text-sm flex-1 min-w-[140px] max-w-xs"
-          />
-        </div>
-
-        {/* Right: Concise Inline Group Settings & Actions */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-          {/* Selection Mode */}
-          <div className="flex items-center gap-2">
-            <span className="text-slate-500 font-medium hidden sm:inline">Elección</span>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-              {(
-                [
-                  { id: 'una', label: 'Una' },
-                  { id: 'definir', label: 'Rango' },
-                  { id: 'ilimitadas', label: 'Múltiple' },
-                ] as const
-              ).map((mode) => {
-                const active = (variant.selectionType || 'una') === mode.id;
-                return (
+                <div className="hidden sm:flex items-center">
                   <button
-                    key={mode.id}
                     type="button"
-                    disabled={readOnly}
-                    onClick={() =>
-                      onUpdateGroup(vIdx, (curr) => ({
-                        ...curr,
-                        selectionType: mode.id,
-                        isCombinable: mode.id === 'una' ? curr.isCombinable : false,
-                      }))
-                    }
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-[#1b4d3e] text-white'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                    disabled={vIdx === 0}
+                    onClick={() => onMoveGroup(vIdx, -1)}
+                    aria-label="Mover grupo arriba"
+                    className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 disabled:opacity-25 disabled:cursor-default cursor-pointer"
                   >
-                    {mode.label}
+                    <IoChevronUpOutline className="w-3.5 h-3.5" />
                   </button>
-                );
-              })}
-            </div>
+                  <button
+                    type="button"
+                    disabled={vIdx === totalGroups - 1}
+                    onClick={() => onMoveGroup(vIdx, 1)}
+                    aria-label="Mover grupo abajo"
+                    className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 disabled:opacity-25 disabled:cursor-default cursor-pointer"
+                  >
+                    <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onToggleCollapse(variant.id)}
+              className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 text-left py-0.5 cursor-pointer"
+            >
+              <span className="text-sm font-semibold text-slate-900 truncate shrink-0">
+                {variant.title.trim() || 'Sin nombre'}
+              </span>
+              <span className="text-xs text-slate-500 truncate">{optionSummaryText}</span>
+            </button>
           </div>
 
-          {/* Min / Max when 'definir' */}
-          {variant.selectionType === 'definir' && (
-            <div className="flex items-center gap-1.5">
-              <Label className="text-xs text-slate-500 font-medium">Mín</Label>
-              <Input
-                type="number"
-                min="1"
-                disabled={readOnly}
-                value={variant.minSelections ?? 1}
-                onChange={(e) =>
-                  onUpdateGroup(vIdx, (curr) => ({
-                    ...curr,
-                    minSelections: Math.max(1, parseInt(e.target.value, 10) || 1),
-                  }))
-                }
-                className="w-14 h-8 bg-white text-xs text-center tabular-nums px-1.5"
-              />
-              <Label className="text-xs text-slate-500 font-medium">Máx</Label>
-              <Input
-                type="number"
-                min="1"
-                disabled={readOnly}
-                value={variant.maxSelections ?? 3}
-                onChange={(e) =>
-                  onUpdateGroup(vIdx, (curr) => ({
-                    ...curr,
-                    maxSelections: Math.max(1, parseInt(e.target.value, 10) || 1),
-                  }))
-                }
-                className="w-14 h-8 bg-white text-xs text-center tabular-nums px-1.5"
-              />
-            </div>
-          )}
-
-          {/* Required Switch */}
-          <label className="flex items-center gap-1.5 cursor-pointer select-none">
-            <Switch
-              checked={Boolean(variant.isRequired) || isComb}
-              disabled={readOnly || isComb}
-              aria-label={`Obligatorio en ${variant.title || 'grupo'}`}
-              onCheckedChange={(checked) =>
-                onUpdateGroup(vIdx, (curr) => ({ ...curr, isRequired: checked }))
-              }
-            />
-            <span className="font-medium text-slate-700 whitespace-nowrap">Obligatorio</span>
-          </label>
-
-          {/* Combinable SKU Switch (only when selectionType === 'una') */}
-          {(variant.selectionType || 'una') === 'una' && (
-            <label className="flex items-center gap-1.5 cursor-pointer select-none">
-              <Switch
-                checked={Boolean(variant.isCombinable)}
-                disabled={readOnly}
-                aria-label={`Combinar SKU en ${variant.title || 'grupo'}`}
-                onCheckedChange={(checked) =>
-                  onUpdateGroup(vIdx, (curr) => ({
-                    ...curr,
-                    isCombinable: checked,
-                    isRequired: checked ? true : curr.isRequired,
-                  }))
-                }
-              />
-              <span
-                className={`font-medium whitespace-nowrap ${
-                  variant.isCombinable ? 'text-[#1b4d3e] font-semibold' : 'text-slate-700'
-                }`}
-              >
-                Combinar SKU
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onToggleCollapse(variant.id)}
+              className="text-xs text-slate-500 tabular-nums cursor-pointer hover:text-slate-800 whitespace-nowrap"
+            >
+              <span className="font-medium text-[#1b4d3e]">{variant.options.length}</span>{' '}
+              <span className="hidden sm:inline">
+                {variant.options.length === 1 ? 'opción' : 'opciones'}
               </span>
-            </label>
-          )}
+              <span className="sm:hidden">opc.</span>
+              {isComb && <span className="hidden sm:inline text-slate-400"> · SKU</span>}
+            </button>
 
-          {/* Collapse & Delete */}
-          <div className="flex items-center gap-1 pl-1 border-l border-slate-200">
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
               onClick={() => onToggleCollapse(variant.id)}
-              aria-label={isCollapsed ? 'Expandir grupo' : 'Contraer grupo'}
+              aria-label="Expandir grupo"
               className="size-8 text-slate-500 hover:text-slate-800"
             >
-              {isCollapsed ? (
-                <IoChevronDownOutline className="w-4 h-4" />
-              ) : (
-                <IoChevronUpOutline className="w-4 h-4" />
-              )}
+              <IoChevronDownOutline className="w-4 h-4" />
             </Button>
+
             {!readOnly && (
               <Button
                 type="button"
@@ -945,111 +834,269 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
             )}
           </div>
         </div>
-      </div>
-
-      {/* Body: Collapsed single-line summary OR Tabular Options List */}
-      {isCollapsed ? (
-        <button
-          type="button"
-          onClick={() => onToggleCollapse(variant.id)}
-          className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
-        >
-          <span className="text-xs text-slate-600 truncate">
-            {variant.options.length > 0
-              ? variant.options
-                  .map((o) => o.name.trim() || 'Sin nombre')
-                  .join(' · ')
-              : 'Sin opciones'}
-          </span>
-          <span className="text-xs font-semibold text-[#1b4d3e] shrink-0 tabular-nums">
-            {variant.options.length} {variant.options.length === 1 ? 'opción' : 'opciones'}
-          </span>
-        </button>
       ) : (
-        <div>
-          {/* Desktop Column Labels */}
-          {variant.options.length > 0 && (
-            <div className="hidden md:flex items-center gap-2.5 px-4 py-1.5 bg-slate-50/40 border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              {!readOnly && <div className="w-[62px] shrink-0">Orden</div>}
-              <div className="w-9 shrink-0">Foto</div>
-              <div className="flex-1 min-w-[140px]">Opción</div>
-              {showPriceColumn && <div className="w-28 shrink-0">Precio</div>}
-              {showStockColumn && (
-                <div className="w-40 shrink-0 text-right pr-2">Stock</div>
-              )}
-              {!showStockColumn && isComb && (
-                <div className="hidden lg:block w-28 shrink-0 text-right">Stock</div>
-              )}
-              <div className="w-[68px] shrink-0 text-right">Acciones</div>
-            </div>
-          )}
-
-          {/* Sortable Options */}
-          {variant.options.length === 0 ? (
-            <div className="px-4 py-4 text-xs text-slate-400">
-              No hay opciones en este grupo.
-            </div>
-          ) : (
-            <DndContext
-              sensors={optionSensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleOptionDragEnd}
-            >
-              <SortableContext items={optionIds} strategy={verticalListSortingStrategy}>
-                <div className="divide-y divide-slate-100">
-                  {variant.options.map((opt, oIdx) => (
-                    <SortableOptionRow
-                      key={opt.id}
-                      variantId={variant.id}
-                      vIdx={vIdx}
-                      opt={opt}
-                      oIdx={oIdx}
-                      totalOptions={variant.options.length}
-                      readOnly={readOnly}
-                      showPriceColumn={showPriceColumn}
-                      showStockColumn={showStockColumn}
-                      isCombinableGroup={isComb}
-                      currencySymbol={currencySymbol}
-                      basePricePlaceholder={basePricePlaceholder}
-                      productGalleryImages={productGalleryImages}
-                      uploadingOptionKey={uploadingOptionKey}
-                      variantPhotoPopoverKey={variantPhotoPopoverKey}
-                      setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
-                      onMoveOption={onMoveOption}
-                      onUpdateOption={onUpdateOption}
-                      onRemoveOption={onRemoveOption}
-                      onAddOptionAfterEnter={onAddOption}
-                      onTriggerOptionPhotoUpload={onTriggerOptionPhotoUpload}
-                      onAssignExistingProductImageToOption={onAssignExistingProductImageToOption}
-                      onSetOptionCoverPhoto={onSetOptionCoverPhoto}
-                      onRemoveOptionPhoto={onRemoveOptionPhoto}
-                      onClearOptionPhotos={onClearOptionPhotos}
-                    />
-                  ))}
+        <>
+          {/* Expanded Group Header Bar */}
+          <div className="bg-slate-50/80 border-b border-slate-200/80 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            {/* Left: Drag Handle + Order + Group Name */}
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-[200px]">
+              {!readOnly && (
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    ref={setActivatorNodeRef}
+                    type="button"
+                    {...attributes}
+                    {...listeners}
+                    aria-label={`Arrastrar grupo ${variant.title || vIdx + 1}`}
+                    title="Arrastrar para reordenar"
+                    className="p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-grab active:cursor-grabbing touch-none"
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </button>
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      disabled={vIdx === 0}
+                      onClick={() => onMoveGroup(vIdx, -1)}
+                      aria-label="Mover grupo arriba"
+                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 disabled:opacity-25 disabled:cursor-default cursor-pointer"
+                    >
+                      <IoChevronUpOutline className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={vIdx === totalGroups - 1}
+                      onClick={() => onMoveGroup(vIdx, 1)}
+                      aria-label="Mover grupo abajo"
+                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 disabled:opacity-25 disabled:cursor-default cursor-pointer"
+                    >
+                      <IoChevronDownOutline className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </SortableContext>
-            </DndContext>
-          )}
+              )}
 
-          {/* Group Footer */}
-          <div className="px-4 py-2 bg-slate-50/40 border-t border-slate-100 flex items-center justify-between gap-3">
-            {!readOnly ? (
-              <button
-                type="button"
-                onClick={() => onAddOption(vIdx)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b4d3e] hover:text-[#143a2f] py-1 cursor-pointer"
-              >
-                <IoAddOutline className="w-4 h-4" />
-                <span>Agregar opción</span>
-              </button>
-            ) : (
-              <span />
-            )}
-            <span className="text-xs text-slate-400 tabular-nums">
-              {variant.options.length} {variant.options.length === 1 ? 'opción' : 'opciones'}
-            </span>
+              <Input
+                type="text"
+                disabled={readOnly}
+                value={variant.title}
+                placeholder="Nombre (ej.: Talla, Color)"
+                onChange={(e) =>
+                  onUpdateGroup(vIdx, (curr) => ({ ...curr, title: e.target.value }))
+                }
+                className="h-9 bg-white font-semibold text-sm flex-1 min-w-[140px] max-w-xs"
+              />
+            </div>
+
+            {/* Right: Inline Group Settings & Actions */}
+            <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-2 text-xs">
+              {/* Selection Mode */}
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                {(
+                  [
+                    { id: 'una', label: 'Una' },
+                    { id: 'definir', label: 'Rango' },
+                    { id: 'ilimitadas', label: 'Múltiple' },
+                  ] as const
+                ).map((mode) => {
+                  const active = (variant.selectionType || 'una') === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() =>
+                        onUpdateGroup(vIdx, (curr) => ({
+                          ...curr,
+                          selectionType: mode.id,
+                          isCombinable: mode.id === 'una' ? curr.isCombinable : false,
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#1b4d3e] text-white'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Min / Max when 'definir' */}
+              {variant.selectionType === 'definir' && (
+                <div className="flex items-center gap-1.5">
+                  <Label className="text-xs text-slate-500 font-medium">Mín</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    disabled={readOnly}
+                    value={variant.minSelections ?? 1}
+                    onChange={(e) =>
+                      onUpdateGroup(vIdx, (curr) => ({
+                        ...curr,
+                        minSelections: Math.max(1, parseInt(e.target.value, 10) || 1),
+                      }))
+                    }
+                    className="w-14 h-8 bg-white text-xs text-center tabular-nums px-1.5"
+                  />
+                  <Label className="text-xs text-slate-500 font-medium">Máx</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    disabled={readOnly}
+                    value={variant.maxSelections ?? 3}
+                    onChange={(e) =>
+                      onUpdateGroup(vIdx, (curr) => ({
+                        ...curr,
+                        maxSelections: Math.max(1, parseInt(e.target.value, 10) || 1),
+                      }))
+                    }
+                    className="w-14 h-8 bg-white text-xs text-center tabular-nums px-1.5"
+                  />
+                </div>
+              )}
+
+              {/* Required Switch */}
+              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                <Switch
+                  checked={Boolean(variant.isRequired) || isComb}
+                  disabled={readOnly || isComb}
+                  aria-label={`Obligatorio en ${variant.title || 'grupo'}`}
+                  onCheckedChange={(checked) =>
+                    onUpdateGroup(vIdx, (curr) => ({ ...curr, isRequired: checked }))
+                  }
+                />
+                <span className="font-medium text-slate-700 whitespace-nowrap">Obligatorio</span>
+              </label>
+
+              {/* Combinable SKU Switch (only when selectionType === 'una') */}
+              {(variant.selectionType || 'una') === 'una' && (
+                <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                  <Switch
+                    checked={Boolean(variant.isCombinable)}
+                    disabled={readOnly}
+                    aria-label={`Combinar SKU en ${variant.title || 'grupo'}`}
+                    onCheckedChange={(checked) =>
+                      onUpdateGroup(vIdx, (curr) => ({
+                        ...curr,
+                        isCombinable: checked,
+                        isRequired: checked ? true : curr.isRequired,
+                      }))
+                    }
+                  />
+                  <span
+                    className={`font-medium whitespace-nowrap ${
+                      variant.isCombinable ? 'text-[#1b4d3e] font-semibold' : 'text-slate-700'
+                    }`}
+                  >
+                    Combinar SKU
+                  </span>
+                </label>
+              )}
+
+              {/* Collapse & Delete */}
+              <div className="flex items-center gap-0.5 pl-1 border-l border-slate-200">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => onToggleCollapse(variant.id)}
+                  aria-label="Contraer grupo"
+                  className="size-8 text-slate-500 hover:text-slate-800"
+                >
+                  <IoChevronUpOutline className="w-4 h-4" />
+                </Button>
+                {!readOnly && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => onRemoveGroup(vIdx)}
+                    title="Eliminar grupo"
+                    aria-label={`Eliminar grupo ${variant.title || vIdx + 1}`}
+                    className="size-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                  >
+                    <IoTrashOutline className="w-4 h-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+
+          {/* Options Table */}
+          <div>
+            {variant.options.length > 0 && (
+              <div className="hidden md:flex items-center gap-2.5 px-4 py-1.5 bg-slate-50/40 border-b border-slate-100 text-xs font-medium text-slate-400">
+                {!readOnly && <div className="w-[62px] shrink-0" />}
+                <div className="w-9 shrink-0">Foto</div>
+                <div className="flex-1 min-w-[140px]">Opción</div>
+                {showPriceColumn && <div className="w-28 shrink-0">Precio</div>}
+                {showStockColumn && (
+                  <div className="w-40 shrink-0 text-right pr-2">Stock</div>
+                )}
+                <div className="w-[68px] shrink-0 text-right">Acciones</div>
+              </div>
+            )}
+
+            {variant.options.length === 0 ? (
+              <div className="px-4 py-3 text-xs text-slate-400">Sin opciones</div>
+            ) : (
+              <DndContext
+                sensors={optionSensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleOptionDragEnd}
+              >
+                <SortableContext items={optionIds} strategy={verticalListSortingStrategy}>
+                  <div className="divide-y divide-slate-100">
+                    {variant.options.map((opt, oIdx) => (
+                      <SortableOptionRow
+                        key={opt.id}
+                        variantId={variant.id}
+                        vIdx={vIdx}
+                        opt={opt}
+                        oIdx={oIdx}
+                        totalOptions={variant.options.length}
+                        readOnly={readOnly}
+                        showPriceColumn={showPriceColumn}
+                        showStockColumn={showStockColumn}
+                        currencySymbol={currencySymbol}
+                        basePricePlaceholder={basePricePlaceholder}
+                        productGalleryImages={productGalleryImages}
+                        uploadingOptionKey={uploadingOptionKey}
+                        variantPhotoPopoverKey={variantPhotoPopoverKey}
+                        setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
+                        onMoveOption={onMoveOption}
+                        onUpdateOption={onUpdateOption}
+                        onRemoveOption={onRemoveOption}
+                        onAddOptionAfterEnter={onAddOption}
+                        onTriggerOptionPhotoUpload={onTriggerOptionPhotoUpload}
+                        onAssignExistingProductImageToOption={onAssignExistingProductImageToOption}
+                        onSetOptionCoverPhoto={onSetOptionCoverPhoto}
+                        onRemoveOptionPhoto={onRemoveOptionPhoto}
+                        onClearOptionPhotos={onClearOptionPhotos}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            )}
+
+            {!readOnly && (
+              <div className="px-4 py-1.5 bg-slate-50/40 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => onAddOption(vIdx)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b4d3e] hover:text-[#143a2f] py-1 cursor-pointer"
+                >
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Agregar opción</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </section>
   );
@@ -1072,8 +1119,15 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     currencyCode === 'USD' ? '$' : currencyCode === 'EUR' ? '€' : 'S/';
 
   const variantPhotoInputRef = useRef<HTMLInputElement>(null);
-  const skuPhotoInputRef = useRef<HTMLInputElement>(null);
   const pendingUploadedImagesRef = useRef<Set<string>>(new Set());
+
+  const buildCollapsedMap = (list: ProductVariant[]): Record<string, boolean> => {
+    const map: Record<string, boolean> = {};
+    for (const v of list) {
+      map[v.id] = true;
+    }
+    return map;
+  };
 
   const [variants, setVariants] = useState<ProductVariant[]>(() =>
     normalizeProductVariants(product)
@@ -1082,16 +1136,16 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const [variantsEnabled, setVariantsEnabled] = useState<boolean>(() =>
     Boolean(product?.variants && product.variants.length > 0)
   );
-  const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>({});
+  const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>(() =>
+    buildCollapsedMap(normalizeProductVariants(product))
+  );
+  const [isCombinationsCollapsed, setIsCombinationsCollapsed] = useState<boolean>(true);
   const [activeVariantPhotoTarget, setActiveVariantPhotoTarget] = useState<{
     vIdx: number;
     oIdx: number;
   } | null>(null);
   const [uploadingOptionKey, setUploadingOptionKey] = useState<string | null>(null);
   const [variantPhotoPopoverKey, setVariantPhotoPopoverKey] = useState<string | null>(null);
-  const [activeSkuPhotoTargetKey, setActiveSkuPhotoTargetKey] = useState<string | null>(null);
-  const [uploadingSkuKey, setUploadingSkuKey] = useState<string | null>(null);
-  const [skuPhotoPopoverKey, setSkuPhotoPopoverKey] = useState<string | null>(null);
 
   const [skuFilter, setSkuFilter] = useState<'all' | 'active' | 'hidden'>('all');
   const [skuSearch, setSkuSearch] = useState('');
@@ -1115,9 +1169,9 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     setVariants(normVars);
     setSkus(normSkus);
     setVariantsEnabled(normVars.length > 0);
-    setCollapsedVariants({});
+    setCollapsedVariants(buildCollapsedMap(normVars));
+    setIsCombinationsCollapsed(true);
     setVariantPhotoPopoverKey(null);
-    setSkuPhotoPopoverKey(null);
     setSaveError(null);
     setIsDirty(false);
     pendingUploadedImagesRef.current.clear();
@@ -1674,152 +1728,6 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     notifyAction(`Aplicado a ${targetKeys.size} combinaciones`, 'success');
   };
 
-  const handleTriggerSkuPhotoUpload = (combinationKey: string) => {
-    if (readOnly) return;
-    setActiveSkuPhotoTargetKey(combinationKey);
-    skuPhotoInputRef.current?.click();
-  };
-
-  const handleSkuPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    if (readOnly) {
-      input.value = '';
-      return;
-    }
-    const files = Array.from(input.files || []);
-    const targetKey = activeSkuPhotoTargetKey;
-    input.value = '';
-    if (files.length === 0 || !targetKey) return;
-
-    const currentSku = effectiveSkus.find((s) => s.combinationKey === targetKey);
-    const existingCount = resolveSkuImages(currentSku).length;
-    const remainingSlots = Math.max(0, MAX_VARIANT_OPTION_IMAGES - existingCount);
-    if (remainingSlots <= 0) {
-      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por combinación.`, 'error');
-      setActiveSkuPhotoTargetKey(null);
-      return;
-    }
-
-    setUploadingSkuKey(targetKey);
-    const uploadedUrls: string[] = [];
-    try {
-      for (const file of files.slice(0, remainingSlots)) {
-        if (file.size > 25 * 1024 * 1024) {
-          notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
-          continue;
-        }
-        const res = await uploadImageToR2(file, 'products');
-        if (
-          res &&
-          res.success &&
-          res.url &&
-          !res.url.startsWith('blob:') &&
-          !res.url.startsWith('data:')
-        ) {
-          pendingUploadedImagesRef.current.add(res.url);
-          uploadedUrls.push(res.url);
-        } else {
-          notifyAction(res?.error || `No se pudo subir "${file.name}".`, 'error');
-        }
-      }
-      if (uploadedUrls.length > 0) {
-        updateSkuByCombinationKey(targetKey, (s) => {
-          const prevImgs = resolveSkuImages(s);
-          const nextImgs = resolveVariantOptionImages({
-            images: [...prevImgs, ...uploadedUrls],
-          });
-          return {
-            ...s,
-            images: nextImgs,
-            imageUrl: nextImgs[0] || undefined,
-          };
-        });
-      }
-    } catch (err: any) {
-      notifyAction(err?.message || 'Error al subir la foto.', 'error');
-    } finally {
-      setUploadingSkuKey(null);
-      setActiveSkuPhotoTargetKey(null);
-    }
-  };
-
-  const handleAssignExistingProductImageToSku = (combinationKey: string, imgUrl: string) => {
-    if (readOnly) return;
-    let reachedLimit = false;
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      return synced.map((s) => {
-        if (s.combinationKey !== combinationKey) return s;
-        const currentImgs = resolveSkuImages(s);
-        const exists = currentImgs.includes(imgUrl);
-        if (!exists && currentImgs.length >= MAX_VARIANT_OPTION_IMAGES) {
-          reachedLimit = true;
-          return s;
-        }
-        const nextImgs = exists
-          ? currentImgs.filter((u) => u !== imgUrl)
-          : resolveVariantOptionImages({ images: [...currentImgs, imgUrl] });
-        return {
-          ...s,
-          images: nextImgs,
-          imageUrl: nextImgs[0] || undefined,
-        };
-      });
-    });
-    if (reachedLimit) {
-      notifyAction(`Máximo ${MAX_VARIANT_OPTION_IMAGES} fotos por combinación.`, 'error');
-      return;
-    }
-    setIsDirty(true);
-  };
-
-  const handleRemoveSkuPhoto = (combinationKey: string, imgIdx: number) => {
-    if (readOnly) return;
-    let removedUrl: string | undefined;
-    let nextSkusSnapshot: ProductSku[] = [];
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      const mapped = synced.map((s) => {
-        if (s.combinationKey !== combinationKey) return s;
-        const currentImgs = resolveSkuImages(s);
-        removedUrl = currentImgs[imgIdx];
-        const nextImgs = currentImgs.filter((_, idx) => idx !== imgIdx);
-        return {
-          ...s,
-          images: nextImgs,
-          imageUrl: nextImgs[0] || undefined,
-        };
-      });
-      nextSkusSnapshot = mapped;
-      return mapped;
-    });
-    if (removedUrl) {
-      cleanupPendingImageIfUnused(removedUrl, variants, nextSkusSnapshot);
-    }
-    setIsDirty(true);
-  };
-
-  const handleClearSkuPhotos = (combinationKey: string) => {
-    if (readOnly) return;
-    let removedUrls: string[] = [];
-    let nextSkusSnapshot: ProductSku[] = [];
-    setSkus((prev) => {
-      const synced = generateHybridProductSkus(variants, prev);
-      const mapped = synced.map((s) => {
-        if (s.combinationKey !== combinationKey) return s;
-        removedUrls = resolveSkuImages(s);
-        return { ...s, images: [], imageUrl: undefined };
-      });
-      nextSkusSnapshot = mapped;
-      return mapped;
-    });
-    for (const oldUrl of removedUrls) {
-      cleanupPendingImageIfUnused(oldUrl, variants, nextSkusSnapshot);
-    }
-    setIsDirty(true);
-    setSkuPhotoPopoverKey(null);
-  };
-
   // Loading Skeleton State
   if (!product && !catalogReady) {
     return (
@@ -1863,14 +1771,6 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
         accept="image/*,.avif"
         multiple
         onChange={handleVariantPhotoFileChange}
-        className="hidden"
-      />
-      <input
-        type="file"
-        ref={skuPhotoInputRef}
-        accept="image/*,.avif"
-        multiple
-        onChange={handleSkuPhotoFileChange}
         className="hidden"
       />
 
@@ -1968,8 +1868,8 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
       </header>
 
       {/* Scrollable Workspace Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-4 sm:px-5 sm:py-5 pb-14">
-        <div className="max-w-5xl mx-auto space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 pb-12">
+        <div className="max-w-5xl mx-auto space-y-3 sm:space-y-4">
           {saveError && (
             <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
               <IoAlertCircleOutline className="w-5 h-5 text-rose-600" />
@@ -1980,8 +1880,8 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
           )}
 
           {/* Top Configuration Strip */}
-          <div className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
+          <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <label className="flex items-center gap-2.5 cursor-pointer select-none">
                 <Switch
                   checked={variantsEnabled}
@@ -1998,45 +1898,51 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                 />
                 <span className="text-sm font-semibold text-slate-900">Variantes activas</span>
               </label>
+
+              {variantsEnabled && (
+                <div className="text-xs text-slate-500 tabular-nums flex items-center gap-2">
+                  <span>
+                    {variants.length} {variants.length === 1 ? 'grupo' : 'grupos'}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {totalOptionsCount} {totalOptionsCount === 1 ? 'opción' : 'opciones'}
+                  </span>
+                  {effectiveSkus.length > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-[#1b4d3e]">
+                        {activeSkusCount}/{effectiveSkus.length} SKUs
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
-            {variantsEnabled && (
-              <div className="text-xs text-slate-500 tabular-nums flex items-center gap-2">
-                <span>
-                  {variants.length} {variants.length === 1 ? 'grupo' : 'grupos'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {totalOptionsCount} {totalOptionsCount === 1 ? 'opción' : 'opciones'}
-                </span>
-                {effectiveSkus.length > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#1b4d3e]">
-                      {activeSkusCount}/{effectiveSkus.length} SKUs
-                    </span>
-                  </>
-                )}
-              </div>
+            {variantsEnabled && variants.length > 0 && !readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleAddGroup()}
+                className="h-8 rounded-lg border-[#1b4d3e]/40 text-[#1b4d3e] hover:bg-[#ecfdf5] whitespace-nowrap shrink-0 ml-auto"
+              >
+                <IoAddOutline className="w-4 h-4" />
+                <span>Agregar grupo</span>
+              </Button>
             )}
           </div>
 
           {/* Variants Disabled / Empty State */}
           {(!variantsEnabled || variants.length === 0) && (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center mx-auto">
-                <IoLayersOutline className="w-5 h-5" />
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center space-y-3">
+              <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center mx-auto">
+                <IoLayersOutline className="w-4 h-4" />
               </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Sin grupos de variantes
-                </h3>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Crea un grupo para tallas, colores, versiones o combinaciones de SKU.
-                </p>
-              </div>
+              <p className="text-sm font-semibold text-slate-800">Sin grupos</p>
               {!readOnly && (
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   {VARIANT_PRESETS.map((preset) => (
                     <Button
                       key={preset.title}
@@ -2066,131 +1972,123 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
 
           {/* Ordered Variant Groups */}
           {variantsEnabled && variants.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-slate-900">Grupos de variantes</h2>
-                {!readOnly && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleAddGroup()}
-                    className="rounded-lg border-[#1b4d3e]/40 text-[#1b4d3e] hover:bg-[#ecfdf5] whitespace-nowrap shrink-0"
-                  >
-                    <IoAddOutline className="w-4 h-4" />
-                    <span>Agregar grupo</span>
-                  </Button>
-                )}
-              </div>
-
-              <DndContext
-                sensors={groupSensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleGroupDragEnd}
-              >
-                <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>
-                  <div className="space-y-3">
-                    {variants.map((v, vIdx) => (
-                      <SortableVariantGroup
-                        key={v.id}
-                        variant={v}
-                        vIdx={vIdx}
-                        totalGroups={variants.length}
-                        isCollapsed={Boolean(collapsedVariants[v.id])}
-                        readOnly={readOnly}
-                        currencySymbol={currencySymbol}
-                        basePricePlaceholder={basePriceStr}
-                        productGalleryImages={productGalleryImages}
-                        uploadingOptionKey={uploadingOptionKey}
-                        variantPhotoPopoverKey={variantPhotoPopoverKey}
-                        setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
-                        onToggleCollapse={(id) =>
-                          setCollapsedVariants((prev) => ({ ...prev, [id]: !prev[id] }))
-                        }
-                        onMoveGroup={handleMoveGroup}
-                        onUpdateGroup={handleUpdateGroup}
-                        onRemoveGroup={handleRemoveGroup}
-                        onAddOption={handleAddOption}
-                        onMoveOption={handleMoveOption}
-                        onReorderOptions={handleReorderOptions}
-                        onUpdateOption={handleUpdateOption}
-                        onRemoveOption={handleRemoveOption}
-                        onTriggerOptionPhotoUpload={handleTriggerOptionPhotoUpload}
-                        onAssignExistingProductImageToOption={
-                          handleAssignExistingProductImageToOption
-                        }
-                        onSetOptionCoverPhoto={handleSetOptionCoverPhoto}
-                        onRemoveOptionPhoto={handleRemoveOptionPhoto}
-                        onClearOptionPhotos={handleClearOptionPhotos}
-                      />
-                    ))}
-                  </div>
-                </SortableContext>
-              </DndContext>
-            </div>
+            <DndContext
+              sensors={groupSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleGroupDragEnd}
+            >
+              <SortableContext items={groupIds} strategy={verticalListSortingStrategy}>
+                <div className="space-y-2.5">
+                  {variants.map((v, vIdx) => (
+                    <SortableVariantGroup
+                      key={v.id}
+                      variant={v}
+                      vIdx={vIdx}
+                      totalGroups={variants.length}
+                      isCollapsed={Boolean(collapsedVariants[v.id])}
+                      readOnly={readOnly}
+                      currencySymbol={currencySymbol}
+                      basePricePlaceholder={basePriceStr}
+                      productGalleryImages={productGalleryImages}
+                      uploadingOptionKey={uploadingOptionKey}
+                      variantPhotoPopoverKey={variantPhotoPopoverKey}
+                      setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
+                      onToggleCollapse={(id) =>
+                        setCollapsedVariants((prev) => ({ ...prev, [id]: !prev[id] }))
+                      }
+                      onMoveGroup={handleMoveGroup}
+                      onUpdateGroup={handleUpdateGroup}
+                      onRemoveGroup={handleRemoveGroup}
+                      onAddOption={handleAddOption}
+                      onMoveOption={handleMoveOption}
+                      onReorderOptions={handleReorderOptions}
+                      onUpdateOption={handleUpdateOption}
+                      onRemoveOption={handleRemoveOption}
+                      onTriggerOptionPhotoUpload={handleTriggerOptionPhotoUpload}
+                      onAssignExistingProductImageToOption={
+                        handleAssignExistingProductImageToOption
+                      }
+                      onSetOptionCoverPhoto={handleSetOptionCoverPhoto}
+                      onRemoveOptionPhoto={handleRemoveOptionPhoto}
+                      onClearOptionPhotos={handleClearOptionPhotos}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
           )}
 
-          {/* Combinaciones / SKUs Data Table */}
+          {/* Combinaciones / SKUs Data Table (collapsible by default) */}
           {variantsEnabled && effectiveSkus.length > 0 && (
             <section className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-sm font-bold text-slate-900">Combinaciones</h2>
-                  <span className="text-xs font-medium text-slate-500 tabular-nums">
-                    {activeSkusCount} de {effectiveSkus.length} activas
+              <div
+                className={`px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 ${
+                  isCombinationsCollapsed ? 'hover:bg-slate-50/70 transition-colors' : 'border-b border-slate-200/80'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsCombinationsCollapsed((prev) => !prev)}
+                  className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
+                >
+                  <span className="text-sm font-bold text-slate-900">Combinaciones</span>
+                  <span className="text-xs font-medium text-[#1b4d3e] tabular-nums">
+                    {activeSkusCount}/{effectiveSkus.length}
                   </span>
-                </div>
+                </button>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {effectiveSkus.length > 5 && (
-                    <div className="relative w-44 sm:w-52">
-                      <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <Input
-                        type="text"
-                        value={skuSearch}
-                        onChange={(e) => setSkuSearch(e.target.value)}
-                        placeholder="Filtrar combinación..."
-                        className="h-8 pl-8 text-xs bg-slate-50"
-                      />
-                    </div>
-                  )}
+                <div className="flex flex-wrap items-center gap-2 ml-auto">
+                  {!isCombinationsCollapsed && (
+                    <>
+                      {effectiveSkus.length > 5 && (
+                        <div className="relative w-40 sm:w-48">
+                          <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Input
+                            type="text"
+                            value={skuSearch}
+                            onChange={(e) => setSkuSearch(e.target.value)}
+                            placeholder="Filtrar..."
+                            className="h-8 pl-8 text-xs bg-slate-50"
+                          />
+                        </div>
+                      )}
 
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                    {(
-                      [
-                        { id: 'all', label: 'Todas' },
-                        { id: 'active', label: 'Activas' },
-                        { id: 'hidden', label: 'Ocultas' },
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setSkuFilter(f.id)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                          skuFilter === f.id
-                            ? 'bg-white text-slate-900 shadow-2xs'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                        {(
+                          [
+                            { id: 'all', label: 'Todas' },
+                            { id: 'active', label: 'Activas' },
+                            { id: 'hidden', label: 'Ocultas' },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setSkuFilter(f.id)}
+                            className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                              skuFilter === f.id
+                                ? 'bg-white text-slate-900 shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
 
-                  {!readOnly && (
-                    <Popover open={bulkPopoverOpen} onOpenChange={setBulkPopoverOpen}>
-                      <PopoverTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          className="h-8 rounded-lg text-xs whitespace-nowrap shrink-0"
-                        >
-                          Aplicar en lote
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent align="end" className="w-64 p-3 rounded-xl space-y-3 z-[160]">
+                      {!readOnly && (
+                        <Popover open={bulkPopoverOpen} onOpenChange={setBulkPopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              className="h-8 rounded-lg text-xs whitespace-nowrap shrink-0"
+                            >
+                              Aplicar en lote
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-64 p-3 rounded-xl space-y-3 z-[160]">
                         <div className="text-xs font-semibold text-slate-900">
                           Aplicar a combinaciones activas
                         </div>
@@ -2231,11 +2129,30 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                         </Button>
                       </PopoverContent>
                     </Popover>
+                      )}
+                    </>
                   )}
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setIsCombinationsCollapsed((prev) => !prev)}
+                    aria-label={
+                      isCombinationsCollapsed ? 'Expandir combinaciones' : 'Contraer combinaciones'
+                    }
+                    className="size-8 text-slate-500 hover:text-slate-800"
+                  >
+                    {isCombinationsCollapsed ? (
+                      <IoChevronDownOutline className="w-4 h-4" />
+                    ) : (
+                      <IoChevronUpOutline className="w-4 h-4" />
+                    )}
+                  </Button>
                 </div>
               </div>
 
-              {estimatedSkuComboCount > MAX_HYBRID_SKU_COMBINATIONS && (
+              {!isCombinationsCollapsed && estimatedSkuComboCount > MAX_HYBRID_SKU_COMBINATIONS && (
                 <div className="p-3 border-b border-amber-200 bg-amber-50">
                   <Alert className="border-0 bg-transparent p-0 text-amber-900">
                     <IoAlertCircleOutline className="w-4 h-4 text-amber-600" />
@@ -2250,189 +2167,32 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                 </div>
               )}
 
-              {/* Mobile & Desktop Shared SKU Photo Picker Helper + Desktop Data Grid */}
-              {(() => {
-                const renderSkuPhotoPicker = (skuItem: ProductSku) => {
-                  const skuPopKey = `sku-${skuItem.combinationKey}`;
-                  const isUploadingSku = uploadingSkuKey === skuItem.combinationKey;
-                  const skuImgs = resolveSkuImages(skuItem);
-                  const coverSkuImg = skuImgs[0];
+              {/* Desktop Data Grid & Mobile List */}
+              {!isCombinationsCollapsed && (
+                <>
+                  {/* Desktop Data Grid */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
+                          <TableHead>Combinación</TableHead>
+                          <TableHead className="w-36">Precio</TableHead>
+                          <TableHead className="w-40">Stock</TableHead>
+                          <TableHead className="w-36">SKU</TableHead>
+                          <TableHead className="w-40">Cód. barras</TableHead>
+                          <TableHead className="w-20 text-right">Activa</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredSkus.map((skuItem) => {
+                          const isActive = skuItem.visible !== false;
 
-                  if (readOnly) {
-                    return coverSkuImg ? (
-                      <img
-                        src={coverSkuImg}
-                        alt={skuItem.label}
-                        referrerPolicy="no-referrer"
-                        className="w-9 h-9 rounded-lg border border-slate-200 object-cover shrink-0"
-                      />
-                    ) : null;
-                  }
-
-                  return (
-                    <Popover
-                      open={skuPhotoPopoverKey === skuPopKey}
-                      onOpenChange={(open) => setSkuPhotoPopoverKey(open ? skuPopKey : null)}
-                    >
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          title={skuImgs.length > 0 ? `Fotos (${skuImgs.length})` : 'Agregar foto'}
-                          className="relative w-9 h-9 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer"
-                        >
-                          {isUploadingSku ? (
-                            <Spinner className="size-3.5 text-[#1b4d3e]" />
-                          ) : coverSkuImg ? (
-                            <>
-                              <img
-                                src={coverSkuImg}
-                                alt={skuItem.label}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                              {skuImgs.length > 1 && (
-                                <span className="absolute bottom-0.5 right-0.5 px-1 min-w-[15px] h-3.5 rounded bg-slate-900/80 text-white text-[9px] font-semibold flex items-center justify-center leading-none tabular-nums">
-                                  {skuImgs.length}
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <CameraPlusIcon className="w-4 h-4 text-slate-400" />
-                          )}
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-64 p-3 rounded-xl space-y-2.5 z-[160]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-800 truncate">
-                            Fotos · {skuItem.label}
-                          </span>
-                          {skuImgs.length > 0 && (
-                            <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
-                              {skuImgs.length}/{MAX_VARIANT_OPTION_IMAGES}
-                            </span>
-                          )}
-                        </div>
-                        {skuImgs.length > 0 && (
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {skuImgs.map((sImg, sImgIdx) => (
-                              <div
-                                key={`${sImg}-${sImgIdx}`}
-                                className="relative w-11 h-11 rounded-lg overflow-hidden border border-slate-200 shrink-0"
-                              >
-                                <img
-                                  src={sImg}
-                                  alt={`${skuItem.label} ${sImgIdx + 1}`}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleRemoveSkuPhoto(skuItem.combinationKey, sImgIdx)
-                                  }
-                                  className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer"
-                                  aria-label="Quitar foto"
-                                >
-                                  <IoCloseOutline className="w-3 h-3" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          disabled={
-                            isUploadingSku || skuImgs.length >= MAX_VARIANT_OPTION_IMAGES
-                          }
-                          onClick={() => handleTriggerSkuPhotoUpload(skuItem.combinationKey)}
-                          className="w-full justify-start rounded-lg h-8 text-xs"
-                        >
-                          <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
-                          <span>{skuImgs.length > 0 ? 'Agregar fotos' : 'Subir foto'}</span>
-                        </Button>
-                        {productGalleryImages.length > 0 && (
-                          <div className="space-y-1 pt-1 border-t border-slate-100">
-                            <span className="text-[11px] text-slate-500 block">
-                              Fotos del producto:
-                            </span>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {productGalleryImages.map((gImg, gIdx) => {
-                                const isSelected = skuImgs.includes(gImg);
-                                return (
-                                  <button
-                                    key={`${gImg}-${gIdx}`}
-                                    type="button"
-                                    onClick={() =>
-                                      handleAssignExistingProductImageToSku(
-                                        skuItem.combinationKey,
-                                        gImg
-                                      )
-                                    }
-                                    className={`relative w-9 h-9 rounded-lg overflow-hidden border cursor-pointer ${
-                                      isSelected
-                                        ? 'border-2 border-[#1b4d3e]'
-                                        : 'border-slate-200 hover:border-slate-400'
-                                    }`}
-                                  >
-                                    <img
-                                      src={gImg}
-                                      alt={`Producto ${gIdx + 1}`}
-                                      referrerPolicy="no-referrer"
-                                      className="w-full h-full object-cover"
-                                    />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                        {skuImgs.length > 0 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => handleClearSkuPhotos(skuItem.combinationKey)}
-                            className="w-full justify-start rounded-lg h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                          >
-                            <IoTrashOutline className="w-3.5 h-3.5" />
-                            <span>Quitar fotos</span>
-                          </Button>
-                        )}
-                      </PopoverContent>
-                    </Popover>
-                  );
-                };
-
-                return (
-                  <>
-                    {/* Desktop Data Grid */}
-                    <div className="hidden md:block overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
-                            <TableHead className="w-14">Foto</TableHead>
-                            <TableHead>Combinación</TableHead>
-                            <TableHead className="w-36">Precio</TableHead>
-                            <TableHead className="w-40">Stock</TableHead>
-                            <TableHead className="w-36">SKU</TableHead>
-                            <TableHead className="w-40">Cód. barras</TableHead>
-                            <TableHead className="w-20 text-right">Activa</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {filteredSkus.map((skuItem) => {
-                            const isActive = skuItem.visible !== false;
-
-                            return (
-                              <TableRow
-                                key={skuItem.combinationKey}
-                                className={!isActive ? 'bg-slate-50/60 opacity-65' : undefined}
-                              >
-                                <TableCell className="py-2">{renderSkuPhotoPicker(skuItem)}</TableCell>
-
-                                <TableCell className="py-2 font-medium text-xs text-slate-900">
+                          return (
+                            <TableRow
+                              key={skuItem.combinationKey}
+                              className={!isActive ? 'bg-slate-50/60 opacity-65' : undefined}
+                            >
+                              <TableCell className="py-2 font-medium text-xs text-slate-900">
                                   <span className={!isActive ? 'line-through text-slate-400' : undefined}>
                                     {skuItem.label}
                                   </span>
@@ -2516,7 +2276,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                     type="text"
                                     disabled={readOnly || !isActive}
                                     value={skuItem.sku || ''}
-                                    placeholder="Opcional"
+                                    placeholder="—"
                                     onChange={(e) => {
                                       const val = e.target.value;
                                       updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
@@ -2533,7 +2293,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                     type="text"
                                     disabled={readOnly || !isActive}
                                     value={skuItem.barcode || ''}
-                                    placeholder="Opcional"
+                                    placeholder="—"
                                     onChange={(e) => {
                                       const val = e.target.value;
                                       updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
@@ -2573,19 +2333,16 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                         return (
                           <div
                             key={skuItem.combinationKey}
-                            className={`p-3 space-y-2.5 ${!isActive ? 'bg-slate-50/60 opacity-65' : ''}`}
+                            className={`p-2.5 space-y-2 ${!isActive ? 'bg-slate-50/60 opacity-65' : ''}`}
                           >
                             <div className="flex items-center justify-between gap-2.5">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                {renderSkuPhotoPicker(skuItem)}
-                                <span
-                                  className={`text-sm font-semibold truncate ${
-                                    !isActive ? 'line-through text-slate-400' : 'text-slate-900'
-                                  }`}
-                                >
-                                  {skuItem.label}
-                                </span>
-                              </div>
+                              <span
+                                className={`text-sm font-semibold truncate ${
+                                  !isActive ? 'line-through text-slate-400' : 'text-slate-900'
+                                }`}
+                              >
+                                {skuItem.label}
+                              </span>
                               <Switch
                                 checked={isActive}
                                 disabled={readOnly}
@@ -2676,7 +2433,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                     type="text"
                                     disabled={readOnly}
                                     value={skuItem.sku || ''}
-                                    placeholder="SKU (opcional)"
+                                    placeholder="SKU"
                                     onChange={(e) => {
                                       const val = e.target.value;
                                       updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
@@ -2708,8 +2465,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                       })}
                     </div>
                   </>
-                );
-              })()}
+              )}
             </section>
           )}
         </div>
