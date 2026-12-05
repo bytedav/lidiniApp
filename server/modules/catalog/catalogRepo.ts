@@ -233,6 +233,7 @@ export async function upsertSingleProductRowInRepo(
     sku: string | null;
     barcode: string | null;
     wholesaleMinQuantity: number;
+    wholesaleStepQuantity: number;
     wholesaleMinMessage: string | null;
     wholesaleSumVariants: boolean;
   }
@@ -245,6 +246,7 @@ export async function upsertSingleProductRowInRepo(
         name: params.name,
         price: params.numericPrice,
         wholesaleMinQuantity: params.wholesaleMinQuantity,
+        wholesaleStepQuantity: params.wholesaleStepQuantity,
         wholesaleMinMessage: params.wholesaleMinMessage,
         wholesaleSumVariants: params.wholesaleSumVariants,
       },
@@ -255,6 +257,7 @@ export async function upsertSingleProductRowInRepo(
         name: params.name,
         price: params.numericPrice,
         wholesaleMinQuantity: params.wholesaleMinQuantity,
+        wholesaleStepQuantity: params.wholesaleStepQuantity,
         wholesaleMinMessage: params.wholesaleMinMessage,
         wholesaleSumVariants: params.wholesaleSumVariants,
       },
@@ -277,14 +280,14 @@ export async function upsertSingleProductRowInRepo(
        "id", "storeId", "categoryId", "brandId", "name", "price", "description", "images", "productType",
        "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
        "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode",
-       "wholesaleMinQuantity", "wholesaleMinMessage", "wholesaleSumVariants",
+       "wholesaleMinQuantity", "wholesaleStepQuantity", "wholesaleMinMessage", "wholesaleSumVariants",
        "sortOrder", "updatedAt"
      )
      SELECT
        $4, $2, cat.id, $28::text, $5, $6::numeric(10,2), $7, $8::text[], $9,
        $10, $11, $12::int4, $13, $14::numeric(10,2), $15,
        $16::text[], $17, $18, $19, $20, $21, $23, $24,
-       $25::int4, $26, $27::boolean,
+       $25::int4, $30::int4, $26, $27::boolean,
        next_sort.val, NOW()
      FROM cat, next_sort
      ON CONFLICT ("id") DO UPDATE SET
@@ -310,6 +313,7 @@ export async function upsertSingleProductRowInRepo(
        "sku" = EXCLUDED."sku",
        "barcode" = EXCLUDED."barcode",
        "wholesaleMinQuantity" = EXCLUDED."wholesaleMinQuantity",
+       "wholesaleStepQuantity" = EXCLUDED."wholesaleStepQuantity",
        "wholesaleMinMessage" = EXCLUDED."wholesaleMinMessage",
        "wholesaleSumVariants" = EXCLUDED."wholesaleSumVariants",
        "sortOrder" = COALESCE($22::int4, "products"."sortOrder"),
@@ -343,7 +347,8 @@ export async function upsertSingleProductRowInRepo(
     params.wholesaleMinMessage,
     params.wholesaleSumVariants,
     params.brandId ?? null,
-    params.shouldUpdateBrand !== false
+    params.shouldUpdateBrand !== false,
+    params.wholesaleStepQuantity
   );
   return rows?.[0] || { id: params.productId, storeId: params.storeId, name: params.name };
 }
@@ -443,8 +448,20 @@ export async function syncProductPostOpsInRepo(
     wholesaleTiersPayload?: {
       tIds: string[];
       tMinQtys: number[];
+      tDiscountTypes: Array<'fixed' | 'percent'>;
       tUnitPrices: number[];
+      tDiscountPercents: Array<number | null>;
       tSorts: number[];
+    } | null;
+    skuWholesaleTiersPayload?: {
+      syncSkuIds: string[];
+      stIds: string[];
+      stSkuIds: string[];
+      stMinQtys: number[];
+      stDiscountTypes: Array<'fixed' | 'percent'>;
+      stUnitPrices: number[];
+      stDiscountPercents: Array<number | null>;
+      stSorts: number[];
     } | null;
   }
 ) {
@@ -666,6 +683,39 @@ export async function syncProductPostOpsInRepo(
             sk.sImagesJson,
             sk.sSorts
           );
+
+          const st = params.skuWholesaleTiersPayload;
+          if (st && st.syncSkuIds.length > 0) {
+            await prisma.$executeRawUnsafe(
+              `DELETE FROM "product_sku_wholesale_tiers"
+               WHERE "productSkuId" = ANY($1::text[])`,
+              st.syncSkuIds
+            );
+            if (st.stIds.length > 0) {
+              await prisma.$executeRawUnsafe(
+                `INSERT INTO "product_sku_wholesale_tiers" (
+                   "id", "productSkuId", "minQuantity", "discountType", "unitPrice", "discountPercent", "sortOrder", "updatedAt"
+                 )
+                 SELECT
+                   t.id, t.sku_id, t.min_qty, t.disc_type::"WholesaleDiscountType", t.unit_price::numeric(10,2), t.disc_pct::numeric(5,2), t.sort_ord, NOW()
+                 FROM unnest($1::text[], $2::text[], $3::int4[], $4::text[], $5::numeric[], $6::numeric[], $7::int4[])
+                   AS t(id, sku_id, min_qty, disc_type, unit_price, disc_pct, sort_ord)
+                 ON CONFLICT ("productSkuId", "minQuantity") DO UPDATE SET
+                   "discountType" = EXCLUDED."discountType",
+                   "unitPrice" = EXCLUDED."unitPrice",
+                   "discountPercent" = EXCLUDED."discountPercent",
+                   "sortOrder" = EXCLUDED."sortOrder",
+                   "updatedAt" = NOW()`,
+                st.stIds,
+                st.stSkuIds,
+                st.stMinQtys,
+                st.stDiscountTypes,
+                st.stUnitPrices,
+                st.stDiscountPercents,
+                st.stSorts
+              );
+            }
+          }
         })()
       );
     } else if (params.pruneMissingSkus || (params.pruneMissingVariants && (!v || v.vIds.length === 0))) {
@@ -697,20 +747,24 @@ export async function syncProductPostOpsInRepo(
           );
           await prisma.$executeRawUnsafe(
             `INSERT INTO "product_wholesale_tiers" (
-               "id", "productId", "minQuantity", "unitPrice", "sortOrder", "updatedAt"
+               "id", "productId", "minQuantity", "discountType", "unitPrice", "discountPercent", "sortOrder", "updatedAt"
              )
              SELECT
-               t.id, $1, t.min_qty, t.unit_price::numeric(10,2), t.sort_ord, NOW()
-             FROM unnest($2::text[], $3::int4[], $4::numeric[], $5::int4[])
-               AS t(id, min_qty, unit_price, sort_ord)
+               t.id, $1, t.min_qty, t.disc_type::"WholesaleDiscountType", t.unit_price::numeric(10,2), t.disc_pct::numeric(5,2), t.sort_ord, NOW()
+             FROM unnest($2::text[], $3::int4[], $4::text[], $5::numeric[], $6::numeric[], $7::int4[])
+               AS t(id, min_qty, disc_type, unit_price, disc_pct, sort_ord)
              ON CONFLICT ("productId", "minQuantity") DO UPDATE SET
+               "discountType" = EXCLUDED."discountType",
                "unitPrice" = EXCLUDED."unitPrice",
+               "discountPercent" = EXCLUDED."discountPercent",
                "sortOrder" = EXCLUDED."sortOrder",
                "updatedAt" = NOW()`,
             params.productId,
             wt.tIds,
             wt.tMinQtys,
+            wt.tDiscountTypes,
             wt.tUnitPrices,
+            wt.tDiscountPercents,
             wt.tSorts
           );
         })()
@@ -1937,6 +1991,11 @@ export async function findCatalogProductsInRepo(
       },
       skus: {
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        include: {
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+          },
+        },
       },
       wholesaleTiers: {
         orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -2224,6 +2283,11 @@ export async function findPaginatedCatalogProductsInRepo(
           },
           skus: {
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            include: {
+              wholesaleTiers: {
+                orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+              },
+            },
           },
           wholesaleTiers: {
             orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -2299,13 +2363,16 @@ export async function findPaginatedCatalogProductsInRepo(
           sku: pr.sku || null,
           barcode: pr.barcode || null,
           wholesaleMinQuantity: Number(pr.wholesaleMinQuantity) || 1,
+          wholesaleStepQuantity: Number(pr.wholesaleStepQuantity) || 1,
           wholesaleMinMessage: pr.wholesaleMinMessage || null,
           wholesaleSumVariants: pr.wholesaleSumVariants !== false,
           wholesaleTiers: Array.isArray(pr.wholesaleTiers)
             ? pr.wholesaleTiers.map((wt: any) => ({
                 id: wt.id,
                 minQuantity: Number(wt.minQuantity),
+                discountType: wt.discountType === 'percent' ? 'percent' : 'fixed',
                 unitPrice: Number(wt.unitPrice),
+                discountPercent: wt.discountPercent != null ? Number(wt.discountPercent) : null,
                 sortOrder: wt.sortOrder ?? 0,
               }))
             : [],
@@ -2351,6 +2418,16 @@ export async function findPaginatedCatalogProductsInRepo(
                   images: skuImgs,
                   imageUrl: skuImgs[0] ?? null,
                   sortOrder: ps.sortOrder ?? 0,
+                  wholesaleTiers: Array.isArray(ps.wholesaleTiers)
+                    ? ps.wholesaleTiers.map((wt: any) => ({
+                        id: wt.id,
+                        minQuantity: Number(wt.minQuantity),
+                        discountType: wt.discountType === 'percent' ? 'percent' : 'fixed',
+                        unitPrice: Number(wt.unitPrice),
+                        discountPercent: wt.discountPercent != null ? Number(wt.discountPercent) : null,
+                        sortOrder: wt.sortOrder ?? 0,
+                      }))
+                    : [],
                 };
               })
             : [],

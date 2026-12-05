@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Product, ProductSku, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
+import { Product, ProductSku, ProductVariant, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem, WholesaleDiscountType } from '../types';
 import { availableBadges, sanitizeProductBadges } from '../mockData';
 import {
   resolveProductFallbackVariantCover,
@@ -208,11 +208,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   // Wholesale (Mayoristas) state
   const [wholesaleMinQuantity, setWholesaleMinQuantity] = useState<number>(1);
+  const [wholesaleStepQuantity, setWholesaleStepQuantity] = useState<number>(1);
   const [wholesaleMinMessage, setWholesaleMinMessage] = useState<string>('');
   const [wholesaleSumVariants, setWholesaleSumVariants] = useState<boolean>(true);
   const [wholesaleTiers, setWholesaleTiers] = useState<ProductWholesaleTier[]>([]);
   const [isWholesaleExpanded, setIsWholesaleExpanded] = useState<boolean>(false);
   const [isAddingTierRow, setIsAddingTierRow] = useState<boolean>(false);
+  const [draftTierMode, setDraftTierMode] = useState<WholesaleDiscountType>('fixed');
   const [draftTierQty, setDraftTierQty] = useState<string>('');
   const [draftTierPrice, setDraftTierPrice] = useState<string>('');
 
@@ -446,24 +448,48 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         initialProduct.wholesaleMinQuantity >= 1
           ? Math.trunc(initialProduct.wholesaleMinQuantity)
           : 1;
+      const initStepQty =
+        typeof initialProduct.wholesaleStepQuantity === 'number' &&
+        initialProduct.wholesaleStepQuantity >= 1
+          ? Math.trunc(initialProduct.wholesaleStepQuantity)
+          : 1;
       const initMinMsg = initialProduct.wholesaleMinMessage || '';
       const initSumVar = initialProduct.wholesaleSumVariants !== false;
       const initTiers = Array.isArray(initialProduct.wholesaleTiers)
         ? initialProduct.wholesaleTiers
-            .map((t, idx) => ({
-              id: isDuplicating ? `wt-${Date.now()}-${idx}` : t.id || `wt-${Date.now()}-${idx}`,
-              minQuantity: Math.max(2, Math.trunc(Number(t.minQuantity) || 2)),
-              unitPrice: Math.max(0, Number(t.unitPrice) || 0),
-              sortOrder: typeof t.sortOrder === 'number' ? t.sortOrder : idx,
-            }))
+            .map((t, idx): ProductWholesaleTier => {
+              const mode: WholesaleDiscountType =
+                t.discountType === 'percent' ||
+                (t.discountType !== 'fixed' && Number(t.discountPercent || 0) > 0)
+                  ? 'percent'
+                  : 'fixed';
+              return {
+                id: isDuplicating ? `wt-${Date.now()}-${idx}` : t.id || `wt-${Date.now()}-${idx}`,
+                minQuantity: Math.max(2, Math.trunc(Number(t.minQuantity) || 2)),
+                discountType: mode,
+                unitPrice: mode === 'fixed' ? Math.max(0, Number(t.unitPrice) || 0) : 0,
+                discountPercent:
+                  mode === 'percent'
+                    ? Math.min(99.99, Math.max(0.01, Number(t.discountPercent || 0)))
+                    : null,
+                sortOrder: typeof t.sortOrder === 'number' ? t.sortOrder : idx,
+              };
+            })
             .sort((a, b) => a.minQuantity - b.minQuantity)
         : [];
       setWholesaleMinQuantity(initMinQty);
+      setWholesaleStepQuantity(initStepQty);
       setWholesaleMinMessage(initMinMsg);
       setWholesaleSumVariants(initSumVar);
       setWholesaleTiers(initTiers);
-      setIsWholesaleExpanded(initMinQty > 1 || initTiers.length > 0 || Boolean(initMinMsg.trim()));
+      setIsWholesaleExpanded(
+        initMinQty > 1 ||
+          initStepQty > 1 ||
+          initTiers.length > 0 ||
+          Boolean(initMinMsg.trim())
+      );
       setIsAddingTierRow(false);
+      setDraftTierMode('fixed');
       setDraftTierQty('');
       setDraftTierPrice('');
       setIsDirty(false);
@@ -495,11 +521,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setVariantsEnabled(false);
       setPriceByVariant(false);
       setWholesaleMinQuantity(1);
+      setWholesaleStepQuantity(1);
       setWholesaleMinMessage('');
       setWholesaleSumVariants(true);
       setWholesaleTiers([]);
       setIsWholesaleExpanded(false);
       setIsAddingTierRow(false);
+      setDraftTierMode('fixed');
       setDraftTierQty('');
       setDraftTierPrice('');
       setIsDirty(false);
@@ -972,14 +1000,19 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     Number.isFinite(parsedDraftTierQty) &&
     parsedDraftTierQty >= 2 &&
     Number.isFinite(parsedDraftTierPrice) &&
-    parsedDraftTierPrice >= 0;
+    (draftTierMode === 'percent'
+      ? parsedDraftTierPrice > 0 && parsedDraftTierPrice <= 99.99
+      : parsedDraftTierPrice >= 0);
 
   const handleConfirmDraftTier = () => {
     if (readOnly || !isDraftTierValid) return;
+    const isPercent = draftTierMode === 'percent';
     const newTier: ProductWholesaleTier = {
       id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       minQuantity: parsedDraftTierQty,
-      unitPrice: Number(parsedDraftTierPrice.toFixed(2)),
+      discountType: isPercent ? 'percent' : 'fixed',
+      unitPrice: isPercent ? 0 : Number(parsedDraftTierPrice.toFixed(2)),
+      discountPercent: isPercent ? Number(parsedDraftTierPrice.toFixed(2)) : null,
     };
     setWholesaleTiers((prev) => {
       const filtered = prev.filter((t) => t.minQuantity !== newTier.minQuantity);
@@ -989,6 +1022,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     });
     setDraftTierQty('');
     setDraftTierPrice('');
+    setDraftTierMode('fixed');
     setIsAddingTierRow(false);
     setIsDirty(true);
   };
@@ -1133,15 +1167,29 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const parsedPrevPrice = previousPrice.trim() !== '' ? parseFloat(previousPrice) : undefined;
 
     const normalizedWholesaleTiers = wholesaleTiers
-      .filter((t) => Number(t.minQuantity) >= 2 && Number(t.unitPrice) >= 0)
+      .filter((t) => {
+        if (Number(t.minQuantity) < 2) return false;
+        if (t.discountType === 'percent') {
+          const pct = Number(t.discountPercent);
+          return Number.isFinite(pct) && pct > 0 && pct <= 99.99;
+        }
+        return Number(t.unitPrice) >= 0;
+      })
       .sort((a, b) => a.minQuantity - b.minQuantity)
-      .map((t, idx) => ({
-        ...t,
-        id: isDuplicating ? `wt-${now}-${rand}-${idx}` : t.id,
-        minQuantity: Math.trunc(Number(t.minQuantity)),
-        unitPrice: Number(Number(t.unitPrice).toFixed(2)),
-        sortOrder: idx,
-      }));
+      .map((t, idx): ProductWholesaleTier => {
+        const isPercent = t.discountType === 'percent';
+        return {
+          ...t,
+          id: isDuplicating ? `wt-${now}-${rand}-${idx}` : t.id,
+          minQuantity: Math.trunc(Number(t.minQuantity)),
+          discountType: isPercent ? 'percent' : 'fixed',
+          unitPrice: isPercent ? 0 : Number(Number(t.unitPrice || 0).toFixed(2)),
+          discountPercent: isPercent
+            ? Number(Number(t.discountPercent || 0).toFixed(2))
+            : null,
+          sortOrder: idx,
+        };
+      });
 
     const finalSelectedCats = (() => {
       const base =
@@ -1227,6 +1275,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       wholesaleMinQuantity: moduleMayoristas
         ? Math.max(1, Math.trunc(Number(wholesaleMinQuantity) || 1))
         : initialProduct?.wholesaleMinQuantity ?? 1,
+      wholesaleStepQuantity: moduleMayoristas
+        ? Math.max(1, Math.trunc(Number(wholesaleStepQuantity) || 1))
+        : initialProduct?.wholesaleStepQuantity ?? 1,
       wholesaleMinMessage: moduleMayoristas
         ? wholesaleMinMessage.trim() || undefined
         : initialProduct?.wholesaleMinMessage,
@@ -2327,10 +2378,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {!isWholesaleExpanded &&
-                          (wholesaleMinQuantity > 1 || wholesaleTiers.length > 0) && (
+                          (wholesaleMinQuantity > 1 ||
+                            wholesaleStepQuantity > 1 ||
+                            wholesaleTiers.length > 0) && (
                             <span className="text-xs font-medium text-[#1b4d3e] tabular-nums">
                               {[
                                 wholesaleMinQuantity > 1 ? `Mín. ${wholesaleMinQuantity} uds` : '',
+                                wholesaleStepQuantity > 1
+                                  ? `De ${wholesaleStepQuantity} en ${wholesaleStepQuantity}`
+                                  : '',
                                 wholesaleTiers.length > 0
                                   ? `${wholesaleTiers.length} ${wholesaleTiers.length === 1 ? 'tramo' : 'tramos'}`
                                   : '',
@@ -2368,107 +2424,196 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         </div>
 
                         {/* Saved Wholesale Tiers */}
-                        {wholesaleTiers.map((tier) => (
-                          <div
-                            key={tier.id}
-                            className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 flex items-center justify-between gap-2.5"
-                          >
-                            <span className="text-sm font-bold text-slate-900 tabular-nums">
-                              Desde {tier.minQuantity} unidades
-                            </span>
-                            <div className="flex items-center gap-2.5 shrink-0">
+                        {wholesaleTiers.map((tier) => {
+                          const isPercent =
+                            tier.discountType === 'percent' && tier.discountPercent != null;
+                          return (
+                            <div
+                              key={tier.id}
+                              className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 flex items-center justify-between gap-2.5"
+                            >
                               <span className="text-sm font-bold text-slate-900 tabular-nums">
-                                {currencySymbol} {formatPriceNumber(tier.unitPrice)}
+                                Desde {tier.minQuantity} unidades
                               </span>
-                              {!readOnly && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveWholesaleTier(tier.id)}
-                                  aria-label={`Eliminar tramo desde ${tier.minQuantity} unidades`}
-                                  title="Eliminar tramo"
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
-                                >
-                                  <IoTrashOutline className="w-4 h-4" />
-                                </button>
-                              )}
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <div className="text-right leading-tight">
+                                  <span
+                                    className={`text-sm font-bold tabular-nums block ${
+                                      isPercent ? 'text-emerald-700' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {isPercent
+                                      ? `-${tier.discountPercent}%`
+                                      : `${currencySymbol} ${formatPriceNumber(tier.unitPrice)}`}
+                                  </span>
+                                  {isPercent && (
+                                    <span className="text-[0.65rem] text-slate-400">
+                                      sobre c/variante
+                                    </span>
+                                  )}
+                                </div>
+                                {!readOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveWholesaleTier(tier.id)}
+                                    aria-label={`Eliminar tramo desde ${tier.minQuantity} unidades`}
+                                    title="Eliminar tramo"
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                                  >
+                                    <IoTrashOutline className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
 
                         {/* Inline Draft Tier Row */}
                         {!readOnly && isAddingTierRow && (
-                          <div className="rounded-2xl border border-slate-200/90 bg-white p-2 flex items-center gap-2 animate-fade-in">
-                            <Input
-                              type="number"
-                              min="2"
-                              max="100000"
-                              value={draftTierQty}
-                              onChange={(e) => setDraftTierQty(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleConfirmDraftTier();
-                                }
-                              }}
-                              placeholder="Ej: 50"
-                              aria-label="Cantidad mínima del tramo"
-                              className="w-20 sm:w-24 h-10 rounded-xl bg-slate-100/80 border-transparent focus-visible:bg-white focus-visible:border-[#1b4d3e] text-center text-sm font-semibold tabular-nums"
-                            />
+                          <div className="rounded-2xl border border-slate-200/90 bg-white p-2.5 space-y-2 animate-fade-in">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400">
+                                Tipo de tramo
+                              </span>
+                              <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDraftTierMode('fixed');
+                                    setDraftTierPrice('');
+                                  }}
+                                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                    draftTierMode === 'fixed'
+                                      ? 'bg-white text-slate-900 shadow-xs'
+                                      : 'text-slate-500 hover:text-slate-800'
+                                  }`}
+                                >
+                                  Precio fijo
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDraftTierMode('percent');
+                                    setDraftTierPrice('');
+                                  }}
+                                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                    draftTierMode === 'percent'
+                                      ? 'bg-white text-[#1b4d3e] shadow-xs'
+                                      : 'text-slate-500 hover:text-slate-800'
+                                  }`}
+                                >
+                                  % Desc.
+                                </button>
+                              </div>
+                            </div>
 
-                            <InputGroup className="flex-1 min-w-0 h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/15 shadow-none">
-                              <InputGroupAddon align="inline-start" className="pl-3">
-                                <InputGroupText className="text-xs font-semibold text-slate-400">
-                                  {currencyCode}
-                                </InputGroupText>
-                              </InputGroupAddon>
-                              <InputGroupInput
+                            <div className="flex items-center gap-2">
+                              <Input
                                 type="number"
-                                step="any"
-                                min="0"
-                                value={draftTierPrice}
-                                onChange={(e) => setDraftTierPrice(e.target.value)}
+                                min="2"
+                                max="100000"
+                                value={draftTierQty}
+                                onChange={(e) => setDraftTierQty(e.target.value)}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
                                     handleConfirmDraftTier();
                                   }
                                 }}
-                                placeholder="0,00"
-                                aria-label="Precio por unidad del tramo"
-                                className="h-full pr-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 tabular-nums"
+                                placeholder="Ej: 50"
+                                aria-label="Cantidad mínima del tramo"
+                                className="w-20 sm:w-24 h-10 rounded-xl bg-slate-100/80 border-transparent focus-visible:bg-white focus-visible:border-[#1b4d3e] text-center text-sm font-semibold tabular-nums"
                               />
-                            </InputGroup>
 
-                            <button
-                              type="button"
-                              onClick={handleConfirmDraftTier}
-                              disabled={!isDraftTierValid}
-                              aria-label="Confirmar tramo"
-                              title="Confirmar tramo"
-                              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                                isDraftTierValid
-                                  ? 'bg-[#1b4d3e] hover:bg-[#153e32] text-white cursor-pointer'
-                                  : 'bg-[#1b4d3e]/35 text-white cursor-not-allowed'
-                              }`}
-                            >
-                              <IoCheckmarkOutline className="w-4 h-4" />
-                            </button>
+                              <InputGroup className="flex-1 min-w-0 h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/15 shadow-none">
+                                <InputGroupAddon align="inline-start" className="pl-3">
+                                  <InputGroupText className="text-xs font-semibold text-slate-400">
+                                    {draftTierMode === 'percent' ? '%' : currencyCode}
+                                  </InputGroupText>
+                                </InputGroupAddon>
+                                <InputGroupInput
+                                  type="number"
+                                  step="any"
+                                  min={draftTierMode === 'percent' ? '0.01' : '0'}
+                                  max={draftTierMode === 'percent' ? '99.99' : undefined}
+                                  value={draftTierPrice}
+                                  onChange={(e) => setDraftTierPrice(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleConfirmDraftTier();
+                                    }
+                                  }}
+                                  placeholder={draftTierMode === 'percent' ? '15' : '0,00'}
+                                  aria-label={
+                                    draftTierMode === 'percent'
+                                      ? 'Porcentaje de descuento del tramo'
+                                      : 'Precio por unidad del tramo'
+                                  }
+                                  className="h-full pr-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 tabular-nums"
+                                />
+                              </InputGroup>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsAddingTierRow(false);
-                                setDraftTierQty('');
-                                setDraftTierPrice('');
-                              }}
-                              aria-label="Descartar tramo"
-                              title="Descartar tramo"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors shrink-0"
-                            >
-                              <IoTrashOutline className="w-4 h-4" />
-                            </button>
+                              <button
+                                type="button"
+                                onClick={handleConfirmDraftTier}
+                                disabled={!isDraftTierValid}
+                                aria-label="Confirmar tramo"
+                                title="Confirmar tramo"
+                                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                  isDraftTierValid
+                                    ? 'bg-[#1b4d3e] hover:bg-[#153e32] text-white cursor-pointer'
+                                    : 'bg-[#1b4d3e]/35 text-white cursor-not-allowed'
+                                }`}
+                              >
+                                <IoCheckmarkOutline className="w-4 h-4" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsAddingTierRow(false);
+                                  setDraftTierMode('fixed');
+                                  setDraftTierQty('');
+                                  setDraftTierPrice('');
+                                }}
+                                aria-label="Descartar tramo"
+                                title="Descartar tramo"
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors shrink-0"
+                              >
+                                <IoTrashOutline className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         )}
+
+                        {(() => {
+                          if (!variantsEnabled || !wholesaleSumVariants) return null;
+                          const skuPriceSet = new Set(
+                            skus
+                              .filter((s) => s.visible !== false && typeof s.price === 'number')
+                              .map((s) => Number(s.price))
+                          );
+                          const hasOptDiffPrices =
+                            priceByVariant &&
+                            new Set(
+                              variants.flatMap((v) =>
+                                (v.options || [])
+                                  .filter((o) => Number(o.price || 0) > 0)
+                                  .map((o) => Number(o.price))
+                              )
+                            ).size > 1;
+                          const hasDiffVariantPrices = skuPriceSet.size > 1 || hasOptDiffPrices;
+                          const usesFixedTier =
+                            (isAddingTierRow && draftTierMode === 'fixed') ||
+                            wholesaleTiers.some((t) => (t.discountType || 'fixed') === 'fixed');
+                          if (!hasDiffVariantPrices || !usesFixedTier) return null;
+                          return (
+                            <p className="text-[0.71875rem] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 leading-snug">
+                              ¿Tus variantes valen distinto? Usa <span className="font-semibold">% de descuento</span> o configura excepciones por combinación en <span className="font-semibold">Variantes → Combinaciones</span>.
+                            </p>
+                          );
+                        })()}
 
                         {/* + Agregar tramo dashed button */}
                         <div className="flex items-center justify-between gap-3 flex-wrap pt-0.5">
@@ -2919,6 +3064,66 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           setIsDirty(true);
                         }}
                         aria-label="Aumentar pedido mínimo"
+                        className="w-11 h-11 md:w-8 md:h-8 rounded-lg bg-white"
+                      >
+                        <IoAddOutline className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Múltiplos de compra (step quantity) */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">Múltiplos de compra</p>
+                    <p className="text-xs text-slate-500">
+                      Ej: 6 para vender de 6 en 6 (por defecto: 1)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        disabled={wholesaleStepQuantity <= 1}
+                        onClick={() => {
+                          setWholesaleStepQuantity((q) => Math.max(1, q - 1));
+                          setIsDirty(true);
+                        }}
+                        aria-label="Disminuir múltiplo de compra"
+                        className="w-11 h-11 md:w-8 md:h-8 rounded-lg bg-white"
+                      >
+                        <IoRemoveOutline className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                    <Input
+                      type="number"
+                      min="1"
+                      max="100000"
+                      disabled={readOnly}
+                      value={wholesaleStepQuantity}
+                      onChange={(e) => {
+                        if (readOnly) return;
+                        const val = Math.max(
+                          1,
+                          Math.min(100000, parseInt(e.target.value, 10) || 1)
+                        );
+                        setWholesaleStepQuantity(val);
+                        setIsDirty(true);
+                      }}
+                      className="w-16 h-11 md:h-8 text-center text-base md:text-sm font-semibold tabular-nums rounded-lg bg-white"
+                    />
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        onClick={() => {
+                          setWholesaleStepQuantity((q) => Math.min(100000, q + 1));
+                          setIsDirty(true);
+                        }}
+                        aria-label="Aumentar múltiplo de compra"
                         className="w-11 h-11 md:w-8 md:h-8 rounded-lg bg-white"
                       >
                         <IoAddOutline className="w-3.5 h-3.5" />

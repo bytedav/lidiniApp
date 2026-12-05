@@ -17,7 +17,14 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Barcode, GripVertical } from 'lucide-react';
-import { Product, ProductSku, ProductVariant, ProductVariantOption } from '../types';
+import {
+  Product,
+  ProductSku,
+  ProductVariant,
+  ProductVariantOption,
+  ProductWholesaleTier,
+  WholesaleDiscountType,
+} from '../types';
 import {
   MAX_VARIANT_OPTION_IMAGES,
   resolveProductCoverImage,
@@ -131,6 +138,7 @@ interface ProductVariantsPageProps {
   product: Product | null;
   catalogReady?: boolean;
   currency?: string;
+  moduleMayoristas?: boolean;
   readOnly?: boolean;
   onSaveProduct: (product: Product) => Promise<any> | void;
   onBackToProduct: () => void;
@@ -1144,6 +1152,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   product,
   catalogReady = true,
   currency = 'PEN',
+  moduleMayoristas = false,
   readOnly = false,
   onSaveProduct,
   onBackToProduct,
@@ -1183,6 +1192,11 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const [activeCodeModalKey, setActiveCodeModalKey] = useState<string | null>(null);
   const [modalBarcodeDraft, setModalBarcodeDraft] = useState('');
   const [modalSkuDraft, setModalSkuDraft] = useState('');
+  const [activeWholesaleSkuKey, setActiveWholesaleSkuKey] = useState<string | null>(null);
+  const [skuTierDraftQty, setSkuTierDraftQty] = useState('');
+  const [skuTierDraftMode, setSkuTierDraftMode] = useState<WholesaleDiscountType>('fixed');
+  const [skuTierDraftValue, setSkuTierDraftValue] = useState('');
+  const [skuTierError, setSkuTierError] = useState<string | null>(null);
 
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -1203,6 +1217,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     setExpandedSectionId(null);
     setVariantPhotoPopoverKey(null);
     setActiveCodeModalKey(null);
+    setActiveWholesaleSkuKey(null);
     autoBarcodeByKeyRef.current.clear();
     setSaveError(null);
     setIsDirty(false);
@@ -2319,6 +2334,9 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                           <TableHead>Combinación</TableHead>
                           <TableHead className="w-32">Precio</TableHead>
                           <TableHead className="w-40">Stock</TableHead>
+                          {moduleMayoristas && (
+                            <TableHead className="w-44">Mayorista</TableHead>
+                          )}
                           <TableHead className="w-44">SKU y código</TableHead>
                           <TableHead className="w-20 text-right">Activa</TableHead>
                         </TableRow>
@@ -2410,6 +2428,38 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                     )}
                                   </div>
                                 </TableCell>
+
+                                {moduleMayoristas && (() => {
+                                  const ownTiersCount = Array.isArray(skuItem.wholesaleTiers)
+                                    ? skuItem.wholesaleTiers.length
+                                    : 0;
+                                  return (
+                                    <TableCell className="py-2">
+                                      <button
+                                        type="button"
+                                        disabled={!isActive}
+                                        onClick={() => {
+                                          setActiveWholesaleSkuKey(skuItem.combinationKey);
+                                          setSkuTierDraftQty('');
+                                          setSkuTierDraftMode('fixed');
+                                          setSkuTierDraftValue('');
+                                          setSkuTierError(null);
+                                        }}
+                                        className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                          ownTiersCount > 0
+                                            ? 'border-[#1b4d3e]/40 bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                            : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800'
+                                        }`}
+                                      >
+                                        <span className="truncate tabular-nums">
+                                          {ownTiersCount > 0
+                                            ? `${ownTiersCount} ${ownTiersCount === 1 ? 'tramo propio' : 'tramos propios'}`
+                                            : 'Hereda general'}
+                                        </span>
+                                      </button>
+                                    </TableCell>
+                                  );
+                                })()}
 
                                 <TableCell className="py-2">
                                   <Button
@@ -2565,6 +2615,36 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                     {skuItem.barcode}
                                   </span>
                                 </button>
+
+                                {moduleMayoristas && (() => {
+                                  const ownTiersCount = Array.isArray(skuItem.wholesaleTiers)
+                                    ? skuItem.wholesaleTiers.length
+                                    : 0;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveWholesaleSkuKey(skuItem.combinationKey);
+                                        setSkuTierDraftQty('');
+                                        setSkuTierDraftMode('fixed');
+                                        setSkuTierDraftValue('');
+                                        setSkuTierError(null);
+                                      }}
+                                      className={`w-full h-9 px-3 rounded-lg border flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                                        ownTiersCount > 0
+                                          ? 'border-[#1b4d3e]/40 bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
+                                          : 'border-slate-200 bg-white text-slate-600'
+                                      }`}
+                                    >
+                                      <span>Mayorista</span>
+                                      <span className="tabular-nums">
+                                        {ownTiersCount > 0
+                                          ? `${ownTiersCount} ${ownTiersCount === 1 ? 'tramo propio' : 'tramos propios'}`
+                                          : 'Hereda regla general'}
+                                      </span>
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             )}
                           </div>
@@ -2678,6 +2758,238 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Modal: Precios mayoristas específicos por SKU */}
+      {(() => {
+        const activeWholesaleSku = activeWholesaleSkuKey
+          ? effectiveSkus.find((s) => s.combinationKey === activeWholesaleSkuKey) || null
+          : null;
+        const skuTiers: ProductWholesaleTier[] = Array.isArray(activeWholesaleSku?.wholesaleTiers)
+          ? [...(activeWholesaleSku?.wholesaleTiers || [])].sort(
+              (a, b) => a.minQuantity - b.minQuantity
+            )
+          : [];
+        const retailBase =
+          activeWholesaleSku && Number(activeWholesaleSku.price) > 0
+            ? Number(activeWholesaleSku.price)
+            : Number(product?.price || 0);
+
+        const parsedQty = Math.trunc(Number(skuTierDraftQty));
+        const parsedVal = Number(skuTierDraftValue.replace(/,/g, '.'));
+        const isDraftValid =
+          skuTierDraftQty.trim() !== '' &&
+          skuTierDraftValue.trim() !== '' &&
+          Number.isFinite(parsedQty) &&
+          parsedQty >= 2 &&
+          Number.isFinite(parsedVal) &&
+          (skuTierDraftMode === 'percent' ? parsedVal > 0 && parsedVal <= 99.99 : parsedVal >= 0);
+
+        const handleAddSkuTier = () => {
+          if (!activeWholesaleSku || readOnly) return;
+          if (!isDraftValid) {
+            setSkuTierError(
+              skuTierDraftMode === 'percent'
+                ? 'Ingresa cantidad mínima (>= 2) y porcentaje entre 0.01 y 99.99%.'
+                : 'Ingresa cantidad mínima (>= 2) y un precio fijo válido.'
+            );
+            return;
+          }
+          setSkuTierError(null);
+          const nextTier: ProductWholesaleTier = {
+            id: `swt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            minQuantity: parsedQty,
+            discountType: skuTierDraftMode,
+            unitPrice: skuTierDraftMode === 'percent' ? 0 : Number(parsedVal.toFixed(2)),
+            discountPercent: skuTierDraftMode === 'percent' ? Number(parsedVal.toFixed(2)) : null,
+          };
+          updateSkuByCombinationKey(activeWholesaleSku.combinationKey, (s) => {
+            const existing = Array.isArray(s.wholesaleTiers) ? s.wholesaleTiers : [];
+            const nextList = [...existing.filter((t) => t.minQuantity !== nextTier.minQuantity), nextTier]
+              .sort((a, b) => a.minQuantity - b.minQuantity)
+              .map((t, idx) => ({ ...t, sortOrder: idx }));
+            return { ...s, wholesaleTiers: nextList };
+          });
+          setSkuTierDraftQty('');
+          setSkuTierDraftValue('');
+        };
+
+        return (
+          <Dialog
+            open={Boolean(activeWholesaleSku)}
+            onOpenChange={(open) => {
+              if (!open) setActiveWholesaleSkuKey(null);
+            }}
+          >
+            <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-4">
+              <DialogHeader className="text-left pr-6">
+                <DialogTitle className="text-base md:text-lg font-bold text-slate-900">
+                  Mayorista por combinación
+                </DialogTitle>
+                {activeWholesaleSku && (
+                  <p className="text-xs font-medium text-slate-500 mt-0.5 truncate tabular-nums">
+                    {activeWholesaleSku.label} · Base {currencySymbol} {formatPriceNumber(retailBase)}
+                  </p>
+                )}
+              </DialogHeader>
+
+              {activeWholesaleSku && (
+                <div className="space-y-3.5">
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Si agregas tramos aquí, reemplazarán la regla general del producto para esta combinación. Si lo dejas vacío, heredará la regla general.
+                  </p>
+
+                  {skuTiers.length > 0 ? (
+                    <div className="space-y-2">
+                      {skuTiers.map((t) => (
+                        <div
+                          key={t.id}
+                          className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-semibold text-slate-900 tabular-nums">
+                            Desde {t.minQuantity} uds
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-[#1b4d3e] tabular-nums">
+                              {t.discountType === 'percent'
+                                ? `-${Number(t.discountPercent ?? 0)}%`
+                                : `${currencySymbol} ${formatPriceNumber(t.unitPrice)}`}
+                            </span>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateSkuByCombinationKey(activeWholesaleSku.combinationKey, (s) => ({
+                                    ...s,
+                                    wholesaleTiers: (s.wholesaleTiers || [])
+                                      .filter((item) => item.id !== t.id)
+                                      .map((item, idx) => ({ ...item, sortOrder: idx })),
+                                  }))
+                                }
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                                aria-label="Eliminar tramo"
+                              >
+                                <IoTrashOutline className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3.5 py-3 text-xs text-slate-500 text-center">
+                      Sin tramos propios: hereda la regla general del producto.
+                    </div>
+                  )}
+
+                  {!readOnly && (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5 space-y-2">
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 w-full">
+                        {(
+                          [
+                            { id: 'fixed', label: 'Precio fijo' },
+                            { id: 'percent', label: '% Descuento' },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setSkuTierDraftMode(m.id);
+                              setSkuTierError(null);
+                            }}
+                            className={`flex-1 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                              skuTierDraftMode === m.id
+                                ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="number"
+                          min={2}
+                          value={skuTierDraftQty}
+                          onChange={(e) => setSkuTierDraftQty(e.target.value)}
+                          placeholder="Cant."
+                          aria-label="Cantidad mínima"
+                          className="w-20 h-9 rounded-xl text-center text-xs font-semibold tabular-nums"
+                        />
+                        <InputGroup className="flex-1 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                          <InputGroupAddon align="inline-start" className="pl-2.5">
+                            <InputGroupText className="text-xs font-semibold text-slate-400">
+                              {skuTierDraftMode === 'percent' ? '%' : currencySymbol}
+                            </InputGroupText>
+                          </InputGroupAddon>
+                          <InputGroupInput
+                            type="number"
+                            step="any"
+                            min={skuTierDraftMode === 'percent' ? '0.01' : '0'}
+                            max={skuTierDraftMode === 'percent' ? '99.99' : undefined}
+                            value={skuTierDraftValue}
+                            onChange={(e) => setSkuTierDraftValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddSkuTier();
+                              }
+                            }}
+                            placeholder={skuTierDraftMode === 'percent' ? '15' : '0,00'}
+                            className="h-full px-2 text-xs font-semibold tabular-nums"
+                          />
+                        </InputGroup>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          onClick={handleAddSkuTier}
+                          disabled={!isDraftValid}
+                          aria-label="Agregar tramo"
+                          className="rounded-xl shrink-0"
+                        >
+                          <IoCheckmarkOutline className="w-4 h-4" />
+                        </Button>
+                      </div>
+                      {skuTierError && (
+                        <p className="text-xs text-rose-600 font-medium">{skuTierError}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <DialogFooter className="pt-2 border-t border-slate-100 flex-row justify-between gap-2">
+                {!readOnly && activeWholesaleSku && skuTiers.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      updateSkuByCombinationKey(activeWholesaleSku.combinationKey, (s) => ({
+                        ...s,
+                        wholesaleTiers: [],
+                      }));
+                    }}
+                    className="h-9 rounded-xl text-xs text-slate-700"
+                  >
+                    Restablecer a regla general
+                  </Button>
+                ) : (
+                  <div />
+                )}
+                <Button
+                  type="button"
+                  onClick={() => setActiveWholesaleSkuKey(null)}
+                  className="h-9 px-5 rounded-xl text-xs"
+                >
+                  Listo
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </div>
   );
 };

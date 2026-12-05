@@ -335,6 +335,11 @@ export async function findPublicAvailableStoreProductsInRepo(
       },
       skus: {
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        include: {
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+          },
+        },
       },
       wholesaleTiers: {
         orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -361,6 +366,11 @@ export async function findStoreProductsWithVariantsByIdsInRepo(
       },
       skus: {
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        include: {
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+          },
+        },
       },
       wholesaleTiers: {
         orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],

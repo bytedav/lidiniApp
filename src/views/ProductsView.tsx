@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { flexRender, useTable } from '@tanstack/react-table';
 import { useVirtualizer, useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { Product, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem } from '../types';
+import { Product, ProductWholesaleTier, StoreCategoryItem, StoreBrandItem, WholesaleDiscountType } from '../types';
 import { sanitizeProductBadges } from '../mockData';
 import { AddProductDrawer } from './AddProductDrawer';
 import { ProductVariantsPage } from './ProductVariantsPage';
@@ -651,9 +651,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     currencyCode === 'USD' ? '$' : currencyCode === 'EUR' ? '€' : 'S/';
   const [wholesaleModalProduct, setWholesaleModalProduct] = useState<Product | null>(null);
   const [wholesaleModalMinQty, setWholesaleModalMinQty] = useState(1);
+  const [wholesaleModalStepQty, setWholesaleModalStepQty] = useState(1);
   const [wholesaleModalMinMsg, setWholesaleModalMinMsg] = useState('');
   const [wholesaleModalSumVariants, setWholesaleModalSumVariants] = useState(true);
   const [wholesaleModalTiers, setWholesaleModalTiers] = useState<ProductWholesaleTier[]>([]);
+  const [wholesaleDraftMode, setWholesaleDraftMode] = useState<WholesaleDiscountType>('fixed');
   const [wholesaleDraftQty, setWholesaleDraftQty] = useState('');
   const [wholesaleDraftPrice, setWholesaleDraftPrice] = useState('');
   const [wholesaleModalError, setWholesaleModalError] = useState<string | null>(null);
@@ -1446,37 +1448,65 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
     setWholesaleModalProduct(prod);
     setWholesaleModalMinQty(Math.max(1, Number(prod.wholesaleMinQuantity ?? 1) || 1));
+    setWholesaleModalStepQty(Math.max(1, Number(prod.wholesaleStepQuantity ?? 1) || 1));
     setWholesaleModalMinMsg(prod.wholesaleMinMessage || '');
     setWholesaleModalSumVariants(prod.wholesaleSumVariants !== false);
     setWholesaleModalTiers(
       Array.isArray(prod.wholesaleTiers)
         ? [...prod.wholesaleTiers]
-            .map((t) => ({ ...t }))
+            .map((t): ProductWholesaleTier => {
+              const mode: WholesaleDiscountType =
+                t.discountType === 'percent' ||
+                (t.discountType !== 'fixed' && Number(t.discountPercent || 0) > 0)
+                  ? 'percent'
+                  : 'fixed';
+              return {
+                ...t,
+                discountType: mode,
+                unitPrice: mode === 'fixed' ? Math.max(0, Number(t.unitPrice || 0)) : 0,
+                discountPercent:
+                  mode === 'percent'
+                    ? Math.min(99.99, Math.max(0.01, Number(t.discountPercent || 0)))
+                    : null,
+              };
+            })
             .sort((a, b) => Number(a.minQuantity) - Number(b.minQuantity))
         : []
     );
+    setWholesaleDraftMode('fixed');
     setWholesaleDraftQty('');
     setWholesaleDraftPrice('');
     setWholesaleModalError(null);
   };
 
-  const parseDraftTier = (qtyRaw: string, priceRaw: string) => {
+  const parseDraftTier = (
+    qtyRaw: string,
+    priceRaw: string,
+    mode: WholesaleDiscountType = wholesaleDraftMode
+  ) => {
     const qty = parseInt(qtyRaw.replace(/[^\d]/g, ''), 10);
     const normalizedPrice = priceRaw.replace(/,/g, '.').replace(/[^\d.]/g, '');
     const price = parseFloat(normalizedPrice);
-    const isValid =
-      Number.isFinite(qty) &&
-      qty >= 2 &&
+    const valueValid =
       normalizedPrice !== '' &&
       Number.isFinite(price) &&
-      price >= 0;
-    return { qty, price, isValid };
+      (mode === 'percent' ? price > 0 && price <= 99.99 : price >= 0);
+    const isValid = Number.isFinite(qty) && qty >= 2 && valueValid;
+    return { qty, price, mode, isValid };
   };
 
   const handleAddWholesaleModalTier = () => {
-    const { qty, price, isValid } = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice);
+    const { qty, price, mode, isValid } = parseDraftTier(
+      wholesaleDraftQty,
+      wholesaleDraftPrice,
+      wholesaleDraftMode
+    );
     if (!isValid) {
-      setWholesaleModalError('Ingresa una cantidad mínima (desde 2 unidades) y un precio unitario válido.');
+      setWholesaleModalError(
+        mode === 'percent'
+          ? 'Ingresa una cantidad mínima (desde 2 unidades) y un porcentaje válido entre 0.01 y 99.99.'
+          : 'Ingresa una cantidad mínima (desde 2 unidades) y un precio unitario válido.'
+      );
       return;
     }
     if (wholesaleModalTiers.some((t) => Number(t.minQuantity) === qty)) {
@@ -1484,38 +1514,47 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return;
     }
     setWholesaleModalError(null);
+    const isPercent = mode === 'percent';
     setWholesaleModalTiers((prev) =>
       [
         ...prev,
         {
           id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           minQuantity: qty,
-          unitPrice: price,
-        },
+          discountType: isPercent ? 'percent' : 'fixed',
+          unitPrice: isPercent ? 0 : Number(price.toFixed(2)),
+          discountPercent: isPercent ? Number(price.toFixed(2)) : null,
+        } as ProductWholesaleTier,
       ].sort((a, b) => a.minQuantity - b.minQuantity)
     );
     setWholesaleDraftQty('');
     setWholesaleDraftPrice('');
+    setWholesaleDraftMode('fixed');
   };
 
   const handleSaveWholesaleModal = async () => {
     if (!wholesaleModalProduct || isSavingWholesaleModal) return;
-    let nextTiers = [...wholesaleModalTiers];
+    const nextTiers = [...wholesaleModalTiers];
 
     if (wholesaleDraftQty.trim() !== '' || wholesaleDraftPrice.trim() !== '') {
-      const draft = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice);
+      const draft = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice, wholesaleDraftMode);
       if (!draft.isValid) {
-        setWholesaleModalError('Completa correctamente el tramo pendiente (mín. 2 unidades) o elimínalo con el ícono de papelera.');
+        setWholesaleModalError(
+          'Completa correctamente el tramo pendiente (mín. 2 unidades) o elimínalo con el ícono de papelera.'
+        );
         return;
       }
       if (nextTiers.some((t) => Number(t.minQuantity) === draft.qty)) {
         setWholesaleModalError(`Ya existe un tramo configurado desde ${draft.qty} unidades.`);
         return;
       }
+      const isPercent = draft.mode === 'percent';
       nextTiers.push({
         id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         minQuantity: draft.qty,
-        unitPrice: draft.price,
+        discountType: isPercent ? 'percent' : 'fixed',
+        unitPrice: isPercent ? 0 : Number(draft.price.toFixed(2)),
+        discountPercent: isPercent ? Number(draft.price.toFixed(2)) : null,
       });
     }
 
@@ -1523,12 +1562,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       .sort((a, b) => a.minQuantity - b.minQuantity)
       .map((t, idx) => ({
         ...t,
+        discountType: t.discountType === 'percent' ? ('percent' as const) : ('fixed' as const),
+        unitPrice: t.discountType === 'percent' ? 0 : Number(Number(t.unitPrice || 0).toFixed(2)),
+        discountPercent:
+          t.discountType === 'percent' && t.discountPercent != null
+            ? Number(Number(t.discountPercent).toFixed(2))
+            : null,
         sortOrder: idx,
       }));
 
     const nextProd: Product = {
       ...wholesaleModalProduct,
       wholesaleMinQuantity: Math.max(1, wholesaleModalMinQty),
+      wholesaleStepQuantity: Math.max(1, wholesaleModalStepQty),
       wholesaleMinMessage: wholesaleModalMinMsg.trim() || undefined,
       wholesaleSumVariants: wholesaleModalSumVariants,
       wholesaleTiers: normalizedTiers,
@@ -3510,9 +3556,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               accessorFn: (row: Product) => {
                 const tiers = Array.isArray(row.wholesaleTiers) ? row.wholesaleTiers : [];
                 if (tiers.length > 0) {
-                  return Math.min(...tiers.map((t) => Number(t.unitPrice || 0)));
+                  const base = Number(row.price || 0);
+                  return Math.min(
+                    ...tiers.map((t) =>
+                      t.discountType === 'percent' && t.discountPercent != null
+                        ? Math.max(0, base * (1 - Number(t.discountPercent) / 100))
+                        : Number(t.unitPrice || 0)
+                    )
+                  );
                 }
-                if ((row.wholesaleMinQuantity ?? 1) > 1) {
+                if ((row.wholesaleMinQuantity ?? 1) > 1 || (row.wholesaleStepQuantity ?? 1) > 1) {
                   return Number(row.price || 0);
                 }
                 return Number.MAX_SAFE_INTEGER;
@@ -3524,7 +3577,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   ? [...prod.wholesaleTiers].sort((a, b) => a.minQuantity - b.minQuantity)
                   : [];
                 const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
-                const hasConfig = tiers.length > 0 || minQty > 1;
+                const stepQty = Math.max(1, prod.wholesaleStepQuantity ?? 1);
+                const hasConfig = tiers.length > 0 || minQty > 1 || stepQty > 1;
                 if (!hasConfig) {
                   if (!canManageCatalog) {
                     return <span className="text-xs text-slate-400">—</span>;
@@ -3539,31 +3593,50 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     </button>
                   );
                 }
-                const lowestPrice =
-                  tiers.length > 0
-                    ? Math.min(...tiers.map((t) => Number(t.unitPrice || 0)))
+                const fixedTiers = tiers.filter((t) => t.discountType !== 'percent');
+                const percentTiers = tiers.filter(
+                  (t) => t.discountType === 'percent' && t.discountPercent != null
+                );
+                const lowestFixedPrice =
+                  fixedTiers.length > 0
+                    ? Math.min(...fixedTiers.map((t) => Number(t.unitPrice || 0)))
                     : null;
+                const maxPercent =
+                  percentTiers.length > 0
+                    ? Math.max(...percentTiers.map((t) => Number(t.discountPercent || 0)))
+                    : null;
+                const headline =
+                  lowestFixedPrice !== null
+                    ? `Desde ${currencySymbol} ${formatPriceNumber(lowestFixedPrice)}`
+                    : maxPercent !== null
+                      ? `Hasta -${maxPercent}%`
+                      : minQty > 1
+                        ? `Mín. ${minQty} uds`
+                        : `De ${stepQty} en ${stepQty}`;
                 const metaParts = [
-                  minQty > 1 ? `Mín. ${minQty} uds` : '',
+                  minQty > 1 && tiers.length > 0 ? `Mín. ${minQty} uds` : '',
+                  stepQty > 1 && (tiers.length > 0 || minQty > 1)
+                    ? `De ${stepQty} en ${stepQty}`
+                    : '',
                   tiers.length > 0
                     ? `${tiers.length} tramo${tiers.length > 1 ? 's' : ''}`
-                    : '',
+                    : 'Sin tramos de precio',
                 ].filter(Boolean);
                 if (!canManageCatalog) {
                   return (
                     <div className="flex flex-col text-left">
-                      {lowestPrice !== null ? (
-                        <span className="text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                          Desde {currencySymbol} {formatPriceNumber(lowestPrice)}
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                          Mín. {minQty} uds
-                        </span>
-                      )}
+                      <span
+                        className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                          lowestFixedPrice === null && maxPercent !== null
+                            ? 'text-emerald-700'
+                            : 'text-slate-900'
+                        }`}
+                      >
+                        {headline}
+                      </span>
                       {metaParts.length > 0 && (
                         <span className="text-xs md:text-[0.6875rem] text-slate-500 tabular-nums whitespace-nowrap">
-                          {lowestPrice !== null ? metaParts.join(' · ') : 'Sin tramos de precio'}
+                          {metaParts.join(' · ')}
                         </span>
                       )}
                     </div>
@@ -3575,18 +3648,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     onClick={() => openWholesaleModal(prod)}
                     className="flex flex-col text-left group cursor-pointer"
                   >
-                    {lowestPrice !== null ? (
-                      <span className="text-xs font-semibold text-slate-900 group-hover:text-[#164e43] tabular-nums whitespace-nowrap">
-                        Desde {currencySymbol} {formatPriceNumber(lowestPrice)}
-                      </span>
-                    ) : (
-                      <span className="text-xs font-semibold text-slate-800 group-hover:text-[#164e43] tabular-nums whitespace-nowrap">
-                        Mín. {minQty} uds
-                      </span>
-                    )}
+                    <span
+                      className={`text-xs font-semibold group-hover:text-[#164e43] tabular-nums whitespace-nowrap ${
+                        lowestFixedPrice === null && maxPercent !== null
+                          ? 'text-emerald-700'
+                          : 'text-slate-900'
+                      }`}
+                    >
+                      {headline}
+                    </span>
                     {metaParts.length > 0 && (
                       <span className="text-xs md:text-[0.6875rem] text-slate-500 tabular-nums whitespace-nowrap">
-                        {lowestPrice !== null ? metaParts.join(' · ') : 'Sin tramos de precio'}
+                        {metaParts.join(' · ')}
                       </span>
                     )}
                   </button>
@@ -5220,16 +5293,30 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               {moduleMayoristas && (() => {
                                 const tiers = Array.isArray(prod.wholesaleTiers) ? prod.wholesaleTiers : [];
                                 const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
+                                const stepQty = Math.max(1, prod.wholesaleStepQuantity ?? 1);
+                                const fixedTiers = tiers.filter((t) => t.discountType !== 'percent');
+                                const percentTiers = tiers.filter(
+                                  (t) => t.discountType === 'percent' && t.discountPercent != null
+                                );
                                 const lowest =
-                                  tiers.length > 0
-                                    ? Math.min(...tiers.map((t) => Number(t.unitPrice || 0)))
+                                  fixedTiers.length > 0
+                                    ? Math.min(...fixedTiers.map((t) => Number(t.unitPrice || 0)))
+                                    : null;
+                                const maxPct =
+                                  percentTiers.length > 0
+                                    ? Math.max(...percentTiers.map((t) => Number(t.discountPercent || 0)))
                                     : null;
                                 const summaryParts = [
                                   minQty > 1 ? `Mín. ${minQty} uds` : '',
+                                  stepQty > 1 ? `De ${stepQty} en ${stepQty}` : '',
                                   tiers.length > 0
                                     ? `${tiers.length} tramo${tiers.length > 1 ? 's' : ''}`
                                     : '',
-                                  lowest !== null ? `Desde ${currencySymbol} ${formatPriceNumber(lowest)}` : '',
+                                  lowest !== null
+                                    ? `Desde ${currencySymbol} ${formatPriceNumber(lowest)}`
+                                    : maxPct !== null
+                                      ? `Hasta -${maxPct}%`
+                                      : '',
                                 ].filter(Boolean);
                                 if (!canManageCatalog && summaryParts.length === 0) {
                                   return null;
@@ -8211,7 +8298,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               </div>
 
-              {/* Pedido mínimo de compra */}
+              {/* Pedido mínimo de compra y múltiplos */}
               <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -8248,6 +8335,50 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       size="icon-xs"
                       onClick={() => setWholesaleModalMinQty((prev) => prev + 1)}
                       aria-label="Aumentar pedido mínimo"
+                      className="rounded-lg"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">
+                      Múltiplos de compra
+                    </p>
+                    <p className="text-[0.6875rem] text-slate-500">
+                      Ej: 6 para vender de 6 en 6 (por defecto: 1)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => setWholesaleModalStepQty((prev) => Math.max(1, prev - 1))}
+                      disabled={wholesaleModalStepQty <= 1}
+                      aria-label="Disminuir múltiplo de compra"
+                      className="rounded-lg"
+                    >
+                      <IoRemoveOutline className="w-3.5 h-3.5" />
+                    </Button>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={wholesaleModalStepQty}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setWholesaleModalStepQty(Number.isFinite(val) && val >= 1 ? val : 1);
+                      }}
+                      className="w-16 h-11 md:h-8 text-center text-base md:text-sm font-semibold tabular-nums rounded-lg"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => setWholesaleModalStepQty((prev) => prev + 1)}
+                      aria-label="Aumentar múltiplo de compra"
                       className="rounded-lg"
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
@@ -8298,16 +8429,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <TableHeader className="bg-slate-50">
                         <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-xs md:text-[0.6875rem] font-semibold text-slate-500">
                           <TableHead className="py-2 px-3">Desde</TableHead>
-                          <TableHead className="py-2 px-3">Precio unitario</TableHead>
-                          <TableHead className="py-2 px-3">Ahorro</TableHead>
+                          <TableHead className="py-2 px-3">Precio / Desc.</TableHead>
+                          <TableHead className="py-2 px-3">Detalle</TableHead>
                           <TableHead className="py-2 px-3 w-10 text-right" />
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {wholesaleModalTiers.map((tier) => {
+                          const isPercent =
+                            tier.discountType === 'percent' && tier.discountPercent != null;
                           const basePrice = Number(wholesaleModalProduct.price || 0);
                           const pct =
-                            basePrice > 0 && tier.unitPrice < basePrice
+                            !isPercent && basePrice > 0 && tier.unitPrice < basePrice
                               ? Math.round(((basePrice - tier.unitPrice) / basePrice) * 100)
                               : 0;
                           return (
@@ -8315,11 +8448,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               <TableCell className="py-2 px-3 font-semibold text-slate-900 tabular-nums">
                                 {tier.minQuantity} unidades
                               </TableCell>
-                              <TableCell className="py-2 px-3 font-semibold text-slate-900 tabular-nums">
-                                {currencySymbol} {formatPriceNumber(tier.unitPrice)}
+                              <TableCell
+                                className={`py-2 px-3 font-semibold tabular-nums ${
+                                  isPercent ? 'text-emerald-700' : 'text-slate-900'
+                                }`}
+                              >
+                                {isPercent
+                                  ? `-${tier.discountPercent}%`
+                                  : `${currencySymbol} ${formatPriceNumber(tier.unitPrice)}`}
                               </TableCell>
-                              <TableCell className="py-2 px-3 text-emerald-700 font-medium tabular-nums">
-                                {pct > 0 ? `-${pct}%` : '—'}
+                              <TableCell className="py-2 px-3 text-slate-500 font-medium tabular-nums">
+                                {isPercent ? (
+                                  'Sobre variante'
+                                ) : pct > 0 ? (
+                                  <span className="text-emerald-700">-{pct}%</span>
+                                ) : (
+                                  '—'
+                                )}
                               </TableCell>
                               <TableCell className="py-2 px-2 text-right">
                                 <button
@@ -8345,73 +8490,117 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                 {/* Fila inline para agregar tramo */}
                 {(() => {
-                  const draftCheck = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice);
+                  const draftCheck = parseDraftTier(
+                    wholesaleDraftQty,
+                    wholesaleDraftPrice,
+                    wholesaleDraftMode
+                  );
                   return (
-                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5 flex items-center gap-2">
-                      <Input
-                        type="number"
-                        min={2}
-                        inputMode="numeric"
-                        value={wholesaleDraftQty}
-                        onChange={(e) => {
-                          setWholesaleDraftQty(e.target.value);
-                          if (wholesaleModalError) setWholesaleModalError(null);
-                        }}
-                        placeholder="Ej: 50"
-                        className="w-20 h-10 rounded-xl text-center text-sm font-medium tabular-nums"
-                      />
-                      <InputGroup className="flex-1 h-10 rounded-xl bg-white border-slate-200 shadow-none">
-                        <InputGroupAddon align="inline-start">
-                          <InputGroupText className="text-xs font-semibold text-slate-400">
-                            {currencyCode}
-                          </InputGroupText>
-                        </InputGroupAddon>
-                        <InputGroupInput
+                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
+                          Tipo de tramo
+                        </span>
+                        <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWholesaleDraftMode('fixed');
+                              setWholesaleDraftPrice('');
+                              if (wholesaleModalError) setWholesaleModalError(null);
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                              wholesaleDraftMode === 'fixed'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            Precio fijo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWholesaleDraftMode('percent');
+                              setWholesaleDraftPrice('');
+                              if (wholesaleModalError) setWholesaleModalError(null);
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                              wholesaleDraftMode === 'percent'
+                                ? 'bg-white text-[#1b4d3e] shadow-xs'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            % Desc.
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Input
                           type="number"
-                          min={0}
-                          step="0.01"
-                          inputMode="decimal"
-                          value={wholesaleDraftPrice}
+                          min={2}
+                          inputMode="numeric"
+                          value={wholesaleDraftQty}
                           onChange={(e) => {
-                            setWholesaleDraftPrice(e.target.value);
+                            setWholesaleDraftQty(e.target.value);
                             if (wholesaleModalError) setWholesaleModalError(null);
                           }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddWholesaleModalTier();
-                            }
-                          }}
-                          placeholder="0,00"
-                          className="text-sm font-medium tabular-nums"
+                          placeholder="Ej: 50"
+                          className="w-20 h-10 rounded-xl text-center text-sm font-medium tabular-nums"
                         />
-                      </InputGroup>
-                      <button
-                        type="button"
-                        onClick={handleAddWholesaleModalTier}
-                        aria-label="Confirmar tramo"
-                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                          draftCheck.isValid
-                            ? 'bg-[#1b4d3e] text-white hover:bg-[#153e32]'
-                            : 'bg-[#1b4d3e]/35 text-white/90 hover:bg-[#1b4d3e]/50'
-                        }`}
-                      >
-                        <IoCheckmarkOutline className="w-4 h-4" />
-                      </button>
-                      {(wholesaleDraftQty || wholesaleDraftPrice) && (
+                        <InputGroup className="flex-1 h-10 rounded-xl bg-white border-slate-200 shadow-none">
+                          <InputGroupAddon align="inline-start">
+                            <InputGroupText className="text-xs font-semibold text-slate-400">
+                              {wholesaleDraftMode === 'percent' ? '%' : currencyCode}
+                            </InputGroupText>
+                          </InputGroupAddon>
+                          <InputGroupInput
+                            type="number"
+                            min={wholesaleDraftMode === 'percent' ? 0.01 : 0}
+                            max={wholesaleDraftMode === 'percent' ? 99.99 : undefined}
+                            step="0.01"
+                            inputMode="decimal"
+                            value={wholesaleDraftPrice}
+                            onChange={(e) => {
+                              setWholesaleDraftPrice(e.target.value);
+                              if (wholesaleModalError) setWholesaleModalError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddWholesaleModalTier();
+                              }
+                            }}
+                            placeholder={wholesaleDraftMode === 'percent' ? '15' : '0,00'}
+                            className="text-sm font-medium tabular-nums"
+                          />
+                        </InputGroup>
                         <button
                           type="button"
-                          onClick={() => {
-                            setWholesaleDraftQty('');
-                            setWholesaleDraftPrice('');
-                            setWholesaleModalError(null);
-                          }}
-                          aria-label="Limpiar borrador de tramo"
-                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                          onClick={handleAddWholesaleModalTier}
+                          aria-label="Confirmar tramo"
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            draftCheck.isValid
+                              ? 'bg-[#1b4d3e] text-white hover:bg-[#153e32]'
+                              : 'bg-[#1b4d3e]/35 text-white/90 hover:bg-[#1b4d3e]/50'
+                          }`}
                         >
-                          <IoTrashOutline className="w-4 h-4" />
+                          <IoCheckmarkOutline className="w-4 h-4" />
                         </button>
-                      )}
+                        {(wholesaleDraftQty || wholesaleDraftPrice) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWholesaleDraftQty('');
+                              setWholesaleDraftPrice('');
+                              setWholesaleModalError(null);
+                            }}
+                            aria-label="Limpiar borrador de tramo"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                          >
+                            <IoTrashOutline className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })()}
@@ -8420,19 +8609,39 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               {/* Sumar variantes si el producto tiene variantes */}
               {Array.isArray(wholesaleModalProduct.variants) &&
                 wholesaleModalProduct.variants.length > 0 && (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900">
-                        Sumar cantidades de las variantes
-                      </p>
-                      <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-500">
-                        Las variantes del mismo producto cuentan juntas para alcanzar el tramo.
-                      </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900">
+                          Sumar cantidades de las variantes
+                        </p>
+                        <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-500">
+                          Las variantes del mismo producto cuentan juntas para alcanzar el tramo.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={wholesaleModalSumVariants}
+                        onCheckedChange={setWholesaleModalSumVariants}
+                      />
                     </div>
-                    <Switch
-                      checked={wholesaleModalSumVariants}
-                      onCheckedChange={setWholesaleModalSumVariants}
-                    />
+                    {(() => {
+                      if (!wholesaleModalSumVariants) return null;
+                      const skuPrices = new Set(
+                        (wholesaleModalProduct.skus || [])
+                          .filter((s) => s.visible !== false && typeof s.price === 'number')
+                          .map((s) => Number(s.price))
+                      );
+                      const hasDiff = skuPrices.size > 1;
+                      const hasFixed =
+                        wholesaleDraftMode === 'fixed' ||
+                        wholesaleModalTiers.some((t) => t.discountType !== 'percent');
+                      if (!hasDiff || !hasFixed) return null;
+                      return (
+                        <p className="text-[0.71875rem] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2 leading-snug">
+                          ¿Tus variantes valen distinto? Usa <span className="font-semibold">% de descuento</span> o configura excepciones en <span className="font-semibold">Variantes → Combinaciones</span>.
+                        </p>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -8544,6 +8753,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     ? [...prod.wholesaleTiers].sort((a, b) => a.minQuantity - b.minQuantity)
                     : [];
                   const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
+                  const stepQty = Math.max(1, prod.wholesaleStepQuantity ?? 1);
                   const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
                   return (
                     <TableRow
@@ -8582,21 +8792,38 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           : `${currencySymbol} ${formatPriceNumber(prod.price)}`}
                       </TableCell>
                       <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums whitespace-nowrap">
-                        {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
+                        <div>
+                          {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
+                        </div>
+                        {stepQty > 1 && (
+                          <div className="text-[0.6875rem] text-slate-500">
+                            De {stepQty} en {stepQty}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums">
                         {tiers.length === 0 ? (
                           <span className="text-slate-400">Sin tramos</span>
                         ) : (
                           <div className="space-y-0.5">
-                            {tiers.map((t) => (
-                              <div key={t.id} className="whitespace-nowrap">
-                                Desde {t.minQuantity} →{' '}
-                                <span className="font-semibold text-slate-900">
-                                  {currencySymbol} {formatPriceNumber(t.unitPrice)}
-                                </span>
-                              </div>
-                            ))}
+                            {tiers.map((t) => {
+                              const isPercent =
+                                t.discountType === 'percent' && t.discountPercent != null;
+                              return (
+                                <div key={t.id} className="whitespace-nowrap">
+                                  Desde {t.minQuantity} →{' '}
+                                  <span
+                                    className={`font-semibold ${
+                                      isPercent ? 'text-emerald-700' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {isPercent
+                                      ? `-${t.discountPercent}%`
+                                      : `${currencySymbol} ${formatPriceNumber(t.unitPrice)}`}
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </TableCell>
@@ -8651,6 +8878,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           product={routeProductId ? products.find((p) => p.id === routeProductId) || null : null}
           catalogReady={catalogReady}
           currency={currency}
+          moduleMayoristas={moduleMayoristas}
           readOnly={!canManageCatalog}
           onSaveProduct={async (savedProduct) => {
             if (onUpdateProduct) {

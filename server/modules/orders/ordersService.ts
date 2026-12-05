@@ -15,6 +15,7 @@ import {
   resolveVariantOptionCoverImage,
 } from '../../../lib/variantImages';
 import { resolveHybridVariantUnitPrice } from '../../../lib/variantPricing';
+import { resolveWholesaleLinePricing } from '../../../lib/wholesalePricing';
 import {
   findMatchingProductSku,
   getModifierVariants,
@@ -1377,10 +1378,21 @@ export async function createFullOrder(
     }
 
     const totalQtyByProduct = new Map<string, number>();
+    const totalQtyBySku = new Map<string, number>();
     for (const it of items) {
       const pid = String(it.productId).trim();
+      const dbProduct = productMap.get(pid);
       const qty = Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1));
       totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+      if (dbProduct && Array.isArray(it.variantOptionIds)) {
+        const matched = findMatchingProductSku(
+          dbProduct as any,
+          it.variantOptionIds.map((id: any) => String(id).trim()).filter(Boolean)
+        );
+        if (matched?.id) {
+          totalQtyBySku.set(matched.id, (totalQtyBySku.get(matched.id) || 0) + qty);
+        }
+      }
     }
 
     const isWholesaleEnabled = Boolean((targetStore as any)?.moduleMayoristas);
@@ -1417,22 +1429,6 @@ export async function createFullOrder(
       }
       const qty = Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1));
       requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
-
-      const effectiveWholesaleQty =
-        (dbProduct as any).wholesaleSumVariants !== false
-          ? totalQtyByProduct.get(pid) || qty
-          : qty;
-      const minWholesaleQty = Math.max(1, Number((dbProduct as any).wholesaleMinQuantity) || 1);
-      if (isWholesaleEnabled && !isTestOrder && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
-        const customMsg = String((dbProduct as any).wholesaleMinMessage || '').trim();
-        return {
-          ok: false,
-          httpStatus: 400,
-          error:
-            customMsg ||
-            `El pedido mínimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`,
-        };
-      }
 
       const optionMap = new Map<
         string,
@@ -1503,30 +1499,52 @@ export async function createFullOrder(
         .filter((id) => modifierOptIdSet.has(id))
         .map((id) => optionMap.get(id)?.price || 0);
 
-      let baseProductPrice = Number(dbProduct.price) || 0;
-      let wholesaleApplied = false;
-      const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
-        ? (dbProduct as any).wholesaleTiers
-        : [];
-      if (isWholesaleEnabled && rawTiers.length > 0) {
-        let bestTierQty = 0;
-        for (const t of rawTiers) {
-          const tMin = Number(t?.minQuantity) || 0;
-          if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
-            bestTierQty = tMin;
-            baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
-            wholesaleApplied = true;
-          }
-        }
+      const baseProductPrice = Number(dbProduct.price) || 0;
+      const retailUnitPrice = resolveHybridVariantUnitPrice({
+        basePrice: baseProductPrice,
+        matchedSkuPrice: matchedSku ? Number(matchedSku.price) : undefined,
+        modifierOptionPrices,
+        fallbackOptionPrices: selectedOptionPrices,
+      });
+      const wholesaleRes = resolveWholesaleLinePricing({
+        isWholesaleEnabled,
+        product: {
+          id: dbProduct.id,
+          name: dbProduct.name,
+          price: baseProductPrice,
+          wholesaleMinQuantity: Number((dbProduct as any).wholesaleMinQuantity) || 1,
+          wholesaleStepQuantity: Number((dbProduct as any).wholesaleStepQuantity) || 1,
+          wholesaleMinMessage: (dbProduct as any).wholesaleMinMessage || null,
+          wholesaleSumVariants: (dbProduct as any).wholesaleSumVariants !== false,
+          wholesaleTiers: Array.isArray((dbProduct as any).wholesaleTiers)
+            ? (dbProduct as any).wholesaleTiers
+            : [],
+        },
+        matchedSku: matchedSku
+          ? {
+              id: matchedSku.id,
+              price: Number(matchedSku.price) || 0,
+              wholesaleTiers: Array.isArray((matchedSku as any).wholesaleTiers)
+                ? (matchedSku as any).wholesaleTiers
+                : [],
+            }
+          : null,
+        retailUnitPrice,
+        lineQuantity: qty,
+        productTotalQuantity: totalQtyByProduct.get(pid) || qty,
+        skuTotalQuantity: matchedSku?.id ? totalQtyBySku.get(matchedSku.id) || qty : qty,
+        skipQuantityValidation: isTestOrder,
+      });
+      if (!wholesaleRes.validation.ok) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error:
+            wholesaleRes.validation.error ||
+            `Configuración mayorista inválida para "${dbProduct.name}".`,
+        };
       }
-      const unitPrice = wholesaleApplied
-        ? Math.max(0, Number(baseProductPrice.toFixed(2)))
-        : resolveHybridVariantUnitPrice({
-            basePrice: baseProductPrice,
-            matchedSkuPrice: matchedSku ? Number(matchedSku.price) : undefined,
-            modifierOptionPrices,
-            fallbackOptionPrices: selectedOptionPrices,
-          });
+      const unitPrice = wholesaleRes.unitPrice;
       const optionImageUrl =
         resolveHybridCoverImage(dbProduct as any, requestedOptionIds) ||
         requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) ||
@@ -2367,10 +2385,21 @@ export async function previewPublicStorefrontOrder(
   }
 
   const totalQtyByProduct = new Map<string, number>();
+  const totalQtyBySku = new Map<string, number>();
   for (const it of items) {
     const pid = String(it.productId).trim();
+    const dbProduct = productMap.get(pid);
     const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
     totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+    if (dbProduct && Array.isArray(it.variantOptionIds)) {
+      const matched = findMatchingProductSku(
+        dbProduct as any,
+        it.variantOptionIds.map((id) => String(id).trim()).filter(Boolean)
+      );
+      if (matched?.id) {
+        totalQtyBySku.set(matched.id, (totalQtyBySku.get(matched.id) || 0) + qty);
+      }
+    }
   }
 
   const isWholesaleEnabled = Boolean(targetStore.moduleMayoristas);
@@ -2390,9 +2419,11 @@ export async function previewPublicStorefrontOrder(
     name: string;
     quantity: number;
     unitPrice: number;
+    retailUnitPrice?: number;
     basePrice: number;
     optionsDelta: number;
     wholesaleApplied: boolean;
+    appliedWholesaleSource?: 'sku' | 'product' | null;
     lineTotal: number;
     imageUrl: string | null;
     variantOptionIds: string[];
@@ -2423,22 +2454,6 @@ export async function previewPublicStorefrontOrder(
 
     const qty = Math.min(1000, Math.max(1, parseInt(String(it.quantity), 10) || 1));
     requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
-
-    const effectiveWholesaleQty =
-      (dbProduct as any).wholesaleSumVariants !== false
-        ? totalQtyByProduct.get(pid) || qty
-        : qty;
-    const minWholesaleQty = Math.max(1, Number((dbProduct as any).wholesaleMinQuantity) || 1);
-    if (isWholesaleEnabled && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
-      const customMsg = String((dbProduct as any).wholesaleMinMessage || '').trim();
-      return {
-        ok: false,
-        httpStatus: 400,
-        error:
-          customMsg ||
-          `El pedido mínimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`,
-      };
-    }
 
     const optionMap = new Map<
       string,
@@ -2510,31 +2525,53 @@ export async function previewPublicStorefrontOrder(
       .filter((id) => modifierOptIdSet.has(id))
       .map((id) => optionMap.get(id)?.price || 0);
 
-    let baseProductPrice = Number(dbProduct.price) || 0;
-    let wholesaleApplied = false;
-    const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
-      ? (dbProduct as any).wholesaleTiers
-      : [];
-    if (isWholesaleEnabled && rawTiers.length > 0) {
-      let bestTierQty = 0;
-      for (const t of rawTiers) {
-        const tMin = Number(t?.minQuantity) || 0;
-        if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
-          bestTierQty = tMin;
-          baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
-          wholesaleApplied = true;
-        }
-      }
+    const baseProductPrice = Number(dbProduct.price) || 0;
+    const retailUnitPrice = resolveHybridVariantUnitPrice({
+      basePrice: baseProductPrice,
+      matchedSkuPrice: matchedSku ? Number(matchedSku.price) : undefined,
+      modifierOptionPrices,
+      fallbackOptionPrices: selectedOptionPrices,
+    });
+    const wholesaleRes = resolveWholesaleLinePricing({
+      isWholesaleEnabled,
+      product: {
+        id: dbProduct.id,
+        name: dbProduct.name,
+        price: baseProductPrice,
+        wholesaleMinQuantity: Number((dbProduct as any).wholesaleMinQuantity) || 1,
+        wholesaleStepQuantity: Number((dbProduct as any).wholesaleStepQuantity) || 1,
+        wholesaleMinMessage: (dbProduct as any).wholesaleMinMessage || null,
+        wholesaleSumVariants: (dbProduct as any).wholesaleSumVariants !== false,
+        wholesaleTiers: Array.isArray((dbProduct as any).wholesaleTiers)
+          ? (dbProduct as any).wholesaleTiers
+          : [],
+      },
+      matchedSku: matchedSku
+        ? {
+            id: matchedSku.id,
+            price: Number(matchedSku.price) || 0,
+            wholesaleTiers: Array.isArray((matchedSku as any).wholesaleTiers)
+              ? (matchedSku as any).wholesaleTiers
+              : [],
+          }
+        : null,
+      retailUnitPrice,
+      lineQuantity: qty,
+      productTotalQuantity: totalQtyByProduct.get(pid) || qty,
+      skuTotalQuantity: matchedSku?.id ? totalQtyBySku.get(matchedSku.id) || qty : qty,
+      skipQuantityValidation: false,
+    });
+    if (!wholesaleRes.validation.ok) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error:
+          wholesaleRes.validation.error ||
+          `Configuración mayorista inválida para "${dbProduct.name}".`,
+      };
     }
 
-    const unitPrice = wholesaleApplied
-      ? Math.max(0, Number(baseProductPrice.toFixed(2)))
-      : resolveHybridVariantUnitPrice({
-          basePrice: baseProductPrice,
-          matchedSkuPrice: matchedSku ? Number(matchedSku.price) : undefined,
-          modifierOptionPrices,
-          fallbackOptionPrices: selectedOptionPrices,
-        });
+    const unitPrice = wholesaleRes.unitPrice;
     const lineTotal = Number((unitPrice * qty).toFixed(2));
     const optionImageUrl =
       resolveHybridCoverImage(dbProduct as any, requestedOptionIds) ||
@@ -2558,9 +2595,11 @@ export async function previewPublicStorefrontOrder(
       name: dbProduct.name,
       quantity: qty,
       unitPrice,
+      retailUnitPrice: wholesaleRes.retailUnitPrice,
       basePrice: Number(baseProductPrice.toFixed(2)),
       optionsDelta: 0,
-      wholesaleApplied,
+      wholesaleApplied: wholesaleRes.wholesaleApplied,
+      appliedWholesaleSource: wholesaleRes.appliedSource,
       lineTotal,
       imageUrl: optionImageUrl || resolveProductCoverImage(dbProduct as any),
       variantOptionIds: requestedOptionIds,

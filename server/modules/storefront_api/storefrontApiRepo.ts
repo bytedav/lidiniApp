@@ -192,6 +192,7 @@ export async function listStorefrontProductsInRepo(
         height: true,
         depth: true,
         wholesaleMinQuantity: true,
+        wholesaleStepQuantity: true,
         wholesaleMinMessage: true,
         wholesaleSumVariants: true,
         sortOrder: true,
@@ -250,6 +251,17 @@ export async function listStorefrontProductsInRepo(
             imageUrl: true,
             images: true,
             sortOrder: true,
+            wholesaleTiers: {
+              orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+              select: {
+                id: true,
+                minQuantity: true,
+                discountType: true,
+                unitPrice: true,
+                discountPercent: true,
+                sortOrder: true,
+              },
+            },
           },
         },
         wholesaleTiers: {
@@ -257,7 +269,9 @@ export async function listStorefrontProductsInRepo(
           select: {
             id: true,
             minQuantity: true,
+            discountType: true,
             unitPrice: true,
+            discountPercent: true,
             sortOrder: true,
           },
         },
@@ -304,6 +318,7 @@ export async function findStorefrontProductByIdInRepo(
         height: true,
         depth: true,
         wholesaleMinQuantity: true,
+        wholesaleStepQuantity: true,
         wholesaleMinMessage: true,
         wholesaleSumVariants: true,
         sortOrder: true,
@@ -362,6 +377,17 @@ export async function findStorefrontProductByIdInRepo(
             imageUrl: true,
             images: true,
             sortOrder: true,
+            wholesaleTiers: {
+              orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+              select: {
+                id: true,
+                minQuantity: true,
+                discountType: true,
+                unitPrice: true,
+                discountPercent: true,
+                sortOrder: true,
+              },
+            },
           },
         },
         wholesaleTiers: {
@@ -369,7 +395,9 @@ export async function findStorefrontProductByIdInRepo(
           select: {
             id: true,
             minQuantity: true,
+            discountType: true,
             unitPrice: true,
+            discountPercent: true,
             sortOrder: true,
           },
         },

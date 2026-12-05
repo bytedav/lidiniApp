@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { resolveVariantOptionImages } from '../../../lib/variantImages';
 import { buildSkuCombinationKey, resolveSkuImages } from '../../../lib/variantCombinations';
+import { normalizeWholesaleTierList } from '../../../lib/wholesalePricing';
 import { bumpStoreEtagVersion, domainEventBus } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
@@ -196,6 +197,12 @@ export async function syncCatalogProduct(
     Number.isFinite(Number(product.wholesaleMinQuantity))
       ? Math.max(1, Math.min(100000, Math.trunc(Number(product.wholesaleMinQuantity))))
       : 1;
+  const wholesaleStepQuantity =
+    product.wholesaleStepQuantity !== undefined &&
+    product.wholesaleStepQuantity !== null &&
+    Number.isFinite(Number(product.wholesaleStepQuantity))
+      ? Math.max(1, Math.min(100000, Math.trunc(Number(product.wholesaleStepQuantity))))
+      : 1;
   const wholesaleMinMessage =
     typeof product.wholesaleMinMessage === 'string' && product.wholesaleMinMessage.trim()
       ? product.wholesaleMinMessage.trim().slice(0, 500)
@@ -246,6 +253,7 @@ export async function syncCatalogProduct(
       sku: product.sku ? String(product.sku).trim() : null,
       barcode: product.barcode ? String(product.barcode).trim() : null,
       wholesaleMinQuantity,
+      wholesaleStepQuantity,
       wholesaleMinMessage,
       wholesaleSumVariants,
     }),
@@ -418,6 +426,9 @@ export async function syncCatalogProduct(
     }
   }
 
+  let skuWholesaleTiersPayload:
+    | Parameters<typeof syncProductPostOpsInRepo>[1]['skuWholesaleTiersPayload']
+    | undefined = undefined;
   if (hasSkusArray && hasDatabase && combinableAxesCount > 0) {
     const nowTsSku = Date.now();
     const randSku = Math.random().toString(36).slice(2, 6);
@@ -442,6 +453,15 @@ export async function syncCatalogProduct(
     const sImageUrls: Array<string | null> = [];
     const sImagesJson: string[] = [];
     const sSorts: number[] = [];
+
+    const syncSkuIds: string[] = [];
+    const stIds: string[] = [];
+    const stSkuIds: string[] = [];
+    const stMinQtys: number[] = [];
+    const stDiscountTypes: Array<'fixed' | 'percent'> = [];
+    const stUnitPrices: number[] = [];
+    const stDiscountPercents: Array<number | null> = [];
+    const stSorts: number[] = [];
 
     product.skus.forEach((rawSku: any, sIdx: number) => {
       if (!rawSku) return;
@@ -503,6 +523,21 @@ export async function syncCatalogProduct(
       sImageUrls.push(cleanSkuImgs[0] ?? null);
       sImagesJson.push(JSON.stringify(cleanSkuImgs));
       sSorts.push(sIdx);
+
+      if (Array.isArray(rawSku.wholesaleTiers)) {
+        syncSkuIds.push(resolvedSkuId);
+        const normSkuTiers = normalizeWholesaleTierList(rawSku.wholesaleTiers);
+        normSkuTiers.forEach((tier, tIdx) => {
+          const tierId = tier.id || `swt_${nowTsSku}_${randSku}_${sIdx}_${tIdx}`;
+          stIds.push(tierId);
+          stSkuIds.push(resolvedSkuId);
+          stMinQtys.push(tier.minQuantity);
+          stDiscountTypes.push(tier.discountType);
+          stUnitPrices.push(tier.unitPrice);
+          stDiscountPercents.push(tier.discountPercent);
+          stSorts.push(tIdx);
+        });
+      }
     });
 
     if (sIds.length > 0) {
@@ -522,6 +557,18 @@ export async function syncCatalogProduct(
         sImagesJson,
         sSorts,
       };
+      if (syncSkuIds.length > 0) {
+        skuWholesaleTiersPayload = {
+          syncSkuIds,
+          stIds,
+          stSkuIds,
+          stMinQtys,
+          stDiscountTypes,
+          stUnitPrices,
+          stDiscountPercents,
+          stSorts,
+        };
+      }
     }
   }
 
@@ -531,34 +578,18 @@ export async function syncCatalogProduct(
   if (Array.isArray(product.wholesaleTiers) && hasDatabase) {
     const nowTs = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
-    const dedupByQty = new Map<
-      number,
-      { id: string; minQuantity: number; unitPrice: number }
-    >();
-    product.wholesaleTiers.forEach((rawTier: any, idx: number) => {
-      const minQty = Math.trunc(Number(rawTier?.minQuantity));
-      const unitPrice = Number(rawTier?.unitPrice);
-      if (!Number.isFinite(minQty) || minQty < 2 || !Number.isFinite(unitPrice) || unitPrice < 0) {
-        return;
-      }
-      const rawTid =
-        typeof rawTier?.id === 'string' && rawTier.id.trim()
-          ? rawTier.id.trim()
-          : `wt_${nowTs}_${rand}_${idx}`;
-      dedupByQty.set(minQty, {
-        id: rawTid,
-        minQuantity: minQty,
-        unitPrice: Number(unitPrice.toFixed(2)),
-      });
-    });
-    const sortedTiers = Array.from(dedupByQty.values()).sort(
-      (a, b) => a.minQuantity - b.minQuantity
-    );
+    const sortedTiers = normalizeWholesaleTierList(product.wholesaleTiers).map((t, idx) => ({
+      ...t,
+      id: t.id || `wt_${nowTs}_${rand}_${idx}`,
+      sortOrder: idx,
+    }));
     wholesaleTiersPayload = {
       tIds: sortedTiers.map((t) => t.id),
       tMinQtys: sortedTiers.map((t) => t.minQuantity),
+      tDiscountTypes: sortedTiers.map((t) => t.discountType),
       tUnitPrices: sortedTiers.map((t) => t.unitPrice),
-      tSorts: sortedTiers.map((_, idx) => idx),
+      tDiscountPercents: sortedTiers.map((t) => t.discountPercent),
+      tSorts: sortedTiers.map((t) => t.sortOrder),
     };
   }
 
@@ -583,6 +614,7 @@ export async function syncCatalogProduct(
     pruneMissingSkus: shouldPruneSkus,
     skusPayload,
     wholesaleTiersPayload,
+    skuWholesaleTiersPayload,
   });
 
   const removedMediaUrls: string[] = [...deletedCatImgs];

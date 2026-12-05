@@ -22,6 +22,7 @@ import { notifyAction } from '../components/ActionToast';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { formatPriceNumber } from '../utils/formatMoney';
 import { resolveHybridVariantUnitPrice } from '../../lib/variantPricing';
+import { resolveWholesaleLinePricing } from '../../lib/wholesalePricing';
 import { resolveProductCoverImage } from '../../lib/variantImages';
 import {
   findMatchingProductSku,
@@ -823,7 +824,59 @@ export const CajaView: React.FC<CajaViewProps> = ({
     return map;
   }, [cartItems]);
 
-  // Validate live stock across all cart items (handles realtime external sales or catalog edits)
+  const isWholesaleEnabled = Boolean(settings?.moduleMayoristas);
+
+  const effectiveCartItems = useMemo(() => {
+    const totalProd = new Map<string, number>();
+    const totalSku = new Map<string, number>();
+    for (const it of cartItems) {
+      totalProd.set(it.productId, (totalProd.get(it.productId) || 0) + it.quantity);
+      if (it.skuId) {
+        totalSku.set(it.skuId, (totalSku.get(it.skuId) || 0) + it.quantity);
+      }
+    }
+
+    return cartItems.map((it) => {
+      const prod = products.find((p) => p.id === it.productId);
+      if (!prod || !isWholesaleEnabled) {
+        return {
+          ...it,
+          retailPrice: it.price,
+          effectivePrice: it.price,
+          wholesaleApplied: false,
+          wholesaleError: undefined as string | undefined,
+        };
+      }
+      const matchedSku =
+        hasActiveSkuMatrix(prod)
+          ? findMatchingProductSku(prod, it.variantOptionIds) ||
+            (it.skuId ? (prod.skus || []).find((s) => s.id === it.skuId) : null)
+          : null;
+
+      const wsResult = resolveWholesaleLinePricing({
+        isWholesaleEnabled: true,
+        product: prod,
+        matchedSku,
+        retailUnitPrice: it.price,
+        lineQuantity: it.quantity,
+        productTotalQuantity: totalProd.get(prod.id) || it.quantity,
+        skuTotalQuantity: matchedSku
+          ? totalSku.get(matchedSku.id) || it.quantity
+          : it.quantity,
+        skipQuantityValidation: false,
+      });
+
+      return {
+        ...it,
+        retailPrice: wsResult.retailUnitPrice,
+        effectivePrice: wsResult.unitPrice,
+        wholesaleApplied: wsResult.wholesaleApplied,
+        wholesaleError: wsResult.validation.ok ? undefined : wsResult.validation.error,
+      };
+    });
+  }, [cartItems, products, isWholesaleEnabled]);
+
+  // Validate live stock + wholesale rules across all cart items
   const cartStockValidation = useMemo(() => {
     const issueByKey = new Map<string, string>();
     const errorMessages: string[] = [];
@@ -831,7 +884,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
     const totalOpt = new Map<string, number>();
     const totalSku = new Map<string, number>();
 
-    for (const it of cartItems) {
+    for (const it of effectiveCartItems) {
       totalProd.set(it.productId, (totalProd.get(it.productId) || 0) + it.quantity);
       if (it.skuId) {
         totalSku.set(it.skuId, (totalSku.get(it.skuId) || 0) + it.quantity);
@@ -841,12 +894,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
       }
     }
 
-    for (const it of cartItems) {
+    for (const it of effectiveCartItems) {
       const prod = products.find((p) => p.id === it.productId);
       if (!prod || !isProductSellableInCaja(prod)) {
         const msg = `"${it.baseName || it.name}" ya no está disponible para la venta.`;
         issueByKey.set(it.key, 'No disponible');
         errorMessages.push(msg);
+        continue;
+      }
+      if (it.wholesaleError) {
+        issueByKey.set(it.key, it.wholesaleError);
+        errorMessages.push(it.wholesaleError);
         continue;
       }
       if (isProductStockTracked(prod)) {
@@ -915,7 +973,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       }
     }
     return { issueByKey, errorMessages };
-  }, [cartItems, products]);
+  }, [effectiveCartItems, products]);
 
   const distinctModelCount = useMemo(() => {
     const ids = new Set(cartItems.map((it) => it.productId));
@@ -928,8 +986,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
   );
 
   const totalAmount = useMemo(
-    () => +cartItems.reduce((sum, it) => sum + it.price * it.quantity, 0).toFixed(2),
-    [cartItems]
+    () =>
+      +effectiveCartItems
+        .reduce((sum, it) => sum + it.effectivePrice * it.quantity, 0)
+        .toFixed(2),
+    [effectiveCartItems]
   );
 
   const openProductQuantityModal = (
@@ -1067,7 +1128,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
     );
   }, [productModalState, selectedVariantOptions, cartItems]);
 
-  const modalComputedPrice = useMemo(() => {
+  const modalRetailPrice = useMemo(() => {
     if (!productModalState) return 0;
     const prod = productModalState.product;
     const base = Number(prod.price || 0);
@@ -1093,6 +1154,43 @@ export const CajaView: React.FC<CajaViewProps> = ({
       fallbackOptionPrices: fallbackPrices,
     });
   }, [productModalState, selectedVariantOptions, modalMatchedSku]);
+
+  const modalWholesalePreview = useMemo(() => {
+    if (!productModalState) {
+      return {
+        unitPrice: 0,
+        retailUnitPrice: 0,
+        wholesaleApplied: false,
+        minQuantity: 1,
+        stepQuantity: 1,
+      };
+    }
+    const prod = productModalState.product;
+    const qtyForCalc = Math.max(1, modalQty);
+    const existingProdQty = modalEditingUsageMaps.productQtyMap.get(prod.id) || 0;
+    const existingSkuQty = modalMatchedSku
+      ? modalEditingUsageMaps.skuQtyMap.get(modalMatchedSku.id) || 0
+      : 0;
+    return resolveWholesaleLinePricing({
+      isWholesaleEnabled,
+      product: prod,
+      matchedSku: modalMatchedSku,
+      retailUnitPrice: modalRetailPrice,
+      lineQuantity: qtyForCalc,
+      productTotalQuantity: existingProdQty + qtyForCalc,
+      skuTotalQuantity: existingSkuQty + qtyForCalc,
+      skipQuantityValidation: true,
+    });
+  }, [
+    productModalState,
+    modalQty,
+    modalEditingUsageMaps,
+    modalMatchedSku,
+    isWholesaleEnabled,
+    modalRetailPrice,
+  ]);
+
+  const modalComputedPrice = modalWholesalePreview.unitPrice;
 
   const toggleModalVariantOption = (
     variantId: string,
@@ -1196,7 +1294,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               ? {
                   ...it,
                   quantity: modalQty,
-                  price: modalComputedPrice,
+                  price: modalRetailPrice,
                   name: displayName,
                   variantOptionIds: optionIds,
                   variantLabel,
@@ -1213,7 +1311,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       if (existingIdx >= 0) {
         next = next.map((it, idx) =>
           idx === existingIdx
-            ? { ...it, quantity: it.quantity + modalQty, price: modalComputedPrice, skuId: matchedSkuId, imageUrl: img }
+            ? { ...it, quantity: it.quantity + modalQty, price: modalRetailPrice, skuId: matchedSkuId, imageUrl: img }
             : it
         );
       } else {
@@ -1224,7 +1322,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
             productId: product.id,
             name: displayName,
             baseName: product.name,
-            price: modalComputedPrice,
+            price: modalRetailPrice,
             quantity: modalQty,
             imageUrl: img,
             variantOptionIds: optionIds,
@@ -1340,11 +1438,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
         : ''
     ).trim();
 
-    const orderItems: OrderItem[] = cartItems.map((it, idx) => ({
+    const orderItems: OrderItem[] = effectiveCartItems.map((it, idx) => ({
       id: `ci_${Date.now()}_${idx}`,
       productId: it.productId,
       name: it.name,
-      price: it.price,
+      price: it.effectivePrice,
       quantity: it.quantity,
       imageUrl: it.imageUrl || null,
       variantOptionIds: it.variantOptionIds,
@@ -2200,10 +2298,10 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
         {/* Cart Items List */}
         <div className="lg:flex-1 overflow-y-auto px-3.5 lg:px-4 py-1.5 space-y-2.5 max-h-[42dvh] lg:max-h-none">
-          {cartItems.length === 0 ? (
+          {effectiveCartItems.length === 0 ? (
             <p className="text-[0.8125rem] text-slate-500">Toca un modelo para empezar</p>
           ) : (
-            cartItems.map((item) => (
+            effectiveCartItems.map((item) => (
               <div key={item.key} className="space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
                   <button
@@ -2225,10 +2323,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   </button>
                   <div className="text-right shrink-0">
                     <div className="text-sm font-bold text-slate-950 tabular-nums leading-tight">
-                      S/ {formatCajaMoney(item.price * item.quantity)}
+                      S/ {formatCajaMoney(item.effectivePrice * item.quantity)}
                     </div>
-                    <div className="text-xs lg:text-[0.71875rem] text-slate-500 tabular-nums mt-0.5">
-                      {item.quantity} × S/ {formatCajaMoney(item.price)}
+                    <div className="text-xs lg:text-[0.71875rem] text-slate-500 tabular-nums mt-0.5 flex items-center justify-end gap-1">
+                      {item.wholesaleApplied && item.retailPrice > item.effectivePrice && (
+                        <span className="line-through text-slate-400">
+                          S/ {formatCajaMoney(item.retailPrice)}
+                        </span>
+                      )}
+                      <span className={item.wholesaleApplied ? 'text-emerald-700 font-semibold' : ''}>
+                        {item.quantity} × S/ {formatCajaMoney(item.effectivePrice)}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2861,9 +2966,21 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   </div>
                 </div>
 
-                <span className="text-[0.8125rem] font-medium text-slate-500 tabular-nums shrink-0">
-                  S/ {formatCajaMoney(modalComputedPrice)}
-                </span>
+                <div className="text-right tabular-nums shrink-0">
+                  <span
+                    className={`text-[0.8125rem] font-semibold ${
+                      modalWholesalePreview.wholesaleApplied ? 'text-emerald-700' : 'text-slate-500'
+                    }`}
+                  >
+                    S/ {formatCajaMoney(modalComputedPrice)}
+                  </span>
+                  {modalWholesalePreview.wholesaleApplied &&
+                    modalWholesalePreview.retailUnitPrice > modalComputedPrice && (
+                      <div className="text-[0.6875rem] text-slate-400 line-through">
+                        S/ {formatCajaMoney(modalWholesalePreview.retailUnitPrice)}
+                      </div>
+                    )}
+                </div>
               </DialogHeader>
 
               <div className="px-4 lg:px-5 pb-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
@@ -3057,6 +3174,24 @@ export const CajaView: React.FC<CajaViewProps> = ({
                           : `Máx. ${modalMaxQty} ${modalMaxQty === 1 ? 'disponible' : 'disponibles'}`}
                       </div>
                     )}
+                    {isWholesaleEnabled &&
+                      (modalWholesalePreview.minQuantity > 1 ||
+                        modalWholesalePreview.stepQuantity > 1 ||
+                        modalWholesalePreview.wholesaleApplied) && (
+                        <div className="text-xs lg:text-[0.6875rem] mt-0.5 tabular-nums text-emerald-700 font-medium">
+                          {[
+                            modalWholesalePreview.wholesaleApplied ? 'Precio mayorista aplicado' : '',
+                            modalWholesalePreview.minQuantity > 1
+                              ? `Mín. ${modalWholesalePreview.minQuantity} uds`
+                              : '',
+                            modalWholesalePreview.stepQuantity > 1
+                              ? `De ${modalWholesalePreview.stepQuantity} en ${modalWholesalePreview.stepQuantity}`
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      )}
                   </div>
                   <div className="flex items-center gap-3.5">
                     <Button

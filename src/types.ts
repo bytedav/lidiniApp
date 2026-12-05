@@ -114,6 +114,17 @@ export interface ProductVariant {
   options: ProductVariantOption[];
 }
 
+export type WholesaleDiscountType = 'fixed' | 'percent';
+
+export interface ProductWholesaleTier {
+  id: string;
+  minQuantity: number;
+  discountType?: WholesaleDiscountType;
+  unitPrice: number;
+  discountPercent?: number | null;
+  sortOrder?: number;
+}
+
 export interface ProductSku {
   id: string;
   combinationKey: string;
@@ -129,13 +140,7 @@ export interface ProductSku {
   imageUrl?: string;
   images?: string[];
   sortOrder?: number;
-}
-
-export interface ProductWholesaleTier {
-  id: string;
-  minQuantity: number;
-  unitPrice: number;
-  sortOrder?: number;
+  wholesaleTiers?: ProductWholesaleTier[];
 }
 
 export interface Product {
@@ -164,6 +169,7 @@ export interface Product {
   variants: ProductVariant[];
   skus?: ProductSku[];
   wholesaleMinQuantity?: number;
+  wholesaleStepQuantity?: number;
   wholesaleMinMessage?: string;
   wholesaleSumVariants?: boolean;
   wholesaleTiers?: ProductWholesaleTier[];

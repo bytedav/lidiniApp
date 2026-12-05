@@ -389,8 +389,8 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
   - \`categories\`: lista de categorías (\`{ id, parentId, name, sortOrder, isVisible, imageUrl }\`).
   - \`brands\`: lista de marcas visibles (\`{ id, name, sortOrder, isVisible, imageUrl }\`).
   - Cada producto incluye \`categoryIds\`, \`categories\`, \`brandId\`, \`brandName\` y \`brand\` (\`{ id, name, imageUrl } | null\`); \`?brand=\` acepta ID o nombre de marca y \`?search=\` también busca por nombre de marca.
-  - Precio unitario: si alguna opción seleccionada en \`variantOptionIds\` tiene precio propio (\`hasCustomPrice === true\`), usa su \`price\` final independiente (no se suma a \`product.price\` ni entre opciones); de lo contrario usa \`product.price\` (o \`wholesaleTiers[].unitPrice\` si \`moduleMayoristas === true\` y aplica \`minQuantity\`).
-- \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\` *(incluye \`brand\`, \`categories\`, \`variants\` y \`wholesaleTiers\`)*.
+  - Precio unitario y mayorista (\`moduleMayoristas === true\`): si alguna opción/combinación (\`skus[]\`) tiene precio propio, usa su \`price\` base minorista. En ventas al por mayor: valida \`wholesaleMinQuantity\` y múltiplos \`wholesaleStepQuantity\` (ej. cajas de 6 en 6); si el SKU elegido tiene \`skus[].wholesaleTiers\` no vacío, esos tramos anulan \`product.wholesaleTiers\` (si está vacío, hereda los tramos del producto). Cada tramo soporta \`discountType: 'fixed'\` (\`unitPrice\`) o \`discountType: 'percent'\` (\`discountPercent\` sobre el precio minorista de esa variante).
+- \`GET /api/storefront/v1/products/:id\` → \`{ success: true, product }\` *(incluye \`brand\`, \`categories\`, \`variants\`, \`skus[].wholesaleTiers\`, \`wholesaleStepQuantity\` y \`wholesaleTiers\`)* .
 
 ### Autenticación del Comprador (WhatsApp + Contraseña)
 - \`POST /api/storefront/v1/auth/login\` → \`{ phone, password }\` → \`{ accessToken, refreshToken, expiresIn, customer }\`

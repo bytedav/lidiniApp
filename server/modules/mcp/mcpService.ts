@@ -475,9 +475,30 @@ export async function executeMcpTool(
             };
           }),
         })),
-        wholesaleTiers: (p.wholesaleTiers || []).map((t) => ({
+        wholesaleStepQuantity: Number((p as any).wholesaleStepQuantity) || 1,
+        skus: ((p as any).skus || []).map((s: any) => ({
+          id: s.id,
+          combinationKey: s.combinationKey,
+          optionIds: Array.isArray(s.optionIds) ? s.optionIds : [],
+          label: s.label || '',
+          price: resolveVariantOptionDisplayPrice(Number(p.price), Number(s.price) || 0),
+          hasStock: s.hasStock !== false,
+          manageStock: Boolean(s.manageStock),
+          stockQuantity: s.stockQuantity ?? null,
+          sku: s.sku || null,
+          wholesaleTiers: (s.wholesaleTiers || []).map((t: any) => ({
+            id: t.id,
+            minQuantity: t.minQuantity,
+            discountType: t.discountType === 'percent' ? 'percent' : 'fixed',
+            unitPrice: Number(t.unitPrice),
+            discountPercent: t.discountPercent != null ? Number(t.discountPercent) : null,
+          })),
+        })),
+        wholesaleTiers: (p.wholesaleTiers || []).map((t: any) => ({
           ...t,
+          discountType: t.discountType === 'percent' ? 'percent' : 'fixed',
           unitPrice: Number(t.unitPrice),
+          discountPercent: t.discountPercent != null ? Number(t.discountPercent) : null,
         })),
       })),
     };

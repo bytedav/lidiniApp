@@ -6,8 +6,10 @@ import { clearAllSessionSwrStores } from '../lib/swrStorage';
 import { validarNombre } from '@/lib/reserved';
 import { resolveVariantOptionImages } from '../../lib/variantImages';
 import { buildSkuCombinationKey } from '../../lib/variantCombinations';
+import { normalizeWholesaleDiscountType, normalizeWholesaleTierList } from '../../lib/wholesalePricing';
 import { 
   Product, 
+  ProductWholesaleTier,
   StoreSettings, 
   DaySchedule, 
   DayOfWeek, 
@@ -1709,6 +1711,13 @@ function mapRawBrandItem(b: any, idx: number): StoreBrandItem {
   };
 }
 
+function toProductWholesaleTiers(rawTiers: any[]): ProductWholesaleTier[] {
+  return normalizeWholesaleTierList(rawTiers).map((t, idx) => ({
+    ...t,
+    id: t.id || `wt-${t.minQuantity}-${idx}`,
+  }));
+}
+
 function mapRawProducts(rawProducts: any[]): Product[] {
   return (rawProducts || []).map((p: any) => {
     const primaryName = String(p.category?.name || p.categoryName || '').trim();
@@ -1846,6 +1855,9 @@ function mapRawProducts(rawProducts: any[]): Product[] {
             imageUrl: skuImgs[0] || undefined,
             images: skuImgs,
             sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
+            ...(Array.isArray(s.wholesaleTiers)
+              ? { wholesaleTiers: toProductWholesaleTiers(s.wholesaleTiers) }
+              : {}),
           };
         })
       : [],
@@ -1853,17 +1865,14 @@ function mapRawProducts(rawProducts: any[]): Product[] {
       typeof p.wholesaleMinQuantity === 'number' && p.wholesaleMinQuantity >= 1
         ? p.wholesaleMinQuantity
         : 1,
+    wholesaleStepQuantity:
+      typeof p.wholesaleStepQuantity === 'number' && p.wholesaleStepQuantity >= 1
+        ? Math.trunc(p.wholesaleStepQuantity)
+        : 1,
     wholesaleMinMessage: p.wholesaleMinMessage || undefined,
     wholesaleSumVariants: p.wholesaleSumVariants !== false,
     wholesaleTiers: Array.isArray(p.wholesaleTiers)
-      ? p.wholesaleTiers
-          .map((wt: any, idx: number) => ({
-            id: String(wt.id || `wt_${idx}`),
-            minQuantity: Number(wt.minQuantity) || 1,
-            unitPrice: Number(wt.unitPrice) || 0,
-            sortOrder: typeof wt.sortOrder === 'number' ? wt.sortOrder : idx,
-          }))
-          .sort((a: any, b: any) => a.minQuantity - b.minQuantity)
+      ? toProductWholesaleTiers(p.wholesaleTiers)
       : [],
     weight: p.weight || undefined,
     depth: p.depth || undefined,
@@ -2469,7 +2478,7 @@ async function internalLoadStoreData(
 
       const { data: prodsData } = await supabase
         .from('products')
-        .select('*, category:categories(name), product_variants(*, product_variant_options(*)), product_skus(*), product_wholesale_tiers(*)')
+        .select('*, category:categories(name), product_variants(*, product_variant_options(*)), product_skus(*, product_sku_wholesale_tiers(*)), product_wholesale_tiers(*)')
         .eq('storeId', storeId)
         .order('sortOrder', { ascending: true })
         .order('createdAt', { ascending: true });
@@ -2558,6 +2567,9 @@ async function internalLoadStoreData(
                   imageUrl: skuImgs[0] || undefined,
                   images: skuImgs,
                   sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
+                  ...(Array.isArray(s.product_sku_wholesale_tiers)
+                    ? { wholesaleTiers: toProductWholesaleTiers(s.product_sku_wholesale_tiers) }
+                    : {}),
                 };
               })
             : [],
@@ -2565,17 +2577,14 @@ async function internalLoadStoreData(
             typeof p.wholesaleMinQuantity === 'number' && p.wholesaleMinQuantity >= 1
               ? p.wholesaleMinQuantity
               : 1,
+          wholesaleStepQuantity:
+            typeof p.wholesaleStepQuantity === 'number' && p.wholesaleStepQuantity >= 1
+              ? Math.trunc(p.wholesaleStepQuantity)
+              : 1,
           wholesaleMinMessage: p.wholesaleMinMessage || undefined,
           wholesaleSumVariants: p.wholesaleSumVariants !== false,
           wholesaleTiers: Array.isArray(p.product_wholesale_tiers)
-            ? p.product_wholesale_tiers
-                .map((wt: any, idx: number) => ({
-                  id: String(wt.id || `wt_${idx}`),
-                  minQuantity: Number(wt.minQuantity) || 1,
-                  unitPrice: Number(wt.unitPrice) || 0,
-                  sortOrder: typeof wt.sortOrder === 'number' ? wt.sortOrder : idx,
-                }))
-                .sort((a: any, b: any) => a.minQuantity - b.minQuantity)
+            ? toProductWholesaleTiers(p.product_wholesale_tiers)
             : [],
           weight: p.weight || undefined,
           depth: p.depth || undefined,
@@ -3334,6 +3343,10 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
       typeof product.wholesaleMinQuantity === 'number' && product.wholesaleMinQuantity >= 1
         ? Math.trunc(product.wholesaleMinQuantity)
         : 1,
+    wholesaleStepQuantity:
+      typeof product.wholesaleStepQuantity === 'number' && product.wholesaleStepQuantity >= 1
+        ? Math.trunc(product.wholesaleStepQuantity)
+        : 1,
     wholesaleMinMessage:
       typeof product.wholesaleMinMessage === 'string' && product.wholesaleMinMessage.trim()
         ? product.wholesaleMinMessage.trim()
@@ -3424,41 +3437,70 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
   }
   await supabase.from('product_skus').delete().eq('productId', product.id);
   if (Array.isArray(product.skus) && product.skus.length > 0) {
-    await supabase.from('product_skus').insert(
-      product.skus.map((s, sIdx) => {
-        const tracksSku = Boolean(s.manageStock);
-        const skuQty = tracksSku && typeof s.stockQuantity === 'number' ? s.stockQuantity : null;
-        const skuImgs = resolveVariantOptionImages(s);
-        const optIds = Array.isArray(s.optionIds) ? s.optionIds.map(String) : [];
-        return {
-          id: s.id || `sku_${Date.now()}_${sIdx}`,
-          productId: product.id,
-          combinationKey: s.combinationKey || buildSkuCombinationKey(optIds),
-          optionIds: optIds,
-          label: s.label || '',
-          price: Math.max(0, Number(s.price) || 0),
-          manageStock: tracksSku,
-          hasStock: tracksSku ? (skuQty !== null ? skuQty > 0 : s.hasStock ?? true) : true,
-          stockQuantity: skuQty,
-          visible: s.visible ?? true,
-          sku: typeof s.sku === 'string' && s.sku.trim() ? s.sku.trim() : null,
-          barcode: typeof s.barcode === 'string' && s.barcode.trim() ? s.barcode.trim() : null,
-          imageUrl: skuImgs[0] || null,
-          images: skuImgs,
-          sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
-        };
-      })
-    );
+    const skuRowsToInsert = product.skus.map((s, sIdx) => {
+      const tracksSku = Boolean(s.manageStock);
+      const skuQty = tracksSku && typeof s.stockQuantity === 'number' ? s.stockQuantity : null;
+      const skuImgs = resolveVariantOptionImages(s);
+      const optIds = Array.isArray(s.optionIds) ? s.optionIds.map(String) : [];
+      return {
+        id: s.id || `sku_${Date.now()}_${sIdx}`,
+        productId: product.id,
+        combinationKey: s.combinationKey || buildSkuCombinationKey(optIds),
+        optionIds: optIds,
+        label: s.label || '',
+        price: Math.max(0, Number(s.price) || 0),
+        manageStock: tracksSku,
+        hasStock: tracksSku ? (skuQty !== null ? skuQty > 0 : s.hasStock ?? true) : true,
+        stockQuantity: skuQty,
+        visible: s.visible ?? true,
+        sku: typeof s.sku === 'string' && s.sku.trim() ? s.sku.trim() : null,
+        barcode: typeof s.barcode === 'string' && s.barcode.trim() ? s.barcode.trim() : null,
+        imageUrl: skuImgs[0] || null,
+        images: skuImgs,
+        sortOrder: typeof s.sortOrder === 'number' ? s.sortOrder : sIdx,
+      };
+    });
+    await supabase.from('product_skus').insert(skuRowsToInsert);
+
+    const skuTierRows = product.skus.flatMap((s, sIdx) => {
+      const resolvedSkuId = skuRowsToInsert[sIdx]?.id;
+      if (!resolvedSkuId || !Array.isArray(s.wholesaleTiers) || s.wholesaleTiers.length === 0) {
+        return [];
+      }
+      return normalizeWholesaleTierList(s.wholesaleTiers).map((t, tIdx) => ({
+        id: t.id || `swt_${Date.now()}_${sIdx}_${tIdx}`,
+        productSkuId: resolvedSkuId,
+        minQuantity: Math.max(2, Math.trunc(Number(t.minQuantity) || 2)),
+        discountType: normalizeWholesaleDiscountType(t.discountType),
+        unitPrice:
+          t.discountType === 'percent' ? 0 : Math.max(0, Number(t.unitPrice) || 0),
+        discountPercent:
+          t.discountType === 'percent' && t.discountPercent != null
+            ? Number(t.discountPercent)
+            : null,
+        sortOrder: tIdx,
+        updatedAt: new Date().toISOString(),
+      }));
+    });
+    if (skuTierRows.length > 0) {
+      await supabase.from('product_sku_wholesale_tiers').insert(skuTierRows);
+    }
   }
   if (Array.isArray(product.wholesaleTiers)) {
     await supabase.from('product_wholesale_tiers').delete().eq('productId', product.id);
     if (product.wholesaleTiers.length > 0) {
       await supabase.from('product_wholesale_tiers').insert(
-        product.wholesaleTiers.map((t, idx) => ({
+        normalizeWholesaleTierList(product.wholesaleTiers).map((t, idx) => ({
           id: t.id || `wt_${Date.now()}_${idx}`,
           productId: product.id,
           minQuantity: Math.max(2, Math.trunc(Number(t.minQuantity) || 2)),
-          unitPrice: Math.max(0, Number(t.unitPrice) || 0),
+          discountType: normalizeWholesaleDiscountType(t.discountType),
+          unitPrice:
+            t.discountType === 'percent' ? 0 : Math.max(0, Number(t.unitPrice) || 0),
+          discountPercent:
+            t.discountType === 'percent' && t.discountPercent != null
+              ? Number(t.discountPercent)
+              : null,
           sortOrder: idx,
           updatedAt: new Date().toISOString(),
         }))

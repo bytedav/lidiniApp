@@ -1843,6 +1843,16 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
       rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_sku_wholesale_tiers pswt
+         WHERE NOT EXISTS (SELECT 1 FROM public.product_skus ps WHERE ps.id = pswt."productSkuId")
+            OR EXISTS (
+              SELECT 1 FROM public.product_skus ps
+              LEFT JOIN public.products p ON p.id = ps."productId"
+              WHERE ps.id = pswt."productSkuId" AND (p.id IS NULL OR ${remainingStoreCheck('p')})
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.product_skus ps
          WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = ps."productId")
             OR EXISTS (

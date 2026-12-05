@@ -785,6 +785,15 @@ export async function hardDeleteStoreGraphInTransaction(
       );
 
       await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_sku_wholesale_tiers WHERE "productSkuId" IN (
+          SELECT ps.id FROM public.product_skus ps
+          JOIN public.products p ON ps."productId" = p.id
+          WHERE p."storeId" = $1
+        )`,
+        params.storeId
+      );
+
+      await tx.$executeRawUnsafe(
         `DELETE FROM public.product_skus WHERE "productId" IN (
           SELECT id FROM public.products WHERE "storeId" = $1
         )`,

@@ -122,6 +122,7 @@ const STORE_CATALOG_SQL = `
         'sku', pr.sku,
         'barcode', pr.barcode,
         'wholesaleMinQuantity', pr."wholesaleMinQuantity",
+        'wholesaleStepQuantity', pr."wholesaleStepQuantity",
         'wholesaleMinMessage', pr."wholesaleMinMessage",
         'wholesaleSumVariants', pr."wholesaleSumVariants",
         'wholesaleTiers', COALESCE((
@@ -153,7 +154,30 @@ const STORE_CATALOG_SQL = `
           WHERE pv."productId" = pr.id
         ), '[]'::json),
         'skus', COALESCE((
-          SELECT json_agg(row_to_json(ps) ORDER BY ps."sortOrder" ASC, ps.id ASC)
+          SELECT json_agg(
+            json_build_object(
+              'id', ps.id,
+              'productId', ps."productId",
+              'combinationKey', ps."combinationKey",
+              'optionIds', ps."optionIds",
+              'label', ps.label,
+              'price', ps.price,
+              'hasStock', ps."hasStock",
+              'manageStock', ps."manageStock",
+              'stockQuantity', ps."stockQuantity",
+              'visible', ps.visible,
+              'sku', ps.sku,
+              'barcode', ps.barcode,
+              'imageUrl', ps."imageUrl",
+              'images', ps.images,
+              'sortOrder', ps."sortOrder",
+              'wholesaleTiers', COALESCE((
+                SELECT json_agg(row_to_json(pswt) ORDER BY pswt."minQuantity" ASC, pswt."sortOrder" ASC)
+                FROM product_sku_wholesale_tiers pswt
+                WHERE pswt."productSkuId" = ps.id
+              ), '[]'::json)
+            ) ORDER BY ps."sortOrder" ASC, ps.id ASC
+          )
           FROM product_skus ps
           WHERE ps."productId" = pr.id
         ), '[]'::json)
@@ -688,6 +712,7 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
           'sku', pr.sku,
           'barcode', pr.barcode,
           'wholesaleMinQuantity', pr."wholesaleMinQuantity",
+          'wholesaleStepQuantity', pr."wholesaleStepQuantity",
           'wholesaleMinMessage', pr."wholesaleMinMessage",
           'wholesaleSumVariants', pr."wholesaleSumVariants",
           'wholesaleTiers', COALESCE((
@@ -719,7 +744,30 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
             WHERE pv."productId" = pr.id
           ), '[]'::json),
           'skus', COALESCE((
-            SELECT json_agg(row_to_json(ps) ORDER BY ps."sortOrder" ASC, ps.id ASC)
+            SELECT json_agg(
+              json_build_object(
+                'id', ps.id,
+                'productId', ps."productId",
+                'combinationKey', ps."combinationKey",
+                'optionIds', ps."optionIds",
+                'label', ps.label,
+                'price', ps.price,
+                'hasStock', ps."hasStock",
+                'manageStock', ps."manageStock",
+                'stockQuantity', ps."stockQuantity",
+                'visible', ps.visible,
+                'sku', ps.sku,
+                'barcode', ps.barcode,
+                'imageUrl', ps."imageUrl",
+                'images', ps.images,
+                'sortOrder', ps."sortOrder",
+                'wholesaleTiers', COALESCE((
+                  SELECT json_agg(row_to_json(pswt) ORDER BY pswt."minQuantity" ASC, pswt."sortOrder" ASC)
+                  FROM product_sku_wholesale_tiers pswt
+                  WHERE pswt."productSkuId" = ps.id
+                ), '[]'::json)
+              ) ORDER BY ps."sortOrder" ASC, ps.id ASC
+            )
             FROM product_skus ps
             WHERE ps."productId" = pr.id
           ), '[]'::json)
@@ -1120,6 +1168,11 @@ export async function findPublicStorefrontBySlugPrismaFallback(
           },
           skus: {
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            include: {
+              wholesaleTiers: {
+                orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+              },
+            },
           },
           wholesaleTiers: {
             orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -1192,6 +1245,11 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           },
           skus: {
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            include: {
+              wholesaleTiers: {
+                orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+              },
+            },
           },
           wholesaleTiers: {
             orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
@@ -1348,6 +1406,11 @@ export async function findStoreSectionsBySlugPrismaFallback(
         },
         skus: {
           orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          include: {
+            wholesaleTiers: {
+              orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+            },
+          },
         },
         wholesaleTiers: {
           orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],

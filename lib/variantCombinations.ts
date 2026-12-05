@@ -42,6 +42,7 @@ export interface HybridProductSkuLike {
   imageUrl?: string | null;
   images?: string[] | null;
   sortOrder?: number | null;
+  wholesaleTiers?: any[] | null;
 }
 
 export interface HybridProductLike {
@@ -174,6 +175,7 @@ export function generateHybridProductSkus(
   imageUrl: string | undefined;
   images: string[];
   sortOrder: number;
+  wholesaleTiers?: any[];
 }> {
   const axes = getCombinableVariants(variants);
   if (axes.length === 0) return [];
@@ -258,6 +260,9 @@ export function generateHybridProductSkus(
       imageUrl: imgs[0] || undefined,
       images: imgs,
       sortOrder: idx,
+      ...(Array.isArray(matched?.wholesaleTiers)
+        ? { wholesaleTiers: matched.wholesaleTiers }
+        : {}),
     };
   });
 }

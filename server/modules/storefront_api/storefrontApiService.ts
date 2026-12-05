@@ -1198,12 +1198,15 @@ export async function getStorefrontCatalog(
         badges: p.badges || [],
         sku: p.sku,
         wholesaleMinQuantity: p.wholesaleMinQuantity,
+        wholesaleStepQuantity: Number(p.wholesaleStepQuantity) || 1,
         wholesaleMinMessage: p.wholesaleMinMessage,
         wholesaleSumVariants: p.wholesaleSumVariants,
         wholesaleTiers: (p.wholesaleTiers || []).map((t: any) => ({
           id: t.id,
           minQuantity: t.minQuantity,
+          discountType: t.discountType === 'percent' ? 'percent' : 'fixed',
           unitPrice: Number(t.unitPrice),
+          discountPercent: t.discountPercent != null ? Number(t.discountPercent) : null,
         })),
         variants: (p.variants || []).map((v: any) => ({
           id: v.id,
@@ -1245,6 +1248,13 @@ export async function getStorefrontCatalog(
             barcode: s.barcode || null,
             imageUrl: skuImages[0] ?? null,
             images: skuImages,
+            wholesaleTiers: (s.wholesaleTiers || []).map((t: any) => ({
+              id: t.id,
+              minQuantity: t.minQuantity,
+              discountType: t.discountType === 'percent' ? 'percent' : 'fixed',
+              unitPrice: Number(t.unitPrice),
+              discountPercent: t.discountPercent != null ? Number(t.discountPercent) : null,
+            })),
           };
         }),
       };
@@ -1302,12 +1312,15 @@ export async function getStorefrontProductDetail(
     badges: p.badges || [],
     sku: p.sku,
     wholesaleMinQuantity: p.wholesaleMinQuantity,
+    wholesaleStepQuantity: Number(p.wholesaleStepQuantity) || 1,
     wholesaleMinMessage: p.wholesaleMinMessage,
     wholesaleSumVariants: p.wholesaleSumVariants,
     wholesaleTiers: (p.wholesaleTiers || []).map((t: any) => ({
       id: t.id,
       minQuantity: t.minQuantity,
+      discountType: t.discountType === 'percent' ? 'percent' : 'fixed',
       unitPrice: Number(t.unitPrice),
+      discountPercent: t.discountPercent != null ? Number(t.discountPercent) : null,
     })),
     variants: (p.variants || []).map((v: any) => ({
       id: v.id,
@@ -1349,6 +1362,13 @@ export async function getStorefrontProductDetail(
         barcode: s.barcode || null,
         imageUrl: skuImages[0] ?? null,
         images: skuImages,
+        wholesaleTiers: (s.wholesaleTiers || []).map((t: any) => ({
+          id: t.id,
+          minQuantity: t.minQuantity,
+          discountType: t.discountType === 'percent' ? 'percent' : 'fixed',
+          unitPrice: Number(t.unitPrice),
+          discountPercent: t.discountPercent != null ? Number(t.discountPercent) : null,
+        })),
       };
     }),
   };

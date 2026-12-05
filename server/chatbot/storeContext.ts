@@ -49,6 +49,14 @@ export interface ChatbotStoreProductSku {
   barcode?: string | null;
   imageUrl?: string | null;
   images?: string[];
+  wholesaleTiers?: Array<{
+    id: string;
+    minQuantity: number;
+    discountType?: 'fixed' | 'percent';
+    unitPrice: number;
+    discountPercent?: number | null;
+    sortOrder?: number;
+  }>;
 }
 
 export interface ChatbotStoreProduct {
@@ -74,9 +82,17 @@ export interface ChatbotStoreProduct {
   manageStock: boolean;
   stockQuantity: number | null;
   wholesaleMinQuantity?: number;
+  wholesaleStepQuantity?: number;
   wholesaleMinMessage?: string | null;
   wholesaleSumVariants?: boolean;
-  wholesaleTiers?: Array<{ id: string; minQuantity: number; unitPrice: number; sortOrder?: number }>;
+  wholesaleTiers?: Array<{
+    id: string;
+    minQuantity: number;
+    discountType?: 'fixed' | 'percent';
+    unitPrice: number;
+    discountPercent?: number | null;
+    sortOrder?: number;
+  }>;
   variants: ChatbotStoreVariant[];
   skus?: ChatbotStoreProductSku[];
 }
@@ -266,6 +282,7 @@ export interface ChatbotStoreContext {
   minOrderGeneral: number;
   minOrderPickup: number | null;
   minOrderDelivery: number | null;
+  moduleMayoristas?: boolean;
   cajaAskName?: boolean;
   cajaAskEmail?: boolean;
   cajaAskNote?: boolean;
@@ -735,6 +752,21 @@ export function buildStoreContextFromFullStore(
           barcode: s.barcode ? String(s.barcode) : null,
           imageUrl: imgs[0] ?? null,
           images: imgs,
+          ...(Array.isArray(s.wholesaleTiers) && s.wholesaleTiers.length > 0
+            ? {
+                wholesaleTiers: s.wholesaleTiers.map((wt: any) => ({
+                  id: String(wt.id || ''),
+                  minQuantity: Number(wt.minQuantity) || 1,
+                  discountType: (wt.discountType === 'percent' ? 'percent' : 'fixed') as
+                    | 'fixed'
+                    | 'percent',
+                  unitPrice: Number(wt.unitPrice) || 0,
+                  discountPercent:
+                    wt.discountPercent != null ? Number(wt.discountPercent) : null,
+                  sortOrder: Number(wt.sortOrder) || 0,
+                })),
+              }
+            : {}),
         };
       })
       .filter((s) => isSkuAvailable(s));
@@ -852,13 +884,18 @@ export function buildStoreContextFromFullStore(
       manageStock: Boolean(p.manageStock),
       stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
       wholesaleMinQuantity: Number(p.wholesaleMinQuantity) || 1,
+      wholesaleStepQuantity: Math.max(1, Number(p.wholesaleStepQuantity) || 1),
       wholesaleMinMessage: p.wholesaleMinMessage ? String(p.wholesaleMinMessage) : null,
       wholesaleSumVariants: p.wholesaleSumVariants !== false,
       wholesaleTiers: Array.isArray(p.wholesaleTiers)
         ? p.wholesaleTiers.map((wt: any) => ({
             id: String(wt.id || ''),
             minQuantity: Number(wt.minQuantity) || 1,
+            discountType: (wt.discountType === 'percent' ? 'percent' : 'fixed') as
+              | 'fixed'
+              | 'percent',
             unitPrice: Number(wt.unitPrice) || 0,
+            discountPercent: wt.discountPercent != null ? Number(wt.discountPercent) : null,
             sortOrder: Number(wt.sortOrder) || 0,
           }))
         : [],
@@ -1140,6 +1177,7 @@ export function buildStoreContextFromFullStore(
       fullStore.minOrderDelivery !== null && fullStore.minOrderDelivery !== undefined
         ? Number(fullStore.minOrderDelivery)
         : null,
+    moduleMayoristas: Boolean(fullStore?.moduleMayoristas),
     cajaAskName: fullStore.cajaAskName !== false,
     cajaAskEmail: Boolean(fullStore.cajaAskEmail),
     cajaAskNote: Boolean(fullStore.cajaAskNote),
