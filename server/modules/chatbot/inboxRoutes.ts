@@ -14,7 +14,11 @@ import type {
   ChatbotPauseReasonType,
 } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
-import { MAX_AV_MEDIA_BYTES, StorageValidationError } from '../../privateMediaCrypto';
+import {
+  MAX_AV_MEDIA_BYTES,
+  StorageValidationError,
+  detectFileSignature,
+} from '../../privateMediaCrypto';
 import { domainEventBus, sendWithConditionalEtag } from '../../core';
 import {
   appendChatMessage,
@@ -984,28 +988,49 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
 
         const caption = String(req.body?.caption || '').trim();
         const requestedType = String(req.body?.mediaType || '').trim().toLowerCase();
-        const mime = String(file.mimetype || 'application/octet-stream')
+        const rawMime = String(file.mimetype || 'application/octet-stream')
           .split(';')[0]
           .trim()
           .toLowerCase();
+        const detectedSig = detectFileSignature(file.buffer, rawMime);
+        const mime =
+          detectedSig?.mimeType ||
+          (rawMime && rawMime !== 'application/octet-stream' ? rawMime : 'application/octet-stream');
 
         let storedMediaType: ChatbotMediaType = 'document';
         if (
+          detectedSig?.category === 'image' ||
           requestedType === 'image' ||
           mime.startsWith('image/') ||
           /\.avif$/i.test(String(file.originalname || '').trim())
         ) {
           storedMediaType = 'image';
-        } else if (requestedType === 'video' || mime.startsWith('video/')) {
+        } else if (
+          detectedSig?.category === 'video' ||
+          requestedType === 'video' ||
+          mime.startsWith('video/')
+        ) {
           storedMediaType = 'video';
-        } else if (requestedType === 'audio' || mime.startsWith('audio/')) {
+        } else if (
+          detectedSig?.category === 'audio' ||
+          requestedType === 'audio' ||
+          mime.startsWith('audio/')
+        ) {
           storedMediaType = 'audio';
         }
 
         let outgoingMediaType: OutgoingWhatsappMediaType = 'document';
         if (
           storedMediaType === 'image' &&
-          ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(mime)
+          (detectedSig?.category === 'image' ||
+            [
+              'image/jpeg',
+              'image/jpg',
+              'image/png',
+              'image/webp',
+              'image/avif',
+              'image/gif',
+            ].includes(mime))
         ) {
           outgoingMediaType = 'image';
         } else if (storedMediaType === 'video' && mime === 'video/mp4') {

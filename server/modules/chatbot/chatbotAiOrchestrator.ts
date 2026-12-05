@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   HUMAN_CHUNK_GAP_MAX_MS,
   getEvolutionConfig,
@@ -35,6 +37,17 @@ import type {
 } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { dispatchPaymentReceiptPush } from '../../push/pushService';
+import {
+  decryptPrivatePayload,
+  detectFileSignature,
+  isValidPrivateMediaUrl,
+  redactStorageKeyForLog,
+} from '../../privateMediaCrypto';
+import {
+  extractStorageKey,
+  localUploadsDir,
+  readPrivateObjectFromStorage,
+} from '../media_r2/mediaR2Service';
 import { createFullOrder } from '../orders';
 import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
 import {
@@ -654,6 +667,31 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       }
     };
 
+    const extractExtFromMediaSource = (rawUrl: string): string => {
+      const clean = String(rawUrl || '').trim();
+      if (!clean) return '';
+      const dataMatch = clean.match(/^data:[^/;]+\/([a-z0-9.+-]+)(?:;[^,]*)?,/i);
+      if (dataMatch) {
+        const sub = dataMatch[1].toLowerCase().replace(/^x-/, '').split('+')[0];
+        if (sub === 'jpeg') return 'jpg';
+        if (/^[a-z0-9]{1,8}$/.test(sub)) return sub;
+        return '';
+      }
+      try {
+        const parsed = new URL(clean, 'http://local');
+        if (parsed.pathname === '/api/media/private') {
+          const privKey = parsed.searchParams.get('key') || '';
+          const privExt = path.extname(privKey).slice(1).toLowerCase();
+          if (/^[a-z0-9]{1,8}$/.test(privExt)) return privExt;
+        }
+        const pathExt = path.extname(parsed.pathname).slice(1).toLowerCase();
+        if (/^[a-z0-9]{1,8}$/.test(pathExt)) return pathExt;
+      } catch {
+        // ignore URL parse error
+      }
+      return '';
+    };
+
     const resolveOutboundMediaBuffer = async (
       rawUrl: string
     ): Promise<{ buffer: Buffer; mimeType?: string } | null> => {
@@ -662,24 +700,89 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       if (/^data:/i.test(cleanUrl)) {
         return decodeBase64MediaPayload(cleanUrl);
       }
+
+      try {
+        const parsed = new URL(cleanUrl, 'http://local');
+        if (parsed.pathname === '/api/media/private') {
+          const privUrl = `/api/media/private?${parsed.searchParams.toString()}`;
+          if (isValidPrivateMediaUrl(privUrl)) {
+            const key = (parsed.searchParams.get('key') || '').trim().replace(/^\/+/, '');
+            const stored = key ? await readPrivateObjectFromStorage(key) : null;
+            if (stored && stored.raw.length > 0) {
+              const dec = decryptPrivatePayload(stored.raw);
+              if (dec.data.length > 0) {
+                const sig = detectFileSignature(dec.data, dec.meta?.mimeType);
+                return {
+                  buffer: dec.data,
+                  mimeType: sig?.mimeType || dec.meta?.mimeType,
+                };
+              }
+            }
+          }
+          return null;
+        }
+
+        if (parsed.pathname.startsWith('/uploads/')) {
+          const relPath = decodeURIComponent(parsed.pathname).replace(/^\/uploads\//i, '');
+          const fullPath = path.resolve(localUploadsDir, relPath);
+          if (fullPath.startsWith(localUploadsDir + path.sep) && fs.existsSync(fullPath)) {
+            const buf = fs.readFileSync(fullPath);
+            if (buf.length > 0) {
+              const sig = detectFileSignature(buf);
+              return { buffer: buf, mimeType: sig?.mimeType };
+            }
+          }
+        }
+      } catch {
+        // Fall back to HTTP fetch / R2 read below
+      }
+
       let targetUrl = cleanUrl;
       if (targetUrl.startsWith('/') && baseUrl) {
         targetUrl = `${baseUrl.replace(/\/+$/, '')}${targetUrl}`;
       }
-      if (!/^https?:\/\//i.test(targetUrl)) return null;
-      try {
-        const resp = await fetch(targetUrl, {
-          signal: AbortSignal.timeout(12_000),
-        });
-        if (!resp.ok) return null;
-        const arr = await resp.arrayBuffer();
-        const buffer = Buffer.from(arr);
-        if (buffer.length === 0) return null;
-        const ct = resp.headers.get('content-type') || undefined;
-        return { buffer, mimeType: ct };
-      } catch {
-        return null;
+      if (/^https?:\/\//i.test(targetUrl)) {
+        try {
+          const resp = await fetch(targetUrl, {
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (resp.ok) {
+            const arr = await resp.arrayBuffer();
+            const buffer = Buffer.from(arr);
+            if (buffer.length > 0) {
+              const ct = resp.headers.get('content-type') || undefined;
+              return { buffer, mimeType: ct };
+            }
+          } else {
+            console.warn(
+              `[Chatbot Media] HTTP ${resp.status} descargando media saliente (${redactStorageKeyForLog(cleanUrl)})`
+            );
+          }
+        } catch (err: any) {
+          console.warn(
+            `[Chatbot Media] Error descargando media saliente (${redactStorageKeyForLog(cleanUrl)}):`,
+            err?.message || err
+          );
+        }
       }
+
+      const ownedKey = extractStorageKey(cleanUrl);
+      if (ownedKey) {
+        try {
+          const stored = await readPrivateObjectFromStorage(ownedKey);
+          if (stored && stored.raw.length > 0) {
+            const sig = detectFileSignature(stored.raw, stored.s3ContentType);
+            return {
+              buffer: stored.raw,
+              mimeType: sig?.mimeType || stored.s3ContentType,
+            };
+          }
+        } catch {
+          // ignore fallback read error
+        }
+      }
+
+      return null;
     };
 
     const dispatchSingleMediaItem = async (media: OutboundMediaItem, captionOverride?: string) => {
@@ -715,7 +818,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           .toLowerCase()
           .replace(/[^a-z0-9_-]+/g, '-')
           .replace(/^-+|-+$/g, '') || 'archivo';
-      const inferredExt = cleanUrl.split('?')[0].split('.').pop()?.toLowerCase() || '';
+      const inferredExt = extractExtFromMediaSource(cleanUrl);
       const defaultExt =
         media.type === 'pdf'
           ? 'pdf'
@@ -789,6 +892,10 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
                 });
               }
             } else {
+              console.error(
+                `[Chatbot] Error enviando ${outgoingMediaType} (${fileName}) en ${cfg.evolutionInstanceName} a ${replyTarget}:`,
+                sent.error
+              );
               await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
               publishStoreEvent({
                 type: 'message:status',
@@ -799,7 +906,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
               });
             }
           }
-        } else {
+        } else if (/^https?:\/\//i.test(cleanUrl) && !cleanUrl.includes('/api/media/private')) {
           const mediaFallbackReadId =
             [...activeItems].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
           await sendHumanLikeReply(
@@ -809,6 +916,18 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             mediaFallbackReadId,
             fallbackRealPhone
           ).catch(() => {});
+        } else if (savedMedia) {
+          console.error(
+            `[Chatbot] No se pudo obtener el archivo multimedia (${redactStorageKeyForLog(cleanUrl)}) para ${replyTarget}.`
+          );
+          await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
+          publishStoreEvent({
+            type: 'message:status',
+            storeId,
+            conversationId: conv.id,
+            messageId: savedMedia.id,
+            deliveryStatus: 'failed',
+          });
         }
       }
     };

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import sharp from 'sharp';
+import { detectFileSignature } from '../privateMediaCrypto';
 
 export interface EvolutionConfig {
   baseUrl: string;
@@ -1659,6 +1661,129 @@ async function postEvolutionMedia(
   });
 }
 
+const MAX_WHATSAPP_OUTBOUND_IMAGE_BYTES = 5 * 1024 * 1024;
+const STANDARD_WHATSAPP_COLOR_SPACES = new Set(['srgb', 'rgb', 'b-w', 'grey16']);
+
+function rewriteImageFilenameExtension(
+  filename: string | undefined,
+  targetExt: '.jpg' | '.png'
+): string | undefined {
+  const clean = String(filename || '').trim();
+  if (!clean) return `imagen${targetExt}`;
+  if (/\.[^./\\]{1,8}$/.test(clean)) {
+    return clean.replace(/\.[^./\\]{1,8}$/, targetExt);
+  }
+  return `${clean}${targetExt}`;
+}
+
+/**
+ * Evolution Go / WhatsApp (image/jpeg, image/png) reliably fail on AVIF, animated GIF, CMYK JPEGs,
+ * or 16-bit images when decoding/building thumbnails. Converts any non-standard image to baseline JPEG
+ * (or PNG if alpha transparency is present) before dispatching to /send/media.
+ */
+export async function normalizeWhatsappOutboundImage(
+  buffer: Buffer,
+  filename?: string
+): Promise<{ buffer: Buffer; filename?: string; mimeType?: string; converted: boolean }> {
+  const sig = detectFileSignature(buffer);
+  const currentExt = sig?.ext === '.png' ? '.png' : sig?.ext === '.jpg' ? '.jpg' : null;
+
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>> | null = null;
+  try {
+    meta = await sharp(buffer, { animated: false }).metadata();
+  } catch {
+    return {
+      buffer,
+      filename: currentExt ? rewriteImageFilenameExtension(filename, currentExt) : filename,
+      mimeType: sig?.mimeType,
+      converted: false,
+    };
+  }
+
+  const metaFormat = String(meta?.format || '').toLowerCase();
+  const space = String(meta?.space || '').toLowerCase();
+  const pages = Number(meta?.pages || 1);
+  const isNativeStandardFormat =
+    (sig?.mimeType === 'image/jpeg' && metaFormat === 'jpeg') ||
+    (sig?.mimeType === 'image/png' && metaFormat === 'png');
+  const needsTranscode =
+    !isNativeStandardFormat ||
+    pages > 1 ||
+    (space !== '' && !STANDARD_WHATSAPP_COLOR_SPACES.has(space)) ||
+    Boolean(meta?.depth && meta.depth !== 'uchar') ||
+    buffer.length > MAX_WHATSAPP_OUTBOUND_IMAGE_BYTES;
+
+  if (!needsTranscode && currentExt) {
+    return {
+      buffer,
+      filename: rewriteImageFilenameExtension(filename, currentExt),
+      mimeType: sig?.mimeType,
+      converted: false,
+    };
+  }
+
+  try {
+    const usePng = Boolean(meta?.hasAlpha);
+    if (usePng) {
+      let outBuf = await sharp(buffer, { animated: false })
+        .rotate()
+        .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
+        .toColorspace('srgb')
+        .png({ compressionLevel: 9 })
+        .toBuffer();
+
+      if (outBuf.length > MAX_WHATSAPP_OUTBOUND_IMAGE_BYTES) {
+        outBuf = await sharp(buffer, { animated: false })
+          .rotate()
+          .flatten({ background: '#ffffff' })
+          .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
+          .toColorspace('srgb')
+          .jpeg({ quality: 88 })
+          .toBuffer();
+        return {
+          buffer: outBuf,
+          filename: rewriteImageFilenameExtension(filename, '.jpg'),
+          mimeType: 'image/jpeg',
+          converted: true,
+        };
+      }
+
+      return {
+        buffer: outBuf,
+        filename: rewriteImageFilenameExtension(filename, '.png'),
+        mimeType: 'image/png',
+        converted: true,
+      };
+    }
+
+    const outBuf = await sharp(buffer, { animated: false })
+      .rotate()
+      .flatten({ background: '#ffffff' })
+      .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
+      .toColorspace('srgb')
+      .jpeg({ quality: 90 })
+      .toBuffer();
+
+    return {
+      buffer: outBuf,
+      filename: rewriteImageFilenameExtension(filename, '.jpg'),
+      mimeType: 'image/jpeg',
+      converted: true,
+    };
+  } catch (err: any) {
+    console.warn(
+      '[Chatbot Evolution] No se pudo normalizar imagen saliente con sharp; usando buffer original:',
+      err?.message || err
+    );
+    return {
+      buffer,
+      filename: currentExt ? rewriteImageFilenameExtension(filename, currentExt) : filename,
+      mimeType: sig?.mimeType,
+      converted: false,
+    };
+  }
+}
+
 export async function sendEvolutionMediaMessage(
   instanceName: string,
   phone: string,
@@ -1676,6 +1801,14 @@ export async function sendEvolutionMediaMessage(
   }
   if (!opts.buffer || opts.buffer.length === 0) {
     return { ok: false, error: 'El archivo multimedia está vacío' };
+  }
+
+  let effectiveBuffer = opts.buffer;
+  let effectiveFilename = opts.filename;
+  if (opts.mediaType === 'image') {
+    const normalized = await normalizeWhatsappOutboundImage(opts.buffer, opts.filename);
+    effectiveBuffer = normalized.buffer;
+    effectiveFilename = normalized.filename;
   }
 
   pruneOutgoingEchoState();
@@ -1698,13 +1831,13 @@ export async function sendEvolutionMediaMessage(
     }
   };
 
-  const base64Data = opts.buffer.toString('base64');
+  const base64Data = effectiveBuffer.toString('base64');
   let effectiveTarget = target;
   let res = await postEvolutionMedia(instanceName, effectiveTarget, {
     mediaType: opts.mediaType,
     base64Data,
     caption: opts.caption,
-    filename: opts.filename,
+    filename: effectiveFilename,
   });
 
   if (!res.ok) {
@@ -1721,7 +1854,7 @@ export async function sendEvolutionMediaMessage(
         mediaType: opts.mediaType,
         base64Data,
         caption: opts.caption,
-        filename: opts.filename,
+        filename: effectiveFilename,
       });
       if (lidRes.ok) {
         res = lidRes;
@@ -1740,7 +1873,7 @@ export async function sendEvolutionMediaMessage(
           mediaType: opts.mediaType,
           base64Data,
           caption: opts.caption,
-          filename: opts.filename,
+          filename: effectiveFilename,
         });
         if (pnRes.ok) {
           res = pnRes;
