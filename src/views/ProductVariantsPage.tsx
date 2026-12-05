@@ -679,6 +679,7 @@ interface SortableVariantGroupProps {
   variantPhotoPopoverKey: string | null;
   setVariantPhotoPopoverKey: (key: string | null) => void;
   onToggleCollapse: (variantId: string) => void;
+  onCollapseGroup: (variantId: string) => void;
   onMoveGroup: (vIdx: number, delta: -1 | 1) => void;
   onUpdateGroup: (vIdx: number, updater: (v: ProductVariant) => ProductVariant) => void;
   onRemoveGroup: (vIdx: number) => void;
@@ -711,6 +712,7 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
   variantPhotoPopoverKey,
   setVariantPhotoPopoverKey,
   onToggleCollapse,
+  onCollapseGroup,
   onMoveGroup,
   onUpdateGroup,
   onRemoveGroup,
@@ -1008,13 +1010,16 @@ const SortableVariantGroup: React.FC<SortableVariantGroupProps> = ({
                     checked={Boolean(variant.isCombinable)}
                     disabled={readOnly}
                     aria-label={`Combinar SKU en ${variant.title || 'grupo'}`}
-                    onCheckedChange={(checked) =>
+                    onCheckedChange={(checked) => {
                       onUpdateGroup(vIdx, (curr) => ({
                         ...curr,
                         isCombinable: checked,
                         isRequired: checked ? true : curr.isRequired,
-                      }))
-                    }
+                      }));
+                      if (checked) {
+                        onCollapseGroup(variant.id);
+                      }
+                    }}
                   />
                   <span
                     className={`font-medium whitespace-nowrap ${
@@ -2125,6 +2130,9 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                       setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
                       onToggleCollapse={(id) =>
                         setCollapsedVariants((prev) => ({ ...prev, [id]: !prev[id] }))
+                      }
+                      onCollapseGroup={(id) =>
+                        setCollapsedVariants((prev) => ({ ...prev, [id]: true }))
                       }
                       onMoveGroup={handleMoveGroup}
                       onUpdateGroup={handleUpdateGroup}

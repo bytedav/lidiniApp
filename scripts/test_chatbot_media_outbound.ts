@@ -59,6 +59,7 @@ async function runTests() {
     '../server/chatbot/chatbotStoreRepo'
   );
   const { createChatbotModule } = await import('../server/chatbot/chatbotRouter');
+  const { resolveProductMediaDetail } = await import('../server/chatbot/aiEngine');
 
   try {
     // -----------------------------------------------------------------------
@@ -133,8 +134,20 @@ async function runTests() {
     const sentMediaPayloads: any[] = [];
     const sentTexts: any[] = [];
 
+    const blueVariantPng = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: { r: 0, g: 120, b: 255 } },
+    })
+      .png()
+      .toBuffer();
+
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
+      if (url.hostname === 'cdn.mock.local' && url.pathname.endsWith('blue.png')) {
+        return new Response(new Uint8Array(blueVariantPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
       if (url.hostname === 'cdn.mock.local' && url.pathname.endsWith('.avif')) {
         return new Response(new Uint8Array(opaqueAvif), {
           status: 200,
@@ -143,19 +156,45 @@ async function runTests() {
       }
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (url.hostname === 'generativelanguage.googleapis.com') {
-        const result = {
-          intent: 'ask_product_detail',
-          matchedProducts: ['FF910 Advant II'],
-          attachProductIds: ['prod-ff910'],
-          productPresentations: [
-            {
-              productId: 'prod-ff910',
-              text: 'FF910 Advant II - S/ 1,200',
-              includePhoto: true,
-            },
-          ],
-          replyMessages: ['¡Claro! Contamos con el modelo FF910 Advant II.'],
-        };
+        const rawUserText = String(body?.contents?.[0]?.parts?.[0]?.text || '');
+        const jsonStart = rawUserText.indexOf('{');
+        let ctxPayload: any = {};
+        if (jsonStart >= 0) {
+          try {
+            ctxPayload = JSON.parse(rawUserText.slice(jsonStart));
+          } catch {
+            ctxPayload = {};
+          }
+        }
+        const customerMsg = String(ctxPayload?.customerMessage || '').toLowerCase();
+        const result = customerMsg.includes('blue')
+          ? {
+              intent: 'ask_product_detail',
+              attachProductIds: ['prod-ff910'],
+              productPresentations: [
+                {
+                  productId: 'prod-ff910',
+                  text: 'FF910 Advant II - S/ 1,200. Disponible en versión Triple White / Blue / Red.',
+                  includePhoto: true,
+                },
+              ],
+              replyMessages: [
+                'El modelo FF910 Advant II cuenta con la versión Triple White / Blue / Red. Aquí te comparto la imagen para que puedas apreciarlo mejor.',
+              ],
+            }
+          : {
+              intent: 'ask_product_detail',
+              matchedProducts: ['FF910 Advant II'],
+              attachProductIds: ['prod-ff910'],
+              productPresentations: [
+                {
+                  productId: 'prod-ff910',
+                  text: 'FF910 Advant II - S/ 1,200. Disponible en versiones Black Matt y Triple White / Blue / Red, en tallas XL y XXL.',
+                  includePhoto: true,
+                },
+              ],
+              replyMessages: ['¡Claro! Contamos con el modelo FF910 Advant II.'],
+            };
         return makeJsonResponse(200, {
           candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
         });
@@ -213,6 +252,8 @@ async function runTests() {
             {
               id: 'var-1',
               title: 'Version',
+              isCombinable: true,
+              selectionType: 'una',
               options: [
                 {
                   id: 'opt-1',
@@ -223,7 +264,48 @@ async function runTests() {
                   imageUrl: 'https://cdn.mock.local/products/9d6804c3-ff910.avif',
                   images: ['https://cdn.mock.local/products/9d6804c3-ff910.avif'],
                 },
+                {
+                  id: 'opt-2',
+                  name: 'Triple White / Blue / Red',
+                  price: 0,
+                  hasStock: true,
+                  visible: true,
+                  imageUrl: 'https://cdn.mock.local/products/ff910-blue.png',
+                  images: ['https://cdn.mock.local/products/ff910-blue.png'],
+                },
               ],
+            },
+            {
+              id: 'var-2',
+              title: 'Talla',
+              isCombinable: true,
+              selectionType: 'una',
+              options: [
+                { id: 'opt-xl', name: 'XL', price: 0, hasStock: true, visible: true },
+                { id: 'opt-xxl', name: 'XXL', price: 0, hasStock: true, visible: true },
+              ],
+            },
+          ],
+          skus: [
+            {
+              id: 'sku-black-xl',
+              combinationKey: 'opt-1|opt-xl',
+              optionIds: ['opt-1', 'opt-xl'],
+              label: 'Black Matt / XL',
+              price: 1200,
+              hasStock: true,
+              visible: true,
+              images: [],
+            },
+            {
+              id: 'sku-blue-xl',
+              combinationKey: 'opt-2|opt-xl',
+              optionIds: ['opt-2', 'opt-xl'],
+              label: 'Triple White / Blue / Red / XL',
+              price: 1200,
+              hasStock: true,
+              visible: true,
+              images: [],
             },
           ],
         },
@@ -342,6 +424,174 @@ async function runTests() {
         detectFileSignature(Buffer.from(manualPayload.url, 'base64'))?.mimeType,
         'image/jpeg'
       );
+
+      // -----------------------------------------------------------------------
+      // 4. Variant-specific product image resolution ("Cual es el de color blue foto")
+      // -----------------------------------------------------------------------
+      const overviewWhResp = await originalFetch(
+        `${baseUrl}/api/chatbot/webhook/${fakeStore.id}?secret=test-webhook-secret`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_kaelos',
+            data: {
+              Info: {
+                Chat: '62183257944271@lid',
+                Sender: '62183257944271@lid',
+                IsFromMe: false,
+                ID: 'cust-msg-casco-overview-1',
+                PushName: 'David',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: 'Casco FF910' },
+            },
+          }),
+        }
+      );
+      assert.equal(overviewWhResp.status, 200);
+      await waitFor(() => sentMediaPayloads.length >= 4, 5000);
+      assert.equal(
+        detectFileSignature(Buffer.from(sentMediaPayloads[3].url, 'base64'))?.mimeType,
+        'image/jpeg',
+        'Overview turn listing both variants should keep default Black Matt cover photo'
+      );
+
+      const blueWhResp = await originalFetch(
+        `${baseUrl}/api/chatbot/webhook/${fakeStore.id}?secret=test-webhook-secret`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            event: 'MESSAGE',
+            instance: 'lidini_kaelos',
+            data: {
+              Info: {
+                Chat: '62183257944271@lid',
+                Sender: '62183257944271@lid',
+                IsFromMe: false,
+                ID: 'cust-msg-casco-blue-2',
+                PushName: 'David',
+                Timestamp: new Date().toISOString(),
+              },
+              Message: { conversation: 'Cual es el de color blue foto' },
+            },
+          }),
+        }
+      );
+      assert.equal(blueWhResp.status, 200);
+
+      await waitFor(() => sentMediaPayloads.length >= 5, 5000);
+      assert.equal(
+        sentMediaPayloads.length,
+        5,
+        'Should emit exactly 1 variant photo bubble without leaking Black Matt'
+      );
+      const bluePayload = sentMediaPayloads[4];
+      assert.equal(bluePayload.type, 'image');
+      assert.equal(
+        Buffer.from(bluePayload.url, 'base64').equals(blueVariantPng),
+        true,
+        'Must send the Triple White / Blue / Red variant image instead of default Black Matt'
+      );
+      const updatedConvs = await listConversationsForStore(dummyPrisma, fakeStore.id);
+      const updatedConv = updatedConvs.find((c) => c.customerPhone === '62183257944271@lid');
+      const botImgMsgs = (updatedConv?.messages || []).filter(
+        (m) => m.sender === 'bot' && m.mediaType === 'image'
+      );
+      assert.equal(
+        botImgMsgs[botImgMsgs.length - 1]?.mediaUrl,
+        'https://cdn.mock.local/products/ff910-blue.png'
+      );
+
+      // Unit checks for resolveProductMediaDetail edge cases (SKU override & overview tie)
+      const unitProduct: any = {
+        id: 'prod-ff910',
+        name: 'FF910 Advant II',
+        price: 1200,
+        images: ['https://cdn.mock.local/products/9d6804c3-ff910.avif'],
+        variants: [
+          {
+            id: 'var-1',
+            title: 'Version',
+            isCombinable: true,
+            isRequired: true,
+            selectionType: 'una',
+            minSelections: 1,
+            maxSelections: 1,
+            options: [
+              {
+                id: 'opt-1',
+                name: 'Black Matt',
+                price: 0,
+                hasStock: true,
+                images: ['https://cdn.mock.local/products/9d6804c3-ff910.avif'],
+              },
+              {
+                id: 'opt-2',
+                name: 'Triple White / Blue / Red',
+                price: 0,
+                hasStock: true,
+                images: ['https://cdn.mock.local/products/ff910-blue.png'],
+              },
+            ],
+          },
+          {
+            id: 'var-2',
+            title: 'Talla',
+            isCombinable: true,
+            isRequired: true,
+            selectionType: 'una',
+            minSelections: 1,
+            maxSelections: 1,
+            options: [
+              { id: 'opt-xl', name: 'XL', price: 0, hasStock: true, images: [] },
+              { id: 'opt-xxl', name: 'XXL', price: 0, hasStock: true, images: [] },
+            ],
+          },
+        ],
+        skus: [
+          {
+            id: 'sku-blue-xxl',
+            combinationKey: 'opt-2|opt-xxl',
+            optionIds: ['opt-2', 'opt-xxl'],
+            label: 'Triple White / Blue / Red / XXL',
+            price: 1250,
+            hasStock: true,
+            visible: true,
+            images: ['https://cdn.mock.local/products/ff910-blue-xxl.png'],
+          },
+        ],
+      };
+
+      const overviewRes = resolveProductMediaDetail(unitProduct, {
+        customerMessage: 'tienes cascos?',
+        presentationText:
+          'FF910 Advant II - S/ 1,200. Disponible en versiones Black Matt y Triple White / Blue / Red.',
+      });
+      assert.equal(
+        overviewRes.url,
+        'https://cdn.mock.local/products/9d6804c3-ff910.avif',
+        'Multi-option overview should keep default cover image'
+      );
+
+      const blueOnlyRes = resolveProductMediaDetail(unitProduct, {
+        customerMessage: 'Cual es el de color blue foto',
+        presentationText: 'FF910 Advant II - Disponible en versión Triple White / Blue / Red.',
+      });
+      assert.equal(blueOnlyRes.url, 'https://cdn.mock.local/products/ff910-blue.png');
+
+      const skuSpecificRes = resolveProductMediaDetail(unitProduct, {
+        customerMessage: 'foto del blue en talla xxl',
+        explicitOptionNames: ['Triple White / Blue / Red', 'XXL'],
+      });
+      assert.equal(skuSpecificRes.url, 'https://cdn.mock.local/products/ff910-blue-xxl.png');
+      assert.equal(skuSpecificRes.effectivePrice, 1250);
 
       console.log('ALL CHATBOT OUTBOUND PHOTO & AVIF/WEBP MEDIA TESTS PASSED');
     } finally {
