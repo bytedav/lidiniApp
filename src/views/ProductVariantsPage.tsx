@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical } from 'lucide-react';
+import { Barcode, GripVertical } from 'lucide-react';
 import { Product, ProductSku, ProductVariant, ProductVariantOption } from '../types';
 import {
   MAX_VARIANT_OPTION_IMAGES,
@@ -49,11 +49,19 @@ import {
   IoEyeOffOutline,
   IoEyeOutline,
   IoLayersOutline,
+  IoRefreshOutline,
   IoSearchOutline,
   IoTrashOutline,
 } from '../components/Icons';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Button } from '../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import {
   InputGroup,
@@ -73,6 +81,28 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table';
+
+const generateAutoBarcode = (used?: Set<string>): string => {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const timePart = String(Date.now()).slice(-6);
+    const randPart = String(Math.floor(100 + Math.random() * 900));
+    const base12 = `200${timePart}${randPart}`;
+    let sum = 0;
+    for (let i = 0; i < 12; i++) {
+      const digit = parseInt(base12[i], 10);
+      sum += i % 2 === 0 ? digit : digit * 3;
+    }
+    const checkDigit = (10 - (sum % 10)) % 10;
+    const candidate = `${base12}${checkDigit}`;
+    if (!used || !used.has(candidate)) {
+      used?.add(candidate);
+      return candidate;
+    }
+  }
+  const fallback = `200${String(Date.now()).slice(-6)}${String(Math.floor(1000 + Math.random() * 9000))}`.slice(0, 13);
+  used?.add(fallback);
+  return fallback;
+};
 
 const CameraPlusIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg
@@ -1120,6 +1150,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
 
   const variantPhotoInputRef = useRef<HTMLInputElement>(null);
   const pendingUploadedImagesRef = useRef<Set<string>>(new Set());
+  const autoBarcodeByKeyRef = useRef<Map<string, string>>(new Map());
 
   const buildCollapsedMap = (list: ProductVariant[]): Record<string, boolean> => {
     const map: Record<string, boolean> = {};
@@ -1152,6 +1183,9 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const [bulkPopoverOpen, setBulkPopoverOpen] = useState(false);
   const [bulkPriceInput, setBulkPriceInput] = useState('');
   const [bulkStockInput, setBulkStockInput] = useState('');
+  const [activeCodeModalKey, setActiveCodeModalKey] = useState<string | null>(null);
+  const [modalBarcodeDraft, setModalBarcodeDraft] = useState('');
+  const [modalSkuDraft, setModalSkuDraft] = useState('');
 
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -1172,6 +1206,8 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     setCollapsedVariants(buildCollapsedMap(normVars));
     setIsCombinationsCollapsed(true);
     setVariantPhotoPopoverKey(null);
+    setActiveCodeModalKey(null);
+    autoBarcodeByKeyRef.current.clear();
     setSaveError(null);
     setIsDirty(false);
     pendingUploadedImagesRef.current.clear();
@@ -1192,7 +1228,27 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
 
   const effectiveSkus = useMemo(() => {
     if (!variantsEnabled || getCombinableVariants(variants).length === 0) return [];
-    return generateHybridProductSkus(variants, skus);
+    const generated = generateHybridProductSkus(variants, skus);
+    const usedBarcodes = new Set<string>();
+    for (const s of generated) {
+      const existing = (s.barcode || '').trim();
+      if (existing) usedBarcodes.add(existing);
+    }
+    return generated.map((s) => {
+      const existing = (s.barcode || '').trim();
+      if (existing) {
+        autoBarcodeByKeyRef.current.set(s.combinationKey, existing);
+        return { ...s, barcode: existing };
+      }
+      let auto = autoBarcodeByKeyRef.current.get(s.combinationKey);
+      if (!auto || usedBarcodes.has(auto)) {
+        auto = generateAutoBarcode(usedBarcodes);
+        autoBarcodeByKeyRef.current.set(s.combinationKey, auto);
+      } else {
+        usedBarcodes.add(auto);
+      }
+      return { ...s, barcode: auto };
+    });
   }, [variantsEnabled, variants, skus]);
 
   const estimatedSkuComboCount = useMemo(
@@ -1293,12 +1349,29 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
           .filter((v) => v.title.length > 0 || v.options.length > 0)
       : [];
 
-    const finalSkus: ProductSku[] =
+    const rawFinalSkus: ProductSku[] =
       variantsEnabled && getCombinableVariants(cleanedVariants).length > 0
         ? generateHybridProductSkus(cleanedVariants, skus, {
             idPrefix: `sku-${now}-${rand}`,
           })
         : [];
+    const usedSaveBarcodes = new Set<string>();
+    for (const s of rawFinalSkus) {
+      const existing = (s.barcode || '').trim();
+      if (existing) usedSaveBarcodes.add(existing);
+    }
+    const finalSkus: ProductSku[] = rawFinalSkus.map((s) => {
+      const existing = (s.barcode || '').trim();
+      if (existing) return { ...s, barcode: existing };
+      let auto = autoBarcodeByKeyRef.current.get(s.combinationKey);
+      if (!auto || usedSaveBarcodes.has(auto)) {
+        auto = generateAutoBarcode(usedSaveBarcodes);
+        autoBarcodeByKeyRef.current.set(s.combinationKey, auto);
+      } else {
+        usedSaveBarcodes.add(auto);
+      }
+      return { ...s, barcode: auto };
+    });
 
     const keptVariantOptionImgs = cleanedVariants.flatMap((v) =>
       v.options.flatMap((o) => resolveVariantOptionImages(o))
@@ -1726,6 +1799,63 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
     setBulkPopoverOpen(false);
     setIsDirty(true);
     notifyAction(`Aplicado a ${targetKeys.size} combinaciones`, 'success');
+  };
+
+  const activeCodeModalSku = activeCodeModalKey
+    ? effectiveSkus.find((s) => s.combinationKey === activeCodeModalKey) || null
+    : null;
+
+  const openCodeModal = (skuItem: ProductSku) => {
+    setModalBarcodeDraft(skuItem.barcode || '');
+    setModalSkuDraft(skuItem.sku || '');
+    setActiveCodeModalKey(skuItem.combinationKey);
+  };
+
+  const handleCloseCodeModal = () => {
+    if (activeCodeModalSku && !readOnly) {
+      const trimmedSku = modalSkuDraft.trim();
+      const prevSku = (activeCodeModalSku.sku || '').trim();
+      const trimmedBarcode = modalBarcodeDraft.trim();
+      const prevBarcode = (activeCodeModalSku.barcode || '').trim();
+
+      let nextBarcode = trimmedBarcode;
+      if (!nextBarcode) {
+        const used = new Set(
+          effectiveSkus
+            .filter((s) => s.combinationKey !== activeCodeModalSku.combinationKey)
+            .map((s) => (s.barcode || '').trim())
+            .filter(Boolean)
+        );
+        nextBarcode = generateAutoBarcode(used);
+        autoBarcodeByKeyRef.current.set(activeCodeModalSku.combinationKey, nextBarcode);
+      }
+
+      if (trimmedSku !== prevSku || nextBarcode !== prevBarcode) {
+        updateSkuByCombinationKey(activeCodeModalSku.combinationKey, (s) => ({
+          ...s,
+          sku: trimmedSku || undefined,
+          barcode: nextBarcode,
+        }));
+      }
+    }
+    setActiveCodeModalKey(null);
+  };
+
+  const handleRegenerateModalBarcode = () => {
+    if (!activeCodeModalSku || readOnly) return;
+    const used = new Set(
+      effectiveSkus
+        .filter((s) => s.combinationKey !== activeCodeModalSku.combinationKey)
+        .map((s) => (s.barcode || '').trim())
+        .filter(Boolean)
+    );
+    const nextBarcode = generateAutoBarcode(used);
+    autoBarcodeByKeyRef.current.set(activeCodeModalSku.combinationKey, nextBarcode);
+    setModalBarcodeDraft(nextBarcode);
+    updateSkuByCombinationKey(activeCodeModalSku.combinationKey, (s) => ({
+      ...s,
+      barcode: nextBarcode,
+    }));
   };
 
   // Loading Skeleton State
@@ -2176,10 +2306,9 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                       <TableHeader>
                         <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
                           <TableHead>Combinación</TableHead>
-                          <TableHead className="w-36">Precio</TableHead>
+                          <TableHead className="w-32">Precio</TableHead>
                           <TableHead className="w-40">Stock</TableHead>
-                          <TableHead className="w-36">SKU</TableHead>
-                          <TableHead className="w-40">Cód. barras</TableHead>
+                          <TableHead className="w-44">SKU y código</TableHead>
                           <TableHead className="w-20 text-right">Activa</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -2272,37 +2401,19 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                 </TableCell>
 
                                 <TableCell className="py-2">
-                                  <Input
-                                    type="text"
-                                    disabled={readOnly || !isActive}
-                                    value={skuItem.sku || ''}
-                                    placeholder="—"
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
-                                        ...s,
-                                        sku: val || undefined,
-                                      }));
-                                    }}
-                                    className="h-8 bg-white text-xs"
-                                  />
-                                </TableCell>
-
-                                <TableCell className="py-2">
-                                  <Input
-                                    type="text"
-                                    disabled={readOnly || !isActive}
-                                    value={skuItem.barcode || ''}
-                                    placeholder="—"
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
-                                        ...s,
-                                        barcode: val || undefined,
-                                      }));
-                                    }}
-                                    className="h-8 bg-white text-xs tabular-nums"
-                                  />
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    onClick={() => openCodeModal(skuItem)}
+                                    title={`Código: ${skuItem.barcode || '—'}${skuItem.sku ? ` · SKU: ${skuItem.sku}` : ''}`}
+                                    className="h-8 max-w-[170px] px-2.5 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:border-[#1b4d3e]/50 hover:text-[#1b4d3e] justify-start gap-1.5"
+                                  >
+                                    <Barcode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span className="truncate tabular-nums">
+                                      {skuItem.sku?.trim() || skuItem.barcode || 'Ver códigos'}
+                                    </span>
+                                  </Button>
                                 </TableCell>
 
                                 <TableCell className="py-2 text-right">
@@ -2428,36 +2539,21 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                                   </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-2">
-                                  <Input
-                                    type="text"
-                                    disabled={readOnly}
-                                    value={skuItem.sku || ''}
-                                    placeholder="SKU"
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
-                                        ...s,
-                                        sku: val || undefined,
-                                      }));
-                                    }}
-                                    className="h-9 bg-white text-xs"
-                                  />
-                                  <Input
-                                    type="text"
-                                    disabled={readOnly}
-                                    value={skuItem.barcode || ''}
-                                    placeholder="Cód. barras"
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      updateSkuByCombinationKey(skuItem.combinationKey, (s) => ({
-                                        ...s,
-                                        barcode: val || undefined,
-                                      }));
-                                    }}
-                                    className="h-9 bg-white text-xs tabular-nums"
-                                  />
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openCodeModal(skuItem)}
+                                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white hover:border-[#1b4d3e]/50 flex items-center justify-between gap-2 text-xs text-slate-700 cursor-pointer"
+                                >
+                                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                                    <Barcode className="w-4 h-4 text-slate-400 shrink-0" />
+                                    <span className="font-medium truncate">
+                                      {skuItem.sku?.trim() ? `SKU: ${skuItem.sku}` : 'SKU y código'}
+                                    </span>
+                                  </span>
+                                  <span className="text-slate-400 tabular-nums shrink-0">
+                                    {skuItem.barcode}
+                                  </span>
+                                </button>
                               </div>
                             )}
                           </div>
@@ -2470,6 +2566,107 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Modal: Código de barras y SKU por combinación */}
+      <Dialog
+        open={Boolean(activeCodeModalSku)}
+        onOpenChange={(open) => {
+          if (!open) handleCloseCodeModal();
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-4">
+          <DialogHeader className="text-left pr-6">
+            <DialogTitle className="text-base md:text-lg font-bold text-slate-900">
+              Código de barras y SKU
+            </DialogTitle>
+            {activeCodeModalSku && (
+              <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                {activeCodeModalSku.label}
+              </p>
+            )}
+          </DialogHeader>
+
+          {activeCodeModalSku && (
+            <div className="space-y-4">
+              <p className="text-xs text-slate-500">
+                El código de barras se genera automáticamente para que puedas escanear o buscar esta combinación rápido en Caja POS.
+              </p>
+
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="block text-xs font-semibold text-slate-700">
+                      Código de barras
+                    </Label>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={handleRegenerateModalBarcode}
+                        className="h-auto p-0 text-xs"
+                      >
+                        <IoRefreshOutline className="w-3.5 h-3.5" />
+                        <span>Regenerar</span>
+                      </Button>
+                    )}
+                  </div>
+                  <Input
+                    type="text"
+                    disabled={readOnly}
+                    value={modalBarcodeDraft}
+                    onChange={(e) => {
+                      if (readOnly) return;
+                      const val = e.target.value;
+                      setModalBarcodeDraft(val);
+                      if (val.trim()) {
+                        updateSkuByCombinationKey(activeCodeModalSku.combinationKey, (s) => ({
+                          ...s,
+                          barcode: val.trim(),
+                        }));
+                      }
+                    }}
+                    placeholder="Generado automáticamente"
+                    className="h-10 rounded-xl border-slate-300 tabular-nums"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="block text-xs font-semibold text-slate-700">
+                    SKU <span className="font-normal text-slate-400">(opcional)</span>
+                  </Label>
+                  <Input
+                    type="text"
+                    disabled={readOnly}
+                    value={modalSkuDraft}
+                    onChange={(e) => {
+                      if (readOnly) return;
+                      const val = e.target.value;
+                      setModalSkuDraft(val);
+                      updateSkuByCombinationKey(activeCodeModalSku.combinationKey, (s) => ({
+                        ...s,
+                        sku: val || undefined,
+                      }));
+                    }}
+                    placeholder="Ej: POLO-NEG-M"
+                    className="h-10 rounded-xl border-slate-300"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="pt-2 border-t border-slate-100">
+            <Button
+              type="button"
+              onClick={handleCloseCodeModal}
+              className="w-full sm:w-auto h-10 sm:h-9 px-5 rounded-xl"
+            >
+              Listo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
