@@ -11,6 +11,7 @@ import { PrismaClient } from '@prisma/client';
 import {
   createHotPublicFastifyRouter,
   createRouteTimingMiddleware,
+  runWithRequestContext,
   shutdownDistributedStore,
 } from './server/core';
 import { createChatbotModule } from './server/modules/chatbot';
@@ -368,6 +369,14 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 app.use(createHostResolutionMiddleware({ prisma }));
+app.use('/api', (req, _res, next) => {
+  const rawClientId = req.headers['x-lidini-client-id'];
+  const originClientId =
+    typeof rawClientId === 'string' && rawClientId.trim()
+      ? rawClientId.trim().slice(0, 120)
+      : null;
+  runWithRequestContext({ originClientId }, next);
+});
 app.use('/api', createRouteTimingMiddleware(200));
 
 // Compresión Brotli rápida para respuestas JSON >= 1.5 KB (ahorra 20-35% vs gzip)
@@ -401,22 +410,30 @@ app.use('/api', (req, res, next) => {
         res.setHeader('Content-Length', String(buf.byteLength));
         return res.end(buf);
       }
-      const compressed = zlib.brotliCompressSync(buf, {
-        params: {
-          [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
-          [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+      zlib.brotliCompress(
+        buf,
+        {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+            [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+          },
         },
-      });
-      if (compressed.byteLength < buf.byteLength) {
-        res.setHeader('Content-Encoding', 'br');
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.vary('Accept-Encoding');
-        res.setHeader('Content-Length', String(compressed.byteLength));
-        return res.end(compressed);
-      }
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Content-Length', String(buf.byteLength));
-      return res.end(buf);
+        (err, compressed) => {
+          if (res.writableEnded || res.headersSent) return;
+          if (!err && compressed && compressed.byteLength < buf.byteLength) {
+            res.setHeader('Content-Encoding', 'br');
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.vary('Accept-Encoding');
+            res.setHeader('Content-Length', String(compressed.byteLength));
+            res.end(compressed);
+            return;
+          }
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Content-Length', String(buf.byteLength));
+          res.end(buf);
+        }
+      );
+      return res;
     } catch {
       return origJson(body);
     }

@@ -3,6 +3,33 @@ import { LIDINI_ROOT_DOMAIN, sanitizeSlugCandidate, validarNombre } from '../../
 import { measureDb } from '../../core';
 import { ALL_DB_DAYS } from '../shipping_payments';
 
+const FREE_PLAN_CACHE_TTL_MS = 60_000;
+let freePlanLimitCache: { value: { storeLimit: number | null } | null; expiresAt: number } | null = null;
+let freePlanLimitInFlight: Promise<{ storeLimit: number | null } | null> | null = null;
+
+async function getCachedFreePlanConfig(
+  prisma: PrismaClient
+): Promise<{ storeLimit: number | null } | null> {
+  if (freePlanLimitCache && freePlanLimitCache.expiresAt > Date.now()) {
+    return freePlanLimitCache.value;
+  }
+  if (freePlanLimitInFlight) return freePlanLimitInFlight;
+  freePlanLimitInFlight = prisma.planConfig
+    .findFirst({
+      where: { planKey: 'gratuito' },
+      select: { storeLimit: true },
+    })
+    .then((row) => {
+      freePlanLimitCache = { value: row ?? null, expiresAt: Date.now() + FREE_PLAN_CACHE_TTL_MS };
+      return freePlanLimitCache.value;
+    })
+    .catch(() => null)
+    .finally(() => {
+      freePlanLimitInFlight = null;
+    });
+  return freePlanLimitInFlight;
+}
+
 const COUNTRY_DEFAULT_CURRENCY_MAP: Record<string, string> = {
   argentina: 'ARS',
   bolivia: 'BOB',
@@ -1254,12 +1281,7 @@ export async function computeUserStoreCreationQuota(
         },
       },
     }),
-    prisma.planConfig
-      .findFirst({
-        where: { planKey: 'gratuito' },
-        select: { storeLimit: true },
-      })
-      .catch(() => null),
+    getCachedFreePlanConfig(prisma),
   ]);
 
   return computeStoreQuotaFromOwnedRows(ownedStores, freePlan);
@@ -1398,12 +1420,7 @@ export async function findUserStoresAndQuota(
           },
         },
       }),
-      prisma.planConfig
-        .findFirst({
-          where: { planKey: 'gratuito' },
-          select: { storeLimit: true },
-        })
-        .catch(() => null),
+      getCachedFreePlanConfig(prisma),
     ]);
 
     const byStoreId = new Map<

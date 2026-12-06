@@ -59,12 +59,16 @@ export async function insertUniqueStoreVisit(
 }
 
 export async function findStoreVisitsByStoreId(prisma: PrismaClient, storeId: string) {
-  return prisma.storeVisit.findMany({
-    where: { storeId },
-    orderBy: { visitedAt: 'desc' },
-    take: 10000,
-    select: { id: true, visitedAt: true },
-  });
+  return prisma.$queryRawUnsafe<Array<{ day_str: string; visit_count: number }>>(
+    `SELECT to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_str,
+            COUNT(*)::int AS visit_count
+     FROM public.store_visits sv
+     WHERE sv."storeId" = $1
+       AND sv."visitedAt" >= NOW() - INTERVAL '90 days'
+     GROUP BY 1
+     ORDER BY 1 DESC`,
+    storeId
+  );
 }
 
 export async function fetchStoreSalesAndVisitsSnapshot(
@@ -134,49 +138,71 @@ export async function fetchStoreConversationMetricsSnapshot(
   prisma: PrismaClient,
   storeId: string
 ) {
-  return Promise.all([
-    prisma.chatbotConversation.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'desc' },
-      take: 5000,
-      select: {
-        id: true,
-        channel: true,
-        isSale: true,
-        createdAt: true,
-        lastMessageAt: true,
-        _count: {
-          select: {
-            orders: {
-              where: {
-                isTestOrder: false,
-                status: { notIn: ['Cancelado', 'Rechazado'] },
-                workflowStage: { notIn: ['cancelado', 'rechazado'] },
-              },
-            },
-          },
-        },
-        messages: {
-          where: { sender: { in: ['bot', 'store'] } },
-          take: 1,
-          select: { id: true },
-        },
-      },
-    }),
-    prisma.chatbotMessage.findMany({
-      where: {
-        sender: 'client',
-        conversation: { storeId },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 5000,
-      select: {
-        createdAt: true,
-        conversation: {
-          select: { channel: true },
-        },
-      },
-    }),
+  const [conversations, clientMessageBuckets] = await Promise.all([
+    prisma.$queryRawUnsafe<
+      Array<{
+        id: string;
+        channel: string | null;
+        createdAt: Date;
+        lastMessageAt: Date;
+        hasReply: boolean;
+        isSale: boolean;
+      }>
+    >(
+      `SELECT
+         cc.id,
+         cc.channel::text AS channel,
+         cc."createdAt",
+         cc."lastMessageAt",
+         EXISTS (
+           SELECT 1
+           FROM public.chatbot_messages cm
+           WHERE cm."conversationId" = cc.id
+             AND cm.sender::text IN ('bot', 'store')
+         ) AS "hasReply",
+         (
+           COALESCE(cc."isSale", false)
+           OR EXISTS (
+             SELECT 1
+             FROM public.orders o
+             WHERE o."chatbotConversationId" = cc.id
+               AND o."isTestOrder" = false
+               AND o.status::text NOT IN ('Cancelado', 'Rechazado')
+               AND o."workflowStage"::text NOT IN ('cancelado', 'rechazado')
+           )
+         ) AS "isSale"
+       FROM public.chatbot_conversations cc
+       WHERE cc."storeId" = $1
+       ORDER BY cc."createdAt" DESC
+       LIMIT 5000`,
+      storeId
+    ),
+    prisma.$queryRawUnsafe<
+      Array<{
+        hourBucket: Date;
+        channel: string | null;
+        msgCount: number;
+      }>
+    >(
+      `SELECT
+         date_trunc('hour', cm."createdAt") AS "hourBucket",
+         cm.channel,
+         COUNT(*)::int AS "msgCount"
+       FROM (
+         SELECT m."createdAt", c.channel::text AS channel
+         FROM public.chatbot_messages m
+         INNER JOIN public.chatbot_conversations c ON c.id = m."conversationId"
+         WHERE c."storeId" = $1
+           AND m.sender::text = 'client'
+         ORDER BY m."createdAt" DESC
+         LIMIT 5000
+       ) cm
+       GROUP BY 1, 2
+       ORDER BY 1 DESC`,
+      storeId
+    ),
   ]);
+
+  return [conversations, clientMessageBuckets] as const;
 }
 

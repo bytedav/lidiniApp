@@ -69,8 +69,10 @@ export function useLiveSync({
     let debounceTimer: number | undefined;
     let pollTimer: number | undefined;
     let lastRunAt = 0;
+    let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     const wakeCooldownMs = Math.max(4000, Math.min(15000, Math.floor(pollMs / 2)));
+    const pausedWakeThresholdMs = 15_000;
 
     const run = () => {
       if (disposed) return;
@@ -95,27 +97,43 @@ export function useLiveSync({
       if (document.visibilityState === 'visible') run();
     };
 
-    const runOnWake = () => {
-      if (disposed || pausedRef.current) return;
+    const handleVisibilityOrFocus = () => {
+      if (disposed) return;
+      if (document.visibilityState === 'hidden') {
+        if (!hiddenAt) hiddenAt = Date.now();
+        return;
+      }
       if (document.visibilityState !== 'visible') return;
+      const wasHiddenMs = hiddenAt > 0 ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
       if (Date.now() - lastRunAt < wakeCooldownMs) return;
+      if (pausedRef.current && wasHiddenMs < pausedWakeThresholdMs) return;
       run();
+    };
+
+    const handleOnline = () => {
+      if (disposed) return;
+      if (Date.now() - lastRunAt < 2000) return;
+      runIfVisible();
     };
 
     const schedulePoll = () => {
       window.clearTimeout(pollTimer);
-      if (disposed || pausedRef.current || connected) return;
+      if (disposed) return;
+      const isPrimaryActive = pausedRef.current || connected;
+      const intervalMs = isPrimaryActive ? safetyPollMs : pollMs;
+      if (!Number.isFinite(intervalMs) || intervalMs <= 0) return;
       pollTimer = window.setTimeout(() => {
-        if (!disposed && !pausedRef.current && !connected) {
+        if (!disposed) {
           runIfVisible();
         }
         schedulePoll();
-      }, pollMs);
+      }, intervalMs);
     };
 
-    document.addEventListener('visibilitychange', runOnWake);
-    window.addEventListener('focus', runOnWake);
-    window.addEventListener('online', run);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnline);
 
     const open = async () => {
       if (!shouldOpenRealtime) return;
@@ -140,7 +158,7 @@ export function useLiveSync({
           if (disposed) return;
           if (status === 'SUBSCRIBED') {
             connected = true;
-            window.clearTimeout(pollTimer);
+            schedulePoll();
             // Al reconectar pudo perderse algo: se vuelve a consultar.
             if (hadFirstSubscribe) run();
             hadFirstSubscribe = true;
@@ -164,9 +182,9 @@ export function useLiveSync({
       disposed = true;
       window.clearTimeout(debounceTimer);
       window.clearTimeout(pollTimer);
-      document.removeEventListener('visibilitychange', runOnWake);
-      window.removeEventListener('focus', runOnWake);
-      window.removeEventListener('online', run);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnline);
       if (channel) supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

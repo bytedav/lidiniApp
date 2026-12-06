@@ -1,5 +1,6 @@
 import type express from 'express';
 import { distributedPubSub } from '../core/distributedStore';
+import { getCurrentOriginClientId } from '../core/requestContext';
 
 const SSE_REALTIME_CHANNEL = 'lidini:sse:events';
 
@@ -320,12 +321,13 @@ export function publishStoreInvalidate(
   originClientId?: string | null
 ): void {
   if (!storeId || scopes.length === 0) return;
+  const resolvedOriginClientId = originClientId || getCurrentOriginClientId() || null;
   publishStoreEvent({
     type: 'store:invalidate',
     storeId,
     scopes,
     entityId: entityId ?? null,
-    originClientId: originClientId ?? null,
+    originClientId: resolvedOriginClientId,
     emittedAt: new Date().toISOString(),
   });
 }

@@ -59,3 +59,8 @@ export {
   type HotPublicFastifyDeps,
   type HotPublicFastifyRouter,
 } from './hotPublicFastify';
+export {
+  getCurrentOriginClientId,
+  runWithRequestContext,
+  type RequestRealtimeContext,
+} from './requestContext';

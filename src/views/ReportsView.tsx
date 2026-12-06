@@ -661,7 +661,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       if (filteredClientMessages.length > 0) {
         filteredClientMessages.forEach((m) => {
           const dt = parseIsoDate(m.createdAt);
-          if (dt) sourcePoints.push({ dt, weight: 1 });
+          if (dt) sourcePoints.push({ dt, weight: Math.max(1, Number(m.count) || 1) });
         });
       } else {
         filteredConversations.forEach((c) => {

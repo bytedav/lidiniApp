@@ -969,35 +969,31 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
 
 export async function findStoreSummaryBySlugOrId(prisma: PrismaClient, cleanSlug: string) {
   return measureDb('storeSettingsRepo.findStoreSummaryBySlugOrId', async () => {
-    const byUsername = await prisma.store.findFirst({
-      where: {
-        deletedAt: null,
-        username: cleanSlug,
-      },
-      select: {
-        id: true,
-        username: true,
-        userId: true,
-        isDisabled: true,
-        disabledReason: true,
-        suspensionReason: true,
-      },
-    });
-    if (byUsername) return byUsername;
-    return prisma.store.findFirst({
-      where: {
-        deletedAt: null,
-        id: cleanSlug,
-      },
-      select: {
-        id: true,
-        username: true,
-        userId: true,
-        isDisabled: true,
-        disabledReason: true,
-        suspensionReason: true,
-      },
-    });
+    const rows = await prisma.$queryRawUnsafe<
+      Array<{
+        id: string;
+        username: string;
+        userId: string;
+        isDisabled: boolean;
+        disabledReason: string | null;
+        suspensionReason: string | null;
+      }>
+    >(
+      `SELECT
+         s.id,
+         s.username,
+         s."userId",
+         s."isDisabled",
+         s."disabledReason",
+         s."suspensionReason"::text AS "suspensionReason"
+       FROM stores s
+       WHERE s."deletedAt" IS NULL
+         AND (s.username = $1 OR s.id = $1)
+       ORDER BY (s.username = $1) DESC
+       LIMIT 1`,
+      cleanSlug
+    );
+    return rows?.[0] || null;
   });
 }
 
@@ -1029,22 +1025,18 @@ export async function findBusinessCategoryIdByName(
 
 export async function findFullStoreBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
   return measureDb('storeSettingsRepo.findFullStoreBySlugRaw', async () => {
-    const byUsername = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<any[]>(
       `SELECT ${FULL_STORE_SUBQUERIES_SQL}
-       FROM stores s
-       WHERE s.username = $1
-       LIMIT 1`,
+       FROM (
+         SELECT *
+         FROM stores
+         WHERE username = $1 OR id = $1
+         ORDER BY (username = $1) DESC
+         LIMIT 1
+       ) s`,
       cleanSlug
     );
-    if (byUsername?.[0]) return byUsername[0];
-    const byId = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT ${FULL_STORE_SUBQUERIES_SQL}
-       FROM stores s
-       WHERE s.id = $1
-       LIMIT 1`,
-      cleanSlug
-    );
-    return byId?.[0] || null;
+    return rows?.[0] || null;
   });
 }
 
@@ -1101,45 +1093,36 @@ export async function findStoreSectionsBySlugRaw(
   }
 
   return measureDb(`storeSettingsRepo.findStoreSections(${sections.join(',')})`, async () => {
-    const byUsername = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<any[]>(
       `SELECT ${selectParts.join(',\n')}
-       FROM stores s
-       WHERE s.username = $1
-       LIMIT 1`,
+       FROM (
+         SELECT *
+         FROM stores
+         WHERE username = $1 OR id = $1
+         ORDER BY (username = $1) DESC
+         LIMIT 1
+       ) s`,
       cleanSlug
     );
-    if (byUsername?.[0]) return byUsername[0];
-    const byId = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT ${selectParts.join(',\n')}
-       FROM stores s
-       WHERE s.id = $1
-       LIMIT 1`,
-      cleanSlug
-    );
-    return byId?.[0] || null;
+    return rows?.[0] || null;
   });
 }
 
 export async function findPublicStorefrontBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
   return measureDb('storeSettingsRepo.findPublicStorefrontBySlugRaw', async () => {
-    const byUsername = await prisma.$queryRawUnsafe<any[]>(
+    const rows = await prisma.$queryRawUnsafe<any[]>(
       `SELECT ${PUBLIC_STOREFRONT_SUBQUERIES_SQL}
-       FROM stores s
-       WHERE s.username = $1
-         AND s."deletedAt" IS NULL
-       LIMIT 1`,
+       FROM (
+         SELECT *
+         FROM stores
+         WHERE "deletedAt" IS NULL
+           AND (username = $1 OR id = $1)
+         ORDER BY (username = $1) DESC
+         LIMIT 1
+       ) s`,
       cleanSlug
     );
-    if (byUsername?.[0]) return byUsername[0];
-    const byId = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT ${PUBLIC_STOREFRONT_SUBQUERIES_SQL}
-       FROM stores s
-       WHERE s.id = $1
-         AND s."deletedAt" IS NULL
-       LIMIT 1`,
-      cleanSlug
-    );
-    return byId?.[0] || null;
+    return rows?.[0] || null;
   });
 }
 

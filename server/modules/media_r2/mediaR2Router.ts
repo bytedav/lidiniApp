@@ -76,10 +76,11 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
   const router = express.Router();
   const { prisma, getVerifiedAuth } = deps;
 
-  router.use('/uploads/products', express.static(localPublicProductsDir));
-  router.use('/uploads/design', express.static(localPublicDesignDir));
-  router.use('/uploads/catalog', express.static(localPublicCatalogDir));
-  router.use('/uploads/faq-media', express.static(localPublicFaqMediaDir));
+  const staticUploadOpts = { maxAge: '365d', immutable: true };
+  router.use('/uploads/products', express.static(localPublicProductsDir, staticUploadOpts));
+  router.use('/uploads/design', express.static(localPublicDesignDir, staticUploadOpts));
+  router.use('/uploads/catalog', express.static(localPublicCatalogDir, staticUploadOpts));
+  router.use('/uploads/faq-media', express.static(localPublicFaqMediaDir, staticUploadOpts));
   router.use('/uploads', (_req, res) => {
     return res.status(403).json({ success: false, error: 'Acceso denegado' });
   });

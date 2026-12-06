@@ -6,8 +6,8 @@ import type {
 const STORAGE_KEY = 'lidini:boot-snapshot:v1';
 const SCHEMA_VERSION = 1;
 const MAX_AGE_MS = 12 * 60 * 60 * 1000;
-const MAX_CHARS = 1_200_000;
-const SAVE_DEBOUNCE_MS = 800;
+const MAX_CHARS = 450_000;
+const SAVE_DEBOUNCE_MS = 1500;
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
 
 // Nunca se persisten en el navegador (secretos / datos de terceros)
@@ -62,8 +62,8 @@ function serialize(input: BootSnapshotInput): string {
   const snap: BootSnapshot = {
     ...input, v: SCHEMA_VERSION, buildId: CURRENT_BUILD_ID, savedAt: Date.now(),
     settings: copy as unknown as StoreSettings,
-    products: input.products?.slice(0, 150), orders: input.orders?.slice(0, 30),
-    transactions: input.transactions?.slice(0, 30), visits: input.visits?.slice(0, 60),
+    products: input.products?.slice(0, 60), orders: input.orders?.slice(0, 25),
+    transactions: input.transactions?.slice(0, 25), visits: input.visits?.slice(0, 45),
   };
   let json = JSON.stringify(snap);
   const drops: Array<(s: BootSnapshot) => void> = [

@@ -30,9 +30,9 @@ export function useSaasConfigQuery(enabled = true) {
       return data;
     },
     initialData: () => platformPublicSwr.get('saas-config') as SaasConfig | undefined,
-    initialDataUpdatedAt: 0,
+    initialDataUpdatedAt: () => platformPublicSwr.getSavedAt('saas-config'),
     enabled,
-    staleTime: 20_000,
+    staleTime: 30_000,
   });
 }
 
@@ -47,9 +47,9 @@ export function usePublicPlansQuery(enabled = true) {
       return data;
     },
     initialData: () => platformPublicSwr.get('public-plans') as any[] | undefined,
-    initialDataUpdatedAt: 0,
+    initialDataUpdatedAt: () => platformPublicSwr.getSavedAt('public-plans'),
     enabled,
-    staleTime: 20_000,
+    staleTime: 30_000,
   });
 }
 

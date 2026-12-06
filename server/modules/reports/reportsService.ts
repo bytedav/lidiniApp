@@ -59,11 +59,13 @@ export async function recordPublicStoreVisit(
 }
 
 export async function listStoreVisits(prisma: PrismaClient, storeId: string) {
-  const visits = await findStoreVisitsByStoreId(prisma, storeId);
+  const rows = await findStoreVisitsByStoreId(prisma, storeId);
 
-  return visits.map((v) => ({
-    id: v.id,
-    visitedAt: v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt),
+  return rows.map((r) => ({
+    id: `day_${r.day_str}`,
+    day: r.day_str,
+    visitedAt: `${r.day_str}T12:00:00.000Z`,
+    count: Number(r.visit_count || 0),
   }));
 }
 
@@ -77,7 +79,7 @@ export async function listStoreConversationMetrics(prisma: PrismaClient, storeId
   if (!process.env.DATABASE_URL) {
     return { conversations: [], clientMessages: [] };
   }
-  const [rawConversations, rawClientMessages] = await fetchStoreConversationMetricsSnapshot(
+  const [rawConversations, clientMessageBuckets] = await fetchStoreConversationMetricsSnapshot(
     prisma,
     storeId
   );
@@ -89,12 +91,13 @@ export async function listStoreConversationMetrics(prisma: PrismaClient, storeId
       createdAt: c.createdAt instanceof Date ? c.createdAt.toISOString() : String(c.createdAt),
       lastMessageAt:
         c.lastMessageAt instanceof Date ? c.lastMessageAt.toISOString() : String(c.lastMessageAt),
-      hasReply: c.messages.length > 0,
-      isSale: Boolean(c.isSale || c._count.orders > 0),
+      hasReply: Boolean(c.hasReply),
+      isSale: Boolean(c.isSale),
     })),
-    clientMessages: rawClientMessages.map((m) => ({
-      createdAt: m.createdAt instanceof Date ? m.createdAt.toISOString() : String(m.createdAt),
-      channel: mapConversationChannelLabel(m.conversation?.channel),
+    clientMessages: clientMessageBuckets.map((m) => ({
+      createdAt: m.hourBucket instanceof Date ? m.hourBucket.toISOString() : String(m.hourBucket),
+      channel: mapConversationChannelLabel(m.channel),
+      count: Number(m.msgCount || 1),
     })),
   };
 }

@@ -42,26 +42,33 @@ export function registerAllPlatformModules() {
     moduleRegistry.register(storefrontApiModule);
     moduleRegistry.register(mcpModule);
 
-    domainEventBus.subscribe('order.created', (p) => {
-      publishStoreInvalidate(p.storeId, ['orders', 'contacts'], p.orderId);
+    domainEventBus.subscribe('order.created', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['orders', 'contacts'], p.orderId, meta.originClientId ?? null);
     }, 'sse_order_created');
-    domainEventBus.subscribe('order.status_changed', (p) => {
-      publishStoreInvalidate(p.storeId, ['orders'], p.orderId);
+    domainEventBus.subscribe('order.status_changed', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['orders'], p.orderId, meta.originClientId ?? null);
     }, 'sse_order_status_changed');
-    domainEventBus.subscribe('product.price_changed', (p) => {
-      publishStoreInvalidate(p.storeId, ['catalog'], p.productId);
+    domainEventBus.subscribe('product.price_changed', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['catalog'], p.productId, meta.originClientId ?? null);
     }, 'sse_product_price_changed');
-    domainEventBus.subscribe('product.stock_changed', (p) => {
-      publishStoreInvalidate(p.storeId, ['catalog'], p.productId);
+    domainEventBus.subscribe('product.stock_changed', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['catalog'], p.productId, meta.originClientId ?? null);
     }, 'sse_product_stock_changed');
-    domainEventBus.subscribe('promotion.activated', (p) => {
-      publishStoreInvalidate(p.storeId, ['promotions', 'catalog'], p.promotionId);
+    domainEventBus.subscribe('promotion.activated', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['promotions', 'catalog'], p.promotionId, meta.originClientId ?? null);
     }, 'sse_promotion_activated');
-    domainEventBus.subscribe('contact.updated', (p) => {
-      publishStoreInvalidate(p.storeId, ['contacts'], p.customerId);
+    domainEventBus.subscribe('contact.updated', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['contacts'], p.customerId, meta.originClientId ?? null);
     }, 'sse_contact_updated');
-    domainEventBus.subscribe('agent.config_changed', (p) => {
-      publishStoreInvalidate(p.storeId, ['workspace', 'core']);
+    domainEventBus.subscribe('agent.config_changed', (p, meta) => {
+      if (meta.isRemote) return;
+      publishStoreInvalidate(p.storeId, ['workspace', 'core'], null, meta.originClientId ?? null);
     }, 'sse_agent_config_changed');
 
     initialized = true;

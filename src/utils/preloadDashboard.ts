@@ -18,8 +18,14 @@ const preloadedSlugs = new Set<string>();
 
 export function preloadDashboardViews(storeSlug: string, storeId: string): void {
   if (typeof window === 'undefined' || !storeSlug || preloadedSlugs.has(storeSlug)) return;
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (conn?.saveData) return; // respetar el modo "ahorro de datos"
+  const nav = navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+    deviceMemory?: number;
+  };
+  if (nav.connection?.saveData) return; // respetar el modo "ahorro de datos"
+  const effType = nav.connection?.effectiveType;
+  if (effType === 'slow-2g' || effType === '2g' || effType === '3g') return;
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return;
   preloadedSlugs.add(storeSlug);
 
   // 1) Módulos (JS) de las vistas: mismas rutas que usa React.lazy en App.tsx.
@@ -37,21 +43,18 @@ export function preloadDashboardViews(storeSlug: string, storeId: string): void 
     ]);
   });
 
-  // 2) Conversaciones primero (pantalla más pesada y frecuente), luego Contactos y Promociones en idle.
-  window.setTimeout(() => {
-    void import('../views/ChatbotView')
-      .then((m) => m.prefetchChatbotInbox(storeSlug, storeId))
-      .catch(() => {});
-  }, 350);
-
+  // 2) Conversaciones y Promociones cuando el hilo principal esté libre (sin saturar boot con /api/contacts completo).
   runWhenIdle(() => {
     window.setTimeout(() => {
-      void import('../views/ContactsView')
-        .then((m) => m.prefetchContactsData(storeSlug))
+      void import('../views/ChatbotView')
+        .then((m) => m.prefetchChatbotInbox(storeSlug, storeId))
         .catch(() => {});
+    }, 600);
+
+    window.setTimeout(() => {
       void import('../views/PromotionsView')
         .then((m) => m.prefetchPromotionsData(storeSlug))
         .catch(() => {});
-    }, 1200);
+    }, 1500);
   });
 }

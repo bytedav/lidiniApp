@@ -1654,7 +1654,12 @@ export default function App() {
   const syncTimerRef = useRef<number | null>(null);
   const pendingWriteScopesRef = useRef<Set<StoreInvalidateScope>>(new Set());
   const sseFlushTimerRef = useRef<number | null>(null);
+  const sseRetryTimerRef = useRef<number | null>(null);
   const pendingSseScopesRef = useRef<Set<StoreInvalidateScope>>(new Set());
+  const pendingCatalogEntityIdsRef = useRef<Set<string>>(new Set());
+  const catalogNeedsFullReloadRef = useRef<boolean>(false);
+  const sseConnectedRef = useRef<boolean>(false);
+  sseConnectedRef.current = sseConnected;
 
   // Envuelve cualquier escritura a la BD: mientras haya una en curso no se sobrescribe el estado local.
   const trackWrite = async <T,>(
@@ -1695,6 +1700,8 @@ export default function App() {
   const settingsDirtyRef = useRef(false);
   const activeTabRef = useRef<MainTab>('inicio');
   activeTabRef.current = activeTab;
+  const inicioSubTabRef = useRef<InicioSubTab>(inicioSubTab);
+  inicioSubTabRef.current = inicioSubTab;
 
   // Contador de ediciones en Configuración: permite saber si el usuario siguió editando mientras
   // un guardado estaba en vuelo (en ese caso no se limpia la marca de "formulario sucio").
@@ -2004,15 +2011,111 @@ export default function App() {
     };
   };
 
+  const getSectionsForActiveView = (): StoreSectionKey[] => {
+    const perms = resolveStorePermissions(settingsRef.current);
+    const curTab = activeTabRef.current;
+    const curSub = inicioSubTabRef.current;
+    if (
+      perms.isRestrictedUser &&
+      (curTab === 'reportes' ||
+        curTab === 'configuracion' ||
+        curTab === 'promociones' ||
+        curTab === 'promocionar' ||
+        curTab === 'planes' ||
+        curTab === 'mi-web' ||
+        curTab === 'integraciones')
+    ) {
+      return ['core'];
+    }
+    switch (curTab) {
+      case 'inicio':
+        return curSub === 'pedidos'
+          ? ['orders', 'catalog', 'shipping', 'payment', 'promotions']
+          : ['core', 'orders', 'visits', 'catalog'];
+      case 'productos':
+        return ['catalog', 'core'];
+      case 'reportes':
+        return ['orders', 'visits', 'catalog'];
+      case 'configuracion':
+        return ['settings', 'shipping', 'payment', 'workspace', 'core'];
+      case 'promociones':
+        return ['promotions', 'catalog'];
+      case 'promocionar':
+        return ['core'];
+      case 'planes':
+        return perms.canManageBilling
+          ? ['core', 'balance', 'catalog']
+          : ['core', 'catalog'];
+      case 'caja':
+        return ['catalog', 'orders', 'shipping', 'payment', 'promotions'];
+      case 'chatbot':
+        return ['orders', 'catalog', 'promotions', 'shipping', 'payment'];
+      case 'mi-web':
+        return ['core', 'settings', 'catalog', 'promotions', 'shipping', 'payment'];
+      case 'integraciones':
+        return ['workspace', 'payment'];
+      case 'contactos':
+        return ['orders'];
+      default:
+        return ['core'];
+    }
+  };
+
+  const scheduleDeferredSseSync = (scopes: StoreInvalidateScope[], targetedCatalogIds: string[], needsFullCatalog: boolean) => {
+    if (needsFullCatalog) {
+      catalogNeedsFullReloadRef.current = true;
+      pendingCatalogEntityIdsRef.current.clear();
+    } else if (!catalogNeedsFullReloadRef.current) {
+      for (const id of targetedCatalogIds) pendingCatalogEntityIdsRef.current.add(id);
+    }
+    for (const s of scopes) pendingSseScopesRef.current.add(s);
+    if (sseRetryTimerRef.current) return;
+    const waitMs =
+      pendingWritesRef.current > 0
+        ? 600
+        : Math.max(250, 1550 - (Date.now() - lastWriteAtRef.current));
+    sseRetryTimerRef.current = window.setTimeout(() => {
+      sseRetryTimerRef.current = null;
+      const batch = Array.from(pendingSseScopesRef.current);
+      pendingSseScopesRef.current.clear();
+      if (batch.length > 0) {
+        void syncStoreSections(batch);
+      }
+    }, waitMs);
+  };
+
+  const loadTargetedCatalogProducts = async (slug: string, productIds: string[]) => {
+    const pages = await Promise.all(
+      productIds.map((id) => fetchPaginatedProducts(slug, { productId: id, limit: 1 }))
+    );
+    const byId = new Map<string, Product | null>();
+    productIds.forEach((id, idx) => {
+      const page = pages[idx];
+      if (!page) return;
+      byId.set(id, page.products[0] ?? null);
+    });
+    return byId;
+  };
+
   const syncStoreSections = async (scopes: StoreInvalidateScope[]) => {
     const slug = settingsRef.current.username;
     const storeLookupKey = settingsRef.current.id || slug;
     if (!storeLookupKey || scopes.length === 0) return;
-    if (scopes.includes('all')) {
-      await syncCatalog();
+
+    const targetedIds = !catalogNeedsFullReloadRef.current
+      ? Array.from(pendingCatalogEntityIdsRef.current)
+      : [];
+    const needsFullCatalog = catalogNeedsFullReloadRef.current;
+    pendingCatalogEntityIdsRef.current.clear();
+    catalogNeedsFullReloadRef.current = false;
+
+    if (pendingWritesRef.current > 0 || Date.now() - lastWriteAtRef.current < 1500) {
+      scheduleDeferredSseSync(scopes, targetedIds, needsFullCatalog);
       return;
     }
-    if (pendingWritesRef.current > 0 || Date.now() - lastWriteAtRef.current < 1500) {
+
+    if (scopes.includes('all')) {
+      await syncCatalog();
       return;
     }
 
@@ -2043,14 +2146,21 @@ export default function App() {
     if (sectionKeys.size === 0) return;
 
     const wantsCatalog = sectionKeys.has('catalog');
+    const useTargetedCatalog =
+      wantsCatalog &&
+      !needsFullCatalog &&
+      !scopeSet.has('promotions') &&
+      targetedIds.length > 0 &&
+      targetedIds.length <= 4;
     const wantsOrders = sectionKeys.has('orders');
     const metadataSections = Array.from(sectionKeys).filter(
       (k) => k !== 'catalog' && k !== 'orders'
     );
 
     const startedAt = Date.now();
-    const [catalogPage, ordersPage, partial] = await Promise.all([
-      wantsCatalog ? loadFullPaginatedCatalog(storeLookupKey) : Promise.resolve(null),
+    const [catalogPage, targetedProductsMap, ordersPage, partial] = await Promise.all([
+      wantsCatalog && !useTargetedCatalog ? loadFullPaginatedCatalog(storeLookupKey) : Promise.resolve(null),
+      useTargetedCatalog ? loadTargetedCatalogProducts(storeLookupKey, targetedIds) : Promise.resolve(null),
       wantsOrders ? fetchPaginatedOrders(storeLookupKey, { limit: 30 }) : Promise.resolve(null),
       metadataSections.length > 0
         ? fetchStoreSections(storeLookupKey, metadataSections)
@@ -2062,6 +2172,7 @@ export default function App() {
       lastWriteAtRef.current >= startedAt ||
       Date.now() - lastWriteAtRef.current < 1500
     ) {
+      scheduleDeferredSseSync(scopes, targetedIds, needsFullCatalog);
       return;
     }
 
@@ -2098,6 +2209,40 @@ export default function App() {
             : { ...prev, brandsFull: catalogPage.brandsFull }
         );
       }
+    } else if (targetedProductsMap && targetedProductsMap.size > 0) {
+      sectionLoadedAtRef.current.catalog = completedAt;
+      setCatalogReady(true);
+      setProducts((prev) => {
+        const next = [...prev];
+        let changed = false;
+        for (const [prodId, fetchedProd] of targetedProductsMap.entries()) {
+          const idx = next.findIndex((p) => p.id === prodId);
+          if (fetchedProd === null) {
+            if (idx >= 0) {
+              next.splice(idx, 1);
+              changed = true;
+            }
+          } else if (idx >= 0) {
+            if (!sameJson(next[idx], fetchedProd)) {
+              next[idx] = fetchedProd;
+              changed = true;
+            }
+          } else {
+            next.push(fetchedProd);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+      const addedCategories = Array.from(targetedProductsMap.values())
+        .map((p) => p?.category)
+        .filter((c): c is string => Boolean(c && c.trim()));
+      if (addedCategories.length > 0) {
+        setCategories((prev) => {
+          const missing = addedCategories.filter((c) => !prev.includes(c));
+          return missing.length > 0 ? [...prev, ...Array.from(new Set(missing))] : prev;
+        });
+      }
     }
 
     if (ordersPage) {
@@ -2107,7 +2252,21 @@ export default function App() {
     }
   };
 
-  const enqueueSseStoreSync = (scopes: StoreInvalidateScope[]) => {
+  const enqueueSseStoreSync = (scopes: StoreInvalidateScope[], entityId?: string | null) => {
+    if (scopes.includes('catalog') || scopes.includes('all')) {
+      if (
+        entityId &&
+        !scopes.includes('promotions') &&
+        !scopes.includes('all') &&
+        !catalogNeedsFullReloadRef.current &&
+        pendingCatalogEntityIdsRef.current.size < 4
+      ) {
+        pendingCatalogEntityIdsRef.current.add(entityId);
+      } else {
+        catalogNeedsFullReloadRef.current = true;
+        pendingCatalogEntityIdsRef.current.clear();
+      }
+    }
     scopes.forEach((s) => pendingSseScopesRef.current.add(s));
     if (sseFlushTimerRef.current) {
       window.clearTimeout(sseFlushTimerRef.current);
@@ -2119,7 +2278,7 @@ export default function App() {
       if (batch.length > 0) {
         void syncStoreSections(batch);
       }
-    }, 160);
+    }, 240);
   };
 
   const syncCatalog = async () => {
@@ -2191,16 +2350,25 @@ export default function App() {
     }
   };
 
-  // Respaldo de sincronización: SSE multiplexado cubre todos los cambios inmediatos por sección;
-  // este hook permanece pausado mientras SSE está vivo y solo hace fallback si SSE cae o al despertar la pestaña.
+  const syncActiveViewSections = () => {
+    const activeSections = getSectionsForActiveView() as StoreInvalidateScope[];
+    if (activeSections.includes('catalog')) {
+      catalogNeedsFullReloadRef.current = true;
+      pendingCatalogEntityIdsRef.current.clear();
+    }
+    void syncStoreSections(activeSections);
+    if (activeTabRef.current === 'contactos' || activeTabRef.current === 'chatbot') {
+      setContactsSyncTick((t) => t + 1);
+    }
+  };
+
+  // Respaldo de sincronización: SSE multiplexado cubre cambios inmediatos por sección;
+  // si SSE cae hace fallback cada 25s por secciones activas y, con SSE conectado, safety poll ligero cada 120s.
   useLiveSync({
     enabled: liveEnabled,
     channelName: `store-fallback-${storeId}`,
     tables: [],
-    onSync: () => {
-      void syncCatalog();
-      setContactsSyncTick((t) => t + 1);
-    },
+    onSync: syncActiveViewSections,
     syncOnMount: false,
     paused: sseConnected,
     pollMs: 25000,
@@ -2214,7 +2382,14 @@ export default function App() {
 
   useEffect(() => {
     if (!liveEnabled || !storeId || !settings.username) return;
-    return subscribeChatbotEvents({
+    const onSseReconnected = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ storeId?: string; storeSlug?: string }>)?.detail;
+      if (detail?.storeId && detail.storeId !== storeId) return;
+      if (detail?.storeSlug && detail.storeSlug !== settingsRef.current.username) return;
+      syncActiveViewSections();
+    };
+    window.addEventListener('lidini:sse-reconnected', onSseReconnected);
+    const unsubscribe = subscribeChatbotEvents({
       storeId,
       storeSlug: settings.username,
       onConnectionChange: (connected) => {
@@ -2225,7 +2400,7 @@ export default function App() {
           if (ev.originClientId && ev.originClientId === CLIENT_TAB_ID) {
             return;
           }
-          enqueueSseStoreSync(ev.scopes);
+          enqueueSseStoreSync(ev.scopes, ev.entityId);
           return;
         }
         if (ev.type === 'receipt:received') {
@@ -2242,6 +2417,10 @@ export default function App() {
         }
       },
     });
+    return () => {
+      window.removeEventListener('lidini:sse-reconnected', onSseReconnected);
+      unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveEnabled, storeId, settings.username]);
 
@@ -2251,7 +2430,9 @@ export default function App() {
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'LIDINI_PUSH_RECEIVED') {
-        void syncStoreSections(['orders', 'contacts']);
+        if (!sseConnectedRef.current) {
+          enqueueSseStoreSync(['orders', 'contacts']);
+        }
       } else if (msg.type === 'LIDINI_PUSH_NOTIFICATION_CLICK') {
         if (msg.payload?.orderId) {
           setFocusOrderId(String(msg.payload.orderId));
@@ -2267,7 +2448,7 @@ export default function App() {
           'push',
           { force: true }
         );
-        void syncStoreSections(['orders']);
+        enqueueSseStoreSync(['orders']);
       } else if (msg.type === 'LIDINI_PUSH_SUBSCRIPTION_CHANGED' && storeId) {
         void syncExistingPushSubscription(storeId);
       }
@@ -2281,57 +2462,9 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'dashboard' || !settingsRef.current.username) return;
 
-    const getSectionsForCurrentTab = (): StoreSectionKey[] => {
-      const perms = resolveStorePermissions(settingsRef.current);
-      if (
-        perms.isRestrictedUser &&
-        (activeTab === 'reportes' ||
-          activeTab === 'configuracion' ||
-          activeTab === 'promociones' ||
-          activeTab === 'promocionar' ||
-          activeTab === 'planes' ||
-          activeTab === 'mi-web' ||
-          activeTab === 'integraciones')
-      ) {
-        return ['core'];
-      }
-      switch (activeTab) {
-        case 'inicio':
-          return inicioSubTab === 'pedidos'
-            ? ['orders', 'catalog', 'shipping', 'payment', 'promotions']
-            : ['core', 'orders', 'visits', 'catalog'];
-        case 'productos':
-          return ['catalog', 'core'];
-        case 'reportes':
-          return ['orders', 'visits', 'catalog'];
-        case 'configuracion':
-          return ['settings', 'shipping', 'payment', 'workspace', 'core'];
-        case 'promociones':
-          return ['promotions', 'catalog'];
-        case 'promocionar':
-          return ['core'];
-        case 'planes':
-          return perms.canManageBilling
-            ? ['core', 'balance', 'catalog']
-            : ['core', 'catalog'];
-        case 'caja':
-          return ['catalog', 'orders', 'shipping', 'payment', 'promotions'];
-        case 'chatbot':
-          return ['orders', 'catalog', 'promotions', 'shipping', 'payment'];
-        case 'mi-web':
-          return ['core', 'settings', 'catalog', 'promotions', 'shipping', 'payment'];
-        case 'integraciones':
-          return ['workspace', 'payment'];
-        case 'contactos':
-          return ['orders'];
-        default:
-          return ['core'];
-      }
-    };
-
     const SECTION_TTL_MS = 45_000;
     const now = Date.now();
-    const required = getSectionsForCurrentTab();
+    const required = getSectionsForActiveView();
     const missingOrStale = required.filter((sec) => {
       const loadedAt = sectionLoadedAtRef.current[sec] || 0;
       return loadedAt === 0 || now - loadedAt >= SECTION_TTL_MS;

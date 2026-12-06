@@ -126,11 +126,12 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       const rawLimit = Number(req.query.limit || 100);
       const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(500, Math.trunc(rawLimit))) : 100;
       const cursor = req.query.cursor ? String(req.query.cursor).trim() : null;
+      const productId = req.query.productId ? String(req.query.productId).trim() : null;
       const search = req.query.search ? String(req.query.search).trim() : null;
       const category = req.query.category ? String(req.query.category).trim() : null;
       const includeArchived = req.query.includeArchived !== 'false';
 
-      const isDefaultFirstPage = !cursor && !search && !category && includeArchived;
+      const isDefaultFirstPage = !cursor && !productId && !search && !category && includeArchived;
       if (isDefaultFirstPage) {
         const ver = getStoreEtagVersion(`catalog:${store.id}`);
         const etag = `W/"prod-${store.id}-${ver}-${limit}"`;
@@ -158,10 +159,11 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
 
       const tDb = performance.now();
       const result = await findPaginatedCatalogProductsInRepo(prisma, store.id, {
-        limit,
-        cursor,
-        search,
-        category,
+        limit: productId ? 1 : limit,
+        cursor: productId ? null : cursor,
+        productId,
+        search: productId ? null : search,
+        category: productId ? null : category,
         includeArchived,
       });
       addResponseTiming(res, 'db', performance.now() - tDb);

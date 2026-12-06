@@ -2203,12 +2203,14 @@ export async function findPaginatedCatalogProductsInRepo(
   opts: {
     limit: number;
     cursor?: string | null;
+    productId?: string | null;
     search?: string | null;
     category?: string | null;
     includeArchived?: boolean;
   }
 ) {
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(opts.limit || 50)));
+  const cleanProductId = String(opts.productId || '').trim();
   const cleanSearch = String(opts.search || '').trim();
   const cleanCategory = String(opts.category || '').trim();
   const includeArchived = opts.includeArchived !== false;
@@ -2258,13 +2260,15 @@ export async function findPaginatedCatalogProductsInRepo(
       }
     : {};
 
-  const where: Record<string, any> = {
-    storeId,
-    ...(includeArchived ? {} : { isArchived: false }),
-    ...((cleanCategory && cleanSearch)
-      ? { AND: [categoryFilterWhere, searchWhere] }
-      : { ...categoryFilterWhere, ...searchWhere }),
-  };
+  const where: Record<string, any> = cleanProductId
+    ? { storeId, id: cleanProductId }
+    : {
+        storeId,
+        ...(includeArchived ? {} : { isArchived: false }),
+        ...((cleanCategory && cleanSearch)
+          ? { AND: [categoryFilterWhere, searchWhere] }
+          : { ...categoryFilterWhere, ...searchWhere }),
+      };
 
   return measureDb('catalogRepo.findPaginatedCatalogProducts', async () => {
     const [rows, categories, brands, totalCount] = await Promise.all([
@@ -2297,19 +2301,19 @@ export async function findPaginatedCatalogProductsInRepo(
         take: safeLimit + 1,
         ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
       }),
-      !opts.cursor
+      !opts.cursor && !cleanProductId
         ? prisma.category.findMany({
             where: { storeId },
             orderBy: { sortOrder: 'asc' },
           })
         : Promise.resolve(null),
-      !opts.cursor
+      !opts.cursor && !cleanProductId
         ? prisma.brand.findMany({
             where: { storeId },
             orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           })
         : Promise.resolve(null),
-      !opts.cursor ? prisma.product.count({ where }) : Promise.resolve(null),
+      !opts.cursor && !cleanProductId ? prisma.product.count({ where }) : Promise.resolve(null),
     ]);
 
     const hasMore = rows.length > safeLimit;

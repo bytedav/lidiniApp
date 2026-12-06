@@ -210,6 +210,9 @@ export interface DomainEventEnvelope<K extends DomainEventName = DomainEventName
   eventName: K;
   emittedAt: string;
   emitterModule?: string;
+  originInstanceId?: string;
+  originClientId?: string | null;
+  isRemote?: boolean;
   payload: DomainEventMap[K];
 }
 

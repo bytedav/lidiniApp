@@ -491,6 +491,7 @@ interface SseChannelState {
   storeId?: string;
   listeners: Set<SseListenerEntry>;
   connected: boolean;
+  hasConnectedBefore: boolean;
   stopped: boolean;
   controller: AbortController | null;
   retryAttempt: number;
@@ -557,44 +558,83 @@ function dispatchRealtimeEvent(channel: SseChannelState, event: ChatbotRealtimeE
   }
 }
 
+const SSE_READ_WATCHDOG_MS = 45_000;
+
 function startSseChannelLoop(channel: SseChannelState): void {
   const scheduleReconnect = () => {
     if (channel.stopped) return;
     setChannelConnected(channel, false);
-    const delay = Math.min(10000, 800 * Math.pow(1.6, channel.retryAttempt));
+    const baseDelay = Math.min(10000, 800 * Math.pow(1.6, channel.retryAttempt));
+    const jitter = Math.floor(baseDelay * (Math.random() * 0.35));
     channel.retryAttempt += 1;
     channel.retryTimer = window.setTimeout(() => {
       channel.retryTimer = null;
       void connect();
-    }, delay);
+    }, baseDelay + jitter);
   };
 
   const connect = async () => {
     if (channel.stopped) return;
-    channel.controller = new AbortController();
+    const controller = new AbortController();
+    channel.controller = controller;
+    let watchdogTimer: number | null = null;
+    const clearWatchdog = () => {
+      if (watchdogTimer !== null) {
+        window.clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+    };
+    const armWatchdog = () => {
+      clearWatchdog();
+      watchdogTimer = window.setTimeout(() => {
+        if (channel.stopped || channel.controller !== controller) return;
+        setChannelConnected(channel, false);
+        try {
+          controller.abort();
+        } catch {
+          /* ignore */
+        }
+      }, SSE_READ_WATCHDOG_MS);
+    };
+
     try {
       const url = `/api/chatbot/events${storeParam(channel.storeSlug, channel.storeId)}`;
       const res = await fetchWithAuthRetry(url, {
         method: 'GET',
         headers: { Accept: 'text/event-stream' },
-        signal: channel.controller.signal,
+        signal: controller.signal,
       });
 
       if (!res.ok || !res.body) {
+        clearWatchdog();
         scheduleReconnect();
         return;
       }
 
+      const isReconnect = channel.hasConnectedBefore;
+      channel.hasConnectedBefore = true;
       channel.retryAttempt = 0;
       setChannelConnected(channel, true);
+      if (isReconnect && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('lidini:sse-reconnected', {
+            detail: {
+              storeId: channel.storeId,
+              storeSlug: channel.storeSlug,
+            },
+          })
+        );
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      armWatchdog();
 
       while (!channel.stopped) {
         const { done, value } = await reader.read();
         if (done) break;
+        armWatchdog();
         buffer += decoder.decode(value, { stream: true });
 
         let boundaryIdx = buffer.indexOf('\n\n');
@@ -603,15 +643,16 @@ function startSseChannelLoop(channel: SseChannelState): void {
           buffer = buffer.slice(boundaryIdx + 2);
           boundaryIdx = buffer.indexOf('\n\n');
 
-          if (!rawBlock.trim() || rawBlock.startsWith(':')) continue;
+          if (!rawBlock.trim()) continue;
 
           let eventName = '';
           const dataLines: string[] = [];
           for (const line of rawBlock.split(/\r?\n/)) {
+            if (!line || line.startsWith(':')) continue;
             if (line.startsWith('event:')) {
               eventName = line.slice(6).trim();
             } else if (line.startsWith('data:')) {
-              dataLines.push(line.slice(5).trim());
+              dataLines.push(line.slice(line.startsWith('data: ') ? 6 : 5));
             }
           }
 
@@ -627,8 +668,10 @@ function startSseChannelLoop(channel: SseChannelState): void {
         }
       }
 
+      clearWatchdog();
       if (!channel.stopped) scheduleReconnect();
     } catch {
+      clearWatchdog();
       if (!channel.stopped) scheduleReconnect();
     }
   };
@@ -660,6 +703,7 @@ export function subscribeChatbotEvents(params: {
       storeId: params.storeId,
       listeners: new Set([listener]),
       connected: false,
+      hasConnectedBefore: false,
       stopped: false,
       controller: null,
       retryAttempt: 0,
@@ -1356,6 +1400,7 @@ export interface ReportsConversationMetricItem {
 export interface ReportsClientMessageMetricItem {
   createdAt: string;
   channel: string;
+  count?: number;
 }
 
 export interface ReportsConversationMetricsResponse {

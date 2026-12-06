@@ -144,6 +144,14 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
     }
   }, [orderId]);
 
+  const isOrderDone = Boolean(order?.isTerminal || order?.isCancelled);
+  const hasPendingMp = Boolean(
+    order &&
+      !order.isCancelled &&
+      order.paymentCondition !== 'completo' &&
+      /mercado\s*pago|mercadopago|mercado_pago/i.test(String(order.paymentMethod || ''))
+  );
+
   useEffect(() => {
     const cached = trackingSwrCache.get(orderId) ?? null;
     if (cached) {
@@ -153,13 +161,44 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
     } else {
       void loadOrder(false);
     }
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void loadOrder(true);
-      }
-    }, 15000);
-    return () => window.clearInterval(id);
   }, [loadOrder, orderId]);
+
+  useEffect(() => {
+    if (isOrderDone) return;
+    const pollDelayMs = hasPendingMp ? 12000 : 20000;
+    let timer: number | null = null;
+    let disposed = false;
+    let lastWakeRefreshAt = 0;
+
+    const schedule = () => {
+      if (disposed) return;
+      timer = window.setTimeout(() => {
+        if (disposed) return;
+        if (document.visibilityState === 'visible') {
+          lastWakeRefreshAt = Date.now();
+          void loadOrder(true);
+        }
+        schedule();
+      }, pollDelayMs);
+    };
+
+    const onWake = () => {
+      if (disposed || document.visibilityState !== 'visible') return;
+      if (Date.now() - lastWakeRefreshAt < 4000) return;
+      lastWakeRefreshAt = Date.now();
+      void loadOrder(true);
+    };
+
+    schedule();
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('online', onWake);
+    return () => {
+      disposed = true;
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('online', onWake);
+    };
+  }, [loadOrder, orderId, isOrderDone, hasPendingMp]);
 
   const accent = order?.store?.primaryColor || '#1b4d3e';
   const cleanWa = (order?.store?.whatsappNumber || '').replace(/\D/g, '');

@@ -1293,7 +1293,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   // Real-time Server-Sent Events stream for instant incoming/outgoing messages (<10ms)
   useEffect(() => {
     if (!storeId && !storeSlug) return;
-    return subscribeChatbotEvents({
+    const onSseReconnected = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ storeId?: string; storeSlug?: string }>)?.detail;
+      if (detail?.storeId && storeId && detail.storeId !== storeId) return;
+      if (detail?.storeSlug && storeSlug && detail.storeSlug !== storeSlug) return;
+      void loadStatus(true);
+    };
+    window.addEventListener('lidini:sse-reconnected', onSseReconnected);
+    const unsubscribe = subscribeChatbotEvents({
       storeSlug,
       storeId,
       onConnectionChange: (connected) => {
@@ -1401,7 +1408,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         }
       },
     });
-  }, [storeId, storeSlug, appendOrReconcileMessage, applyConversationPatch, notifyGlobalSellerActive]);
+    return () => {
+      window.removeEventListener('lidini:sse-reconnected', onSseReconnected);
+      unsubscribe();
+    };
+  }, [storeId, storeSlug, appendOrReconcileMessage, applyConversationPatch, notifyGlobalSellerActive, loadStatus]);
 
   // Safety background sync fallback (paused while multiplexed SSE is live, 12s fallback only if SSE drops)
   useLiveSync({

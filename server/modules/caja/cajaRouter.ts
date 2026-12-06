@@ -2,6 +2,7 @@ import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { updateCajaSettings } from './cajaService';
 import { updateCajaSettingsRequestSchema } from './cajaSchemas';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 
 export interface CajaRouterDeps {
   prisma: PrismaClient;
@@ -101,6 +102,7 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
 
       invalidateStoreLookupCache?.(ctx.store.id);
       invalidateStoreLookupCache?.(ctx.store.username);
+      publishStoreInvalidate(ctx.store.id, ['workspace', 'settings', 'core']);
 
       return res.json({
         success: true,

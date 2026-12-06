@@ -182,6 +182,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     safetyPollMs: 120000,
   });
 
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const onPlatformInvalidate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ scope?: string }>)?.detail;
+      if (detail?.scope === 'saas_config') {
+        void syncModalConfig(false, true);
+      }
+    };
+    window.addEventListener('lidini:platform-invalidate', onPlatformInvalidate);
+    return () => window.removeEventListener('lidini:platform-invalidate', onPlatformInvalidate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const activeTiers: RechargeTier[] =

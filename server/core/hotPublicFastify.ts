@@ -12,7 +12,7 @@ import {
 import { getCachedPublicOrderTrack } from '../modules/orders';
 import { listActivePlans } from '../modules/plans_billing/plansBillingService';
 import {
-  fetchPublicStorefrontBySlug,
+  fetchPublicStorefrontEnvelopeBySlug,
   getActiveRubros,
   getCachedStoreSummary,
 } from '../modules/store_settings';
@@ -77,9 +77,9 @@ function sendConditionalFastifyJson(
   req: FastifyRequest,
   reply: FastifyReply,
   payload: unknown,
-  options?: { cacheControl?: string; vary?: string }
+  options?: { cacheControl?: string; vary?: string; etag?: string }
 ) {
-  const etag = buildWeakPayloadEtag(payload);
+  const etag = options?.etag || buildWeakPayloadEtag(payload);
   reply.header('Cache-Control', options?.cacheControl || 'public, max-age=15, stale-while-revalidate=30');
   reply.header('Vary', options?.vary || 'Accept-Encoding');
   reply.header('ETag', etag);
@@ -348,16 +348,17 @@ export async function createHotPublicFastifyRouter(
         return reply.code(400).send({ error: 'Falta slug' });
       }
 
-      const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
-      if (!publicStore) {
+      const publicEnvelope = await fetchPublicStorefrontEnvelopeBySlug(prisma, cleanSlug);
+      if (!publicEnvelope?.store) {
         return reply.code(404).send({ error: 'Tienda no encontrada' });
       }
 
       return sendConditionalFastifyJson(
         req,
         reply,
-        { success: true, store: publicStore },
+        { success: true, store: publicEnvelope.store },
         {
+          etag: publicEnvelope.etag,
           cacheControl: 'public, max-age=5, stale-while-revalidate=20',
           vary: 'Accept-Encoding',
         }

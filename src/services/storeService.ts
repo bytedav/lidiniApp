@@ -361,6 +361,15 @@ export async function fetchWithAuthRetry(
   if (authHeader && !baseHeaders.has('Authorization')) {
     baseHeaders.set('Authorization', authHeader);
   }
+  const method = String(init.method || 'GET').toUpperCase();
+  if (
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    method !== 'OPTIONS' &&
+    !baseHeaders.has('X-Lidini-Client-Id')
+  ) {
+    baseHeaders.set('X-Lidini-Client-Id', CLIENT_TAB_ID);
+  }
   let res = await fetch(url, {
     ...init,
     credentials: init.credentials ?? 'include',
@@ -369,7 +378,7 @@ export async function fetchWithAuthRetry(
   if (res.status === 401) {
     const refreshed = await refreshClientSessionToken();
     if (refreshed && refreshed !== authHeader) {
-      const retryHeaders = new Headers(init.headers || {});
+      const retryHeaders = new Headers(baseHeaders);
       retryHeaders.set('Authorization', refreshed);
       res = await fetch(url, {
         ...init,
@@ -845,6 +854,8 @@ async function buildFallbackSessionFromSupabase(
   }
 }
 
+const verifiedSessionInFlight = new Map<string, Promise<LidiniSession | null>>();
+
 // Consulta de sesión verificada en el servidor mediante getUser() y roles en PostgreSQL
 export async function getVerifiedSession(options?: { includeStore?: boolean }): Promise<LidiniSession | null> {
   // Cortocircuito inmediato (0ms) si no existe ninguna cookie ni token de Supabase en el navegador
@@ -854,91 +865,103 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
   }
 
   const preferredSlug = getPreferredStoreSlug();
-
-  try {
-    const authHeader = await getClientAuthHeader();
-    const params = new URLSearchParams();
-    if (options?.includeStore) params.set('includeStore', '1');
-    if (preferredSlug) params.set('storeSlug', preferredSlug);
-    const qs = params.toString();
-    const url = qs ? `/api/auth/me?${qs}` : '/api/auth/me';
-    let res = await fetch(url, {
-      credentials: 'include',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(6000),
-      headers: {
-        'Accept': 'application/json',
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
-      },
-    });
-    if (res.status === 401) {
-      const refreshed = await refreshClientSessionToken();
-      if (refreshed && refreshed !== authHeader) {
-        res = await fetch(url, {
-          credentials: 'include',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(6000),
-          headers: {
-            'Accept': 'application/json',
-            'Authorization': refreshed,
-          },
-        });
-      }
-    }
-    if (res.ok) {
-      const data = await res.json();
-      if (data.authenticated && data.user) {
-        const slug = data.store?.username || '';
-        const stores: AccessibleBusinessSummary[] = Array.isArray(data.stores)
-          ? data.stores
-          : data.store?.username
-            ? [
-                {
-                  id: String(data.store.id || ''),
-                  username: String(data.store.username),
-                  businessName: String(data.store.businessName || data.store.username),
-                  category: '',
-                  logoUrl: null,
-                  isDisabled: false,
-                  suspensionReason: null,
-                },
-              ]
-            : [];
-        if (options?.includeStore && data.fullStore && slug) {
-          primeStoreDataCache(slug, data.fullStore);
-        }
-        const sess: LidiniSession = {
-          userId: data.user.id,
-          email: data.user.email,
-          fullName: typeof data.user.fullName === 'string' ? data.user.fullName.trim() : '',
-          slug,
-          isAdmin: Boolean(data.isAdmin),
-          role: data.user.role || 'user',
-          hasPhone: Boolean(data.hasPhone),
-          phone: typeof data.phone === 'string' ? data.phone : '',
-          phoneCountryCode: typeof data.phoneCountryCode === 'string' ? data.phoneCountryCode : '+51',
-          hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
-          stores,
-          ...(data.storeCreationQuota ? { storeCreationQuota: data.storeCreationQuota } : {}),
-          ...(data.currentUserAccessRole ? { currentUserAccessRole: data.currentUserAccessRole } : {}),
-          timestamp: Date.now(),
-        };
-        inMemorySession = sess;
-        return sess;
-      }
-      inMemorySession = null;
-      return null;
-    }
-    if (res.status === 401 || res.status === 403) {
-      inMemorySession = null;
-      return null;
-    }
-    // Errores temporales 5xx/429: pasar al respaldo de cliente en lugar de cerrar sesión
-    throw new Error(`HTTP_${res.status}`);
-  } catch {
-    // Si la API falla por red o error temporal, reconstruir sesión completa vía Supabase + snapshot
-    return buildFallbackSessionFromSupabase(null, preferredSlug);
+  const flightKey = `${options?.includeStore ? 'full' : 'lite'}:${preferredSlug || ''}`;
+  const pending = verifiedSessionInFlight.get(flightKey);
+  if (pending) {
+    return pending;
   }
+
+  const task = (async (): Promise<LidiniSession | null> => {
+    try {
+      const authHeader = await getClientAuthHeader();
+      const params = new URLSearchParams();
+      if (options?.includeStore) params.set('includeStore', '1');
+      if (preferredSlug) params.set('storeSlug', preferredSlug);
+      const qs = params.toString();
+      const url = qs ? `/api/auth/me?${qs}` : '/api/auth/me';
+      let res = await fetch(url, {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(6000),
+        headers: {
+          'Accept': 'application/json',
+          ...(authHeader ? { 'Authorization': authHeader } : {}),
+        },
+      });
+      if (res.status === 401) {
+        const refreshed = await refreshClientSessionToken();
+        if (refreshed && refreshed !== authHeader) {
+          res = await fetch(url, {
+            credentials: 'include',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(6000),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': refreshed,
+            },
+          });
+        }
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data.authenticated && data.user) {
+          const slug = data.store?.username || '';
+          const stores: AccessibleBusinessSummary[] = Array.isArray(data.stores)
+            ? data.stores
+            : data.store?.username
+              ? [
+                  {
+                    id: String(data.store.id || ''),
+                    username: String(data.store.username),
+                    businessName: String(data.store.businessName || data.store.username),
+                    category: '',
+                    logoUrl: null,
+                    isDisabled: false,
+                    suspensionReason: null,
+                  },
+                ]
+              : [];
+          if (options?.includeStore && data.fullStore && slug) {
+            primeStoreDataCache(slug, data.fullStore);
+          }
+          const sess: LidiniSession = {
+            userId: data.user.id,
+            email: data.user.email,
+            fullName: typeof data.user.fullName === 'string' ? data.user.fullName.trim() : '',
+            slug,
+            isAdmin: Boolean(data.isAdmin),
+            role: data.user.role || 'user',
+            hasPhone: Boolean(data.hasPhone),
+            phone: typeof data.phone === 'string' ? data.phone : '',
+            phoneCountryCode: typeof data.phoneCountryCode === 'string' ? data.phoneCountryCode : '+51',
+            hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
+            stores,
+            ...(data.storeCreationQuota ? { storeCreationQuota: data.storeCreationQuota } : {}),
+            ...(data.currentUserAccessRole ? { currentUserAccessRole: data.currentUserAccessRole } : {}),
+            timestamp: Date.now(),
+          };
+          inMemorySession = sess;
+          return sess;
+        }
+        inMemorySession = null;
+        return null;
+      }
+      if (res.status === 401 || res.status === 403) {
+        inMemorySession = null;
+        return null;
+      }
+      // Errores temporales 5xx/429: pasar al respaldo de cliente en lugar de cerrar sesión
+      throw new Error(`HTTP_${res.status}`);
+    } catch {
+      // Si la API falla por red o error temporal, reconstruir sesión completa vía Supabase + snapshot
+      return buildFallbackSessionFromSupabase(null, preferredSlug);
+    }
+  })().finally(() => {
+    verifiedSessionInFlight.delete(flightKey);
+  });
+
+  verifiedSessionInFlight.set(flightKey, task);
+  return task;
 }
 
 export function translateAuthError(errMsg: string): string {
@@ -2230,6 +2253,7 @@ export async function fetchPaginatedProducts(
   opts?: {
     limit?: number;
     cursor?: string | null;
+    productId?: string | null;
     search?: string;
     category?: string;
     includeArchived?: boolean;
@@ -2241,6 +2265,7 @@ export async function fetchPaginatedProducts(
   params.set('storeSlug', cleanSlug);
   if (opts?.limit) params.set('limit', String(opts.limit));
   if (opts?.cursor) params.set('cursor', opts.cursor);
+  if (opts?.productId) params.set('productId', opts.productId);
   if (opts?.search) params.set('search', opts.search);
   if (opts?.category) params.set('category', opts.category);
   if (opts?.includeArchived !== undefined) {

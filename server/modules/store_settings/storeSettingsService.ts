@@ -10,6 +10,7 @@ import {
 } from '../domains/domainsRepo';
 import {
   StepTimer,
+  buildWeakPayloadEtag,
   bumpStoreEtagVersion,
   createDistributedCache,
   distributedPubSub,
@@ -84,7 +85,7 @@ const STORE_SECTIONS_CACHE_TTL_MS = 10_000;
 const RUBROS_CACHE_TTL_MS = 5 * 60_000;
 const STORE_CACHE_INVALIDATE_CHANNEL = 'lidini:store-cache:invalidate';
 
-type StoreCacheEnvelope = { id: string; username: string; data: any };
+type StoreCacheEnvelope = { id: string; username: string; data: any; etag?: string };
 
 const storeLookupCache = createDistributedCache<CachedStoreSummary>({
   namespace: 'store_lookup',
@@ -152,28 +153,32 @@ async function resolveBusinessCategoryIdCached(
   return id;
 }
 
-function primePublicStorefrontCache(store: any, extraKey?: string) {
-  if (!store?.id) return;
+function primePublicStorefrontCache(store: any, extraKey?: string): StoreCacheEnvelope | null {
+  if (!store?.id) return null;
   const entry: StoreCacheEnvelope = {
     id: String(store.id),
     username: String(store.username || ''),
     data: store,
+    etag: buildWeakPayloadEtag({ success: true, store }),
   };
   publicStorefrontCache.setSync(String(store.id).toLowerCase(), entry);
   if (store.username) publicStorefrontCache.setSync(String(store.username).toLowerCase(), entry);
   if (extraKey) publicStorefrontCache.setSync(extraKey.toLowerCase(), entry);
+  return entry;
 }
 
-function primeFullStoreCache(store: any, extraKey?: string) {
-  if (!store?.id) return;
+function primeFullStoreCache(store: any, extraKey?: string): StoreCacheEnvelope | null {
+  if (!store?.id) return null;
   const entry: StoreCacheEnvelope = {
     id: String(store.id),
     username: String(store.username || ''),
     data: store,
+    etag: buildWeakPayloadEtag(store),
   };
   fullStoreCache.setSync(String(store.id).toLowerCase(), entry);
   if (store.username) fullStoreCache.setSync(String(store.username).toLowerCase(), entry);
   if (extraKey) fullStoreCache.setSync(extraKey.toLowerCase(), entry);
+  return entry;
 }
 
 export function primeStoreLookupCache(
@@ -658,12 +663,15 @@ export function mapSqlRowToPublicStorefront(r: any) {
   };
 }
 
-export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlug: string) {
+export async function fetchPublicStorefrontEnvelopeBySlug(
+  prisma: PrismaClient,
+  cleanSlug: string
+): Promise<{ store: any; etag?: string } | null> {
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
-  const hit = publicStorefrontCache.getSync(key);
+  const hit = await publicStorefrontCache.get(key);
   if (hit) {
-    return hit.data;
+    return { store: hit.data, etag: hit.etag };
   }
   const pending = publicStorefrontInFlight.get(key);
   if (pending) return pending;
@@ -673,8 +681,9 @@ export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlu
     try {
       const row = await findPublicStorefrontBySlugRaw(prisma, key);
       const mapped = mapSqlRowToPublicStorefront(row);
-      if (mapped) primePublicStorefrontCache(mapped, key);
-      return mapped;
+      if (!mapped) return null;
+      const entry = primePublicStorefrontCache(mapped, key);
+      return { store: mapped, etag: entry?.etag };
     } catch (err) {
       console.warn('SQL publicStorefront lookup failed, using Prisma fallback:', err);
       const fallbackStore = await findPublicStorefrontBySlugPrismaFallback(prisma, key);
@@ -722,8 +731,8 @@ export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlu
             }
           : null,
       });
-      primePublicStorefrontCache(serialized, key);
-      return serialized;
+      const entry = primePublicStorefrontCache(serialized, key);
+      return { store: serialized, etag: entry?.etag };
     }
   })().finally(() => {
     publicStorefrontInFlight.delete(key);
@@ -731,6 +740,11 @@ export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlu
 
   publicStorefrontInFlight.set(key, task);
   return task;
+}
+
+export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlug: string) {
+  const env = await fetchPublicStorefrontEnvelopeBySlug(prisma, cleanSlug);
+  return env?.store ?? null;
 }
 
 export function mapSqlRowToFullStore(r: any) {
@@ -760,12 +774,15 @@ export function mapSqlRowToFullStore(r: any) {
   };
 }
 
-export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: string) {
+export async function fetchFullStoreEnvelopeBySlug(
+  prisma: PrismaClient,
+  cleanSlug: string
+): Promise<{ store: any; etag?: string } | null> {
   if (!process.env.DATABASE_URL) return null;
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
-  const cached = fullStoreCache.getSync(key);
-  if (cached) return cached.data;
+  const cached = await fullStoreCache.get(key);
+  if (cached) return { store: cached.data, etag: cached.etag };
   const pending = fullStoreInFlight.get(key);
   if (pending) return pending;
 
@@ -773,8 +790,9 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
     try {
       const row = await findFullStoreBySlugRaw(prisma, key);
       const mapped = mapSqlRowToFullStore(row);
-      if (mapped) primeFullStoreCache(mapped, key);
-      return mapped;
+      if (!mapped) return null;
+      const entry = primeFullStoreCache(mapped, key);
+      return { store: mapped, etag: entry?.etag };
     } catch (err) {
       console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
       const fallbackStore = await findFullStoreBySlugPrismaFallback(prisma, key);
@@ -851,8 +869,8 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
       apiKeys: sanitizeApiKeysForRead((fallbackStore as any).apiKeys),
       integrations: filterActiveStoreIntegrations((fallbackStore as any).integrations),
     };
-    primeFullStoreCache(result, key);
-    return result;
+    const entry = primeFullStoreCache(result, key);
+    return { store: result, etag: entry?.etag };
     }
   })().finally(() => {
     fullStoreInFlight.delete(key);
@@ -860,6 +878,11 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
 
   fullStoreInFlight.set(key, task);
   return task;
+}
+
+export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: string) {
+  const env = await fetchFullStoreEnvelopeBySlug(prisma, cleanSlug);
+  return env?.store ?? null;
 }
 
 const VALID_STORE_SECTION_SET = new Set<string>(ALL_STORE_SECTION_KEYS);
@@ -879,25 +902,25 @@ export function parseRequestedStoreSections(raw: unknown): StoreSectionKey[] {
   return Array.from(deduped).sort();
 }
 
-export async function fetchStoreSectionsBySlug(
+export async function fetchStoreSectionsEnvelopeBySlug(
   prisma: PrismaClient,
   cleanSlug: string,
   sections: StoreSectionKey[]
-) {
+): Promise<{ store: any; etag?: string } | null> {
   if (!process.env.DATABASE_URL || sections.length === 0) return null;
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
 
-  const fullCached = fullStoreCache.getSync(key);
+  const fullCached = await fullStoreCache.get(key);
   if (fullCached) {
-    return fullCached.data;
+    return { store: fullCached.data, etag: fullCached.etag };
   }
 
   const normalizedSections = [...sections].sort();
   const cacheKey = `${key}::${normalizedSections.join(',')}`;
-  const sectionHit = storeSectionsCache.getSync(cacheKey);
+  const sectionHit = await storeSectionsCache.get(cacheKey);
   if (sectionHit) {
-    return sectionHit.data;
+    return { store: sectionHit.data, etag: sectionHit.etag };
   }
   const pending = storeSectionsInFlight.get(cacheKey);
   if (pending) return pending;
@@ -971,12 +994,14 @@ export async function fetchStoreSectionsBySlug(
         partial.integrations = filterActiveStoreIntegrations(r.integrations);
       }
 
+      const etag = buildWeakPayloadEtag(partial);
       storeSectionsCache.setSync(cacheKey, {
         id: String(partial.id),
         username: String(partial.username || ''),
         data: partial,
+        etag,
       });
-      return partial;
+      return { store: partial, etag };
     } catch (err) {
       console.warn('SQL partitioned store lookup failed, using Prisma fallback:', err);
       const fb = await findStoreSectionsBySlugPrismaFallback(prisma, key, normalizedSections);
@@ -1087,12 +1112,14 @@ export async function fetchStoreSectionsBySlug(
         partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
       }
 
+      const etag = buildWeakPayloadEtag(partial);
       storeSectionsCache.setSync(cacheKey, {
         id: String(partial.id),
         username: String(partial.username || ''),
         data: partial,
+        etag,
       });
-      return partial;
+      return { store: partial, etag };
     }
   })().finally(() => {
     storeSectionsInFlight.delete(cacheKey);
@@ -1100,6 +1127,15 @@ export async function fetchStoreSectionsBySlug(
 
   storeSectionsInFlight.set(cacheKey, task);
   return task;
+}
+
+export async function fetchStoreSectionsBySlug(
+  prisma: PrismaClient,
+  cleanSlug: string,
+  sections: StoreSectionKey[]
+) {
+  const env = await fetchStoreSectionsEnvelopeBySlug(prisma, cleanSlug, sections);
+  return env?.store ?? null;
 }
 
 export async function fetchFullStoreByOwner(

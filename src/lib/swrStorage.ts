@@ -15,6 +15,7 @@ interface PersistedSwrEnvelope<T> {
 export interface SessionSwrStore<T> {
   has: (key: string) => boolean;
   get: (key: string) => T | undefined;
+  getSavedAt: (key: string) => number | undefined;
   set: (key: string, value: T) => void;
   delete: (key: string) => void;
   clear: () => void;
@@ -45,6 +46,7 @@ export function createSessionSwrStore<T>(
   const maxEntries = options?.maxEntries ?? DEFAULT_MAX_ENTRIES;
 
   const mem = new Map<string, T>();
+  const memSavedAt = new Map<string, number>();
   memoryStores.add(mem as Map<string, unknown>);
 
   const readFromStorage = (key: string): T | undefined => {
@@ -54,17 +56,19 @@ export function createSessionSwrStore<T>(
       const raw = st.getItem(prefix + key);
       if (!raw) return undefined;
       const parsed = JSON.parse(raw) as PersistedSwrEnvelope<T>;
+      const savedAt = Number(parsed?.savedAt || 0);
       if (
         !parsed ||
         parsed.v !== 1 ||
         parsed.buildId !== CURRENT_BUILD_ID ||
-        Date.now() - Number(parsed.savedAt || 0) > ttlMs ||
+        Date.now() - savedAt > ttlMs ||
         parsed.data === undefined
       ) {
         st.removeItem(prefix + key);
         return undefined;
       }
       mem.set(key, parsed.data);
+      memSavedAt.set(key, savedAt);
       return parsed.data;
     } catch {
       try {
@@ -85,25 +89,35 @@ export function createSessionSwrStore<T>(
       if (mem.has(key)) return mem.get(key);
       return readFromStorage(key);
     },
+    getSavedAt(key: string): number | undefined {
+      if (!key) return undefined;
+      if (!mem.has(key)) {
+        readFromStorage(key);
+      }
+      return memSavedAt.get(key);
+    },
     set(key: string, value: T): void {
       if (!key) return;
       if (mem.size >= maxEntries && !mem.has(key)) {
         const oldestKey = mem.keys().next().value;
         if (oldestKey !== undefined) {
           mem.delete(oldestKey);
+          memSavedAt.delete(oldestKey);
           try {
             safeSessionStorage()?.removeItem(prefix + oldestKey);
           } catch {}
         }
       }
+      const now = Date.now();
       mem.set(key, value);
+      memSavedAt.set(key, now);
       const st = safeSessionStorage();
       if (!st) return;
       try {
         const envelope: PersistedSwrEnvelope<T> = {
           v: 1,
           buildId: CURRENT_BUILD_ID,
-          savedAt: Date.now(),
+          savedAt: now,
           data: value,
         };
         const raw = JSON.stringify(envelope);

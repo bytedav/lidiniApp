@@ -83,9 +83,16 @@ export default defineConfig(({command}) => {
           cleanupOutdatedCaches: true,
           navigateFallback: null,
           importScripts: ['/sw-push.js'],
-          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/index.html', '**/version.json'],
+          globIgnores: [
+            '**/index.html',
+            '**/version.json',
+            '**/vendor-charts-*.js',
+            '**/vendor-flow-*.js',
+            '**/vendor-excel-*.js',
+            '**/vendor-pdf-*.js',
+          ],
           runtimeCaching: [
             {
               urlPattern: ({request}) => request.mode === 'navigate',
@@ -96,6 +103,17 @@ export default defineConfig(({command}) => {
                 expiration: {
                   maxEntries: 5,
                   maxAgeSeconds: 60 * 60 * 24,
+                },
+              },
+            },
+            {
+              urlPattern: /^\/assets\/.*\.(?:js|css|woff2?)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'lidini-lazy-assets',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
               },
             },
@@ -136,8 +154,14 @@ export default defineConfig(({command}) => {
             if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) {
               return 'vendor-charts';
             }
-            if (id.includes('@xyflow/')) {
+            if (id.includes('@xyflow/') || id.includes('/elkjs/')) {
               return 'vendor-flow';
+            }
+            if (id.includes('/exceljs/')) {
+              return 'vendor-excel';
+            }
+            if (id.includes('/jspdf/') || id.includes('/html2canvas/')) {
+              return 'vendor-pdf';
             }
             if (id.includes('/motion/') || id.includes('/framer-motion/')) {
               return 'vendor-motion';

@@ -366,6 +366,7 @@ export async function uploadToStorage(
           Key: key,
           Body: buffer,
           ContentType: validated.mimeType,
+          CacheControl: 'public, max-age=31536000, immutable',
         })
       );
 

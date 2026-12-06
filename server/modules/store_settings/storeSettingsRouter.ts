@@ -11,9 +11,9 @@ import {
 } from './storeSettingsSchemas';
 import {
   createStoreInvitationForStore,
-  fetchFullStoreBySlug,
-  fetchPublicStorefrontBySlug,
-  fetchStoreSectionsBySlug,
+  fetchFullStoreEnvelopeBySlug,
+  fetchPublicStorefrontEnvelopeBySlug,
+  fetchStoreSectionsEnvelopeBySlug,
   getActiveRubros,
   getCachedStoreSummary,
   getTeamModulesState,
@@ -226,15 +226,19 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       );
 
       if (!hasAuthHints) {
-        const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
-        if (!publicStore) {
+        const publicEnvelope = await fetchPublicStorefrontEnvelopeBySlug(prisma, cleanSlug);
+        if (!publicEnvelope?.store) {
           return res.status(404).json({ error: 'Tienda no encontrada' });
         }
         return sendWithConditionalEtag(
           req,
           res,
-          { success: true, store: publicStore },
-          { cacheControl: 'public, max-age=5, stale-while-revalidate=20', vary: 'Accept-Encoding' }
+          { success: true, store: publicEnvelope.store },
+          {
+            etag: publicEnvelope.etag,
+            cacheControl: 'public, max-age=5, stale-while-revalidate=20',
+            vary: 'Accept-Encoding',
+          }
         );
       }
 
@@ -251,12 +255,19 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         const currentUserAccessRole = resolveAccessRoleFromAuth(auth, summary.userId, summary.id);
         const requestedSections = parseRequestedStoreSections(req.query.sections);
         if (requestedSections.length > 0) {
-          const partialStore = await fetchStoreSectionsBySlug(prisma, cleanSlug, requestedSections);
-          if (!partialStore) {
+          const partialEnvelope = await fetchStoreSectionsEnvelopeBySlug(
+            prisma,
+            cleanSlug,
+            requestedSections
+          );
+          if (!partialEnvelope?.store) {
             return res.status(404).json({ error: 'Tienda no encontrada' });
           }
+          const scopedSectionEtag = partialEnvelope.etag
+            ? `${partialEnvelope.etag.slice(0, -1)}-${currentUserAccessRole}"`
+            : undefined;
           const safePartialStore = redactStorePayloadForAccessRole(
-            { ...partialStore, currentUserAccessRole },
+            { ...partialEnvelope.store, currentUserAccessRole },
             currentUserAccessRole
           );
           return sendWithConditionalEtag(
@@ -268,17 +279,21 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
               sections: requestedSections,
             },
             {
+              etag: scopedSectionEtag,
               cacheControl: 'private, no-cache',
               vary: 'Authorization, Cookie, Accept-Encoding',
             }
           );
         }
-        const fullStore = await fetchFullStoreBySlug(prisma, cleanSlug);
-        if (!fullStore) {
+        const fullEnvelope = await fetchFullStoreEnvelopeBySlug(prisma, cleanSlug);
+        if (!fullEnvelope?.store) {
           return res.status(404).json({ error: 'Tienda no encontrada' });
         }
+        const scopedFullEtag = fullEnvelope.etag
+          ? `${fullEnvelope.etag.slice(0, -1)}-${currentUserAccessRole}"`
+          : undefined;
         const safeFullStore = redactStorePayloadForAccessRole(
-          { ...fullStore, currentUserAccessRole },
+          { ...fullEnvelope.store, currentUserAccessRole },
           currentUserAccessRole
         );
         return sendWithConditionalEtag(
@@ -289,21 +304,26 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
             store: safeFullStore,
           },
           {
+            etag: scopedFullEtag,
             cacheControl: 'private, no-cache',
             vary: 'Authorization, Cookie, Accept-Encoding',
           }
         );
       }
 
-      const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
-      if (!publicStore) {
+      const publicEnvelope = await fetchPublicStorefrontEnvelopeBySlug(prisma, cleanSlug);
+      if (!publicEnvelope?.store) {
         return res.status(404).json({ error: 'Tienda no encontrada' });
       }
       return sendWithConditionalEtag(
         req,
         res,
-        { success: true, store: publicStore },
-        { cacheControl: 'public, max-age=5, stale-while-revalidate=20', vary: 'Accept-Encoding' }
+        { success: true, store: publicEnvelope.store },
+        {
+          etag: publicEnvelope.etag,
+          cacheControl: 'public, max-age=5, stale-while-revalidate=20',
+          vary: 'Accept-Encoding',
+        }
       );
     } catch (err: any) {
       console.error('Error fetching store from DB:', err);

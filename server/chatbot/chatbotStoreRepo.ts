@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { createDistributedCache } from '../core';
 import { createEmptyCartState } from './aiEngine';
 import {
   AgentConfigBundle,
@@ -245,6 +246,13 @@ const memMessages = new Map<string, ChatbotMessageRecord[]>();
 const memAgentConfigByStore = new Map<string, AgentConfigBundle>();
 let agentConfigTableEnsured = false;
 
+const chatbotConfigCache = createDistributedCache<ChatbotConfigRecord>({
+  namespace: 'chatbot_config',
+  max: 500,
+  ttlMs: 15_000,
+});
+const chatbotConfigInFlight = new Map<string, Promise<ChatbotConfigRecord>>();
+
 export function extractCrmMeta(cartData: any): {
   isSale: boolean;
   pauseReason: ChatbotPauseReasonType | null;
@@ -304,6 +312,7 @@ export function preserveCartCrmMeta(_existingCartData: any, nextCartData: any): 
 
 export function purgeInMemoryChatbotStore(storeId: string): void {
   memConfigs.delete(storeId);
+  chatbotConfigCache.invalidateAcrossInstances([storeId]);
   memTagsByStore.delete(storeId);
   memAgentConfigByStore.delete(storeId);
   for (const [convId, conv] of memConversations.entries()) {
@@ -549,30 +558,48 @@ export async function getOrCreateChatbotConfig(
     return cloneSellerConfigFields(existing);
   }
 
-  let row = await prisma.chatbotConfig.findUnique({ where: { storeId } });
-  if (!row) {
-    row = await prisma.chatbotConfig.create({
-      data: { storeId, isEnabled: true, sellerActive: true, planStatus: 'active' },
-    });
+  const cached = await chatbotConfigCache.get(storeId);
+  if (cached) {
+    return cloneSellerConfigFields(cached);
   }
-  const sellerSettings = await ensureAndLoadSellerSettings(prisma, storeId);
-  return {
-    id: row.id,
-    storeId: row.storeId,
-    isEnabled: (row as any).isEnabled ?? true,
-    sellerActive: (row as any).sellerActive ?? true,
-    channels: sellerSettings.channels,
-    rules: sellerSettings.rules,
-    evolutionInstanceName: row.evolutionInstanceName,
-    connectionStatus: row.connectionStatus,
-    hasConnectedBefore: row.hasConnectedBefore,
-    connectedPhone: row.connectedPhone,
-    lastQrCode: row.lastQrCode,
-    lastQrAt: toIso(row.lastQrAt),
-    lastHealthCheckAt: toIso(row.lastHealthCheckAt),
-    disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
-    excludedPhones: normalizeExcludedPhonesList((row as any).excludedPhones),
-  };
+  const pending = chatbotConfigInFlight.get(storeId);
+  if (pending) {
+    return cloneSellerConfigFields(await pending);
+  }
+
+  const task = (async (): Promise<ChatbotConfigRecord> => {
+    let row = await prisma.chatbotConfig.findUnique({ where: { storeId } });
+    if (!row) {
+      row = await prisma.chatbotConfig.create({
+        data: { storeId, isEnabled: true, sellerActive: true, planStatus: 'active' },
+      });
+    }
+    const sellerSettings = await ensureAndLoadSellerSettings(prisma, storeId);
+    const record: ChatbotConfigRecord = {
+      id: row.id,
+      storeId: row.storeId,
+      isEnabled: (row as any).isEnabled ?? true,
+      sellerActive: (row as any).sellerActive ?? true,
+      channels: sellerSettings.channels,
+      rules: sellerSettings.rules,
+      evolutionInstanceName: row.evolutionInstanceName,
+      connectionStatus: row.connectionStatus,
+      hasConnectedBefore: row.hasConnectedBefore,
+      connectedPhone: row.connectedPhone,
+      lastQrCode: row.lastQrCode,
+      lastQrAt: toIso(row.lastQrAt),
+      lastHealthCheckAt: toIso(row.lastHealthCheckAt),
+      disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
+      excludedPhones: normalizeExcludedPhonesList((row as any).excludedPhones),
+    };
+    chatbotConfigCache.setSync(storeId, cloneSellerConfigFields(record));
+    return record;
+  })().finally(() => {
+    chatbotConfigInFlight.delete(storeId);
+  });
+
+  chatbotConfigInFlight.set(storeId, task);
+  return cloneSellerConfigFields(await task);
 }
 
 export async function updateChatbotConfig(
@@ -645,7 +672,7 @@ export async function updateChatbotConfig(
     update: sanitizedPatch,
   });
   const sellerSettings = await ensureAndLoadSellerSettings(prisma, storeId);
-  return {
+  const updatedRecord: ChatbotConfigRecord = {
     id: row.id,
     storeId: row.storeId,
     isEnabled: (row as any).isEnabled ?? true,
@@ -662,6 +689,9 @@ export async function updateChatbotConfig(
     disconnectNotifiedAt: toIso(row.disconnectNotifiedAt),
     excludedPhones: normalizeExcludedPhonesList((row as any).excludedPhones),
   };
+  chatbotConfigCache.invalidateAcrossInstances([storeId]);
+  chatbotConfigCache.setSync(storeId, cloneSellerConfigFields(updatedRecord));
+  return updatedRecord;
 }
 
 function normalizeSellerRulesPatch(
@@ -779,6 +809,7 @@ export async function updateSellerConfig(
     }
   }
 
+  chatbotConfigCache.invalidateAcrossInstances([storeId]);
   return getOrCreateChatbotConfig(prisma, storeId);
 }
 

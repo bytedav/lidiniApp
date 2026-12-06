@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { distributedPubSub } from './distributedStore';
+import { distributedPubSub, INSTANCE_ID } from './distributedStore';
+import { getCurrentOriginClientId, runWithRequestContext } from './requestContext';
 import type {
   DomainEventEmitResult,
   DomainEventEnvelope,
@@ -110,6 +111,9 @@ export class TypedDomainEventBus implements IDomainEventBus {
       eventName,
       emittedAt,
       emitterModule,
+      originInstanceId: INSTANCE_ID,
+      originClientId: getCurrentOriginClientId(),
+      isRemote: false,
       payload,
     };
 
@@ -162,21 +166,33 @@ export class TypedDomainEventBus implements IDomainEventBus {
   async emitRemote<K extends DomainEventName>(
     envelope: DomainEventEnvelope<K>
   ): Promise<void> {
-    const list = [...(this.subscribers.get(envelope.eventName) || [])];
+    if (envelope.originInstanceId && envelope.originInstanceId === INSTANCE_ID) {
+      return;
+    }
+    const remoteEnvelope: DomainEventEnvelope<K> = {
+      ...envelope,
+      isRemote: true,
+    };
+    const list = [...(this.subscribers.get(remoteEnvelope.eventName) || [])];
     if (list.length === 0) return;
-    await Promise.all(
-      list.map(async (sub) => {
-        try {
-          await Promise.resolve(sub.handler(envelope.payload, envelope));
-          this.totalDelivered += 1;
-        } catch (err: any) {
-          this.totalFailed += 1;
-          console.error(
-            `[DomainEventBus] Fallo aislado remoto en suscriptor "${sub.id}" al procesar "${envelope.eventName}":`,
-            err?.message || err
-          );
-        }
-      })
+    await runWithRequestContext(
+      { originClientId: remoteEnvelope.originClientId ?? null },
+      async () => {
+        await Promise.all(
+          list.map(async (sub) => {
+            try {
+              await Promise.resolve(sub.handler(remoteEnvelope.payload, remoteEnvelope));
+              this.totalDelivered += 1;
+            } catch (err: any) {
+              this.totalFailed += 1;
+              console.error(
+                `[DomainEventBus] Fallo aislado remoto en suscriptor "${sub.id}" al procesar "${remoteEnvelope.eventName}":`,
+                err?.message || err
+              );
+            }
+          })
+        );
+      }
     );
   }
 
