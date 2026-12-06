@@ -110,7 +110,7 @@ import { AdminAuditoria } from './AdminAuditoria';
 import { AdminConfiguracion } from './AdminConfiguracion';
 import { AdminChatbot } from './AdminChatbot';
 
-import { adminPathFromTab, AdminTabId } from '../../routing/dashboardRoutes';
+import { adminPathFromTab, type AdminStoreSection, AdminTabId } from '../../routing/dashboardRoutes';
 import { createSessionSwrStore } from '../../lib/swrStorage';
 import { hasBrowserAuthHints } from '../../services/storeService';
 
@@ -139,6 +139,9 @@ interface AdminPortalViewProps {
   onLogout: () => void;
   activeTab?: AdminTabId;
   onTabChange?: (tab: AdminTabId) => void;
+  selectedStoreId?: string | null;
+  selectedStoreSection?: AdminStoreSection | null;
+  onStoreRouteChange?: (storeId: string | null, section?: AdminStoreSection | null) => void;
 }
 
 export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
@@ -147,6 +150,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   onLogout,
   activeTab: controlledActiveTab,
   onTabChange,
+  selectedStoreId: controlledStoreId,
+  selectedStoreSection: controlledStoreSection,
+  onStoreRouteChange,
 }) => {
   const cachedPortal = hasBrowserAuthHints() ? adminPortalSwrCache.get(ADMIN_PORTAL_CACHE_KEY) : undefined;
 
@@ -1142,6 +1148,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     setStoresPlanFilter('todos');
     setStoresSearch('');
     setActiveTab('tiendas');
+    onStoreRouteChange?.(storeId, null);
   };
 
   // Pantalla de carga mientras se verifica el rol
@@ -1251,6 +1258,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             onNotifyStores={handleOpenNoticeModal}
             initialSelectedStoreId={storeToInspect}
             onClearInitialSelectedStore={() => setStoreToInspect(null)}
+            routeSelectedStoreId={controlledStoreId}
+            routeSelectedStoreSection={controlledStoreSection}
+            onStoreRouteChange={onStoreRouteChange}
           />
         )}
 

@@ -119,7 +119,11 @@ import {
   TableRow,
 } from '../../components/ui/table';
 
-import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
+import {
+  isPlainLeftClick,
+  type OrderRouteSection,
+  pathFromState,
+} from '../../routing/dashboardRoutes';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
 
 interface PedidosModuleProps {
@@ -164,6 +168,20 @@ interface PedidosModuleProps {
   onBoardTabChange?: (tab: OrderBoardTab) => void;
   focusOrderId?: string | null;
   onClearFocusOrder?: () => void;
+  routeOrderId?: string | null;
+  routeOrderStage?: OrderWorkflowStage | null;
+  routeOrderSection?: OrderRouteSection | null;
+  onOrderRouteChange?: (
+    params: {
+      orderId?: string | null;
+      orderStage?: OrderWorkflowStage | null;
+      orderSection?: OrderRouteSection | null;
+      ordersView?: 'table' | 'board';
+      ordersTab?: OrderTableTab;
+      ordersBoardTab?: OrderBoardTab;
+    },
+    mode?: 'push' | 'replace'
+  ) => void;
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
@@ -471,6 +489,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   onBoardTabChange,
   focusOrderId,
   onClearFocusOrder,
+  routeOrderId,
+  routeOrderStage,
+  routeOrderSection,
+  onOrderRouteChange,
   onOnlinePaymentGenerated,
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<'table' | 'board'>(
@@ -567,13 +589,42 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   const [mobileCarrierOrderId, setMobileCarrierOrderId] = useState<string | null>(null);
 
   // Modals / Drawers
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [internalSelectedOrderId, setInternalSelectedOrderId] = useState<string | null>(
+    routeOrderId ?? null
+  );
+  const selectedOrderId = routeOrderId !== undefined ? routeOrderId : internalSelectedOrderId;
+
+  useEffect(() => {
+    if (routeOrderId !== undefined) {
+      setInternalSelectedOrderId(routeOrderId);
+    }
+  }, [routeOrderId]);
+
+  const openOrderInModal = (id: string) => {
+    setInternalSelectedOrderId(id);
+    onOrderRouteChange?.({ orderId: id, orderStage: null, orderSection: null }, 'push');
+  };
+
+  const closeOrderModal = () => {
+    setInternalSelectedOrderId(null);
+    onOrderRouteChange?.({ orderId: null, orderStage: null, orderSection: null }, 'push');
+  };
 
   useEffect(() => {
     if (!focusOrderId) return;
     if (initialTableTab) setTableTab(initialTableTab);
     setViewMode('table');
-    setSelectedOrderId(focusOrderId);
+    setInternalSelectedOrderId(focusOrderId);
+    onOrderRouteChange?.(
+      {
+        orderId: focusOrderId,
+        orderStage: null,
+        orderSection: null,
+        ordersView: 'table',
+        ...(initialTableTab ? { ordersTab: initialTableTab } : {}),
+      },
+      'replace'
+    );
     onClearFocusOrder?.();
   }, [focusOrderId, initialTableTab, onClearFocusOrder]);
   const [manualModalState, setManualModalState] = useState<{
@@ -601,10 +652,14 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     setSelectedIds([]);
   }, [tableTab]);
 
-  const selectedOrder = useMemo(
-    () => (selectedOrderId ? orders.find((o) => o.id === selectedOrderId) || null : null),
-    [orders, selectedOrderId]
-  );
+  const selectedOrder = useMemo(() => {
+    if (!selectedOrderId) return null;
+    return (
+      orders.find((o) => o.id === selectedOrderId) ||
+      orders.find((o) => o.orderNumber != null && String(o.orderNumber) === selectedOrderId) ||
+      null
+    );
+  }, [orders, selectedOrderId]);
 
   const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
 
@@ -2673,7 +2728,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                           <TableRow
                             key={row.id}
                             data-state={selectedIds.includes(order.id) ? 'selected' : undefined}
-                            onClick={() => setSelectedOrderId(order.id)}
+                            onClick={() => openOrderInModal(order.id)}
                             className="cursor-pointer"
                           >
                             {row.getAllCells().map((cell) => {
@@ -2754,7 +2809,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                     products={products}
                     isOrderFinalized={isOrderFinalized}
                     handleStageTransition={handleStageTransition}
-                    onSelectOrder={setSelectedOrderId}
+                    onSelectOrder={openOrderInModal}
                   />
                 );
               })}
@@ -3037,7 +3092,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   if (mobileSelectionMode) {
                     toggleSelectId(order.id);
                   } else {
-                    setSelectedOrderId(order.id);
+                    openOrderInModal(order.id);
                   }
                 }}
                 className={`min-h-[3.75rem] px-2.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer active:bg-slate-50 transition-colors ${
@@ -3188,7 +3243,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   if (mobileSelectionMode) {
                     toggleSelectId(order.id);
                   } else {
-                    setSelectedOrderId(order.id);
+                    openOrderInModal(order.id);
                   }
                 }}
                 className={`rounded-2xl border p-2.5 transition-colors cursor-pointer space-y-1.5 ${
@@ -3710,7 +3765,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         order={selectedOrder}
         settings={settings}
         products={products}
-        onClose={() => setSelectedOrderId(null)}
+        onClose={closeOrderModal}
         onUpdateStatus={onUpdateOrderStatus}
         onPatchOrder={onPatchOrder}
         onRequestReject={(ord) => setRejectModalState({ open: true, orders: [ord] })}
@@ -3719,10 +3774,26 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             notifyAction('Tu rol Usuario no puede eliminar pedidos.', 'error');
             return;
           }
-          setSelectedOrderId(null);
+          closeOrderModal();
           onRequestDeleteOrder(ord);
         }}
         onOnlinePaymentGenerated={onOnlinePaymentGenerated}
+        routeOrderStage={routeOrderStage}
+        routeOrderSection={routeOrderSection}
+        onOrderSectionChange={(section) => {
+          if (!selectedOrder) return;
+          onOrderRouteChange?.(
+            { orderId: selectedOrder.id, orderStage: null, orderSection: section },
+            'replace'
+          );
+        }}
+        onOrderStageRouteSync={(nextStage) => {
+          if (!selectedOrder) return;
+          onOrderRouteChange?.(
+            { orderId: selectedOrder.id, orderStage: nextStage, orderSection: null },
+            'replace'
+          );
+        }}
       />
 
       <ManualOrderModal

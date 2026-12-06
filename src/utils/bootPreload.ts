@@ -30,13 +30,22 @@ const SETTINGS_SUBTAB_LOADERS: Record<string, () => Promise<unknown>> = {
 
 export function preloadActiveRouteChunk(pathname: string): void {
   try {
-    const clean = pathname.toLowerCase();
+    const clean = pathname.replace(/\/+$/, '').toLowerCase() || '/';
     if (clean === '/mcp/oauth/authorize' || clean.startsWith('/mcp/oauth/authorize/')) {
       void import('../views/McpOAuthAuthorizeView').catch(() => {});
       return;
     }
     if (clean === '/track' || clean.startsWith('/track/')) {
       void import('../views/OrderTrackingView').catch(() => {});
+      return;
+    }
+    if (
+      clean === '/invitacion' ||
+      clean.startsWith('/invitacion/') ||
+      clean === '/invite' ||
+      clean.startsWith('/invite/')
+    ) {
+      void import('../views/InviteView').catch(() => {});
       return;
     }
     if (
@@ -48,15 +57,15 @@ export function preloadActiveRouteChunk(pathname: string): void {
       void import('../views/BusinessesView').catch(() => {});
       return;
     }
-    if (clean === '/welcome') {
+    if (clean === '/welcome' || clean.startsWith('/welcome/')) {
       void import('../views/WelcomeView').catch(() => {});
       return;
     }
-    if (clean === '/capture-phone') {
+    if (clean === '/capture-phone' || clean.startsWith('/capture-phone/')) {
       void import('../views/onboarding/CapturePhoneView').catch(() => {});
       return;
     }
-    if (clean === '/welcome-form') {
+    if (clean === '/welcome-form' || clean.startsWith('/welcome-form/')) {
       void import('../views/onboarding/WelcomeSurveyView').catch(() => {});
       return;
     }

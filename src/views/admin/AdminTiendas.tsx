@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import type { AdminStoreSection } from '../../routing/dashboardRoutes';
 import {
   IoStorefrontOutline,
   IoSearchOutline,
@@ -98,6 +99,9 @@ interface AdminTiendasProps {
   onNotifyStores: (stores: AdminStoreItem[]) => void;
   initialSelectedStoreId?: string | null;
   onClearInitialSelectedStore?: () => void;
+  routeSelectedStoreId?: string | null;
+  routeSelectedStoreSection?: AdminStoreSection | null;
+  onStoreRouteChange?: (storeId: string | null, section?: AdminStoreSection | null) => void;
 }
 
 const getPlanLabel = (planName: string) => getCanonicalPlanMeta(planName).name;
@@ -144,8 +148,28 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   onNotifyStores,
   initialSelectedStoreId,
   onClearInitialSelectedStore,
+  routeSelectedStoreId,
+  routeSelectedStoreSection,
+  onStoreRouteChange,
 }) => {
-  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+  const [internalSelectedStoreId, setInternalSelectedStoreId] = useState<string | null>(
+    routeSelectedStoreId ?? null
+  );
+  const selectedStoreId =
+    routeSelectedStoreId !== undefined ? routeSelectedStoreId : internalSelectedStoreId;
+  const onStoreRouteChangeRef = useRef(onStoreRouteChange);
+  onStoreRouteChangeRef.current = onStoreRouteChange;
+
+  const setStoreSelection = (id: string | null, section: AdminStoreSection | null = null) => {
+    setInternalSelectedStoreId(id);
+    onStoreRouteChangeRef.current?.(id, section);
+  };
+
+  const resumenSectionRef = useRef<HTMLDivElement | null>(null);
+  const modulosSectionRef = useRef<HTMLDivElement | null>(null);
+  const miembrosSectionRef = useRef<HTMLDivElement | null>(null);
+  const historialSectionRef = useRef<HTMLDivElement | null>(null);
+
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [storeHistory, setStoreHistory] = useState<any[]>([]);
@@ -164,13 +188,45 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (routeSelectedStoreId !== undefined) {
+      setInternalSelectedStoreId(routeSelectedStoreId);
+    }
+  }, [routeSelectedStoreId]);
+
+  useEffect(() => {
     if (initialSelectedStoreId) {
-      setSelectedStoreId(initialSelectedStoreId);
+      setStoreSelection(initialSelectedStoreId, null);
       onClearInitialSelectedStore?.();
     }
   }, [initialSelectedStoreId, onClearInitialSelectedStore]);
 
-  const selectedStore = selectedStoreId ? stores.find((s) => s.id === selectedStoreId) || null : null;
+  const selectedStore = useMemo(() => {
+    if (!selectedStoreId) return null;
+    const targetLower = selectedStoreId.toLowerCase();
+    return (
+      stores.find((s) => s.id === selectedStoreId) ||
+      stores.find((s) => s.username.toLowerCase() === targetLower) ||
+      null
+    );
+  }, [stores, selectedStoreId]);
+
+  useEffect(() => {
+    if (!selectedStore || !routeSelectedStoreSection) return;
+    const timer = window.setTimeout(() => {
+      const targetEl =
+        routeSelectedStoreSection === 'modulos'
+          ? modulosSectionRef.current
+          : routeSelectedStoreSection === 'miembros'
+            ? miembrosSectionRef.current
+            : routeSelectedStoreSection === 'historial'
+              ? historialSectionRef.current
+              : routeSelectedStoreSection === 'resumen' || routeSelectedStoreSection === 'suscripcion'
+                ? resumenSectionRef.current
+                : null;
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [selectedStore?.id, routeSelectedStoreSection]);
 
   useEffect(() => {
     if (!selectedStore) {
@@ -402,7 +458,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             size="xs"
             onClick={(e) => {
               e.stopPropagation();
-              setSelectedStoreId(row.original.id);
+              setStoreSelection(row.original.id);
             }}
             className="h-11 md:h-7"
           >
@@ -741,7 +797,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         loadingRows={6}
         pageSize={20}
         getRowId={(row) => row.id}
-        onRowClick={(store) => setSelectedStoreId(store.id)}
+        onRowClick={(store) => setStoreSelection(store.id)}
         getRowClassName={(store) =>
           isAdminSuspendedStore(store)
             ? 'bg-rose-50/30'
@@ -767,7 +823,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
       <Sheet
         open={Boolean(selectedStore)}
         onOpenChange={(open) => {
-          if (!open) setSelectedStoreId(null);
+          if (!open) setStoreSelection(null);
         }}
       >
         {selectedStore && (
@@ -836,7 +892,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                onClick={() => setSelectedStoreId(null)}
+                onClick={() => setStoreSelection(null)}
                 className="size-11 md:size-8 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
                 title="Cerrar ventana"
               >
@@ -847,7 +903,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             {/* Body con secciones separadas por divisores de 1px */}
             <div className="px-3.5 sm:px-4 divide-y divide-slate-100 flex-1 text-xs">
               {/* Resumen financiero y plan */}
-              <div className="py-3 grid grid-cols-2 gap-3">
+              <div ref={resumenSectionRef} className="py-3 grid grid-cols-2 gap-3">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Saldo actual
@@ -948,7 +1004,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               </div>
 
               {/* Módulos de la Empresa */}
-              <div className="py-3 space-y-2">
+              <div ref={modulosSectionRef} className="py-3 space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Módulos de la Empresa
                 </h4>
@@ -1125,7 +1181,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               )}
 
               {/* Equipo y Accesos de Usuario */}
-              <div className="py-3 space-y-2">
+              <div ref={miembrosSectionRef} className="py-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-bold text-slate-800">
                     <IoPeopleOutline className="w-4 h-4 text-[#164e43]" />
@@ -1333,7 +1389,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
               </div>
 
               {/* Historial financiero reciente */}
-              <div className="py-3 space-y-2">
+              <div ref={historialSectionRef} className="py-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Historial de Saldo y Pagos
@@ -1476,7 +1532,7 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                   variant="outline"
                   onClick={() => {
                     const target = selectedStore;
-                    setSelectedStoreId(null);
+                    setStoreSelection(null);
                     onDeleteStore(target);
                   }}
                   className="h-auto min-h-11 md:min-h-9 py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"

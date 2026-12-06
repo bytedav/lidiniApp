@@ -21,7 +21,11 @@ import {
 } from '../services/storeService';
 import { formatOrderDate, getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderTableTab } from './orders/orderHelpers';
 import { OrdersSplitSkeleton } from '../components/Skeleton';
-import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+import {
+  isPlainLeftClick,
+  type OrderRouteSection,
+  pathFromState,
+} from '../routing/dashboardRoutes';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePrimaryStoreLink } from '../services/domainService';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
@@ -156,6 +160,20 @@ interface HomeViewProps {
   onOrdersBoardTabChange?: (tab: OrderBoardTab) => void;
   focusOrderId?: string | null;
   onClearFocusOrder?: () => void;
+  routeOrderId?: string | null;
+  routeOrderStage?: OrderWorkflowStage | null;
+  routeOrderSection?: OrderRouteSection | null;
+  onOrderRouteChange?: (
+    params: {
+      orderId?: string | null;
+      orderStage?: OrderWorkflowStage | null;
+      orderSection?: OrderRouteSection | null;
+      ordersView?: 'table' | 'board';
+      ordersTab?: OrderTableTab;
+      ordersBoardTab?: OrderBoardTab;
+    },
+    mode?: 'push' | 'replace'
+  ) => void;
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
@@ -193,6 +211,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOrdersBoardTabChange,
   focusOrderId,
   onClearFocusOrder,
+  routeOrderId,
+  routeOrderStage,
+  routeOrderSection,
+  onOrderRouteChange,
   onOnlinePaymentGenerated,
 }) => {
   const perms = resolveStorePermissions(settings);
@@ -2099,6 +2121,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onBoardTabChange={onOrdersBoardTabChange}
             focusOrderId={focusOrderId}
             onClearFocusOrder={onClearFocusOrder}
+            routeOrderId={routeOrderId}
+            routeOrderStage={routeOrderStage}
+            routeOrderSection={routeOrderSection}
+            onOrderRouteChange={onOrderRouteChange}
             onCreateOrder={async (newOrder) => {
               if (onCreateOrder) return onCreateOrder(newOrder);
               return { success: false, error: 'Operación no disponible' };

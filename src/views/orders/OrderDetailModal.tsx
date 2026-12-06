@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Order,
   OrderItem,
@@ -9,6 +9,7 @@ import {
   Promotion,
   StoreSettings,
 } from '../../types';
+import type { OrderRouteSection } from '../../routing/dashboardRoutes';
 import { fetchPromotions } from '../../services/promotionService';
 import { resolveProductCoverImage } from '../../../lib/variantImages';
 import { hasActiveSkuMatrix } from '../../../lib/variantCombinations';
@@ -134,6 +135,10 @@ interface OrderDetailModalProps {
   onRequestReject: (order: Order) => void;
   onRequestDelete: (order: Order) => void;
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
+  routeOrderStage?: OrderWorkflowStage | null;
+  routeOrderSection?: OrderRouteSection | null;
+  onOrderSectionChange?: (section: OrderRouteSection | null) => void;
+  onOrderStageRouteSync?: (stage: OrderWorkflowStage) => void;
 }
 
 export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
@@ -146,12 +151,20 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   onRequestReject,
   onRequestDelete,
   onOnlinePaymentGenerated,
+  routeOrderStage,
+  routeOrderSection,
+  onOrderSectionChange,
+  onOrderStageRouteSync,
 }) => {
   const canDeleteOrders = resolveStorePermissions(settings).canDeleteOrders;
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [productsExpanded, setProductsExpanded] = useState(true);
+  const [shippingAccordionValue, setShippingAccordionValue] = useState<string>('shipping');
+  const productsSectionRef = useRef<HTMLElement | null>(null);
+  const shippingSectionRef = useRef<HTMLElement | null>(null);
+  const paymentSectionRef = useRef<HTMLElement | null>(null);
 
   // Payment validation / editing
   const [paymentDraftCond, setPaymentDraftCond] = useState<OrderPaymentCondition>('pendiente');
@@ -203,7 +216,23 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     setStatusMenuOpen(false);
     setPrintMenuOpen(false);
     setProductsExpanded(true);
-    setEditMode(false);
+    const currentStage = getEffectiveWorkflowStage(order);
+    const readOnlyOrder = currentStage === 'finalizado' || currentStage === 'cancelado';
+    const shouldStartEdit = routeOrderSection === 'editar' && !readOnlyOrder;
+    setEditMode(shouldStartEdit);
+    if (shouldStartEdit) {
+      setEditItems(order.items || []);
+      setEditShippingCostStr(String(order.shippingCost ?? 0));
+      setEditPromoId(order.promotionId || '');
+      setEditManualDiscountStr(
+        order.discountAmount && !order.promotionId ? String(order.discountAmount) : ''
+      );
+    }
+    setShippingAccordionValue(
+      routeOrderSection === 'envio' || order.trackingCode || !getEffectiveCarrier(order)
+        ? 'shipping'
+        : ''
+    );
     setReviewChangesStep(false);
     setEditPromoOpen(false);
     setPickerMode('none');
@@ -218,6 +247,37 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
         .catch(() => setPromotions([]));
     }
   }, [order?.id, settings.username]);
+
+  useEffect(() => {
+    if (!order?.id || !routeOrderSection) return;
+    const currentStage = getEffectiveWorkflowStage(order);
+    const readOnlyOrder = currentStage === 'finalizado' || currentStage === 'cancelado';
+    if (routeOrderSection === 'editar' && !readOnlyOrder) {
+      setEditItems(order.items || []);
+      setEditShippingCostStr(String(order.shippingCost ?? 0));
+      setEditPromoId(order.promotionId || '');
+      setEditManualDiscountStr(
+        order.discountAmount && !order.promotionId ? String(order.discountAmount) : ''
+      );
+      setReviewChangesStep(false);
+      setEditMode(true);
+      setProductsExpanded(true);
+    } else if (routeOrderSection === 'envio') {
+      setShippingAccordionValue('shipping');
+    }
+    const timer = window.setTimeout(() => {
+      const targetEl =
+        routeOrderSection === 'pago'
+          ? paymentSectionRef.current
+          : routeOrderSection === 'envio'
+            ? shippingSectionRef.current
+            : routeOrderSection === 'editar'
+              ? productsSectionRef.current
+              : null;
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [order?.id, routeOrderSection]);
 
   useEffect(() => {
     if (!order) return;
@@ -357,6 +417,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     });
     if (res.success) {
       notifyAction(`Estado actualizado a ${STAGE_META[newStage].label}`);
+      onOrderStageRouteSync?.(newStage);
     }
   };
 
@@ -490,6 +551,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       if (res.success) {
         setEditMode(false);
         setReviewChangesStep(false);
+        onOrderSectionChange?.(null);
         notifyAction('Productos y totales actualizados');
       }
     } finally {
@@ -775,6 +837,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             <div className="grid grid-cols-5 gap-1.5 pt-1">
               {ACTIVE_PROGRESS_STAGES.map((stKey, idx) => {
                 const reached = progressStepIndex >= 0 && idx <= progressStepIndex;
+                const isRouteTarget = routeOrderStage === stKey && stKey !== stage;
                 return (
                   <button
                     key={stKey}
@@ -784,15 +847,19 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       if (!isReadOnly) void handleStageSelect(stKey);
                     }}
                     title={isReadOnly ? undefined : `Cambiar a ${STAGE_META[stKey].label}`}
-                    className={`text-left group min-h-11 sm:min-h-0 py-2 sm:py-0 flex flex-col justify-center ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                    className={`text-left group min-h-11 sm:min-h-0 py-2 sm:py-0 flex flex-col justify-center ${
+                      isRouteTarget ? 'ring-1 ring-[#164e43]/40 rounded-md px-0.5' : ''
+                    } ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
                   >
                     <div
                       className={`h-1.5 w-full rounded-full transition-colors ${
                         reached
                           ? 'bg-[#164e43]'
-                          : isReadOnly
-                            ? 'bg-slate-200'
-                            : 'bg-slate-200 group-hover:bg-slate-300'
+                          : isRouteTarget
+                            ? 'bg-emerald-400'
+                            : isReadOnly
+                              ? 'bg-slate-200'
+                              : 'bg-slate-200 group-hover:bg-slate-300'
                       }`}
                     />
                     <div
@@ -816,7 +883,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           </section>
 
           {/* Productos (+ Inline Edit Mode) */}
-          <section className="space-y-2.5 border-t border-slate-100 pt-3">
+          <section ref={productsSectionRef} className="space-y-2.5 border-t border-slate-100 pt-3">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -851,6 +918,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     setReviewChangesStep(false);
                     setEditMode(true);
                     setProductsExpanded(true);
+                    onOrderSectionChange?.('editar');
                   }}
                   className="h-11 sm:h-7 px-3 sm:px-2.5 gap-1.5 rounded-xl text-xs font-semibold select-none active:scale-[0.98]"
                 >
@@ -1187,6 +1255,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         onClick={() => {
                           setEditMode(false);
                           setReviewChangesStep(false);
+                          onOrderSectionChange?.(null);
                         }}
                         className="h-11 sm:h-8 rounded-xl text-xs font-semibold"
                       >
@@ -1208,11 +1277,12 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           </section>
 
           {/* Información de envío (desplegable limpio) */}
-          <section className="border-t border-slate-100 pt-2">
+          <section ref={shippingSectionRef} className="border-t border-slate-100 pt-2">
             <Accordion
               type="single"
               collapsible
-              defaultValue={trackingDraft || !getEffectiveCarrier(order) ? 'shipping' : undefined}
+              value={shippingAccordionValue}
+              onValueChange={(val) => setShippingAccordionValue(val)}
             >
               <AccordionItem value="shipping" className="border-0">
                 <AccordionTrigger className="min-h-11 sm:min-h-0 py-2.5 hover:no-underline cursor-pointer">
@@ -1291,7 +1361,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
           </section>
 
           {/* Informaciones de pago / Confirmar condición de pago */}
-          <section className="space-y-2.5 border-t border-slate-100 pt-3">
+          <section ref={paymentSectionRef} className="space-y-2.5 border-t border-slate-100 pt-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">Informaciones de pago</h3>
               <span

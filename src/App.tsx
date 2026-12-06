@@ -135,11 +135,14 @@ import {
 } from './views/orders/orderHelpers';
 import type { BusinessConfigTabId } from './views/settings/BusinessConfigView';
 import {
+  adminPathFromState,
+  adminStateFromPath,
+  type AdminStoreSection,
   AdminTabId,
-  adminPathFromTab,
-  adminTabFromPath,
   buildLoginWithNextUrl,
   ChatbotInboxFilter,
+  type ContactRouteTab,
+  type ConversationRoutePanel,
   DashboardRouteState,
   DEFAULT_DASHBOARD_PATH,
   extractSafeAdminNext,
@@ -157,8 +160,11 @@ import {
   MiWebDrill,
   MiWebRail,
   normalizePathname,
+  type OrderRouteSection,
+  parsePublicAppRoute,
   pathFromState,
   PromotionsStatusTab,
+  type ReportsSection,
   resolveAccessibleDashboardState,
   stateFromPath,
 } from './routing/dashboardRoutes';
@@ -274,9 +280,11 @@ const AdminPortalView = React.lazy(() =>
 const getRouteScreen = (): AppScreen => {
   if (typeof window === 'undefined') return 'login';
   const norm = normalizePathname(window.location.pathname).toLowerCase();
+  const publicRoute = parsePublicAppRoute(window.location.pathname, window.location.search);
+  if (publicRoute?.kind === 'invite') return 'invite';
+  if (publicRoute?.kind === 'welcome-form') return 'welcome-form';
   if (norm === '/signup' || norm.startsWith('/signup/')) return 'signup';
   if (norm === '/capture-phone' || norm.startsWith('/capture-phone/')) return 'capture-phone';
-  if (norm === '/welcome-form' || norm.startsWith('/welcome-form/')) return 'welcome-form';
   if (
     norm === '/create-organization' ||
     norm.startsWith('/create-organization/') ||
@@ -294,14 +302,6 @@ const getRouteScreen = (): AppScreen => {
     return 'businesses';
   }
   if (isAdminPath(norm)) return 'admin';
-  if (
-    norm === '/invitacion' ||
-    norm.startsWith('/invitacion/') ||
-    norm === '/invite' ||
-    norm.startsWith('/invite/')
-  ) {
-    return 'invite';
-  }
   if (norm === '/oauth/authorize' || norm.startsWith('/oauth/authorize/')) {
     return 'oauth-authorize';
   }
@@ -316,9 +316,8 @@ const getRouteScreen = (): AppScreen => {
 
 const getWelcomeFormStepFromLocation = (): number => {
   if (typeof window === 'undefined') return 1;
-  const params = new URLSearchParams(window.location.search);
-  const raw = Number(params.get('step'));
-  if (Number.isFinite(raw) && raw >= 1 && raw <= 6) return Math.floor(raw);
+  const parsed = parsePublicAppRoute(window.location.pathname, window.location.search);
+  if (parsed?.kind === 'welcome-form') return parsed.step;
   return 1;
 };
 
@@ -413,9 +412,11 @@ export default function App() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    const params = new URLSearchParams(window.location.search);
-    const t = params.get('id') || params.get('track');
-    return t && t.trim() ? t.trim() : null;
+    const parsedPublic = parsePublicAppRoute(window.location.pathname, window.location.search);
+    if (parsedPublic?.kind === 'track' && parsedPublic.orderId) {
+      return parsedPublic.orderId;
+    }
+    return null;
   });
 
   const [activeTab, setActiveTab] = useState<MainTab>(initialDash?.tab ?? 'inicio');
@@ -431,11 +432,29 @@ export default function App() {
     initialDash?.ordersTab ?? 'por-confirmar'
   );
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(
+    initialDash?.tab === 'inicio' && initialDash.subtab === 'pedidos'
+      ? initialDash.orderId ?? null
+      : null
+  );
+  const [orderStage, setOrderStage] = useState<OrderWorkflowStage | null>(
+    initialDash?.tab === 'inicio' && initialDash.subtab === 'pedidos'
+      ? initialDash.orderStage ?? null
+      : null
+  );
+  const [orderSection, setOrderSection] = useState<OrderRouteSection | null>(
+    initialDash?.tab === 'inicio' && initialDash.subtab === 'pedidos'
+      ? initialDash.orderSection ?? null
+      : null
+  );
   const [settingsSubTab, setSettingsSubTab] = useState<any>(
     (initialDash?.tab === 'configuracion' && initialDash.subtab) || 'cuenta'
   );
   const [businessConfigTab, setBusinessConfigTab] = useState<BusinessConfigTabId>(
     initialDash?.subtab === 'cuenta-api-keys' ? 'api_keys' : initialDash?.businessConfigTab ?? 'cuenta'
+  );
+  const [flowNodeId, setFlowNodeId] = useState<string | null>(
+    initialDash?.tab === 'configuracion' ? initialDash.flowNodeId ?? null : null
   );
   const [productsSubTab, setProductsSubTab] = useState<'mis-productos' | 'catalogo-visual'>(
     initialDash?.tab === 'productos' && initialDash.subtab === 'catalogo-visual'
@@ -455,32 +474,68 @@ export default function App() {
   const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>(
     initialDash?.tab === 'chatbot' ? initialDash.chatbotFilter ?? 'all' : 'all'
   );
+  const [conversationId, setConversationId] = useState<string | null>(
+    initialDash?.tab === 'chatbot' ? initialDash.conversationId ?? null : null
+  );
+  const [conversationPanel, setConversationPanel] = useState<ConversationRoutePanel | null>(
+    initialDash?.tab === 'chatbot' ? initialDash.conversationPanel ?? null : null
+  );
+  const [channelSection, setChannelSection] = useState<string | null>(
+    initialDash?.tab === 'chatbot' ? initialDash.channelSection ?? null : null
+  );
   const [ordersView, setOrdersView] = useState<'table' | 'board'>(
     initialDash?.ordersView === 'board' ? 'board' : 'table'
   );
   const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>(
     initialDash?.ordersBoardTab ?? 'por-confirmar'
   );
+  const [reportsSection, setReportsSection] = useState<ReportsSection>(
+    initialDash?.tab === 'reportes' ? initialDash.reportsSection ?? 'principales' : 'principales'
+  );
   const [promoFilter, setPromoFilter] = useState<PromotionsStatusTab>(
     initialDash?.promoFilter ?? 'todas'
   );
-  const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(null);
-  const [promoId, setPromoId] = useState<string | null>(null);
+  const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(
+    initialDash?.tab === 'promociones' ? initialDash.promoAction ?? null : null
+  );
+  const [promoId, setPromoId] = useState<string | null>(
+    initialDash?.tab === 'promociones' ? initialDash.promoId ?? null : null
+  );
   const [productAction, setProductAction] = useState<'new' | 'edit' | 'variants' | null>(
     initialDash?.tab === 'productos' ? initialDash.productAction ?? null : null
   );
   const [productId, setProductId] = useState<string | null>(
     initialDash?.tab === 'productos' ? initialDash.productId ?? null : null
   );
-  const [contactId, setContactId] = useState<string | null>(null);
-  const [miWebRail, setMiWebRail] = useState<MiWebRail>('diseno');
-  const [miWebDrill, setMiWebDrill] = useState<MiWebDrill | null>(null);
-  const [integrationsCategory, setIntegrationsCategory] = useState<IntegrationsCategorySlug>('todas');
-  const [plansCompare, setPlansCompare] = useState<boolean>(false);
-  const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>(() =>
+  const [productVariantSection, setProductVariantSection] = useState<string | null>(
+    initialDash?.tab === 'productos' ? initialDash.productVariantSection ?? null : null
+  );
+  const [catalogCategory, setCatalogCategory] = useState<string | null>(
+    initialDash?.tab === 'productos' ? initialDash.catalogCategory ?? null : null
+  );
+  const [contactId, setContactId] = useState<string | null>(
+    initialDash?.tab === 'contactos' ? initialDash.contactId ?? null : null
+  );
+  const [contactSegmentId, setContactSegmentId] = useState<string | null>(
+    initialDash?.tab === 'contactos' ? initialDash.contactSegmentId ?? null : null
+  );
+  const [contactTab, setContactTab] = useState<ContactRouteTab | null>(
+    initialDash?.tab === 'contactos' ? initialDash.contactTab ?? null : null
+  );
+  const [miWebRail, setMiWebRail] = useState<MiWebRail>(initialDash?.miWebRail ?? 'diseno');
+  const [miWebDrill, setMiWebDrill] = useState<MiWebDrill | null>(initialDash?.miWebDrill ?? null);
+  const [integrationsCategory, setIntegrationsCategory] = useState<IntegrationsCategorySlug>(
+    initialDash?.integrationsCategory ?? 'todas'
+  );
+  const [plansCompare, setPlansCompare] = useState<boolean>(Boolean(initialDash?.plansCompare));
+  const initialAdminState =
     typeof window !== 'undefined' && initialScreen === 'admin'
-      ? adminTabFromPath(window.location.pathname).tab
-      : 'resumen'
+      ? adminStateFromPath(window.location.pathname).state
+      : { tab: 'resumen' as AdminTabId, storeId: null, storeSection: null };
+  const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>(initialAdminState.tab);
+  const [adminStoreId, setAdminStoreId] = useState<string | null>(initialAdminState.storeId ?? null);
+  const [adminStoreSection, setAdminStoreSection] = useState<AdminStoreSection | null>(
+    initialAdminState.storeSection ?? null
   );
   const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
   const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
@@ -549,16 +604,28 @@ export default function App() {
                 ? chatbotSubTab
                 : undefined,
     chatbotFilter,
+    conversationId,
+    conversationPanel,
+    channelSection,
     ordersView,
     ordersTab: ordersInitialTab,
     ordersBoardTab,
+    orderId,
+    orderStage,
+    orderSection,
     businessConfigTab,
+    flowNodeId,
+    reportsSection,
     promoFilter,
     promoAction,
     promoId,
     productAction,
     productId,
+    productVariantSection,
+    catalogCategory,
     contactId,
+    contactSegmentId,
+    contactTab,
     miWebRail,
     miWebDrill,
     integrationsCategory,
@@ -577,18 +644,25 @@ export default function App() {
     if (safeTab === 'productos') {
       setProductAction(nextState.productAction ?? null);
       setProductId(nextState.productId ?? null);
+      setProductVariantSection(nextState.productVariantSection ?? null);
+      setCatalogCategory(nextState.catalogCategory ?? null);
     } else {
       setProductAction(null);
       setProductId(null);
+      setProductVariantSection(null);
+      setCatalogCategory(null);
     }
     if (safeTab === 'configuracion') {
       const nextSub = nextState.subtab || 'cuenta';
       setSettingsSubTab(nextSub);
+      setFlowNodeId(nextState.flowNodeId ?? null);
       if (nextSub === 'cuenta-api-keys') {
         setBusinessConfigTab('api_keys');
       } else if (nextSub === 'cuenta') {
         setBusinessConfigTab(nextState.businessConfigTab || 'cuenta');
       }
+    } else {
+      setFlowNodeId(null);
     }
     if (safeTab === 'promocionar') {
       setPromoteSubTab(nextState.subtab === 'disenos-impresos' ? 'disenos-impresos' : 'compartir');
@@ -601,12 +675,29 @@ export default function App() {
       const nextFilter = nextState.chatbotFilter || 'all';
       setChatbotSubTab(nextSub);
       setChatbotFilter(nextFilter);
+      setConversationId(nextSub === 'inbox' ? nextState.conversationId ?? null : null);
+      setConversationPanel(nextSub === 'inbox' ? nextState.conversationPanel ?? null : null);
+      setChannelSection(nextSub === 'canal-whatsapp' ? nextState.channelSection ?? null : null);
       pendingChatbotFilterRef.current = nextFilter;
+    } else {
+      setConversationId(null);
+      setConversationPanel(null);
+      setChannelSection(null);
     }
     if (safeTab === 'inicio' && nextState.subtab === 'pedidos') {
       setOrdersView(nextState.ordersView === 'board' ? 'board' : 'table');
       setOrdersInitialTab(nextState.ordersTab || 'por-confirmar');
       setOrdersBoardTab(nextState.ordersBoardTab || 'por-confirmar');
+      setOrderId(nextState.orderId ?? null);
+      setOrderStage(nextState.orderStage ?? null);
+      setOrderSection(nextState.orderSection ?? null);
+    } else {
+      setOrderId(null);
+      setOrderStage(null);
+      setOrderSection(null);
+    }
+    if (safeTab === 'reportes') {
+      setReportsSection(nextState.reportsSection || 'principales');
     }
     if (safeTab === 'promociones') {
       setPromoFilter(nextState.promoFilter || 'todas');
@@ -618,8 +709,12 @@ export default function App() {
     }
     if (safeTab === 'contactos') {
       setContactId(nextState.contactId ?? null);
+      setContactSegmentId(nextState.contactSegmentId ?? null);
+      setContactTab(nextState.contactTab ?? null);
     } else {
       setContactId(null);
+      setContactSegmentId(null);
+      setContactTab(null);
     }
     if (safeTab === 'mi-web') {
       setMiWebRail(nextState.miWebRail || 'diseno');
@@ -679,7 +774,13 @@ export default function App() {
     setChatbotFilter(nextFilter);
     if (screenRef.current === 'dashboard' && activeTab === 'chatbot' && chatbotSubTab === 'inbox') {
       navigateDashboardRoute(
-        { tab: 'chatbot', subtab: 'inbox', chatbotFilter: nextFilter },
+        {
+          tab: 'chatbot',
+          subtab: 'inbox',
+          chatbotFilter: nextFilter,
+          conversationId: null,
+          conversationPanel: null,
+        },
         'push'
       );
     }
@@ -750,9 +851,10 @@ export default function App() {
   const pendingBusinessSelectorRef = useRef(false);
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = (params.get('token') || '').trim();
-    if (urlToken) return urlToken;
+    const parsedPublic = parsePublicAppRoute(window.location.pathname, window.location.search);
+    if (parsedPublic?.kind === 'invite' && parsedPublic.token) {
+      return parsedPublic.token;
+    }
     return getPendingInviteToken();
   });
   const [invitePreview, setInvitePreview] = useState<StoreInvitePreview | null>(null);
@@ -976,22 +1078,26 @@ export default function App() {
 
     const chatParam = params.get('chat');
     if (chatParam !== null) {
-      if (chatParam.trim()) {
-        setTargetChatPhone(chatParam.trim());
+      const cleanChat = chatParam.trim();
+      if (cleanChat) {
+        setTargetChatPhone(cleanChat);
       }
-      return { tab: 'chatbot', subtab: 'inbox', chatbotFilter: 'all' };
+      return {
+        tab: 'chatbot',
+        subtab: 'inbox',
+        chatbotFilter: 'all',
+        conversationId: cleanChat || null,
+      };
     }
 
     if (params.get('tab') === 'inicio' && params.get('subtab') === 'pedidos') {
-      const targetOrderId = params.get('orderId');
-      if (targetOrderId) {
-        setFocusOrderId(targetOrderId);
-      }
+      const targetOrderId = (params.get('orderId') || '').trim() || null;
       return {
         tab: 'inicio',
         subtab: 'pedidos',
         ordersView: 'table',
         ordersTab: 'por-confirmar',
+        orderId: targetOrderId,
       };
     }
 
@@ -1000,11 +1106,11 @@ export default function App() {
     }
 
     if (isDashboardPath(rawPath)) {
-      const parsed = stateFromPath(rawPath);
-      if (parsed?.tab === 'inicio' && parsed.subtab === 'pedidos') {
-        const orderIdParam = params.get('orderId');
+      let parsed = stateFromPath(rawPath);
+      if (parsed?.tab === 'inicio' && parsed.subtab === 'pedidos' && !parsed.orderId) {
+        const orderIdParam = (params.get('orderId') || '').trim();
         if (orderIdParam) {
-          setFocusOrderId(orderIdParam);
+          parsed = { ...parsed, orderId: orderIdParam };
         }
       }
       const { state } = resolveAccessibleDashboardState(
@@ -1125,10 +1231,12 @@ export default function App() {
   const resolveRoute = async (opts?: { fromPopstate?: boolean }) => {
     if (trackOrderIdRef.current) return;
     const rawPath = typeof window !== 'undefined' ? normPath(window.location.pathname) : '/';
-    const urlInviteToken =
+    const publicParsed =
       typeof window !== 'undefined'
-        ? (new URLSearchParams(window.location.search).get('token') || '').trim()
-        : '';
+        ? parsePublicAppRoute(window.location.pathname, window.location.search)
+        : null;
+    const urlInviteToken =
+      publicParsed?.kind === 'invite' && publicParsed.token ? publicParsed.token : '';
     const route = getRouteScreen();
     if (route === 'oauth-authorize') {
       const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
@@ -1223,14 +1331,16 @@ export default function App() {
         pendingBusinessSelectorRef.current = false;
         setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
-        const parsedAdmin = adminTabFromPath(rawPath);
-        const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
+        const parsedAdmin = adminStateFromPath(rawPath).state;
+        const canonicalAdmin = adminPathFromState(parsedAdmin);
         const commitAdmin = () => {
           setAdminActiveTab(parsedAdmin.tab);
+          setAdminStoreId(parsedAdmin.storeId ?? null);
+          setAdminStoreSection(parsedAdmin.storeSection ?? null);
           setScreen('admin');
           currentCanonicalUrlRef.current = canonicalAdmin;
           setCanonicalUrl(canonicalAdmin);
-          document.title = getAdminPageTitle(parsedAdmin.tab);
+          document.title = getAdminPageTitle(parsedAdmin);
         };
         if (opts?.fromPopstate && screenRef.current === 'dashboard') {
           requestLeave(commitAdmin, () => {
@@ -1374,13 +1484,15 @@ export default function App() {
         clearExplicitOnboardingIntent();
         setOauthPendingEmail(null);
         setIsCreatingAdditionalBusiness(false);
-        const parsedAdmin = adminTabFromPath(rawPath);
-        const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
+        const parsedAdmin = adminStateFromPath(rawPath).state;
+        const canonicalAdmin = adminPathFromState(parsedAdmin);
         setAdminActiveTab(parsedAdmin.tab);
+        setAdminStoreId(parsedAdmin.storeId ?? null);
+        setAdminStoreSection(parsedAdmin.storeSection ?? null);
         setScreen('admin');
         currentCanonicalUrlRef.current = canonicalAdmin;
         setCanonicalUrl(canonicalAdmin);
-        document.title = getAdminPageTitle(parsedAdmin.tab);
+        document.title = getAdminPageTitle(parsedAdmin);
         return;
       } else if (verified.email) {
         clearExplicitOnboardingIntent();
@@ -1415,8 +1527,8 @@ export default function App() {
       setCanonicalUrl('/welcome');
       document.title = 'Bienvenido · Lidini';
     } else if (isAdminPath(rawPath) || route === 'admin') {
-      const parsedAdmin = adminTabFromPath(rawPath);
-      const targetAdminPath = adminPathFromTab(parsedAdmin.tab);
+      const parsedAdmin = adminStateFromPath(rawPath).state;
+      const targetAdminPath = adminPathFromState(parsedAdmin);
       setScreen('login');
       const nextSearch = `?next=${encodeURIComponent(targetAdminPath)}`;
       setCanonicalUrl('/login', nextSearch);
@@ -2434,9 +2546,7 @@ export default function App() {
           enqueueSseStoreSync(['orders', 'contacts']);
         }
       } else if (msg.type === 'LIDINI_PUSH_NOTIFICATION_CLICK') {
-        if (msg.payload?.orderId) {
-          setFocusOrderId(String(msg.payload.orderId));
-        }
+        const pushOrderId = msg.payload?.orderId ? String(msg.payload.orderId) : null;
         navigateDashboardRoute(
           {
             tab: 'inicio',
@@ -2444,6 +2554,7 @@ export default function App() {
             ordersView: 'table',
             ordersTab:
               msg.payload?.type === 'receipt.received' ? 'pagos-por-validar' : 'por-confirmar',
+            orderId: pushOrderId,
           },
           'push',
           { force: true }
@@ -2564,14 +2675,22 @@ export default function App() {
     const safeDashNext =
       typeof window !== 'undefined' ? extractSafeDashboardNext(window.location.search) : null;
     if (safeDashNext) {
+      let targetNextState = safeDashNext.state;
       if (safeDashNext.search) {
         const params = new URLSearchParams(safeDashNext.search);
-        const oId = params.get('orderId');
-        if (oId) setFocusOrderId(oId);
-        const chatP = params.get('chat');
-        if (chatP) setTargetChatPhone(chatP);
+        const oId = (params.get('orderId') || '').trim();
+        if (oId && !targetNextState.orderId) {
+          targetNextState = { ...targetNextState, orderId: oId };
+        }
+        const chatP = (params.get('chat') || '').trim();
+        if (chatP) {
+          setTargetChatPhone(chatP);
+          if (!targetNextState.conversationId) {
+            targetNextState = { ...targetNextState, conversationId: chatP };
+          }
+        }
       }
-      navigateDashboardRoute(safeDashNext.state, 'push', { force: true });
+      navigateDashboardRoute(targetNextState, 'push', { force: true });
     } else {
       navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
     }
@@ -2695,14 +2814,22 @@ export default function App() {
       setPreferredStoreSlug(slug);
       const ok = await loadDataForSlug(slug);
       if (!ok) return false;
+      let targetNextState = safeDashNext.state;
       if (safeDashNext.search) {
         const params = new URLSearchParams(safeDashNext.search);
-        const oId = params.get('orderId');
-        if (oId) setFocusOrderId(oId);
-        const chatP = params.get('chat');
-        if (chatP) setTargetChatPhone(chatP);
+        const oId = (params.get('orderId') || '').trim();
+        if (oId && !targetNextState.orderId) {
+          targetNextState = { ...targetNextState, orderId: oId };
+        }
+        const chatP = (params.get('chat') || '').trim();
+        if (chatP) {
+          setTargetChatPhone(chatP);
+          if (!targetNextState.conversationId) {
+            targetNextState = { ...targetNextState, conversationId: chatP };
+          }
+        }
       }
-      navigateDashboardRoute(safeDashNext.state, 'push', { force: true });
+      navigateDashboardRoute(targetNextState, 'push', { force: true });
       return true;
     }
 
@@ -2776,13 +2903,15 @@ export default function App() {
     }
     const safeAdminNext =
       typeof window !== 'undefined' ? extractSafeAdminNext(window.location.search) : null;
-    const targetAdminTab = safeAdminNext?.tab || 'resumen';
-    const canonicalAdmin = adminPathFromTab(targetAdminTab);
-    setAdminActiveTab(targetAdminTab);
+    const targetAdminState = safeAdminNext?.state || { tab: 'resumen' as AdminTabId };
+    const canonicalAdmin = adminPathFromState(targetAdminState);
+    setAdminActiveTab(targetAdminState.tab);
+    setAdminStoreId(targetAdminState.storeId ?? null);
+    setAdminStoreSection(targetAdminState.storeSection ?? null);
     setScreen('admin');
     currentCanonicalUrlRef.current = canonicalAdmin;
     window.history.pushState(null, '', canonicalAdmin);
-    document.title = getAdminPageTitle(targetAdminTab);
+    document.title = getAdminPageTitle(targetAdminState);
   };
 
   const handleNavigateToSignup = () => {
@@ -3963,6 +4092,9 @@ export default function App() {
           ordersView,
           ordersTab: ordersInitialTab,
           ordersBoardTab,
+          orderId: null,
+          orderStage: null,
+          orderSection: null,
         };
       }
       return { tab: 'inicio', subtab: 'general' };
@@ -3973,6 +4105,8 @@ export default function App() {
         subtab: subtab === 'catalogo-visual' ? 'catalogo-visual' : 'mis-productos',
         productAction: null,
         productId: null,
+        productVariantSection: null,
+        catalogCategory: null,
       };
     }
     if (tab === 'configuracion') {
@@ -3991,7 +4125,7 @@ export default function App() {
           businessConfigTab: businessConfigTab === 'api_keys' ? 'cuenta' : businessConfigTab,
         };
       }
-      return { tab: 'configuracion', subtab: nextSub };
+      return { tab: 'configuracion', subtab: nextSub, flowNodeId: null };
     }
     if (tab === 'promocionar') {
       return {
@@ -4001,12 +4135,14 @@ export default function App() {
     }
     if (tab === 'chatbot') {
       if (subtab === 'canal-whatsapp') {
-        return { tab: 'chatbot', subtab };
+        return { tab: 'chatbot', subtab, channelSection: null };
       }
       return {
         tab: 'chatbot',
         subtab: 'inbox',
         chatbotFilter: pendingChatbotFilterRef.current || 'all',
+        conversationId: null,
+        conversationPanel: null,
       };
     }
     if (tab === 'reportes') {
@@ -4016,7 +4152,7 @@ export default function App() {
       return { tab: 'promociones', promoFilter, promoAction: null, promoId: null };
     }
     if (tab === 'contactos') {
-      return { tab: 'contactos', contactId: null };
+      return { tab: 'contactos', contactId: null, contactSegmentId: null, contactTab: null };
     }
     if (tab === 'mi-web') {
       return { tab: 'mi-web', miWebRail, miWebDrill: null };
@@ -4310,10 +4446,15 @@ export default function App() {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    const canonicalAdmin = adminPathFromTab(adminActiveTab);
+                    const currentAdminState = {
+                      tab: adminActiveTab,
+                      storeId: adminStoreId,
+                      storeSection: adminStoreSection,
+                    };
+                    const canonicalAdmin = adminPathFromState(currentAdminState);
                     window.history.pushState(null, '', canonicalAdmin);
                     setScreen('admin');
-                    document.title = getAdminPageTitle(adminActiveTab);
+                    document.title = getAdminPageTitle(currentAdminState);
                   }}
                   className="text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 border-emerald-200 rounded-lg"
                 >
@@ -4480,13 +4621,13 @@ export default function App() {
             return res;
           }}
           onOpenOrderInTerminados={(ord) => {
-            setFocusOrderId(ord.id);
             navigateDashboardRoute(
               {
                 tab: 'inicio',
                 subtab: 'pedidos',
                 ordersView: 'table',
                 ordersTab: 'terminados',
+                orderId: ord.id,
               },
               'push'
             );
@@ -4559,10 +4700,15 @@ export default function App() {
           onNavigateToAdmin={
             isUserAdmin
               ? () => {
-                  const canonicalAdmin = adminPathFromTab(adminActiveTab);
+                  const currentAdminState = {
+                    tab: adminActiveTab,
+                    storeId: adminStoreId,
+                    storeSection: adminStoreSection,
+                  };
+                  const canonicalAdmin = adminPathFromState(currentAdminState);
                   window.history.pushState(null, '', canonicalAdmin);
                   setScreen('admin');
-                  document.title = getAdminPageTitle(adminActiveTab);
+                  document.title = getAdminPageTitle(currentAdminState);
                 }
               : undefined
           }
@@ -4688,6 +4834,9 @@ export default function App() {
                     tab: 'inicio',
                     subtab: 'pedidos',
                     ordersView: view,
+                    orderId: null,
+                    orderStage: null,
+                    orderSection: null,
                   })
                 }
                 ordersInitialTab={ordersInitialTab}
@@ -4698,6 +4847,9 @@ export default function App() {
                     subtab: 'pedidos',
                     ordersView: 'table',
                     ordersTab: tab,
+                    orderId: null,
+                    orderStage: null,
+                    orderSection: null,
                   })
                 }
                 ordersBoardTab={ordersBoardTab}
@@ -4708,10 +4860,27 @@ export default function App() {
                     subtab: 'pedidos',
                     ordersView: 'board',
                     ordersBoardTab: bTab,
+                    orderId: null,
+                    orderStage: null,
+                    orderSection: null,
                   })
                 }
                 focusOrderId={focusOrderId}
                 onClearFocusOrder={() => setFocusOrderId(null)}
+                routeOrderId={orderId}
+                routeOrderStage={orderStage}
+                routeOrderSection={orderSection}
+                onOrderRouteChange={(params, mode) =>
+                  navigateDashboardRoute(
+                    {
+                      ...getCurrentDashboardState(),
+                      tab: 'inicio',
+                      subtab: 'pedidos',
+                      ...params,
+                    },
+                    mode ?? 'push'
+                  )
+                }
                 onCreateOrder={(newOrder) => handleCreateOrder(newOrder)}
                 onUpdateOrderStatus={async (orderId, newStatusOrPayload) => {
                   const prevOrder = orders.find((o) => o.id === orderId);
@@ -5129,12 +5298,12 @@ export default function App() {
                             stage === 'enviado'
                           ? 'en-curso'
                           : 'por-confirmar';
-                    setFocusOrderId(ord.id);
                     navigateDashboardRoute({
                       tab: 'inicio',
                       subtab: 'pedidos',
                       ordersView: 'table',
                       ordersTab: targetTab,
+                      orderId: ord.id,
                     });
                   }}
                 />
@@ -5210,6 +5379,9 @@ export default function App() {
                       tab: 'chatbot',
                       subtab: mode,
                       ...(mode === 'inbox' ? { chatbotFilter } : {}),
+                      conversationId: null,
+                      conversationPanel: null,
+                      channelSection: null,
                     })
                   }
                   inboxFilter={chatbotFilter}
@@ -5224,6 +5396,20 @@ export default function App() {
                   }
                   initialConversationPhone={targetChatPhone}
                   onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
+                  routeConversationId={conversationId}
+                  routeConversationPanel={conversationPanel}
+                  onRouteConversationChange={(convId, panel, mode) =>
+                    navigateDashboardRoute(
+                      {
+                        tab: 'chatbot',
+                        subtab: 'inbox',
+                        chatbotFilter,
+                        conversationId: convId,
+                        conversationPanel: convId ? panel ?? null : null,
+                      },
+                      mode ?? 'push'
+                    )
+                  }
                 />
               )}
               {resolveStorePermissions(settings).canAccessIntegrations && activeTab === 'integraciones' && (
@@ -5414,10 +5600,15 @@ export default function App() {
             onOpenAdmin={
               isUserAdmin
                 ? () => {
-                    const canonicalAdmin = adminPathFromTab(adminActiveTab);
+                    const currentAdminState = {
+                      tab: adminActiveTab,
+                      storeId: adminStoreId,
+                      storeSection: adminStoreSection,
+                    };
+                    const canonicalAdmin = adminPathFromState(currentAdminState);
                     window.history.pushState(null, '', canonicalAdmin);
                     setScreen('admin');
-                    document.title = getAdminPageTitle(adminActiveTab);
+                    document.title = getAdminPageTitle(currentAdminState);
                   }
                 : undefined
             }
@@ -5512,18 +5703,50 @@ export default function App() {
         <Suspense fallback={<AdminShellSkeleton />}>
           <AdminPortalView
             activeTab={adminActiveTab}
+            selectedStoreId={adminStoreId}
+            selectedStoreSection={adminStoreSection}
             onTabChange={(nextAdminTab) => {
-              const canonicalAdmin = adminPathFromTab(nextAdminTab);
+              const nextAdminState = {
+                tab: nextAdminTab,
+                storeId: nextAdminTab === 'tiendas' ? adminStoreId : null,
+                storeSection: nextAdminTab === 'tiendas' ? adminStoreSection : null,
+              };
+              const canonicalAdmin = adminPathFromState(nextAdminState);
               setAdminActiveTab(nextAdminTab);
+              if (nextAdminTab !== 'tiendas') {
+                setAdminStoreId(null);
+                setAdminStoreSection(null);
+              }
               currentCanonicalUrlRef.current = canonicalAdmin;
               if (normPath(window.location.pathname) !== canonicalAdmin) {
                 window.history.pushState(null, '', canonicalAdmin);
               }
-              document.title = getAdminPageTitle(nextAdminTab);
+              document.title = getAdminPageTitle(nextAdminState);
+            }}
+            onStoreRouteChange={(nextStoreId, nextStoreSection) => {
+              const nextAdminState = {
+                tab: 'tiendas' as AdminTabId,
+                storeId: nextStoreId,
+                storeSection: nextStoreId ? nextStoreSection ?? null : null,
+              };
+              const canonicalAdmin = adminPathFromState(nextAdminState);
+              setAdminActiveTab('tiendas');
+              setAdminStoreId(nextStoreId);
+              setAdminStoreSection(nextStoreId ? nextStoreSection ?? null : null);
+              currentCanonicalUrlRef.current = canonicalAdmin;
+              if (normPath(window.location.pathname) !== canonicalAdmin) {
+                window.history.pushState(null, '', canonicalAdmin);
+              }
+              document.title = getAdminPageTitle(nextAdminState);
             }}
             onNavigateToCatalog={handleNavigateToCatalog}
             onNavigateToLogin={() => {
-              const loginUrl = buildLoginWithNextUrl(adminPathFromTab(adminActiveTab));
+              const currentAdminPath = adminPathFromState({
+                tab: adminActiveTab,
+                storeId: adminStoreId,
+                storeSection: adminStoreSection,
+              });
+              const loginUrl = buildLoginWithNextUrl(currentAdminPath);
               window.history.pushState(null, '', loginUrl);
               setScreen('login');
               document.title = 'Iniciar sesión · Lidini';

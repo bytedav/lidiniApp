@@ -130,6 +130,10 @@ import {
 } from './chatbot/ThreadActionMenus';
 import { WhatsAppChannelView } from './chatbot/WhatsAppChannelView';
 import { resolveStorePermissions } from '../utils/rolePermissions';
+import {
+  type ConversationRoutePanel,
+  pathFromState,
+} from '../routing/dashboardRoutes';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
@@ -151,6 +155,13 @@ interface ChatbotViewProps {
   onNavigateToAgentSection?: (subTab: 'agente-personalidad' | 'agente-mensajes' | 'agente-flujos' | 'vendedor-faq') => void;
   initialConversationPhone?: string | null;
   onConsumeInitialConversationPhone?: () => void;
+  routeConversationId?: string | null;
+  routeConversationPanel?: ConversationRoutePanel | null;
+  onRouteConversationChange?: (
+    convId: string | null,
+    panel?: ConversationRoutePanel | null,
+    mode?: 'push' | 'replace'
+  ) => void;
 }
 
 function formatTime12h(iso: string): string {
@@ -605,6 +616,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   onNavigateToAgentSection,
   initialConversationPhone,
   onConsumeInitialConversationPhone,
+  routeConversationId,
+  routeConversationPanel,
+  onRouteConversationChange,
 }) => {
   const {
     canManageWhatsappChannel,
@@ -877,7 +891,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     selectedPriorities,
   ]);
 
-  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(routeConversationId ?? null);
   const [replyDraft, setReplyDraft] = useState('');
   const [sseConnected, setSseConnected] = useState(false);
   const [typingByConvId, setTypingByConvId] = useState<Record<string, number>>({});
@@ -904,8 +918,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   // New conversation view drawers, popovers & sheets
   const [isDesktopMoreOpen, setIsDesktopMoreOpen] = useState(false);
   const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
-  const [isContactDrawerOpen, setIsContactDrawerOpen] = useState(false);
-  const [isOrderDrawerOpen, setIsOrderDrawerOpen] = useState(false);
+  const [isContactDrawerOpen, setIsContactDrawerOpen] = useState(
+    routeConversationPanel === 'contacto'
+  );
+  const [isOrderDrawerOpen, setIsOrderDrawerOpen] = useState(
+    routeConversationPanel === 'pedido'
+  );
   const [isPauseSheetOpen, setIsPauseSheetOpen] = useState(false);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
@@ -1222,7 +1240,60 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   }, [chatbotCacheKey, loading, evolutionConfigured, config, conversations, storeTags]);
 
-  // Deep-link ?chat=<convId> auto-selection
+  const openConversationRoute = useCallback(
+    (
+      convId: string | null,
+      panel: ConversationRoutePanel | null = null,
+      mode: 'push' | 'replace' = 'push'
+    ) => {
+      setSelectedConvId(convId);
+      setIsContactDrawerOpen(panel === 'contacto');
+      setIsOrderDrawerOpen(panel === 'pedido');
+      onRouteConversationChange?.(convId, panel, mode);
+    },
+    [onRouteConversationChange]
+  );
+
+  const openContactDrawer = useCallback(
+    (open: boolean) => {
+      setIsContactDrawerOpen(open);
+      if (open) setIsOrderDrawerOpen(false);
+      if (selectedConvIdRef.current) {
+        onRouteConversationChange?.(selectedConvIdRef.current, open ? 'contacto' : null, 'replace');
+      }
+    },
+    [onRouteConversationChange]
+  );
+
+  const openOrderDrawer = useCallback(
+    (open: boolean) => {
+      setIsOrderDrawerOpen(open);
+      if (open) setIsContactDrawerOpen(false);
+      if (selectedConvIdRef.current) {
+        onRouteConversationChange?.(selectedConvIdRef.current, open ? 'pedido' : null, 'replace');
+      }
+    },
+    [onRouteConversationChange]
+  );
+
+  useEffect(() => {
+    if (routeConversationId === undefined) return;
+    setSelectedConvId(routeConversationId);
+    if (routeConversationId) {
+      const match = conversations.find((c) => c.id === routeConversationId);
+      if (match) {
+        void ensureConversationMessagesLoaded(match);
+      }
+    }
+  }, [routeConversationId, conversations, ensureConversationMessagesLoaded]);
+
+  useEffect(() => {
+    if (routeConversationPanel === undefined) return;
+    setIsContactDrawerOpen(routeConversationPanel === 'contacto');
+    setIsOrderDrawerOpen(routeConversationPanel === 'pedido');
+  }, [routeConversationPanel]);
+
+  // Deep-link ?chat=<convId> auto-selection (backwards compatible)
   const deepLinkedChatDoneRef = useRef(false);
   useEffect(() => {
     if (deepLinkedChatDoneRef.current || conversations.length === 0) return;
@@ -1232,11 +1303,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       const match = conversations.find((c) => c.id === chatParam);
       if (match) {
         deepLinkedChatDoneRef.current = true;
-        setSelectedConvId(match.id);
+        openConversationRoute(match.id, null, 'replace');
         void ensureConversationMessagesLoaded(match);
       }
     }
-  }, [conversations, ensureConversationMessagesLoaded]);
+  }, [conversations, ensureConversationMessagesLoaded, openConversationRoute]);
 
   useEffect(() => {
     if (!initialConversationPhone || conversations.length === 0) return;
@@ -1251,13 +1322,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       return Boolean(targetTail && candTail && (candTail === targetTail || candDigits === targetDigits));
     });
     if (match) {
-      setSelectedConvId(match.id);
+      openConversationRoute(match.id, null, 'replace');
       void ensureConversationMessagesLoaded(match);
     } else {
       notifyAction('Aún no existe un chat activo con este contacto en Conversaciones.', 'info');
     }
     onConsumeInitialConversationPhone?.();
-  }, [initialConversationPhone, conversations, onConsumeInitialConversationPhone, ensureConversationMessagesLoaded]);
+  }, [initialConversationPhone, conversations, onConsumeInitialConversationPhone, ensureConversationMessagesLoaded, openConversationRoute]);
 
   // Keep relative elapsed timer ("Sin respuesta hace Xmin" & 24h countdown) updated every minute
   useEffect(() => {
@@ -1763,7 +1834,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleSelectConversation = async (conv: ChatbotConversationDTO) => {
-    setSelectedConvId(conv.id);
+    openConversationRoute(conv.id, null, 'push');
     void ensureConversationMessagesLoaded(conv);
     if (conv.unreadCount > 0) {
       setConversations((prev) =>
@@ -2730,7 +2801,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     const prevUnread = conv.unreadCount || 0;
     applyConversationPatch(conv.id, { unreadCount: Math.max(1, prevUnread) });
     if (selectedConvId === conv.id) {
-      setSelectedConvId(null);
+      openConversationRoute(null, null, 'push');
     }
     try {
       const res = await markConversationUnread(conv.id, storeSlug, storeId);
@@ -2749,10 +2820,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const handleCopyConversationLink = async (conv: ChatbotConversationDTO) => {
     try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('chat', conv.id);
+      const canonicalPath = pathFromState({
+        tab: 'chatbot',
+        subtab: 'inbox',
+        chatbotFilter: inboxFilter,
+        conversationId: conv.id,
+      });
+      const fullUrl = `${window.location.origin}${canonicalPath}`;
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url.toString());
+        await navigator.clipboard.writeText(fullUrl);
       }
       showToast('Enlace de la conversación copiado');
     } catch {
@@ -2892,7 +2968,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onSetPriorities={(next) => setSelectedPriorities(next)}
             onResetAllFilters={handleResetAllFilters}
             onOpenSellerConfig={() => setIsSellerConfigOpen(true)}
-            onToggleListCompact={() => setSelectedConvId(null)}
+            onToggleListCompact={() => openConversationRoute(null, null, 'push')}
             canManageGlobalTags={canManageGlobalTags}
           />
 
@@ -3140,8 +3216,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           <DropdownMenuContent align="end" className="w-52">
                             <DropdownMenuItem
                               onSelect={() => {
-                                setSelectedConvId(conv.id);
-                                setIsContactDrawerOpen(true);
+                                openConversationRoute(conv.id, 'contacto', 'push');
+                                void ensureConversationMessagesLoaded(conv);
                               }}
                             >
                               Ver ficha del contacto
@@ -3261,7 +3337,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        onClick={() => setSelectedConvId(null)}
+                        onClick={() => openConversationRoute(null, null, 'push')}
                         className="-ml-1 rounded-full shrink-0 text-slate-700"
                         title="Volver a conversaciones"
                       >
@@ -3269,7 +3345,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                       </Button>
                       <button
                         type="button"
-                        onClick={() => setIsContactDrawerOpen(true)}
+                        onClick={() => openContactDrawer(true)}
                         className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 cursor-pointer select-none"
                       >
                         {initialChar}
@@ -3277,7 +3353,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                       <div className="min-w-0 flex-1">
                         <button
                           type="button"
-                          onClick={() => setIsContactDrawerOpen(true)}
+                          onClick={() => openContactDrawer(true)}
                           className="flex items-center gap-1 text-left max-w-full cursor-pointer min-h-6"
                         >
                           <span className="text-sm font-bold text-slate-900 truncate">
@@ -3289,7 +3365,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           type="button"
                           onClick={() => {
                             if (isPaused) setIsPauseSheetOpen(true);
-                            else setIsContactDrawerOpen(true);
+                            else openContactDrawer(true);
                           }}
                           className="flex items-center gap-1.5 text-xs font-medium cursor-pointer min-h-5"
                         >
@@ -3381,7 +3457,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     <div className="flex items-center gap-2 min-w-[8.75rem] flex-1">
                       <button
                         type="button"
-                        onClick={() => setIsContactDrawerOpen(true)}
+                        onClick={() => openContactDrawer(true)}
                         className="w-8 h-8 rounded-full bg-slate-100 hover:bg-[#ecfdf5] text-slate-700 hover:text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                       >
                         {initialChar}
@@ -3391,7 +3467,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
-                            onClick={() => setIsContactDrawerOpen(true)}
+                            onClick={() => openContactDrawer(true)}
                             className="text-sm font-bold text-slate-900 hover:text-[#164e43] truncate cursor-pointer text-left"
                           >
                             {titleText}
@@ -3465,7 +3541,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         type="button"
                         variant="outline"
                         size="icon-sm"
-                        onClick={() => setIsOrderDrawerOpen(true)}
+                        onClick={() => openOrderDrawer(true)}
                         title="Crear pedido desde esta conversación"
                         aria-label="Crear pedido"
                         className="hover:bg-[#f0fdf4] hover:border-emerald-300 hover:text-[#164e43] shrink-0"
@@ -3553,7 +3629,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           onAnalyzeWithMaya={() =>
                             void handleAnalyzeWithMaya(selectedConversation)
                           }
-                          onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
+                          onOpenContactDrawer={() => openContactDrawer(true)}
                           onToggleNeverReply={() => {
                             if (isSelectedConvExcluded && selectedConvExcludablePhone) {
                               void handleRemoveExcludedPhone(selectedConvExcludablePhone);
@@ -4622,7 +4698,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
          ================================================================= */}
       <ContactDetailsDrawer
         isOpen={isContactDrawerOpen}
-        onClose={() => setIsContactDrawerOpen(false)}
+        onClose={() => openContactDrawer(false)}
         conversation={selectedConversation}
         orders={orders}
         customers={customers}
@@ -4635,7 +4711,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
       <ConversationOrderDrawer
         isOpen={isOrderDrawerOpen}
-        onClose={() => setIsOrderDrawerOpen(false)}
+        onClose={() => openOrderDrawer(false)}
         conversation={selectedConversation}
         settings={settings}
         products={products}
@@ -4679,11 +4755,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 setIsExcludedModalOpen(true);
               }
             }}
-            onOpenNewOrder={() => setIsOrderDrawerOpen(true)}
+            onOpenNewOrder={() => openOrderDrawer(true)}
             onToggleTag={(convId, tagId) => void handleToggleConversationTag(convId, tagId)}
             onCopyLink={() => void handleCopyConversationLink(selectedConversation)}
             onAnalyzeWithMaya={() => void handleAnalyzeWithMaya(selectedConversation)}
-            onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
+            onOpenContactDrawer={() => openContactDrawer(true)}
             onToggleComplete={() => {
               if (selectedConversation.completed) void handleReopen(selectedConversation);
               else void handleComplete(selectedConversation);
@@ -4720,7 +4796,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               }).length
             }
             onReactivate={() => void handleSwitchMode(selectedConversation, 'IA')}
-            onOpenContactDrawer={() => setIsContactDrawerOpen(true)}
+            onOpenContactDrawer={() => openContactDrawer(true)}
           />
         </>
       )}
