@@ -45,10 +45,14 @@ import {
 } from '../../services/contactService';
 import { inferContactSegmentLabel } from './segmentEngine';
 
+import type { ContactRouteTab } from '../../routing/dashboardRoutes';
+
 interface ContactDetailViewProps {
   contact: CrmContact;
   availableTags: ContactTagDTO[];
   customFields: ContactCustomFieldDTO[];
+  activeTab?: ContactRouteTab | null;
+  onActiveTabChange?: (tab: ContactRouteTab) => void;
   onBack: () => void;
   onUpdateContact: (
     customerId: string,
@@ -101,6 +105,8 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
   contact,
   availableTags,
   customFields,
+  activeTab,
+  onActiveTabChange,
   onBack,
   onUpdateContact,
   onAddTag,
@@ -111,6 +117,13 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
   onJumpToSegment,
   canManageCrmStructure = true,
 }) => {
+  const normalizedActiveTab: 'perfil' | 'pedidos' | 'actividad' =
+    activeTab === 'pedidos'
+      ? 'pedidos'
+      : activeTab === 'actividad' || activeTab === 'notas'
+      ? 'actividad'
+      : 'perfil';
+
   const [name, setName] = useState(contact.name || '');
   const [email, setEmail] = useState(contact.email || '');
   const [country, setCountry] = useState(contact.country || '');
@@ -123,10 +136,27 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [mobileTagModalOpen, setMobileTagModalOpen] = useState(false);
 
-  // Mobile accordion expanded states (matching screenshots)
-  const [datosExpanded, setDatosExpanded] = useState(false);
-  const [pedidosExpanded, setPedidosExpanded] = useState(false);
-  const [historialExpanded, setHistorialExpanded] = useState(false);
+  // Accordion expanded states synchronized with URL section when deep-linked
+  const [datosExpanded, setDatosExpanded] = useState(() => normalizedActiveTab === 'perfil' && activeTab === 'perfil');
+  const [pedidosExpanded, setPedidosExpanded] = useState(() => normalizedActiveTab === 'pedidos');
+  const [historialExpanded, setHistorialExpanded] = useState(() => normalizedActiveTab === 'actividad');
+
+  const datosCardRef = React.useRef<HTMLDivElement>(null);
+  const pedidosCardRef = React.useRef<HTMLDivElement>(null);
+  const historialCardRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!activeTab) return;
+    if (activeTab === 'pedidos') {
+      setPedidosExpanded(true);
+      pedidosCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (activeTab === 'actividad' || activeTab === 'notas') {
+      setHistorialExpanded(true);
+      historialCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (activeTab === 'perfil') {
+      setDatosExpanded(true);
+    }
+  }, [activeTab, contact.id]);
 
   React.useEffect(() => {
     setName(contact.name || '');
@@ -524,8 +554,51 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
           {/* RIGHT COLUMN: Datos del contacto, Pedidos, Historial */}
           <div className="lg:col-span-5 space-y-3">
+            {/* Section Tabs (/contactos/:id/:contactTab) */}
+            <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/85 bg-white p-1">
+              {(
+                [
+                  { id: 'perfil', label: 'Perfil' },
+                  { id: 'pedidos', label: 'Pedidos' },
+                  { id: 'actividad', label: 'Actividad' },
+                ] as const
+              ).map((t) => {
+                const isActive = normalizedActiveTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      onActiveTabChange?.(t.id);
+                      if (t.id === 'pedidos') {
+                        setPedidosExpanded(true);
+                        pedidosCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      } else if (t.id === 'actividad') {
+                        setHistorialExpanded(true);
+                        historialCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      } else {
+                        datosCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#ecfdf5] text-[#164e43]'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Datos del contacto */}
-            <Card className="rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 space-y-2.5 shadow-none">
+            <div ref={datosCardRef}>
+              <Card
+                className={`rounded-2xl bg-white p-3.5 sm:p-4 space-y-2.5 shadow-none transition-colors ${
+                  activeTab === 'perfil' ? 'border-[#164e43]/40' : 'border-slate-200/85'
+                }`}
+              >
               <h2 className="text-sm font-bold text-slate-900">Datos del contacto</h2>
 
               <div className="space-y-1">
@@ -601,10 +674,16 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   </p>
                 </div>
               )}
-            </Card>
+              </Card>
+            </div>
 
             {/* Pedidos */}
-            <Card className="rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 space-y-2.5 shadow-none">
+            <div ref={pedidosCardRef}>
+              <Card
+                className={`rounded-2xl bg-white p-3.5 sm:p-4 space-y-2.5 shadow-none transition-colors ${
+                  normalizedActiveTab === 'pedidos' ? 'border-[#164e43]/40' : 'border-slate-200/85'
+                }`}
+              >
               <h2 className="text-sm font-bold text-slate-900">Pedidos</h2>
               {contact.recentOrders.length === 0 ? (
                 <p className="text-[0.8125rem] text-slate-400">Sin pedidos</p>
@@ -711,11 +790,27 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   })}
                 </div>
               )}
-            </Card>
+              </Card>
+            </div>
 
             {/* Historial (Collapsible to reduce visual clutter) */}
-            <Card className="rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 shadow-none">
-              <Collapsible open={historialExpanded} onOpenChange={setHistorialExpanded}>
+            <div ref={historialCardRef}>
+              <Card
+                className={`rounded-2xl bg-white p-3.5 sm:p-4 shadow-none transition-colors ${
+                  normalizedActiveTab === 'actividad' ? 'border-[#164e43]/40' : 'border-slate-200/85'
+                }`}
+              >
+              <Collapsible
+                open={historialExpanded}
+                onOpenChange={(open) => {
+                  setHistorialExpanded(open);
+                  if (open) {
+                    onActiveTabChange?.('actividad');
+                  } else if (normalizedActiveTab === 'actividad') {
+                    onActiveTabChange?.('perfil');
+                  }
+                }}
+              >
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
@@ -827,7 +922,8 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   )}
                 </CollapsibleContent>
               </Collapsible>
-            </Card>
+              </Card>
+            </div>
           </div>
         </div>
       </div>
@@ -983,7 +1079,11 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
         <Card className="rounded-2xl border-slate-200/90 bg-white overflow-hidden shadow-none">
           <button
             type="button"
-            onClick={() => setDatosExpanded((v) => !v)}
+            onClick={() => {
+              const next = !datosExpanded;
+              setDatosExpanded(next);
+              if (next) onActiveTabChange?.('perfil');
+            }}
             className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
           >
             <div>
@@ -1063,7 +1163,11 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
         <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
           <button
             type="button"
-            onClick={() => setPedidosExpanded((v) => !v)}
+            onClick={() => {
+              const next = !pedidosExpanded;
+              setPedidosExpanded(next);
+              if (next) onActiveTabChange?.('pedidos');
+            }}
             className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
           >
             <div>
@@ -1195,7 +1299,15 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
         <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
           <button
             type="button"
-            onClick={() => setHistorialExpanded((v) => !v)}
+            onClick={() => {
+              const next = !historialExpanded;
+              setHistorialExpanded(next);
+              if (next) {
+                onActiveTabChange?.('actividad');
+              } else if (normalizedActiveTab === 'actividad') {
+                onActiveTabChange?.('perfil');
+              }
+            }}
             className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
           >
             <div>

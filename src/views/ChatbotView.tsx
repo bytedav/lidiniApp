@@ -162,6 +162,8 @@ interface ChatbotViewProps {
     panel?: ConversationRoutePanel | null,
     mode?: 'push' | 'replace'
   ) => void;
+  channelSection?: string | null;
+  onChannelSectionChange?: (section: string | null, mode?: 'push' | 'replace') => void;
 }
 
 function formatTime12h(iso: string): string {
@@ -619,6 +621,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   routeConversationId,
   routeConversationPanel,
   onRouteConversationChange,
+  channelSection,
+  onChannelSectionChange,
 }) => {
   const {
     canManageWhatsappChannel,
@@ -900,9 +904,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [connectingNow, setConnectingNow] = useState(false);
 
   // Modals, drawers, menus & media viewer
-  const [isGuideOpen, setIsGuideOpen] = useState(false);
-  const [isDisconnectGuideOpen, setIsDisconnectGuideOpen] = useState(false);
-  const [isTermsOpen, setIsTermsOpen] = useState(false);
+  const normalizedChannelSection = (channelSection || '').trim().toLowerCase() || null;
+  const [isGuideOpen, setIsGuideOpen] = useState(
+    () => viewMode === 'canal-whatsapp' && normalizedChannelSection === 'guia'
+  );
+  const [isDisconnectGuideOpen, setIsDisconnectGuideOpen] = useState(
+    () => viewMode === 'canal-whatsapp' && normalizedChannelSection === 'guia-desconexion'
+  );
+  const [isTermsOpen, setIsTermsOpen] = useState(
+    () => viewMode === 'canal-whatsapp' && normalizedChannelSection === 'terminos'
+  );
   const [isExcludedModalOpen, setIsExcludedModalOpen] = useState(false);
   const [isSellerConfigOpen, setIsSellerConfigOpen] = useState(false);
   const [reactivatingPausedAll, setReactivatingPausedAll] = useState(false);
@@ -912,8 +923,35 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const { url: resolvedLightboxUrl, status: lightboxStatus } = usePrivateMediaStatus(lightboxImageUrl);
   const [excludedPhoneInput, setExcludedPhoneInput] = useState('');
   const [savingExcludedPhones, setSavingExcludedPhones] = useState(false);
-  const [termsReadOnly, setTermsReadOnly] = useState(false);
+  const [termsReadOnly, setTermsReadOnly] = useState(
+    () => viewMode === 'canal-whatsapp' && normalizedChannelSection === 'terminos'
+  );
   const [termsCheckbox, setTermsCheckbox] = useState(false);
+
+  const onChannelSectionChangeRef = useRef(onChannelSectionChange);
+  onChannelSectionChangeRef.current = onChannelSectionChange;
+
+  useEffect(() => {
+    if (viewMode !== 'canal-whatsapp') return;
+    if (normalizedChannelSection === 'guia') {
+      setIsGuideOpen(true);
+      setIsDisconnectGuideOpen(false);
+      setIsTermsOpen(false);
+    } else if (normalizedChannelSection === 'guia-desconexion') {
+      setIsDisconnectGuideOpen(true);
+      setIsGuideOpen(false);
+      setIsTermsOpen(false);
+    } else if (normalizedChannelSection === 'terminos') {
+      setTermsReadOnly(true);
+      setIsTermsOpen(true);
+      setIsGuideOpen(false);
+      setIsDisconnectGuideOpen(false);
+    } else if (normalizedChannelSection === null) {
+      setIsGuideOpen(false);
+      setIsDisconnectGuideOpen(false);
+      setIsTermsOpen(false);
+    }
+  }, [viewMode, normalizedChannelSection]);
 
   // New conversation view drawers, popovers & sheets
   const [isDesktopMoreOpen, setIsDesktopMoreOpen] = useState(false);
@@ -1757,7 +1795,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       setConfig(mergedConfig);
       if (mergedConfig.connectionStatus === 'connected') {
         setShowConnectionFlow(false);
+        if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.(null, 'replace');
         showToast('WhatsApp conectado');
+      } else if (mergedConfig.connectionStatus === 'qr' && viewMode === 'canal-whatsapp') {
+        onChannelSectionChangeRef.current?.('qr', 'replace');
       }
     } else {
       showToast(res.error || 'No se pudo iniciar la vinculación con WhatsApp', 'error');
@@ -1770,6 +1811,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       setTermsReadOnly(false);
       setTermsCheckbox(false);
       setIsTermsOpen(true);
+      if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.('terminos', 'push');
       return;
     }
     void handleConnectWhatsapp();
@@ -1783,6 +1825,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       /* ignore storage restrictions */
     }
     setIsTermsOpen(false);
+    if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.(null, 'replace');
     void handleConnectWhatsapp();
   };
 
@@ -1794,6 +1837,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         statusSyncSeqRef.current += 1;
         setConfig(res.config);
         setShowConnectionFlow(false);
+        if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.(null, 'replace');
         showToast('WhatsApp desconectado');
         return true;
       }
@@ -1810,6 +1854,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             : prev
         );
         setShowConnectionFlow(false);
+        if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.(null, 'replace');
         showToast('WhatsApp desconectado');
         return true;
       }
@@ -1822,6 +1867,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleCancelQrFlow = () => {
+    if (viewMode === 'canal-whatsapp') {
+      onChannelSectionChangeRef.current?.(null, 'replace');
+    }
     if (config?.connectionStatus === 'connected') {
       setShowConnectionFlow(false);
       return;
@@ -2921,11 +2969,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             }))
           }
           onDisconnectWhatsapp={handleDisconnectWhatsapp}
-          onOpenDisconnectGuide={() => setIsDisconnectGuideOpen(true)}
-          onOpenChatbotGuide={() => setIsGuideOpen(true)}
+          onOpenDisconnectGuide={() => {
+            setIsDisconnectGuideOpen(true);
+            onChannelSectionChangeRef.current?.('guia-desconexion', 'push');
+          }}
+          onOpenChatbotGuide={() => {
+            setIsGuideOpen(true);
+            onChannelSectionChangeRef.current?.('guia', 'push');
+          }}
           onOpenTerms={() => {
             setTermsReadOnly(true);
             setIsTermsOpen(true);
+            onChannelSectionChangeRef.current?.('terminos', 'push');
           }}
           canManageWhatsappChannel={canManageWhatsappChannel}
           canConfigureSellerAgent={canConfigureSellerAgent}
@@ -4322,7 +4377,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       {/* =================================================================
           MODAL GUÍA DEL CHATBOT
          ================================================================= */}
-      <Dialog open={isGuideOpen} onOpenChange={setIsGuideOpen}>
+      <Dialog
+        open={isGuideOpen}
+        onOpenChange={(open) => {
+          setIsGuideOpen(open);
+          if (viewMode === 'canal-whatsapp') {
+            onChannelSectionChangeRef.current?.(open ? 'guia' : null, 'push');
+          }
+        }}
+      >
         <DialogContent className="z-[125] md:max-w-[28.75rem] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
           <DialogHeader className="flex-row items-center gap-2 space-y-0 px-4 py-3 border-b border-slate-100 pr-12">
             <span className="w-7 h-7 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
@@ -4426,7 +4489,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       {/* =================================================================
           MODAL TÉRMINOS Y CONDICIONES DE VINCULACIÓN QR (NO OFICIAL DE META)
          ================================================================= */}
-      <Dialog open={isTermsOpen} onOpenChange={setIsTermsOpen}>
+      <Dialog
+        open={isTermsOpen}
+        onOpenChange={(open) => {
+          setIsTermsOpen(open);
+          if (viewMode === 'canal-whatsapp') {
+            onChannelSectionChangeRef.current?.(open ? 'terminos' : null, 'push');
+          }
+        }}
+      >
         <DialogContent className="z-[125] md:max-w-[24.375rem] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
           <DialogHeader className="flex-row items-center gap-2 space-y-0 px-4 py-3 border-b border-slate-100 pr-12">
             <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
@@ -4649,7 +4720,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       {/* =================================================================
           MODAL GUÍA: CÓMO DESCONECTAR TU WHATSAPP
          ================================================================= */}
-      <Dialog open={isDisconnectGuideOpen} onOpenChange={setIsDisconnectGuideOpen}>
+      <Dialog
+        open={isDisconnectGuideOpen}
+        onOpenChange={(open) => {
+          setIsDisconnectGuideOpen(open);
+          if (viewMode === 'canal-whatsapp') {
+            onChannelSectionChangeRef.current?.(open ? 'guia-desconexion' : null, 'push');
+          }
+        }}
+      >
         <DialogContent className="z-[125] md:max-w-[27.5rem] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
           <DialogHeader className="flex-row items-center gap-2 space-y-0 px-4 py-3 border-b border-slate-100 pr-12">
             <span className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">

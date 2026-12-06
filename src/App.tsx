@@ -140,6 +140,7 @@ import {
   type AdminStoreSection,
   AdminTabId,
   buildLoginWithNextUrl,
+  buildWelcomeFormPath,
   ChatbotInboxFilter,
   type ContactRouteTab,
   type ConversationRoutePanel,
@@ -151,6 +152,7 @@ import {
   getAdminPageTitle,
   getDashboardPageTitle,
   getFallbackDashboardState,
+  type IntegrationRouteSection,
   IntegrationsCategorySlug,
   isAdminPath,
   isDashboardPath,
@@ -527,6 +529,12 @@ export default function App() {
   const [integrationsCategory, setIntegrationsCategory] = useState<IntegrationsCategorySlug>(
     initialDash?.integrationsCategory ?? 'todas'
   );
+  const [integrationId, setIntegrationId] = useState<string | null>(
+    initialDash?.tab === 'integraciones' ? initialDash.integrationId ?? null : null
+  );
+  const [integrationSection, setIntegrationSection] = useState<IntegrationRouteSection | null>(
+    initialDash?.tab === 'integraciones' ? initialDash.integrationSection ?? null : null
+  );
   const [plansCompare, setPlansCompare] = useState<boolean>(Boolean(initialDash?.plansCompare));
   const initialAdminState =
     typeof window !== 'undefined' && initialScreen === 'admin'
@@ -629,6 +637,8 @@ export default function App() {
     miWebRail,
     miWebDrill,
     integrationsCategory,
+    integrationId,
+    integrationSection,
     plansCompare,
   });
 
@@ -724,6 +734,11 @@ export default function App() {
     }
     if (safeTab === 'integraciones') {
       setIntegrationsCategory(nextState.integrationsCategory || 'todas');
+      setIntegrationId(nextState.integrationId ?? null);
+      setIntegrationSection(nextState.integrationSection ?? null);
+    } else {
+      setIntegrationId(null);
+      setIntegrationSection(null);
     }
     if (safeTab === 'planes') {
       setPlansCompare(Boolean(nextState.plansCompare));
@@ -1387,7 +1402,7 @@ export default function App() {
           ) {
             const step = getWelcomeFormStepFromLocation();
             setScreen('welcome-form');
-            setCanonicalUrl('/welcome-form', `?step=${step}`);
+            setCanonicalUrl(buildWelcomeFormPath(step));
             document.title = `Configuración (${step}/6) · Lidini`;
             return;
           }
@@ -2725,7 +2740,7 @@ export default function App() {
         return;
       }
       if (!sess?.hasCompletedOnboarding) {
-        window.history.pushState(null, '', '/welcome-form?step=1');
+        window.history.pushState(null, '', buildWelcomeFormPath(1));
         setScreen('welcome-form');
         document.title = 'Configuración (1/6) · Lidini';
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2846,7 +2861,7 @@ export default function App() {
         } else if (!sess?.hasCompletedOnboarding) {
           setScreen('welcome-form');
           if (typeof window !== 'undefined') {
-            window.history.pushState(null, '', '/welcome-form?step=1');
+            window.history.pushState(null, '', buildWelcomeFormPath(1));
             document.title = 'Configuración (1/6) · Lidini';
           }
         } else {
@@ -2985,7 +3000,7 @@ export default function App() {
       setScreen('capture-phone');
       document.title = 'Tu teléfono · Lidini';
     } else {
-      window.history.pushState(null, '', '/welcome-form?step=1');
+      window.history.pushState(null, '', buildWelcomeFormPath(1));
       setScreen('welcome-form');
       document.title = 'Configuración (1/6) · Lidini';
     }
@@ -4158,7 +4173,12 @@ export default function App() {
       return { tab: 'mi-web', miWebRail, miWebDrill: null };
     }
     if (tab === 'integraciones') {
-      return { tab: 'integraciones', integrationsCategory };
+      return {
+        tab: 'integraciones',
+        integrationsCategory,
+        integrationId: null,
+        integrationSection: null,
+      };
     }
     if (tab === 'planes') {
       return { tab: 'planes', plansCompare };
@@ -5067,6 +5087,14 @@ export default function App() {
                   products={products}
                   categories={categories}
                   settings={settings}
+                  routeSection={catalogCategory}
+                  onSectionChange={(sec) =>
+                    navigateDashboardRoute({
+                      tab: 'productos',
+                      subtab: 'catalogo-visual',
+                      catalogCategory: sec,
+                    })
+                  }
                   onBackToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
                   onOpenMiWeb={
                     resolveStorePermissions(settings).canAccessMiWeb
@@ -5110,6 +5138,29 @@ export default function App() {
                   onSaveCatalogOrder={handleSaveCatalogOrder}
                   routeProductAction={productAction}
                   routeProductId={productId}
+                  routeVariantSection={productVariantSection}
+                  onVariantSectionChange={(sec) =>
+                    navigateDashboardRoute({
+                      tab: 'productos',
+                      subtab: 'mis-productos',
+                      productAction: 'variants',
+                      productId,
+                      productVariantSection: sec,
+                    })
+                  }
+                  routeCategoryFilter={
+                    productsSubTab === 'mis-productos' && !productAction ? catalogCategory : undefined
+                  }
+                  onCategoryFilterChange={(cat) =>
+                    navigateDashboardRoute({
+                      tab: 'productos',
+                      subtab: 'mis-productos',
+                      productAction: null,
+                      productId: null,
+                      productVariantSection: null,
+                      catalogCategory: cat,
+                    })
+                  }
                   onRouteProductChange={(act, pId, mode, opts) =>
                     navigateDashboardRoute(
                       {
@@ -5117,6 +5168,9 @@ export default function App() {
                         subtab: 'mis-productos',
                         productAction: act,
                         productId: pId ?? null,
+                        productVariantSection:
+                          act === 'variants' && pId === productId ? productVariantSection : null,
+                        catalogCategory: act ? null : catalogCategory,
                       },
                       mode ?? 'push',
                       opts
@@ -5132,6 +5186,13 @@ export default function App() {
                   categories={categories}
                   storeSlug={settings.username}
                   currency={settings.currency}
+                  activeSection={reportsSection}
+                  onSectionChange={(sec) =>
+                    navigateDashboardRoute({
+                      tab: 'reportes',
+                      reportsSection: sec,
+                    })
+                  }
                 />
               )}
               {resolveStorePermissions(settings).isManagerOrOwner && activeTab === 'configuracion' && (
@@ -5150,15 +5211,21 @@ export default function App() {
                         tab: 'configuracion',
                         subtab: 'cuenta-api-keys',
                         businessConfigTab: 'api_keys',
+                        flowNodeId: null,
                       });
                     } else if (sub === 'cuenta') {
                       navigateDashboardRoute({
                         tab: 'configuracion',
                         subtab: 'cuenta',
                         businessConfigTab: businessConfigTab === 'api_keys' ? 'cuenta' : businessConfigTab,
+                        flowNodeId: null,
                       });
                     } else {
-                      navigateDashboardRoute({ tab: 'configuracion', subtab: sub });
+                      navigateDashboardRoute({
+                        tab: 'configuracion',
+                        subtab: sub,
+                        flowNodeId: sub === 'agente-flujos' ? flowNodeId : null,
+                      });
                     }
                   }}
                   businessConfigTab={businessConfigTab}
@@ -5167,6 +5234,15 @@ export default function App() {
                       tab: 'configuracion',
                       subtab: bcTab === 'api_keys' ? 'cuenta-api-keys' : 'cuenta',
                       businessConfigTab: bcTab,
+                      flowNodeId: null,
+                    })
+                  }
+                  routeFlowNodeId={flowNodeId}
+                  onFlowNodeChange={(nodeId) =>
+                    navigateDashboardRoute({
+                      tab: 'configuracion',
+                      subtab: 'agente-flujos',
+                      flowNodeId: nodeId,
                     })
                   }
                   products={products}
@@ -5271,7 +5347,30 @@ export default function App() {
                   }}
                   selectedContactId={contactId}
                   onSelectedContactChange={(cid) =>
-                    navigateDashboardRoute({ tab: 'contactos', contactId: cid })
+                    navigateDashboardRoute({
+                      tab: 'contactos',
+                      contactSegmentId,
+                      contactId: cid,
+                      contactTab: cid ? contactTab : null,
+                    })
+                  }
+                  selectedSegmentId={contactSegmentId}
+                  onSelectedSegmentChange={(segId, opts) =>
+                    navigateDashboardRoute({
+                      tab: 'contactos',
+                      contactSegmentId: segId,
+                      contactId: opts?.clearContact ? null : contactId,
+                      contactTab: opts?.clearContact ? null : contactTab,
+                    })
+                  }
+                  selectedContactTab={contactTab}
+                  onSelectedContactTabChange={(cTab) =>
+                    navigateDashboardRoute({
+                      tab: 'contactos',
+                      contactSegmentId,
+                      contactId,
+                      contactTab: cTab,
+                    })
                   }
                   onMobileDetailOpenChange={setHideMobileBottomNav}
                   onOpenConversation={(phoneOrId) => {
@@ -5410,14 +5509,44 @@ export default function App() {
                       mode ?? 'push'
                     )
                   }
+                  channelSection={channelSection}
+                  onChannelSectionChange={(sec, mode) =>
+                    navigateDashboardRoute(
+                      {
+                        tab: 'chatbot',
+                        subtab: 'canal-whatsapp',
+                        channelSection: sec,
+                      },
+                      mode ?? 'push'
+                    )
+                  }
                 />
               )}
               {resolveStorePermissions(settings).canAccessIntegrations && activeTab === 'integraciones' && (
                 <IntegrationsView
                   settings={settings}
                   category={integrationsCategory}
+                  integrationId={integrationId}
+                  integrationSection={integrationSection}
                   onCategoryChange={(cat) =>
-                    navigateDashboardRoute({ tab: 'integraciones', integrationsCategory: cat })
+                    navigateDashboardRoute({
+                      tab: 'integraciones',
+                      integrationsCategory: cat,
+                      integrationId: null,
+                      integrationSection: null,
+                    })
+                  }
+                  onIntegrationRouteChange={(next) =>
+                    navigateDashboardRoute({
+                      tab: 'integraciones',
+                      integrationsCategory: next.category ?? integrationsCategory,
+                      integrationId:
+                        next.integrationId !== undefined ? next.integrationId : integrationId,
+                      integrationSection:
+                        next.integrationSection !== undefined
+                          ? next.integrationSection
+                          : integrationSection,
+                    })
                   }
                   onNavigateToTab={(t, st) => handleNavigateToTab(t, st)}
                   onOpenHelp={() => setIsHelpModalOpen(true)}
@@ -5543,7 +5672,7 @@ export default function App() {
                 setScreen('create-organization');
                 document.title = 'Sobre tu negocio · Lidini';
               } else {
-                window.history.pushState(null, '', '/welcome-form?step=1');
+                window.history.pushState(null, '', buildWelcomeFormPath(1));
                 setScreen('welcome-form');
                 document.title = 'Configuración (1/6) · Lidini';
               }

@@ -102,6 +102,8 @@ interface ReportsViewProps {
   categories?: string[];
   storeSlug?: string;
   currency?: string;
+  activeSection?: string;
+  onSectionChange?: (section: string) => void;
 }
 
 const reportsConvSwr = createSessionSwrStore<{
@@ -275,9 +277,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   products = [],
   storeSlug,
   currency = 'PEN',
+  activeSection,
+  onSectionChange,
 }) => {
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(storeSlug));
   const metricsCfg: MetricsWorkspaceConfig = wsBundle.metrics;
+  const routePanelId = useMemo(() => {
+    if (!activeSection) return undefined;
+    const clean = activeSection.trim();
+    if (!clean || clean.toLowerCase() === 'principales' || clean.toLowerCase() === 'principal') {
+      return 'principal';
+    }
+    return clean;
+  }, [activeSection]);
   const [convMetrics, setConvMetrics] = useState<{
     conversations: ReportsConversationMetricItem[];
     clientMessages: ReportsClientMessageMetricItem[];
@@ -714,11 +726,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       .slice(0, 6);
   }, [validOrders, products]);
 
+  const resolvedPanelId = useMemo(() => {
+    if (routePanelId && metricsCfg.panels.some((p) => p.id === routePanelId)) {
+      return routePanelId;
+    }
+    return metricsCfg.activePanelId;
+  }, [routePanelId, metricsCfg.panels, metricsCfg.activePanelId]);
+
   const activePanel =
-    metricsCfg.panels.find((p) => p.id === metricsCfg.activePanelId) || metricsCfg.panels[0];
+    metricsCfg.panels.find((p) => p.id === resolvedPanelId) || metricsCfg.panels[0];
   const activeWidgetIds = activePanel?.widgetIds || DEFAULT_WIDGET_IDS;
   const canDeletePanel = (panelId: string) =>
     panelId !== 'principal' && metricsCfg.panels.length > 1;
+
+  const panelIdToRouteSection = (panelId: string) =>
+    panelId === 'principal' ? 'principales' : panelId;
 
   const toggleWidgetInPanel = (widgetId: string) => {
     const exists = activeWidgetIds.includes(widgetId);
@@ -740,6 +762,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       { id, name: clean, widgetIds: [...DEFAULT_WIDGET_IDS] },
     ];
     updateMetrics({ panels: nextPanels, activePanelId: id });
+    onSectionChange?.(panelIdToRouteSection(id));
     setNewPanelName('');
     setNewPanelModalOpen(false);
     notifyAction(`Panel "${clean}" creado`, 'success');
@@ -754,11 +777,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const fallbackId =
       nextPanels.find((p) => p.id === 'principal')?.id || nextPanels[0]?.id || 'principal';
     const nextActiveId =
-      metricsCfg.activePanelId === panelToDelete.id ? fallbackId : metricsCfg.activePanelId;
-    if (metricsCfg.activePanelId === panelToDelete.id) {
+      activePanel?.id === panelToDelete.id ? fallbackId : activePanel?.id || fallbackId;
+    if (activePanel?.id === panelToDelete.id) {
       setIsEditingWidgets(false);
     }
     updateMetrics({ panels: nextPanels, activePanelId: nextActiveId });
+    onSectionChange?.(panelIdToRouteSection(nextActiveId));
     notifyAction(`Panel "${panelToDelete.name}" eliminado`, 'info');
     setPanelToDelete(null);
   };
@@ -866,7 +890,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       return (
                         <div key={p.id} className="flex items-center gap-1">
                           <DropdownMenuItem
-                            onSelect={() => updateMetrics({ activePanelId: p.id })}
+                            onSelect={() => {
+                              updateMetrics({ activePanelId: p.id });
+                              onSectionChange?.(panelIdToRouteSection(p.id));
+                            }}
                             className={`flex-1 justify-between text-[0.8125rem] min-w-0 ${
                               isSel ? 'bg-[#ecfdf5] text-[#164e43] font-semibold' : 'text-slate-700'
                             }`}

@@ -51,6 +51,7 @@ import {
   INTEGRATIONS_CAT_LABEL_TO_SLUG,
   INTEGRATIONS_SLUG_TO_CAT_LABEL,
   IntegrationsCategorySlug,
+  type IntegrationRouteSection,
   isPlainLeftClick,
   pathFromState,
 } from '../routing/dashboardRoutes';
@@ -159,6 +160,13 @@ interface IntegrationsViewProps {
   onOpenHelp?: () => void;
   category?: IntegrationsCategorySlug;
   onCategoryChange?: (slug: IntegrationsCategorySlug) => void;
+  integrationId?: string | null;
+  integrationSection?: IntegrationRouteSection | null;
+  onIntegrationRouteChange?: (next: {
+    category?: IntegrationsCategorySlug;
+    integrationId?: string | null;
+    integrationSection?: IntegrationRouteSection | null;
+  }) => void;
 }
 
 export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
@@ -167,6 +175,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   onOpenHelp,
   category: controlledCategory,
   onCategoryChange,
+  integrationId: controlledIntegrationId,
+  integrationSection: controlledIntegrationSection,
+  onIntegrationRouteChange,
 }) => {
   const {
     canEditStoreSettings,
@@ -186,10 +197,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const activeCat: IntegrationCategory = controlledCategory
     ? mapControlledCategory(controlledCategory)
     : internalActiveCat;
+  const activeCatSlug: IntegrationsCategorySlug =
+    INTEGRATIONS_CAT_LABEL_TO_SLUG[activeCat] || 'todas';
   const setActiveCat = (cat: IntegrationCategory) => {
     setInternalActiveCat(cat);
     const slug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
-    onCategoryChange?.(slug);
+    if (onIntegrationRouteChange) {
+      onIntegrationRouteChange({ category: slug, integrationId: null, integrationSection: null });
+    } else {
+      onCategoryChange?.(slug);
+    }
   };
   useEffect(() => {
     setWsBundle(loadWorkspaceConfig(settings.username));
@@ -399,6 +416,54 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     return canEditStoreSettings;
   };
 
+  useEffect(() => {
+    if (controlledIntegrationId === undefined) return;
+    const rawId = controlledIntegrationId?.trim().toLowerCase() || '';
+    if (!rawId) {
+      setDetailItem(null);
+      setActiveConfigModal(null);
+      return;
+    }
+    const normalizedId = rawId === 'mcp-ia' ? 'mcp_ia' : rawId;
+    const found = INTEGRATION_ITEMS.find((it) => it.id.toLowerCase() === normalizedId) || null;
+    if (!found) {
+      setDetailItem(null);
+      setActiveConfigModal(null);
+      return;
+    }
+    const wantsConfig =
+      (controlledIntegrationSection === 'configurar' || !controlledIntegrationSection) &&
+      (found.id === 'storefront' || found.id === 'mcp_ia') &&
+      canModifyItem(found);
+    if (wantsConfig && controlledIntegrationSection === 'configurar') {
+      setDetailItem(null);
+      setActiveConfigModal(found.id as 'storefront' | 'mcp_ia');
+    } else {
+      setActiveConfigModal(null);
+      setDetailItem(found);
+    }
+  }, [controlledIntegrationId, controlledIntegrationSection, canEditStoreSettings, canManageShippingPaymentsOAuth]);
+
+  const openIntegrationDetails = (item: IntegrationCatalogItem) => {
+    setActiveConfigModal(null);
+    setDetailItem(item);
+    onIntegrationRouteChange?.({
+      category: activeCatSlug,
+      integrationId: item.id,
+      integrationSection: 'detalles',
+    });
+  };
+
+  const closeIntegrationDialogs = () => {
+    setDetailItem(null);
+    setActiveConfigModal(null);
+    onIntegrationRouteChange?.({
+      category: activeCatSlug,
+      integrationId: null,
+      integrationSection: null,
+    });
+  };
+
   const handleActionClick = (item: IntegrationCatalogItem) => {
     if (item.comingSoon) {
       notifyAction(`"${item.name}" estará disponible pronto`, 'pronto');
@@ -415,7 +480,13 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       setStorefrontSnippetTab('catalog');
       setStorefrontTestResult({ status: 'idle' });
       setMcpSnippetTab('mcp_json');
+      setDetailItem(null);
       setActiveConfigModal(item.id);
+      onIntegrationRouteChange?.({
+        category: activeCatSlug,
+        integrationId: item.id,
+        integrationSection: 'configurar',
+      });
       return;
     }
     if (item.routeTarget) {
@@ -605,7 +676,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setDetailItem(item)}
+                  onClick={() => openIntegrationDetails(item)}
                   className="h-10 md:h-8 text-sm md:text-[0.78125rem] font-semibold text-slate-700 hover:text-[#164e43]"
                 >
                   Detalles
@@ -646,7 +717,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       </div>
 
       {/* Modal: Detalles de integración */}
-      <Dialog open={Boolean(detailItem)} onOpenChange={(open) => !open && setDetailItem(null)}>
+      <Dialog open={Boolean(detailItem)} onOpenChange={(open) => !open && closeIntegrationDialogs()}>
         <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
           {detailItem && (
             <>
@@ -754,7 +825,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => setDetailItem(null)}
+                  onClick={closeIntegrationDialogs}
                   className="rounded-xl text-sm md:text-[0.78125rem]"
                 >
                   Cerrar
@@ -867,7 +938,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         open={activeConfigModal === 'storefront'}
         onOpenChange={(open) => {
           if (!open) {
-            setActiveConfigModal(null);
+            closeIntegrationDialogs();
             setOriginFormKeyId(null);
             setShowCreateKeyInput(false);
           }
@@ -1382,7 +1453,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         open={activeConfigModal === 'mcp_ia'}
         onOpenChange={(open) => {
           if (!open) {
-            setActiveConfigModal(null);
+            closeIntegrationDialogs();
             setShowCreateKeyInput(false);
           }
         }}

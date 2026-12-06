@@ -50,7 +50,22 @@ interface CatalogoVisualViewProps {
   settings: StoreSettings;
   onBackToProducts: () => void;
   onOpenMiWeb: () => void;
+  routeSection?: string | null;
+  onSectionChange?: (section: string | null) => void;
 }
+
+const mapVisualSlugToTab = (slug?: string | null): VisualCatalogItemType => {
+  const lower = (slug || '').trim().toLowerCase();
+  if (lower === 'imagen' || lower === 'imagenes' || lower === 'image') return 'image';
+  if (lower === 'enlace' || lower === 'enlaces' || lower === 'link') return 'link';
+  return 'pdf';
+};
+
+const mapVisualTabToSlug = (tab: VisualCatalogItemType): string | null => {
+  if (tab === 'image') return 'imagen';
+  if (tab === 'link') return 'enlace';
+  return null;
+};
 
 const GripSixDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
@@ -65,6 +80,8 @@ const GripSixDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-
 
 export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   settings,
+  routeSection,
+  onSectionChange,
 }) => {
   const slug = settings.username;
   const perms = resolveStorePermissions(settings);
@@ -73,7 +90,9 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const [items, setItems] = useState<VisualCatalogItem[]>(() => catalogConfig.draftItems);
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
   const [isAddSectionOpen, setIsAddSectionOpen] = useState(true);
-  const [activeAddTab, setActiveAddTab] = useState<VisualCatalogItemType>('pdf');
+  const [activeAddTab, setActiveAddTab] = useState<VisualCatalogItemType>(() =>
+    mapVisualSlugToTab(routeSection)
+  );
   const [linkInput, setLinkInput] = useState('');
   const [saveState, setSaveState] = useState<'saved' | 'unsaved' | 'saving'>('saved');
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
@@ -81,6 +100,15 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [previewImageItem, setPreviewImageItem] = useState<VisualCatalogItem | null>(null);
   const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (routeSection === undefined) return;
+    const mapped = mapVisualSlugToTab(routeSection);
+    setActiveAddTab(mapped);
+    if (mapped !== 'pdf') {
+      setIsAddSectionOpen(true);
+    }
+  }, [routeSection]);
 
   useEffect(() => {
     const sync = () => {
@@ -577,7 +605,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 {/* Tabs: PDF | Imagen | Enlace */}
                 <Tabs
                   value={activeAddTab}
-                  onValueChange={(v) => setActiveAddTab(v as VisualCatalogItemType)}
+                  onValueChange={(v) => {
+                    const next = v as VisualCatalogItemType;
+                    setActiveAddTab(next);
+                    onSectionChange?.(mapVisualTabToSlug(next));
+                  }}
                   className="px-3.5 border-b border-slate-100"
                 >
                   <TabsList className="h-auto bg-transparent p-0 gap-3.5 rounded-none">

@@ -122,11 +122,20 @@ import { ContactDetailView } from './contacts/ContactDetailView';
 import { createSessionSwrStore } from '../lib/swrStorage';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 
+import type { ContactRouteTab } from '../routing/dashboardRoutes';
+
 interface ContactsViewProps {
   settings: StoreSettings;
   balance: number;
   selectedContactId?: string | null;
   onSelectedContactChange?: (contactId: string | null) => void;
+  selectedSegmentId?: string | null;
+  onSelectedSegmentChange?: (
+    segmentId: string | null,
+    opts?: { clearContact?: boolean }
+  ) => void;
+  selectedContactTab?: ContactRouteTab | null;
+  onSelectedContactTabChange?: (tab: ContactRouteTab) => void;
   externalSyncTick?: number;
   onContactsSynced?: (contacts: CrmContact[]) => void;
   onOpenConversation?: (contactPhoneOrId: string) => void;
@@ -165,6 +174,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   balance: _balance,
   selectedContactId: controlledSelectedContactId,
   onSelectedContactChange,
+  selectedSegmentId: controlledSelectedSegmentId,
+  onSelectedSegmentChange,
+  selectedContactTab,
+  onSelectedContactTabChange,
   externalSyncTick = 0,
   onContactsSynced,
   onOpenConversation,
@@ -204,11 +217,20 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     controlledSelectedContactId !== undefined
       ? controlledSelectedContactId
       : internalSelectedContactId;
+  const [internalSelectedSegmentId, setInternalSelectedSegmentId] = useState<string>(
+    () => controlledSelectedSegmentId?.trim() || 'todos'
+  );
+  const selectedSegmentId =
+    controlledSelectedSegmentId !== undefined
+      ? controlledSelectedSegmentId?.trim() || 'todos'
+      : internalSelectedSegmentId;
+  const setSelectedSegmentId = (segId: string) => {
+    setInternalSelectedSegmentId(segId);
+  };
   const [mobileLevel, setMobileLevel] = useState<'hub' | 'list' | 'detail'>(
-    selectedContactId ? 'detail' : 'hub'
+    selectedContactId ? 'detail' : selectedSegmentId !== 'todos' ? 'list' : 'hub'
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSegmentId, setSelectedSegmentId] = useState<string>('todos');
   const [segmentSearchQuery, setSegmentSearchQuery] = useState('');
 
   // Advanced Filter State
@@ -330,9 +352,20 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     if (controlledSelectedContactId) {
       setMobileLevel('detail');
     } else {
-      setMobileLevel((prev) => (prev === 'detail' ? 'list' : prev));
+      setMobileLevel((prev) =>
+        prev === 'detail' ? 'list' : selectedSegmentId !== 'todos' ? 'list' : prev
+      );
     }
-  }, [controlledSelectedContactId]);
+  }, [controlledSelectedContactId, selectedSegmentId]);
+
+  useEffect(() => {
+    if (controlledSelectedSegmentId === undefined) return;
+    const nextSeg = controlledSelectedSegmentId?.trim() || 'todos';
+    setInternalSelectedSegmentId(nextSeg);
+    if (!controlledSelectedContactId && nextSeg !== 'todos') {
+      setMobileLevel('list');
+    }
+  }, [controlledSelectedSegmentId, controlledSelectedContactId]);
 
   useEffect(() => {
     if (loading || !controlledSelectedContactId) return;
@@ -435,12 +468,16 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     onSelectedContactChange?.(null);
   };
 
-  const handleSelectSegment = (segId: string) => {
-    setSelectedSegmentId(segId);
+  const handleSelectSegment = (segId: string, clearContact = false) => {
+    setInternalSelectedSegmentId(segId);
+    if (clearContact) {
+      setInternalSelectedContactId(null);
+    }
     setSegmentPopoverOpen(false);
     setMobileSegmentSheetOpen(false);
     setMobileLevel('list');
     setSelectedIds(new Set());
+    onSelectedSegmentChange?.(segId === 'todos' ? null : segId, clearContact ? { clearContact: true } : undefined);
   };
 
   const handleCreateContact = async (payload: {
@@ -954,6 +991,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         contact={selectedContact}
         availableTags={tags}
         customFields={customFields}
+        activeTab={selectedContactTab}
+        onActiveTabChange={onSelectedContactTabChange}
         onBack={closeContactDetail}
         onUpdateContact={handleUpdateContact}
         onAddTag={handleAddTag}
@@ -963,8 +1002,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         onSelectOrder={onOpenOrderFromContact}
         canManageCrmStructure={canManageCrmStructure}
         onJumpToSegment={(segId) => {
-          closeContactDetail();
-          handleSelectSegment(segId);
+          handleSelectSegment(segId, true);
         }}
       />
     );
@@ -1776,7 +1814,13 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setMobileLevel('hub')}
+                onClick={() => {
+                  setMobileLevel('hub');
+                  if (selectedSegmentId !== 'todos') {
+                    setInternalSelectedSegmentId('todos');
+                    onSelectedSegmentChange?.(null);
+                  }
+                }}
                 className="min-h-11 pr-2 -ml-1 flex items-center gap-1 text-lg font-bold text-slate-900 cursor-pointer select-none active:scale-[0.98]"
               >
                 <IoChevronBackOutline className="w-5 h-5 text-slate-600" />

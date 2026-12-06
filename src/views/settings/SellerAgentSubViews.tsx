@@ -156,6 +156,8 @@ interface SharedSellerSubViewProps {
   settings: StoreSettings;
   products?: Product[];
   onNavigateSubTab: (tab: ConfiguracionSubTab) => void;
+  routeFlowNodeId?: string | null;
+  onFlowNodeChange?: (nodeId: string | null) => void;
 }
 
 /* ============================================================================
@@ -2178,6 +2180,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   settings,
   products = [],
   onNavigateSubTab,
+  routeFlowNodeId,
+  onFlowNodeChange,
 }) => {
   const perms = resolveStorePermissions(settings);
   const canEdit = perms.canConfigureSellerAgent;
@@ -2195,11 +2199,29 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const [workspacePane, setWorkspacePane] = useState<FlowCanvasMode>(() =>
     canEdit ? 'copiloto' : 'chat'
   );
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+    () => routeFlowNodeId?.trim() || null
+  );
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedOrderCreationParentId, setSelectedOrderCreationParentId] = useState<string | null>(
     null
   );
+  const onFlowNodeChangeRef = useRef(onFlowNodeChange);
+  onFlowNodeChangeRef.current = onFlowNodeChange;
+  const setSelectedNodeAndNotify = useCallback((nodeId: string | null) => {
+    setSelectedNodeId(nodeId);
+    onFlowNodeChangeRef.current?.(nodeId);
+  }, []);
+  useEffect(() => {
+    if (routeFlowNodeId === undefined) return;
+    const clean = routeFlowNodeId?.trim() || null;
+    setSelectedNodeId(clean);
+    if (clean) {
+      setSelectedEdgeId(null);
+      setSelectedOrderCreationParentId(null);
+      setAddMenuNodeId(null);
+    }
+  }, [routeFlowNodeId]);
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
   const [addMenuNodeId, setAddMenuNodeId] = useState<string | null>(null);
   const [hasUnsaved, setHasUnsaved] = useState<boolean>(
@@ -2605,33 +2627,33 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     [canEdit, updateFlows]
   );
 
-  const clearOtherDrawers = () => {
+  const clearOtherDrawers = useCallback(() => {
     setAddMenuNodeId(null);
-    setSelectedNodeId(null);
+    setSelectedNodeAndNotify(null);
     setSelectedEdgeId(null);
     setSelectedOrderCreationParentId(null);
-  };
+  }, [setSelectedNodeAndNotify]);
 
   const handleSelectNode = useCallback((id: string) => {
     setSelectedEdgeId(null);
     setSelectedOrderCreationParentId(null);
     setAddMenuNodeId(null);
-    setSelectedNodeId(id);
-  }, []);
+    setSelectedNodeAndNotify(id);
+  }, [setSelectedNodeAndNotify]);
 
   const handleSelectOrderCreation = useCallback((parentNodeId: string) => {
-    setSelectedNodeId(null);
+    setSelectedNodeAndNotify(null);
     setSelectedEdgeId(null);
     setAddMenuNodeId(null);
     setSelectedOrderCreationParentId(parentNodeId);
-  }, []);
+  }, [setSelectedNodeAndNotify]);
 
   const handleEditEdge = useCallback((edgeId: string) => {
-    setSelectedNodeId(null);
+    setSelectedNodeAndNotify(null);
     setSelectedOrderCreationParentId(null);
     setAddMenuNodeId(null);
     setSelectedEdgeId(edgeId);
-  }, []);
+  }, [setSelectedNodeAndNotify]);
 
   const handleCreatePrearmadoChild = useCallback(
     (parentId: string, presetKey: string) => {
@@ -2676,10 +2698,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         edges: [...prev.edges, newEdge],
       }));
       clearOtherDrawers();
-      setSelectedNodeId(newId);
+      setSelectedNodeAndNotify(newId);
       notifyAction(`Paso "${preset.title}" agregado al flujo`, 'success');
     },
-    [config.nodes, config.edges, updateFlows]
+    [config.nodes, config.edges, updateFlows, clearOtherDrawers, setSelectedNodeAndNotify]
   );
 
   const handleCreateCustomChild = useCallback(
@@ -2722,10 +2744,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         edges: [...prev.edges, newEdge],
       }));
       clearOtherDrawers();
-      setSelectedNodeId(newId);
+      setSelectedNodeAndNotify(newId);
       notifyAction(`Flujo "${customTitle}" agregado`, 'success');
     },
-    [config.nodes, config.edges, updateFlows]
+    [config.nodes, config.edges, updateFlows, clearOtherDrawers, setSelectedNodeAndNotify]
   );
 
   const handleInsertMiddleNode = useCallback(
@@ -2780,10 +2802,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         edges: [...prev.edges.filter((e) => e.id !== edgeId), edgeToMid, midToTarget],
       }));
       clearOtherDrawers();
-      setSelectedNodeId(midId);
+      setSelectedNodeAndNotify(midId);
       notifyAction('Paso insertado en la ruta', 'success');
     },
-    [config.edges, config.nodes, updateFlows]
+    [config.edges, config.nodes, updateFlows, clearOtherDrawers, setSelectedNodeAndNotify]
   );
 
   const handleDeleteEdge = useCallback(
@@ -2805,7 +2827,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         nodes: prev.nodes.filter((n) => n.id !== selectedNodeId),
         edges: prev.edges.filter((e) => e.from !== selectedNodeId && e.to !== selectedNodeId),
       }));
-      setSelectedNodeId(null);
+      setSelectedNodeAndNotify(null);
       notifyAction('Paso eliminado del flujo');
       return true;
     }
@@ -4522,7 +4544,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     },
                   ],
                 }));
-                setSelectedNodeId(copyId);
+                setSelectedNodeAndNotify(copyId);
               }}
               onDeleteNode={(nodeId) => {
                 updateFlows((prev) => ({
@@ -4530,7 +4552,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   nodes: prev.nodes.filter((n) => n.id !== nodeId),
                   edges: prev.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
                 }));
-                setSelectedNodeId(null);
+                setSelectedNodeAndNotify(null);
                 notifyAction('Paso eliminado del flujo');
               }}
               onAddGreetingLinkToCatalog={(url) => {
@@ -4556,7 +4578,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 }
               }}
               onNavigateSubTab={onNavigateSubTab}
-              onClose={() => setSelectedNodeId(null)}
+              onClose={() => setSelectedNodeAndNotify(null)}
             />
           )}
 

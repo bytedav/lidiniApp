@@ -140,6 +140,8 @@ interface ProductVariantsPageProps {
   currency?: string;
   moduleMayoristas?: boolean;
   readOnly?: boolean;
+  routeVariantSection?: string | null;
+  onVariantSectionChange?: (section: string | null) => void;
   onSaveProduct: (product: Product) => Promise<any> | void;
   onBackToProduct: () => void;
   onBackToProducts: () => void;
@@ -1154,6 +1156,8 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   currency = 'PEN',
   moduleMayoristas = false,
   readOnly = false,
+  routeVariantSection,
+  onVariantSectionChange,
   onSaveProduct,
   onBackToProduct,
   onBackToProducts,
@@ -1167,6 +1171,18 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const autoBarcodeByKeyRef = useRef<Map<string, string>>(new Map());
 
   const COMBINATIONS_SECTION_ID = '__combinations__';
+  const routeToExpandedId = (sec?: string | null): string | null => {
+    const clean = sec?.trim();
+    if (!clean) return null;
+    if (clean.toLowerCase() === 'combinaciones' || clean === COMBINATIONS_SECTION_ID) {
+      return COMBINATIONS_SECTION_ID;
+    }
+    return clean;
+  };
+  const expandedIdToRoute = (id: string | null): string | null => {
+    if (!id) return null;
+    return id === COMBINATIONS_SECTION_ID ? 'combinaciones' : id;
+  };
 
   const [variants, setVariants] = useState<ProductVariant[]>(() =>
     normalizeProductVariants(product)
@@ -1175,7 +1191,24 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   const [variantsEnabled, setVariantsEnabled] = useState<boolean>(() =>
     Boolean(product?.variants && product.variants.length > 0)
   );
-  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(null);
+  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(() =>
+    routeToExpandedId(routeVariantSection)
+  );
+  const setExpandedSectionWithRoute = (
+    updater: string | null | ((prev: string | null) => string | null)
+  ) => {
+    setExpandedSectionId((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      onVariantSectionChange?.(expandedIdToRoute(next));
+      return next;
+    });
+  };
+  useEffect(() => {
+    if (routeVariantSection === undefined) return;
+    const mapped = routeToExpandedId(routeVariantSection);
+    setExpandedSectionId(mapped);
+  }, [routeVariantSection]);
+
   const isCombinationsCollapsed = expandedSectionId !== COMBINATIONS_SECTION_ID;
   const [activeVariantPhotoTarget, setActiveVariantPhotoTarget] = useState<{
     vIdx: number;
@@ -1208,13 +1241,16 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
   useEffect(() => {
     if (!product) return;
     if (loadedProductKeyRef.current === product.id && isDirty) return;
+    const isSameProduct = loadedProductKeyRef.current === product.id;
     loadedProductKeyRef.current = product.id;
     const normVars = normalizeProductVariants(product);
     const normSkus = normalizeProductSkus(product);
     setVariants(normVars);
     setSkus(normSkus);
     setVariantsEnabled(normVars.length > 0);
-    setExpandedSectionId(null);
+    if (!isSameProduct) {
+      setExpandedSectionId(routeToExpandedId(routeVariantSection));
+    }
     setVariantPhotoPopoverKey(null);
     setActiveCodeModalKey(null);
     setActiveWholesaleSkuKey(null);
@@ -1479,7 +1515,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
       return next;
     });
     if (removedId) {
-      setExpandedSectionId((prev) => (prev === removedId ? null : prev));
+      setExpandedSectionWithRoute((prev) => (prev === removedId ? null : prev));
     }
     setIsDirty(true);
   };
@@ -1509,7 +1545,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
         options: presetOptions,
       },
     ]);
-    setExpandedSectionId(newVariantId);
+    setExpandedSectionWithRoute(newVariantId);
     setIsDirty(true);
   };
 
@@ -2139,10 +2175,10 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                       variantPhotoPopoverKey={variantPhotoPopoverKey}
                       setVariantPhotoPopoverKey={setVariantPhotoPopoverKey}
                       onToggleCollapse={(id) =>
-                        setExpandedSectionId((prev) => (prev === id ? null : id))
+                        setExpandedSectionWithRoute((prev) => (prev === id ? null : id))
                       }
                       onCollapseGroup={(id) =>
-                        setExpandedSectionId((prev) => (prev === id ? null : prev))
+                        setExpandedSectionWithRoute((prev) => (prev === id ? null : prev))
                       }
                       onMoveGroup={handleMoveGroup}
                       onUpdateGroup={handleUpdateGroup}
@@ -2177,7 +2213,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    setExpandedSectionId((prev) =>
+                    setExpandedSectionWithRoute((prev) =>
                       prev === COMBINATIONS_SECTION_ID ? null : COMBINATIONS_SECTION_ID
                     )
                   }
@@ -2290,7 +2326,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                     variant="ghost"
                     size="icon-xs"
                     onClick={() =>
-                      setExpandedSectionId((prev) =>
+                      setExpandedSectionWithRoute((prev) =>
                         prev === COMBINATIONS_SECTION_ID ? null : COMBINATIONS_SECTION_ID
                       )
                     }

@@ -97,6 +97,8 @@ interface SettingsViewProps {
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
   onSyncModulesState?: (patch: Partial<Pick<StoreSettings, 'moduleMayoristas'>>) => void;
   onNavigateToProducts?: () => void;
+  routeFlowNodeId?: string | null;
+  onFlowNodeChange?: (nodeId: string | null) => void;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -156,6 +158,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onMercadoPagoStatusSync,
   onSyncModulesState,
   onNavigateToProducts,
+  routeFlowNodeId,
+  onFlowNodeChange,
 }) => {
   const perms = resolveStorePermissions(settings);
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
@@ -916,6 +920,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           settings={settings}
           products={products}
           onNavigateSubTab={handleSubTabChange}
+          routeFlowNodeId={routeFlowNodeId}
+          onFlowNodeChange={onFlowNodeChange}
         />
       )}
 

@@ -302,6 +302,10 @@ interface ProductsViewProps {
   accessRole?: StoreAccessRole;
   routeProductAction?: 'new' | 'edit' | 'variants' | null;
   routeProductId?: string | null;
+  routeVariantSection?: string | null;
+  onVariantSectionChange?: (section: string | null) => void;
+  routeCategoryFilter?: string | null;
+  onCategoryFilterChange?: (category: string | null) => void;
   onRouteProductChange?: (
     action: 'new' | 'edit' | 'variants' | null,
     productId?: string | null,
@@ -337,6 +341,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   accessRole,
   routeProductAction,
   routeProductId,
+  routeVariantSection,
+  onVariantSectionChange,
+  routeCategoryFilter,
+  onCategoryFilterChange,
   onRouteProductChange,
 }) => {
   const { canManageCatalog, canManageBilling } = resolveStorePermissions(
@@ -346,7 +354,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [duplicatingProduct, setDuplicatingProduct] = useState<Product | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('Categorías');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState(
+    () => routeCategoryFilter?.trim() || 'Categorías'
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Cálculo de límite de productos según el plan activo en base de datos
@@ -1190,12 +1200,27 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setOnlyWithCodes(false);
     setOnlyWholesale(false);
     setSelectedCategoryFilter('Categorías');
+    onCategoryFilterChange?.(null);
   };
 
   const allFilterableCategories = useMemo(
     () => categoryTreeData.allRows.map((row) => ({ name: row.item.name, depth: row.depth })),
     [categoryTreeData.allRows]
   );
+
+  useEffect(() => {
+    if (routeCategoryFilter === undefined) return;
+    const raw = routeCategoryFilter?.trim() || '';
+    if (!raw) {
+      setSelectedCategoryFilter('Categorías');
+      setSelectedFilterCategories([]);
+      return;
+    }
+    const lower = raw.toLowerCase();
+    const matched = allFilterableCategories.find((c) => c.name.toLowerCase() === lower)?.name || raw;
+    setSelectedCategoryFilter(matched);
+    setSelectedFilterCategories([matched]);
+  }, [routeCategoryFilter, allFilterableCategories]);
 
   const filteredAndSortedProducts = useMemo(() => {
     const isSearching = normalizeSearchText(searchTerm).length > 0;
@@ -2284,6 +2309,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           );
           if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
             setSelectedCategoryFilter(cleanNewName);
+            onCategoryFilterChange?.(cleanNewName);
           }
         }
         setCategoryModalMode(null);
@@ -2314,6 +2340,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     );
     if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
       setSelectedCategoryFilter(cleanNewName);
+      onCategoryFilterChange?.(cleanNewName);
     }
     setCategoryModalMode(null);
     setRenameCategoryTarget(null);
@@ -2349,6 +2376,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       );
       if (selectedCategoryFilter.trim().toLowerCase() === deletedLower) {
         setSelectedCategoryFilter('Categorías');
+        onCategoryFilterChange?.(null);
       }
       setCategoryToDelete(null);
       notifyAction('Categoría eliminada', 'success');
@@ -4362,11 +4390,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               <Checkbox
                                 checked={checked}
                                 onCheckedChange={() => {
-                                  setSelectedFilterCategories((prev) =>
-                                    checked
-                                      ? prev.filter((c) => c.toLowerCase() !== cat.toLowerCase())
-                                      : [...prev, cat]
-                                  );
+                                  const nextList = checked
+                                    ? selectedFilterCategories.filter((c) => c.toLowerCase() !== cat.toLowerCase())
+                                    : [...selectedFilterCategories, cat];
+                                  setSelectedFilterCategories(nextList);
+                                  if (nextList.length === 1) {
+                                    setSelectedCategoryFilter(nextList[0]);
+                                    onCategoryFilterChange?.(nextList[0]);
+                                  } else {
+                                    setSelectedCategoryFilter('Categorías');
+                                    onCategoryFilterChange?.(null);
+                                  }
                                 }}
                               />
                               {depth > 0 && (
@@ -4383,7 +4417,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         type="button"
                         variant="ghost"
                         size="xs"
-                        onClick={() => setSelectedFilterCategories([])}
+                        onClick={() => {
+                          setSelectedFilterCategories([]);
+                          setSelectedCategoryFilter('Categorías');
+                          onCategoryFilterChange?.(null);
+                        }}
                         className="text-slate-500 hover:text-slate-800 px-1.5"
                       >
                         Limpiar filtros
@@ -8880,6 +8918,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           currency={currency}
           moduleMayoristas={moduleMayoristas}
           readOnly={!canManageCatalog}
+          routeVariantSection={routeVariantSection}
+          onVariantSectionChange={onVariantSectionChange}
           onSaveProduct={async (savedProduct) => {
             if (onUpdateProduct) {
               await onUpdateProduct(savedProduct);
@@ -8929,6 +8969,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               selectedCategoryFilter.trim().toLowerCase() !== savedCategory.toLowerCase()
             ) {
               setSelectedCategoryFilter('Categorías');
+              onCategoryFilterChange?.(null);
             }
             if (searchTerm && !matchesProductSearch(savedProduct, searchTerm)) {
               setSearchTerm('');

@@ -20,11 +20,12 @@ export const ADMIN_BASE = '/admin';
 export type ProductsSubTab = 'mis-productos' | 'catalogo-visual';
 export type ChatbotSubTab = 'inbox' | 'canal-whatsapp';
 export type ChatbotInboxFilter = 'all' | 'unattended' | 'sales';
-export type ReportsSection = 'principales' | 'ventas' | 'productos' | 'clientes';
+export type ReportsSection = string;
 export type PromotionsStatusTab = 'todas' | 'activas' | 'programadas' | 'pausadas';
 export type OrderRouteSection = 'resumen' | 'pago' | 'envio' | 'editar';
 export type ConversationRoutePanel = 'pedido' | 'contacto';
 export type ContactRouteTab = 'perfil' | 'pedidos' | 'notas' | 'actividad';
+export type IntegrationRouteSection = 'detalles' | 'configurar';
 export type AdminStoreSection = 'resumen' | 'historial' | 'miembros' | 'modulos' | 'suscripcion';
 export type IntegrationsCategorySlug =
   | 'todas'
@@ -92,6 +93,8 @@ export interface DashboardRouteState {
   miWebRail?: MiWebRail;
   miWebDrill?: MiWebDrill | null;
   integrationsCategory?: IntegrationsCategorySlug;
+  integrationId?: string | null;
+  integrationSection?: IntegrationRouteSection | null;
   plansCompare?: boolean;
 }
 
@@ -190,12 +193,7 @@ export function slugToOrderStage(raw: string | null | undefined): OrderWorkflowS
 
 const VALID_CONVERSATION_PANELS = new Set<ConversationRoutePanel>(['pedido', 'contacto']);
 const VALID_CONTACT_TABS = new Set<ContactRouteTab>(['perfil', 'pedidos', 'notas', 'actividad']);
-const VALID_REPORTS_SECTIONS = new Set<ReportsSection>([
-  'principales',
-  'ventas',
-  'productos',
-  'clientes',
-]);
+const VALID_INTEGRATION_SECTIONS = new Set<IntegrationRouteSection>(['detalles', 'configurar']);
 const VALID_ADMIN_STORE_SECTIONS = new Set<AdminStoreSection>([
   'resumen',
   'historial',
@@ -219,6 +217,7 @@ const CHATBOT_FILTER_TO_SLUG: Record<ChatbotInboxFilter, string> = {
 const PRODUCT_RESERVED_SLUGS = new Set([
   'mis-productos',
   'catalogo-visual',
+  'categoria',
   'nuevo',
   'nueva',
   'editar',
@@ -797,6 +796,21 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
     }),
   },
   {
+    id: 'productos.category',
+    pattern: '/dashboard/productos/categoria/:category',
+    parse: (p) => {
+      const cat = p.category.trim();
+      if (!cat) return null;
+      return {
+        tab: 'productos',
+        subtab: 'mis-productos',
+        productAction: null,
+        productId: null,
+        catalogCategory: cat,
+      };
+    },
+  },
+  {
     id: 'productos.catalogo',
     pattern: '/dashboard/productos/catalogo-visual',
     parse: () => ({
@@ -814,7 +828,7 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
       subtab: 'catalogo-visual',
       productAction: null,
       productId: null,
-      catalogCategory: p.category,
+      catalogCategory: p.category.toLowerCase() === 'pdf' ? null : p.category,
     }),
   },
   {
@@ -1234,6 +1248,20 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
     }),
   },
   {
+    id: 'contactos.segment.contact.tab',
+    pattern: '/dashboard/contactos/segmento/:segmentId/:contactId/:contactTab',
+    parse: (p) => {
+      const tab = p.contactTab.toLowerCase() as ContactRouteTab;
+      if (!VALID_CONTACT_TABS.has(tab)) return null;
+      return {
+        tab: 'contactos',
+        contactSegmentId: p.segmentId,
+        contactId: p.contactId,
+        contactTab: tab,
+      };
+    },
+  },
+  {
     id: 'contactos.detail',
     pattern: '/dashboard/contactos/:contactId',
     parse: (p) => {
@@ -1262,8 +1290,13 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
     id: 'metricas.section',
     pattern: '/dashboard/metricas/:section',
     parse: (p) => {
-      const s = p.section.toLowerCase() as ReportsSection;
-      return VALID_REPORTS_SECTIONS.has(s) ? { tab: 'reportes', reportsSection: s } : null;
+      const raw = p.section.trim();
+      if (!raw) return null;
+      const lower = raw.toLowerCase();
+      if (lower === 'principales' || lower === 'principal') {
+        return { tab: 'reportes', reportsSection: 'principales' };
+      }
+      return { tab: 'reportes', reportsSection: raw };
     },
   },
   {
@@ -1275,10 +1308,13 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
     id: 'reportes.legacy.section',
     pattern: '/dashboard/reportes/:section',
     parse: (p) => {
-      const s = p.section.toLowerCase() as ReportsSection;
-      return VALID_REPORTS_SECTIONS.has(s)
-        ? { tab: 'reportes', reportsSection: s }
-        : { tab: 'reportes', reportsSection: 'principales' };
+      const raw = p.section.trim();
+      if (!raw) return { tab: 'reportes', reportsSection: 'principales' };
+      const lower = raw.toLowerCase();
+      if (lower === 'principales' || lower === 'principal') {
+        return { tab: 'reportes', reportsSection: 'principales' };
+      }
+      return { tab: 'reportes', reportsSection: raw };
     },
   },
 
@@ -1291,11 +1327,75 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
   {
     id: 'integraciones.category',
     pattern: '/dashboard/integraciones/:category',
+    priority: 1,
     parse: (p) => {
       const c = p.category.toLowerCase() as IntegrationsCategorySlug;
       return VALID_INTEGRATIONS_SLUGS.has(c)
         ? { tab: 'integraciones', integrationsCategory: c }
         : null;
+    },
+  },
+  {
+    id: 'integraciones.category.item',
+    pattern: '/dashboard/integraciones/:category/:integrationId',
+    priority: 1,
+    parse: (p) => {
+      const c = p.category.toLowerCase() as IntegrationsCategorySlug;
+      if (!VALID_INTEGRATIONS_SLUGS.has(c)) return null;
+      const itemLower = p.integrationId.toLowerCase();
+      if (VALID_INTEGRATION_SECTIONS.has(itemLower as IntegrationRouteSection)) return null;
+      return {
+        tab: 'integraciones',
+        integrationsCategory: c,
+        integrationId: p.integrationId,
+        integrationSection: null,
+      };
+    },
+  },
+  {
+    id: 'integraciones.category.item.section',
+    pattern: '/dashboard/integraciones/:category/:integrationId/:section',
+    priority: 1,
+    parse: (p) => {
+      const c = p.category.toLowerCase() as IntegrationsCategorySlug;
+      const sec = p.section.toLowerCase() as IntegrationRouteSection;
+      if (!VALID_INTEGRATIONS_SLUGS.has(c) || !VALID_INTEGRATION_SECTIONS.has(sec)) return null;
+      return {
+        tab: 'integraciones',
+        integrationsCategory: c,
+        integrationId: p.integrationId,
+        integrationSection: sec,
+      };
+    },
+  },
+  {
+    id: 'integraciones.item.section',
+    pattern: '/dashboard/integraciones/:integrationId/:section',
+    parse: (p) => {
+      const firstLower = p.integrationId.toLowerCase();
+      if (VALID_INTEGRATIONS_SLUGS.has(firstLower as IntegrationsCategorySlug)) return null;
+      const sec = p.section.toLowerCase() as IntegrationRouteSection;
+      if (!VALID_INTEGRATION_SECTIONS.has(sec)) return null;
+      return {
+        tab: 'integraciones',
+        integrationsCategory: 'todas',
+        integrationId: p.integrationId,
+        integrationSection: sec,
+      };
+    },
+  },
+  {
+    id: 'integraciones.item',
+    pattern: '/dashboard/integraciones/:integrationId',
+    parse: (p) => {
+      const firstLower = p.integrationId.toLowerCase();
+      if (VALID_INTEGRATIONS_SLUGS.has(firstLower as IntegrationsCategorySlug)) return null;
+      return {
+        tab: 'integraciones',
+        integrationsCategory: 'todas',
+        integrationId: p.integrationId,
+        integrationSection: null,
+      };
     },
   },
 
@@ -1466,9 +1566,10 @@ export function pathFromState(state: DashboardRouteState): string {
 
     case 'productos': {
       if (state.subtab === 'catalogo-visual') {
-        if (state.catalogCategory?.trim()) {
+        const visualCat = state.catalogCategory?.trim();
+        if (visualCat && visualCat.toLowerCase() !== 'pdf') {
           return buildPatternPath('/dashboard/productos/catalogo-visual/:category', {
-            category: state.catalogCategory.trim(),
+            category: visualCat,
           });
         }
         return `${DASHBOARD_BASE}/productos/catalogo-visual`;
@@ -1490,6 +1591,12 @@ export function pathFromState(state: DashboardRouteState): string {
       if (state.productAction === 'edit' && state.productId) {
         return buildPatternPath('/dashboard/productos/:productId', {
           productId: state.productId,
+        });
+      }
+      const listCat = state.catalogCategory?.trim();
+      if (listCat && !['categorías', 'categorias', 'todas'].includes(listCat.toLowerCase())) {
+        return buildPatternPath('/dashboard/productos/categoria/:category', {
+          category: listCat,
         });
       }
       return `${DASHBOARD_BASE}/productos`;
@@ -1623,49 +1730,93 @@ export function pathFromState(state: DashboardRouteState): string {
     }
 
     case 'contactos': {
-      if (state.contactSegmentId?.trim() && state.contactId?.trim()) {
+      const seg = state.contactSegmentId?.trim();
+      const hasSegment = Boolean(seg && seg.toLowerCase() !== 'todos');
+      const cid = state.contactId?.trim() || null;
+      const cTab =
+        state.contactTab && state.contactTab !== 'perfil' && VALID_CONTACT_TABS.has(state.contactTab)
+          ? state.contactTab
+          : null;
+
+      if (hasSegment && cid) {
+        if (cTab) {
+          return buildPatternPath('/dashboard/contactos/segmento/:segmentId/:contactId/:contactTab', {
+            segmentId: seg!,
+            contactId: cid,
+            contactTab: cTab,
+          });
+        }
         return buildPatternPath('/dashboard/contactos/segmento/:segmentId/:contactId', {
-          segmentId: state.contactSegmentId.trim(),
-          contactId: state.contactId.trim(),
+          segmentId: seg!,
+          contactId: cid,
         });
       }
-      if (state.contactSegmentId?.trim()) {
+      if (hasSegment) {
         return buildPatternPath('/dashboard/contactos/segmento/:segmentId', {
-          segmentId: state.contactSegmentId.trim(),
+          segmentId: seg!,
         });
       }
-      if (state.contactId?.trim()) {
-        if (state.contactTab && state.contactTab !== 'perfil' && VALID_CONTACT_TABS.has(state.contactTab)) {
+      if (cid) {
+        if (cTab) {
           return buildPatternPath('/dashboard/contactos/:contactId/:contactTab', {
-            contactId: state.contactId.trim(),
-            contactTab: state.contactTab,
+            contactId: cid,
+            contactTab: cTab,
           });
         }
         return buildPatternPath('/dashboard/contactos/:contactId', {
-          contactId: state.contactId.trim(),
+          contactId: cid,
         });
       }
       return `${DASHBOARD_BASE}/contactos`;
     }
 
     case 'reportes': {
-      if (
-        state.reportsSection &&
-        state.reportsSection !== 'principales' &&
-        VALID_REPORTS_SECTIONS.has(state.reportsSection)
-      ) {
-        return `${DASHBOARD_BASE}/metricas/${state.reportsSection}`;
+      const sec = state.reportsSection?.trim();
+      const secLower = sec?.toLowerCase();
+      if (sec && secLower !== 'principales' && secLower !== 'principal') {
+        return buildPatternPath('/dashboard/metricas/:section', { section: sec });
       }
       return `${DASHBOARD_BASE}/metricas`;
     }
 
     case 'integraciones': {
-      if (
-        state.integrationsCategory &&
-        state.integrationsCategory !== 'todas' &&
-        VALID_INTEGRATIONS_SLUGS.has(state.integrationsCategory)
-      ) {
-        return `${DASHBOARD_BASE}/integraciones/${state.integrationsCategory}`;
+      const cat =
+        state.integrationsCategory && VALID_INTEGRATIONS_SLUGS.has(state.integrationsCategory)
+          ? state.integrationsCategory
+          : 'todas';
+      const intId = state.integrationId?.trim() || null;
+      const sec =
+        state.integrationSection && VALID_INTEGRATION_SECTIONS.has(state.integrationSection)
+          ? state.integrationSection
+          : null;
+
+      if (intId) {
+        if (cat !== 'todas') {
+          if (sec) {
+            return buildPatternPath('/dashboard/integraciones/:category/:integrationId/:section', {
+              category: cat,
+              integrationId: intId,
+              section: sec,
+            });
+          }
+          return buildPatternPath('/dashboard/integraciones/:category/:integrationId', {
+            category: cat,
+            integrationId: intId,
+          });
+        }
+        if (sec) {
+          return buildPatternPath('/dashboard/integraciones/:integrationId/:section', {
+            integrationId: intId,
+            section: sec,
+          });
+        }
+        return buildPatternPath('/dashboard/integraciones/:integrationId', {
+          integrationId: intId,
+        });
+      }
+
+      if (cat !== 'todas') {
+        return `${DASHBOARD_BASE}/integraciones/${cat}`;
       }
       return `${DASHBOARD_BASE}/integraciones`;
     }
@@ -1808,6 +1959,11 @@ export function parsePublicAppRoute(pathname: string, search: string = ''): Publ
   return null;
 }
 
+export function buildWelcomeFormPath(step: number): string {
+  const safeStep = Number.isFinite(step) ? Math.min(6, Math.max(1, Math.floor(step))) : 1;
+  return `/welcome-form/${safeStep}`;
+}
+
 export function isTabAllowedByTeamModules(
   tab: MainTab,
   teamModules: TeamModulesConfig
@@ -1929,23 +2085,106 @@ export function getDashboardBreadcrumbs(state: DashboardRouteState): RouteBreadc
       path: pathFromState({ tab: 'productos', subtab: 'mis-productos' }),
       state: { tab: 'productos', subtab: 'mis-productos' },
     });
-    if (state.productAction === 'variants' && state.productId) {
+    if (state.subtab === 'catalogo-visual') {
+      crumbs.push({
+        label: 'Catálogo visual',
+        path: pathFromState({ tab: 'productos', subtab: 'catalogo-visual' }),
+        state: { tab: 'productos', subtab: 'catalogo-visual' },
+      });
+      if (state.catalogCategory && state.catalogCategory.toLowerCase() !== 'pdf') {
+        crumbs.push({
+          label: state.catalogCategory,
+          path: pathFromState(state),
+          state,
+        });
+      }
+    } else if (state.productAction === 'variants' && state.productId) {
+      const variantsRoot: DashboardRouteState = {
+        tab: 'productos',
+        subtab: 'mis-productos',
+        productAction: 'variants',
+        productId: state.productId,
+      };
       crumbs.push({
         label: 'Variantes',
-        path: pathFromState(state),
-        state,
+        path: pathFromState(variantsRoot),
+        state: variantsRoot,
       });
+      if (state.productVariantSection) {
+        crumbs.push({
+          label:
+            state.productVariantSection === 'combinaciones'
+              ? 'Combinaciones'
+              : state.productVariantSection,
+          path: pathFromState(state),
+          state,
+        });
+      }
     } else if (state.productAction === 'new') {
       crumbs.push({ label: 'Nuevo producto', path: pathFromState(state), state });
     } else if (state.productAction === 'edit' && state.productId) {
       crumbs.push({ label: 'Editar producto', path: pathFromState(state), state });
+    } else if (state.catalogCategory) {
+      crumbs.push({
+        label: state.catalogCategory,
+        path: pathFromState(state),
+        state,
+      });
+    }
+    return crumbs;
+  }
+
+  if (state.tab === 'contactos') {
+    crumbs.push({
+      label: 'Contactos',
+      path: pathFromState({ tab: 'contactos' }),
+      state: { tab: 'contactos' },
+    });
+    if (state.contactSegmentId && state.contactSegmentId.toLowerCase() !== 'todos') {
+      const segState: DashboardRouteState = {
+        tab: 'contactos',
+        contactSegmentId: state.contactSegmentId,
+      };
+      crumbs.push({
+        label: `Segmento`,
+        path: pathFromState(segState),
+        state: segState,
+      });
+    }
+    if (state.contactId) {
+      const contactRoot: DashboardRouteState = {
+        ...state,
+        contactTab: null,
+      };
+      crumbs.push({
+        label: 'Contacto',
+        path: pathFromState(contactRoot),
+        state: contactRoot,
+      });
+      if (state.contactTab && state.contactTab !== 'perfil') {
+        const tabLabels: Record<ContactRouteTab, string> = {
+          perfil: 'Perfil',
+          pedidos: 'Pedidos',
+          actividad: 'Actividad',
+          notas: 'Notas',
+        };
+        crumbs.push({
+          label: tabLabels[state.contactTab] || state.contactTab,
+          path: pathFromState(state),
+          state,
+        });
+      }
     }
     return crumbs;
   }
 
   if (state.tab === 'chatbot') {
     if (state.subtab === 'canal-whatsapp') {
-      crumbs.push({ label: 'WhatsApp', path: pathFromState(state), state });
+      const waRoot: DashboardRouteState = { tab: 'chatbot', subtab: 'canal-whatsapp' };
+      crumbs.push({ label: 'WhatsApp', path: pathFromState(waRoot), state: waRoot });
+      if (state.channelSection) {
+        crumbs.push({ label: state.channelSection, path: pathFromState(state), state });
+      }
       return crumbs;
     }
     crumbs.push({
@@ -1956,6 +2195,33 @@ export function getDashboardBreadcrumbs(state: DashboardRouteState): RouteBreadc
     if (state.conversationId) {
       crumbs.push({
         label: `Chat ${state.conversationId}`,
+        path: pathFromState(state),
+        state,
+      });
+    }
+    return crumbs;
+  }
+
+  if (state.tab === 'integraciones') {
+    crumbs.push({
+      label: 'Integraciones',
+      path: pathFromState({ tab: 'integraciones', integrationsCategory: 'todas' }),
+      state: { tab: 'integraciones', integrationsCategory: 'todas' },
+    });
+    if (state.integrationsCategory && state.integrationsCategory !== 'todas') {
+      const catState: DashboardRouteState = {
+        tab: 'integraciones',
+        integrationsCategory: state.integrationsCategory,
+      };
+      crumbs.push({
+        label: INTEGRATIONS_SLUG_TO_CAT_LABEL[state.integrationsCategory] || state.integrationsCategory,
+        path: pathFromState(catState),
+        state: catState,
+      });
+    }
+    if (state.integrationId) {
+      crumbs.push({
+        label: state.integrationId,
         path: pathFromState(state),
         state,
       });
@@ -2000,12 +2266,28 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
     if (state.productAction === 'variants') return 'Variantes · Producto · Lidini';
     if (state.productAction === 'edit') return 'Editar producto · Lidini';
     if (state.subtab === 'catalogo-visual') return 'Catálogo visual · Lidini';
+    if (state.catalogCategory) return `${state.catalogCategory} · Productos · Lidini`;
     return 'Productos · Lidini';
   }
   if (state.tab === 'promociones') {
     if (state.promoAction === 'new') return 'Nueva promoción · Lidini';
     if (state.promoAction === 'edit') return 'Editar promoción · Lidini';
     return 'Promociones · Lidini';
+  }
+  if (state.tab === 'contactos') {
+    if (state.contactId) {
+      const tabPart =
+        state.contactTab === 'pedidos'
+          ? 'Pedidos · '
+          : state.contactTab === 'actividad' || state.contactTab === 'notas'
+          ? 'Actividad · '
+          : '';
+      return `${tabPart}Contacto · Contactos · Lidini`;
+    }
+    if (state.contactSegmentId && state.contactSegmentId.toLowerCase() !== 'todos') {
+      return 'Segmento · Contactos · Lidini';
+    }
+    return 'Contactos · Lidini';
   }
   if (state.tab === 'reportes') {
     return 'Métricas · Lidini';

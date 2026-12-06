@@ -16,6 +16,7 @@ import { Input } from '../../components/ui/input';
 import { Spinner } from '../../components/ui/spinner';
 import { OnboardingCleanStage } from './OnboardingCleanStage';
 import { LidiniBrandHeader } from '../../components/AuthFramedStage';
+import { buildWelcomeFormPath } from '../../routing/dashboardRoutes';
 
 interface WelcomeSurveyViewProps {
   initialStep?: number;
@@ -161,7 +162,7 @@ export const WelcomeSurveyView: React.FC<WelcomeSurveyViewProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined' || showTransition) return;
-    const target = `/welcome-form?step=${step}`;
+    const target = buildWelcomeFormPath(step);
     if (`${window.location.pathname}${window.location.search}` !== target) {
       window.history.replaceState(null, '', target);
     }
