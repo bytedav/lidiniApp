@@ -29,7 +29,7 @@ import {
   type OutboundMediaItem,
   type OutboundTurnMessage,
 } from '../../chatbot/aiEngine';
-import { describeChatbotMedia } from '../../chatbot/aiProvider';
+import { describeChatbotMedia, transcribeChatbotAudio } from '../../chatbot/aiProvider';
 import { DEFAULT_MEDIA_INSTRUCTIONS } from '../../chatbot/agentConfigTypes';
 import type {
   ChatbotConversationRecord,
@@ -243,14 +243,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS
     );
 
-    const isDirectToOwnerMedia = Boolean(
-      !isSimulated &&
-        (mediaType === 'audio' || mediaType === 'image' || mediaType === 'video')
-    );
-    const shouldPauseOnHandoff =
-      cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
-    const shouldPauseDirectMedia = isDirectToOwnerMedia && shouldPauseOnHandoff;
-
     const parsedSavedIncomingDate = new Date(savedIncoming.createdAt);
     const savedMsgAnchor = Number.isFinite(parsedSavedIncomingDate.getTime())
       ? parsedSavedIncomingDate
@@ -264,7 +256,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         conv.pauseReason === 'sale' &&
         cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
       const reopenedMode: 'IA' | 'PERSONAL' =
-        isExcluded || shouldPauseDirectMedia || preserveSalePause ? 'PERSONAL' : 'IA';
+        isExcluded || preserveSalePause ? 'PERSONAL' : 'IA';
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
@@ -276,12 +268,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         conv.autoResumeAt = null;
         convPatch.pauseReason = 'sale';
         convPatch.autoResumeAt = null;
-      } else if (shouldPauseDirectMedia) {
-        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode, savedMsgAnchor);
-        conv.pauseReason = 'handoff';
-        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
-        convPatch.pauseReason = 'handoff';
-        convPatch.autoResumeAt = handoffResumeAt;
       } else {
         conv.pauseReason = null;
         conv.autoResumeAt = null;
@@ -299,21 +285,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       conv.autoResumeAt = null;
       convPatch.mode = 'PERSONAL';
       convPatch.autoResumeAt = null;
-    } else if (shouldPauseDirectMedia && !isStaleIncoming) {
-      const hasStricterExistingPause =
-        conv.mode === 'PERSONAL' &&
-        conv.autoResumeAt === null &&
-        (conv.pauseReason === 'manual' ||
-          (conv.pauseReason === 'sale' && cfg.rules.saleWhenOccurs === 'El vendedor se pausa'));
-      if (!hasStricterExistingPause) {
-        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode, savedMsgAnchor);
-        conv.mode = 'PERSONAL';
-        conv.pauseReason = 'handoff';
-        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
-        convPatch.mode = 'PERSONAL';
-        convPatch.pauseReason = 'handoff';
-        convPatch.autoResumeAt = handoffResumeAt;
-      }
     } else if (
       cfg.isEnabled &&
       cfg.sellerActive &&
@@ -403,13 +374,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
     if (isExcluded) {
       console.warn(`[Chatbot AI] Skip auto-reply: número excluido conv=${conv.id}`);
-      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
-      const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { shouldReply: false, conversation: updated };
-    }
-
-    if (shouldPauseDirectMedia) {
-      console.info(`[Chatbot AI] Skip auto-reply: media directa a dueño conv=${conv.id}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
@@ -987,6 +951,42 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     let botMsgsSinceStore = computeBotMsgsSinceStore(historyBeforeBatch);
     let lastBotMsgSinceStore = botMsgsSinceStore[0] || null;
 
+    const isStillReadyToSend = async (): Promise<boolean> => {
+      try {
+        const [latestCfg, latestConv] = await Promise.all([
+          getOrCreateChatbotConfig(prisma, storeId),
+          getConversationMetaById(prisma, conv.id),
+        ]);
+        if (!latestCfg.isEnabled || !latestCfg.sellerActive || !latestCfg.channels.whatsapp) {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: config inactiva conv=${conv.id}`);
+          return false;
+        }
+        if (!isSimulated && latestCfg.connectionStatus !== 'connected') {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: WhatsApp desconectado (${latestCfg.connectionStatus}) conv=${conv.id}`);
+          return false;
+        }
+        if (!latestConv || latestConv.completed || latestConv.mode !== 'IA') {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: conv=${conv.id} mode=${latestConv?.mode} completed=${latestConv?.completed}`);
+          return false;
+        }
+        if (
+          isPhoneExcludedFromBot(
+            latestCfg.excludedPhones,
+            latestConv.customerPhone,
+            latestConv.realPhone,
+            customerPhone,
+            realPhone
+          )
+        ) {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: número excluido conv=${conv.id}`);
+          return false;
+        }
+        return true;
+      } catch {
+        return true;
+      }
+    };
+
     if (onlyUnsupportedMedia) {
       const unreadableKind = activeItems.find((it) => it.isUnsupportedMedia)?.unreadableMediaType || null;
       const quickLang = getCachedStoreContext(storeId)?.language || 'es';
@@ -1010,8 +1010,37 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             m.text.trim() === UNREADABLE_MEDIA_NOTICE) &&
           Date.now() - new Date(m.createdAt).getTime() < TEN_MINUTES_MS
       );
-      if (alreadySentMediaNotice) {
+      if (!(await isStillReadyToSend())) {
         return { conversation: conv, botReplied: false };
+      }
+
+      const shouldPauseOnHandoff =
+        cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
+      if (shouldPauseOnHandoff) {
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode);
+        conv.mode = 'PERSONAL';
+        conv.pauseReason = 'handoff';
+        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
+        await updateConversationFields(prisma, conv.id, {
+          mode: 'PERSONAL',
+          pauseReason: 'handoff',
+          autoResumeAt: handoffResumeAt,
+        });
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId,
+          conversationId: conv.id,
+          patch: {
+            mode: 'PERSONAL',
+            pauseReason: 'handoff',
+            autoResumeAt: handoffResumeAt ? handoffResumeAt.toISOString() : null,
+          },
+        });
+      }
+
+      if (alreadySentMediaNotice) {
+        const updated = (await getConversationById(prisma, conv.id)) || conv;
+        return { conversation: updated, botReplied: false };
       }
       await dispatchBotReply(mediaReply);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
@@ -1302,42 +1331,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           trackingUrl: buildOrderTrackingUrl(String(dbOrder.id), baseUrl),
         },
       };
-    };
-
-    const isStillReadyToSend = async (): Promise<boolean> => {
-      try {
-        const [latestCfg, latestConv] = await Promise.all([
-          getOrCreateChatbotConfig(prisma, storeId),
-          getConversationMetaById(prisma, conv.id),
-        ]);
-        if (!latestCfg.isEnabled || !latestCfg.sellerActive || !latestCfg.channels.whatsapp) {
-          console.info(`[Chatbot AI] Cancelado antes de enviar: config inactiva conv=${conv.id}`);
-          return false;
-        }
-        if (!isSimulated && latestCfg.connectionStatus !== 'connected') {
-          console.info(`[Chatbot AI] Cancelado antes de enviar: WhatsApp desconectado (${latestCfg.connectionStatus}) conv=${conv.id}`);
-          return false;
-        }
-        if (!latestConv || latestConv.completed || latestConv.mode !== 'IA') {
-          console.info(`[Chatbot AI] Cancelado antes de enviar: conv=${conv.id} mode=${latestConv?.mode} completed=${latestConv?.completed}`);
-          return false;
-        }
-        if (
-          isPhoneExcludedFromBot(
-            latestCfg.excludedPhones,
-            latestConv.customerPhone,
-            latestConv.realPhone,
-            customerPhone,
-            realPhone
-          )
-        ) {
-          console.info(`[Chatbot AI] Cancelado antes de enviar: número excluido conv=${conv.id}`);
-          return false;
-        }
-        return true;
-      } catch {
-        return true;
-      }
     };
 
     let turn: Awaited<ReturnType<typeof runChatbotAiTurn>>;
@@ -2077,6 +2070,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     mediaMimeType?: string | null;
     mediaFileName?: string | null;
     mediaBuffer?: Buffer | null;
+    audioTranscriptionAttempted?: boolean;
     isUnsupportedMedia?: boolean;
     messageTimestampMs?: number | null;
     externalMessageId?: string | null;
@@ -2110,6 +2104,31 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
       if (params.mediaType) {
         if (params.mediaType === 'audio') {
+          if (
+            !aiInputText &&
+            !params.audioTranscriptionAttempted &&
+            params.mediaBuffer &&
+            params.mediaBuffer.length > 0
+          ) {
+            const agentSnap = getEffectivePublishedAgentSnapshot(
+              agentBundle,
+              params.fullStore?.businessName || 'Tu Tienda',
+              params.isSimulated ? 'borrador' : 'publicado',
+              params.fullStore?.username
+            );
+            const mediaCfg = agentSnap.messages?.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS;
+            const transcript = await transcribeChatbotAudio(
+              params.mediaBuffer,
+              params.mediaMimeType,
+              {
+                instruction: mediaCfg.audioInstruction,
+                silenceToken: mediaCfg.audioSilenceToken,
+              }
+            );
+            if (transcript) {
+              aiInputText = transcript;
+            }
+          }
           if (!aiInputText) {
             isUnreadableMedia = true;
           }
@@ -2160,6 +2179,9 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             } else {
               isUnreadableMedia = true;
             }
+          } else if (params.mediaType !== 'sticker') {
+            aiInputText = `${prefix}: (archivo ilegible o no se pudo analizar)\nTexto del cliente: ${aiInputText}`;
+            isUnreadableMedia = false;
           }
         } else if (params.mediaType === 'document') {
           const docLabel = params.mediaFileName || 'documento';

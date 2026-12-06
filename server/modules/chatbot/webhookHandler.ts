@@ -1377,9 +1377,12 @@ export function createEvolutionWebhookHandler(
           const isStaleMessage = Boolean(
             msgTimestampMs && Date.now() - msgTimestampMs > TEN_MINUTES_MS
           );
+          const shouldTranscribeAudio = Boolean(
+            mediaType === 'audio' && !isStaleMessage && !cleanText
+          );
           const { duplicate, mediaUrl, mediaBuffer, effectiveMimeType, audioTranscript } =
             await downloadAndStoreWebhookMedia({
-              shouldTranscribeAudio: Boolean(mediaType === 'audio' && !isStaleMessage && !cleanText),
+              shouldTranscribeAudio,
             });
           if (duplicate) return;
 
@@ -1396,6 +1399,7 @@ export function createEvolutionWebhookHandler(
             mediaMimeType: effectiveMimeType,
             mediaFileName,
             mediaBuffer,
+            audioTranscriptionAttempted: shouldTranscribeAudio,
             isUnsupportedMedia: Boolean(mediaType && !mediaUrl && !resolvedText),
             messageTimestampMs: msgTimestampMs,
             externalMessageId: extMsgId,

@@ -416,7 +416,7 @@ async function runTests() {
       assert.equal(sentTexts.length, countBeforeNoId + 1, 'Retry without externalMessageId must reply only once');
 
       // ---------------------------------------------------------------------
-      // Test C: Audios, photos, and videos auto-switch to PERSONAL with 0 bot reply; stickers stay silent
+      // Test C: Unreadable audio/video -> polite notice + PERSONAL handoff; casual sticker -> silent
       // ---------------------------------------------------------------------
       const beforeMedia = sentTexts.length;
       sseEvents.length = 0;
@@ -431,19 +431,20 @@ async function runTests() {
         },
       });
       await waitFor(() =>
+        sentTexts.length === beforeMedia + 1 &&
         sseEvents.some((e) => e.type === 'message:created' && e.message?.externalMessageId === 'aud-1')
       );
-      await sleep(220);
-      assert.equal(
-        sentTexts.length,
-        beforeMedia,
-        'Incoming audio MUST NOT trigger any bot reply ("No pude escuchar...")'
+      assert.ok(
+        sentTexts[sentTexts.length - 1].text.includes('No pude escuchar bien ese audio'),
+        'Unreadable incoming audio must reply with polite unreadable-audio notice'
       );
       const audioConv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
         c.customerPhone.includes('51944444444')
       );
-      assert.equal(audioConv?.mode, 'PERSONAL', 'Incoming audio must automatically switch conversation to PERSONAL');
+      assert.equal(audioConv?.mode, 'PERSONAL', 'Unreadable incoming audio must switch conversation to PERSONAL');
+      assert.equal(audioConv?.pauseReason, 'handoff', 'Unreadable audio pauseReason must be handoff');
 
+      const beforeVidMedia = sentTexts.length;
       await postWh({
         event: 'MESSAGE',
         instance: 'lidini_fixes',
@@ -455,15 +456,20 @@ async function runTests() {
         },
       });
       await waitFor(() =>
+        sentTexts.length === beforeVidMedia + 1 &&
         sseEvents.some((e) => e.type === 'message:created' && e.message?.externalMessageId === 'vid-personal-1')
       );
-      await sleep(180);
-      assert.equal(sentTexts.length, beforeMedia, 'Incoming video MUST NOT trigger any bot reply');
+      assert.ok(
+        sentTexts[sentTexts.length - 1].text.includes('No pude abrir bien ese archivo multimedia'),
+        'Unreadable incoming video must reply with polite unreadable-media notice'
+      );
       const vidConv = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
         c.customerPhone.includes('51944444445')
       );
-      assert.equal(vidConv?.mode, 'PERSONAL', 'Incoming video must automatically switch conversation to PERSONAL');
+      assert.equal(vidConv?.mode, 'PERSONAL', 'Unreadable incoming video must switch conversation to PERSONAL');
+      assert.equal(vidConv?.pauseReason, 'handoff', 'Unreadable video pauseReason must be handoff');
 
+      const beforeSticker = sentTexts.length;
       await postWh({
         event: 'MESSAGE',
         instance: 'lidini_fixes',
@@ -477,7 +483,7 @@ async function runTests() {
       await sleep(220);
       assert.equal(
         sentTexts.length,
-        beforeMedia,
+        beforeSticker,
         'Casual sticker must NOT trigger bot reply'
       );
 
@@ -977,13 +983,17 @@ async function runTests() {
         assert.equal(imgMsg?.mediaType, 'image');
         assert.ok(b64Msg?.mediaUrl?.includes('https://cdn.lidini.com/chatbot-media/'), 'Inline >1MB base64 image must have stored mediaUrl');
 
-        // Test H1 photo auto-switches conversation to PERSONAL with 0 bot reply
-        await sleep(220);
+        // Test H1 payment voucher caption is analyzed via AI, sends configured transferMessage, and escalates to PERSONAL
+        await waitFor(
+          () =>
+            listConversationsForStore(dummyPrisma, 'store-fixes').then(
+              (convs) => convs.find((c) => c.customerPhone.includes('51945524929'))?.mode === 'PERSONAL'
+            )
+        );
         const sentToKaelosAfterH = sentTexts.filter((s) => s.number.includes('51945524929'));
-        assert.equal(
-          sentToKaelosAfterH.length,
-          0,
-          'Incoming photo/video must NOT send any bot reply (direct to owner)'
+        assert.ok(
+          sentToKaelosAfterH.length >= 1,
+          'Payment voucher image with default transferMessage must inform customer and escalate to PERSONAL'
         );
 
         // -------------------------------------------------------------------
@@ -993,7 +1003,7 @@ async function runTests() {
         const kaelosAfterH = (await listConversationsForStore(dummyPrisma, 'store-fixes')).find((c) =>
           c.customerPhone.includes('51945524929')
         )!;
-        assert.equal(kaelosAfterH.mode, 'PERSONAL', 'Incoming photo must automatically switch conversation to PERSONAL');
+        assert.equal(kaelosAfterH.mode, 'PERSONAL', 'Payment voucher image must automatically switch conversation to PERSONAL');
         const uploadsBeforeI1 = uploadedMediaRecords.length;
         const msgsBeforeI1 = kaelosAfterH.messages.length;
         sseEvents.length = 0;
