@@ -26,7 +26,12 @@ import {
   sanitizeUntrustedCustomerInput,
 } from '../server/agent/promptGuard';
 import { buildBridgedToolsForStoreMode, invokeBridgedTool } from '../server/agent/toolBridge';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { confirmAndExecutePendingAction } from '../server/agent/confirmationStore';
+import { extractAgentConfigMediaUrls, runR2AndMediaAudit } from '../server/maintenanceAudit';
+import { findReferencedMediaUrls } from '../server/modules/media_r2/mediaR2Repo';
 
 const EXPECTED_MODULE_KEYS = [
   'auth',
@@ -451,6 +456,128 @@ async function runTests() {
   assert.equal(await hasDistributedPresence('contract', presKey), false);
   await markDistributedPresence('contract', presKey, 5000);
   assert.equal(await hasDistributedPresence('contract', presKey), true);
+
+  // 9. Verificar extracción, detección de referencias y auditoría R2/media para chatbotAgentConfig y URLs mixtas
+  const pdfUrl = 'https://pub-contract-test.r2.dev/catalog/1e12569f-32d8-4b4e-9a3d-bc30b370d5e0.pdf';
+  const faqUrl = 'https://pub-contract-test.r2.dev/faq-media/faq-video-1.mp4';
+  const remUrl = '/uploads/faq-media/reminder-img-1.png';
+  const flowUrl = 'https://pub-contract-test.r2.dev/chatbot-media/flow-audio-1.ogg';
+  const pubOnlyUrl = 'https://pub-contract-test.r2.dev/catalog/published-only.pdf';
+
+  const extractedUrls = extractAgentConfigMediaUrls({
+    visualCatalog: {
+      draftItems: [{ id: '1', type: 'pdf', title: 'Cat', url: pdfUrl }],
+      publishedItems: [],
+    },
+    faqs: [{ id: 'f1', question: 'q', answer: 'a', mediaUrl: faqUrl }],
+    reminders: { steps: { first: { attachmentUrl: remUrl } } },
+    flows: {
+      nodes: [
+        {
+          id: 'n1',
+          greetingItems: [{ id: 'g1', kind: 'media', dataUrl: flowUrl }],
+          mediaAttachments: [{ id: 'm1', kind: 'pdf', url: pdfUrl }],
+        },
+      ],
+    },
+    publishedSnapshot: {
+      visualCatalog: { publishedItems: [{ id: 'p1', type: 'pdf', url: pubOnlyUrl }] },
+    },
+  });
+  for (const expected of [pdfUrl, faqUrl, remUrl, flowUrl, pubOnlyUrl]) {
+    assert.ok(extractedUrls.includes(expected), `extractAgentConfigMediaUrls debe extraer ${expected}`);
+  }
+
+  const r2MockPrisma = {
+    store: { findMany: async () => [] },
+    category: { findMany: async () => [] },
+    brand: { findMany: async () => [] },
+    product: { findMany: async () => [] },
+    productVariantOption: { findMany: async () => [] },
+    productSku: { findMany: async () => [] },
+    balanceTransaction: { findMany: async () => [] },
+    chatbotMessage: { findMany: async () => [] },
+    storePaymentConfig: { findMany: async () => [] },
+    storeManualPaymentMethod: { findMany: async () => [] },
+    agentFlowMediaItem: { findMany: async () => [] },
+    chatbotAgentConfig: {
+      findMany: async () => [
+        {
+          id: 'cfg-1',
+          draftJson: { visualCatalog: { draftItems: [{ url: pdfUrl }] } },
+          publishedJson: null,
+        },
+      ],
+    },
+  } as unknown as PrismaClient;
+
+  const refsWithActivePdf = await findReferencedMediaUrls(r2MockPrisma, [
+    'https://pub-contract-test.r2.dev/catalog/1e12569f-32d8-4b4e-9a3d-bc30b370d5e0.pdf',
+    'https://pub-contract-test.r2.dev/catalog/deleted-file.pdf',
+  ]);
+  assert.ok(
+    refsWithActivePdf.has('key:catalog/1e12569f-32d8-4b4e-9a3d-bc30b370d5e0.pdf'),
+    'findReferencedMediaUrls debe detectar el PDF activo en chatbotAgentConfig por key normalizada'
+  );
+  assert.ok(
+    !refsWithActivePdf.has('key:catalog/deleted-file.pdf'),
+    'Archivo eliminado del draft/published no debe figurar como referenciado'
+  );
+
+  // Auditoría dry-run local: archivo activo en chatbotAgentConfig NO debe marcarse huérfano; archivo eliminado SÍ
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lidini-audit-test-'));
+  const oldDbUrl = process.env.DATABASE_URL;
+  try {
+    process.env.DATABASE_URL = 'postgresql://contract-test-placeholder';
+    const localUploadsDir = path.join(tempRoot, 'public_uploads');
+    const privateUploadsDir = path.join(tempRoot, 'private_uploads');
+    fs.mkdirSync(path.join(localUploadsDir, 'catalog'), { recursive: true });
+    fs.mkdirSync(privateUploadsDir, { recursive: true });
+    const activeLocalFile = path.join(localUploadsDir, 'catalog', 'active-guide.pdf');
+    const orphanLocalFile = path.join(localUploadsDir, 'catalog', 'deleted-orphan.pdf');
+    fs.writeFileSync(activeLocalFile, 'PDF_ACTIVE');
+    fs.writeFileSync(orphanLocalFile, 'PDF_ORPHAN');
+    const pastTime = new Date(Date.now() - 60 * 60_000);
+    fs.utimesSync(activeLocalFile, pastTime, pastTime);
+    fs.utimesSync(orphanLocalFile, pastTime, pastTime);
+
+    const auditPrisma = {
+      ...r2MockPrisma,
+      chatbotAgentConfig: {
+        findMany: async () => [
+          {
+            id: 'cfg-local',
+            draftJson: { visualCatalog: { draftItems: [{ url: '/uploads/catalog/active-guide.pdf' }] } },
+            publishedJson: null,
+          },
+        ],
+      },
+    } as unknown as PrismaClient;
+
+    const auditReport = await runR2AndMediaAudit(
+      {
+        prisma: auditPrisma,
+        s3: null,
+        r2Config: { bucketName: '', privateBucketName: '', publicUrl: '', isConfigured: false },
+        localUploadsDir,
+        privateUploadsDir,
+      },
+      { dryRun: true, graceMinutes: 15 }
+    );
+    assert.equal(
+      auditReport.summary.localOrphanFilesFound,
+      1,
+      'Solo el PDF eliminado debe marcarse como huérfano; el activo en chatbotAgentConfig debe protegerse'
+    );
+    assert.ok(
+      auditReport.samples.localOrphanPaths.some((p) => p.path.includes('***phan.pdf')),
+      'deleted-orphan.pdf debe aparecer redactado (***phan.pdf) en muestras huérfanas'
+    );
+  } finally {
+    if (oldDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = oldDbUrl;
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
 
   console.log(`ALL ${modules.length} MODULE CONTRACTS & ${seenToolNames.size} TOOLS PASSED`);
 }

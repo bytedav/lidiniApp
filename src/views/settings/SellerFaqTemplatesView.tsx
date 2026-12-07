@@ -85,7 +85,7 @@ import {
   publishAgentSnapshot,
   saveWorkspaceConfigSection,
 } from '../../services/workspaceConfigService';
-import { uploadImageToR2 } from '../../services/r2Service';
+import { deleteImageFromR2, uploadImageToR2 } from '../../services/r2Service';
 import { getCurrencySymbol } from '../orders/orderHelpers';
 import { notifyAction } from '../../components/ActionToast';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
@@ -351,6 +351,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const discardRecordingRef = useRef(false);
+  const pendingModalUploadUrlsRef = useRef<Set<string>>(new Set());
 
   // Sync workspace config
   useEffect(() => {
@@ -676,7 +677,19 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   };
 
+  const cleanupPendingModalUploads = (keepUrl?: string) => {
+    const pending = Array.from(pendingModalUploadUrlsRef.current);
+    pendingModalUploadUrlsRef.current.clear();
+    for (const url of pending) {
+      if (!url || url === keepUrl) continue;
+      if (!faqs.some((f) => f.mediaUrl === url)) {
+        void deleteImageFromR2(url);
+      }
+    }
+  };
+
   const closeAddEditModal = () => {
+    cleanupPendingModalUploads();
     stopActiveRecorderStream(true);
     setModalCategoryDropdownOpen(false);
     setIsCreatingCategory(false);
@@ -685,6 +698,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
   const openAddModal = () => {
     if (!canEdit) return;
+    pendingModalUploadUrlsRef.current.clear();
     stopActiveRecorderStream(true);
     setEditingModalFaq(null);
     setFormCategory('');
@@ -704,6 +718,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const openEditModal = (item: CustomFaqItem) => {
+    pendingModalUploadUrlsRef.current.clear();
     stopActiveRecorderStream(true);
     setEditingModalFaq(item);
     setFormCategory(item.category || '');
@@ -833,6 +848,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         setMediaError(res.error || 'No se pudo subir el archivo multimedia.');
         return;
       }
+      pendingModalUploadUrlsRef.current.add(res.url);
       setFormMediaUrl(res.url);
       setFormMediaLabel(file.name);
       setFormMediaType(check.mediaType);
@@ -981,6 +997,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       ]);
       notifyAction('Pregunta frecuente guardada', 'success');
     }
+    cleanupPendingModalUploads(cleanMediaUrl);
     closeAddEditModal();
   };
 
@@ -1958,6 +1975,13 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                         variant="ghost"
                         size="icon"
                         onClick={() => {
+                          if (formMediaUrl && pendingModalUploadUrlsRef.current.has(formMediaUrl)) {
+                            const urlToDelete = formMediaUrl;
+                            pendingModalUploadUrlsRef.current.delete(urlToDelete);
+                            if (!faqs.some((f) => f.mediaUrl === urlToDelete)) {
+                              void deleteImageFromR2(urlToDelete);
+                            }
+                          }
                           setFormMediaUrl('');
                           setFormMediaLabel('');
                           setFormMediaType(undefined);

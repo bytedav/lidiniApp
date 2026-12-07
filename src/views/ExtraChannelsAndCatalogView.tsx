@@ -41,7 +41,7 @@ import {
   VisualCatalogItem,
   VisualCatalogItemType,
 } from '../services/workspaceConfigService';
-import { uploadImageToR2 } from '../services/r2Service';
+import { deleteImageFromR2, uploadImageToR2 } from '../services/r2Service';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface CatalogoVisualViewProps {
@@ -100,6 +100,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [previewImageItem, setPreviewImageItem] = useState<VisualCatalogItem | null>(null);
   const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+  const pendingUploadUrlsRef = React.useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (routeSection === undefined) return;
@@ -169,7 +170,17 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
 
   const handleDeleteItem = (id: string) => {
     if (!canEditVisualCatalog) return;
+    const target = items.find((item) => item.id === id);
     const next = items.filter((item) => item.id !== id);
+    if (target?.url && pendingUploadUrlsRef.current.has(target.url)) {
+      const url = target.url;
+      pendingUploadUrlsRef.current.delete(url);
+      const stillInDraft = next.some((item) => item.url === url);
+      const stillInPublished = (catalogConfig.publishedItems || []).some((item) => item.url === url);
+      if (!stillInDraft && !stillInPublished) {
+        void deleteImageFromR2(url);
+      }
+    }
     persistDraftItems(next);
   };
 
@@ -229,6 +240,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
             notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
             continue;
           }
+          pendingUploadUrlsRef.current.add(uploadRes.url);
           created.push({
             id: `vc-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             type: 'pdf',
@@ -254,6 +266,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
             notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
             continue;
           }
+          pendingUploadUrlsRef.current.add(uploadRes.url);
           created.push({
             id: `vc-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             type: 'image',

@@ -630,6 +630,8 @@ export async function findStoreForDelete(prisma: PrismaClient, storeId: string) 
     where: { id: storeId },
     include: {
       user: true,
+      categories: { select: { imageUrl: true } },
+      brands: { select: { imageUrl: true } },
       products: {
         select: {
           id: true,
@@ -639,10 +641,19 @@ export async function findStoreForDelete(prisma: PrismaClient, storeId: string) 
               options: { select: { imageUrl: true, images: true } },
             },
           },
+          skus: { select: { imageUrl: true, images: true } },
         },
       },
+      paymentConfig: { select: { qrImages: true } },
+      manualPaymentMethods: { select: { qrImages: true } },
       transactions: { select: { receiptUrl: true } },
       chatbotConfig: { select: { evolutionInstanceName: true } },
+      chatbotAgentConfig: { select: { draftJson: true, publishedJson: true } },
+      agentFlowNodes: {
+        select: {
+          mediaItems: { select: { url: true } },
+        },
+      },
     },
   });
 }
@@ -674,7 +685,20 @@ export async function findSharedUrlsAcrossOtherStores(
   storeId: string,
   uniqueCandidateUrls: string[]
 ) {
-  return Promise.all([
+  const [
+    otherStores,
+    otherCategories,
+    otherBrands,
+    otherProducts,
+    otherVarOpts,
+    otherSkus,
+    otherTxs,
+    otherChatbotMedia,
+    otherPayConfigs,
+    otherManualMethods,
+    otherFlowMedia,
+    otherAgentConfigs,
+  ] = await Promise.all([
     prisma.store.findMany({
       where: {
         id: { not: storeId },
@@ -686,12 +710,40 @@ export async function findSharedUrlsAcrossOtherStores(
       },
       select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
     }),
+    prisma.category.findMany({
+      where: { storeId: { not: storeId }, imageUrl: { in: uniqueCandidateUrls } },
+      select: { imageUrl: true },
+    }),
+    prisma.brand.findMany({
+      where: { storeId: { not: storeId }, imageUrl: { in: uniqueCandidateUrls } },
+      select: { imageUrl: true },
+    }),
     prisma.product.findMany({
       where: {
         storeId: { not: storeId },
         images: { hasSome: uniqueCandidateUrls },
       },
       select: { images: true },
+    }),
+    prisma.productVariantOption.findMany({
+      where: {
+        variant: { product: { storeId: { not: storeId } } },
+        OR: [
+          { imageUrl: { in: uniqueCandidateUrls } },
+          { images: { hasSome: uniqueCandidateUrls } },
+        ],
+      },
+      select: { imageUrl: true, images: true },
+    }),
+    prisma.productSku.findMany({
+      where: {
+        product: { storeId: { not: storeId } },
+        OR: [
+          { imageUrl: { in: uniqueCandidateUrls } },
+          { images: { hasSome: uniqueCandidateUrls } },
+        ],
+      },
+      select: { imageUrl: true, images: true },
     }),
     prisma.balanceTransaction.findMany({
       where: {
@@ -707,7 +759,49 @@ export async function findSharedUrlsAcrossOtherStores(
       },
       select: { mediaUrl: true },
     }),
+    prisma.storePaymentConfig.findMany({
+      where: {
+        storeId: { not: storeId },
+        qrImages: { hasSome: uniqueCandidateUrls },
+      },
+      select: { qrImages: true },
+    }),
+    prisma.storeManualPaymentMethod.findMany({
+      where: {
+        storeId: { not: storeId },
+        qrImages: { hasSome: uniqueCandidateUrls },
+      },
+      select: { qrImages: true },
+    }),
+    prisma.agentFlowMediaItem.findMany({
+      where: {
+        node: { storeId: { not: storeId } },
+        url: { in: uniqueCandidateUrls },
+      },
+      select: { url: true },
+    }),
+    typeof (prisma as any)?.chatbotAgentConfig?.findMany === 'function'
+      ? (prisma as any).chatbotAgentConfig.findMany({
+          where: { storeId: { not: storeId } },
+          select: { draftJson: true, publishedJson: true },
+        })
+      : Promise.resolve([]),
   ]);
+
+  return {
+    otherStores,
+    otherCategories,
+    otherBrands,
+    otherProducts,
+    otherVarOpts,
+    otherSkus,
+    otherTxs,
+    otherChatbotMedia,
+    otherPayConfigs,
+    otherManualMethods,
+    otherFlowMedia,
+    otherAgentConfigs,
+  };
 }
 
 export async function hardDeleteStoreGraphInTransaction(

@@ -262,6 +262,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
   const [uploadingQrByMethod, setUploadingQrByMethod] = useState<Record<string, boolean>>({});
+  const pendingUploadedQrUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!collapseSignal) return;
@@ -694,6 +695,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       for (const file of validFiles) {
         const res = await uploadImageToR2(file, 'design');
         if (res.success && res.url) {
+          pendingUploadedQrUrlsRef.current.add(res.url);
           uploadedUrls.push(res.url);
         } else {
           notifyAction(res.error || `No se pudo subir "${file.name}".`, 'error');
@@ -738,8 +740,12 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
           : m
       ),
     }));
-    if (url.startsWith('http') && !usedElsewhere) {
-      void deleteImageFromR2(url);
+    const isPendingUnsaved = pendingUploadedQrUrlsRef.current.has(url);
+    if (isPendingUnsaved) {
+      pendingUploadedQrUrlsRef.current.delete(url);
+      if (url.startsWith('http') && !usedElsewhere) {
+        void deleteImageFromR2(url);
+      }
     }
   };
 

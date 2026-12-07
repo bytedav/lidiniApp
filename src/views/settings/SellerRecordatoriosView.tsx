@@ -106,6 +106,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   );
   const configRef = useRef(config);
   configRef.current = config;
+  const pendingUploadedUrlsRef = useRef<Set<string>>(new Set());
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [remindersPreview, setRemindersPreview] = useState<{
@@ -644,6 +645,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                       notifyAction(res.error || 'No se pudo subir el archivo adjunto.', 'error');
                       return;
                     }
+                    pendingUploadedUrlsRef.current.add(res.url);
                     updateStep(stepKey, { attachmentName: file.name, attachmentUrl: res.url });
                     notifyAction(`Adjunto "${file.name}" cargado`, 'success');
                   }}
@@ -653,8 +655,18 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
-                      if (step.attachmentUrl && step.attachmentUrl.startsWith('http')) {
-                        void deleteImageFromR2(step.attachmentUrl);
+                      if (
+                        step.attachmentUrl &&
+                        pendingUploadedUrlsRef.current.has(step.attachmentUrl)
+                      ) {
+                        const urlToDelete = step.attachmentUrl;
+                        pendingUploadedUrlsRef.current.delete(urlToDelete);
+                        const usedInOtherStep = Object.entries(currentSteps).some(
+                          ([k, s]) => k !== stepKey && s?.attachmentUrl === urlToDelete
+                        );
+                        if (!usedInOtherStep && urlToDelete.startsWith('http')) {
+                          void deleteImageFromR2(urlToDelete);
+                        }
                       }
                       updateStep(stepKey, { attachmentName: undefined, attachmentUrl: undefined });
                     }}

@@ -1,119 +1,202 @@
 import type { PrismaClient } from '@prisma/client';
+import {
+  extractAgentConfigMediaUrls,
+  extractOwnedStorageKey,
+  type MaintenanceR2Config,
+} from '../../maintenanceAudit';
+
+function getRuntimeR2ConfigForMatch(): Pick<
+  MaintenanceR2Config,
+  'bucketName' | 'privateBucketName' | 'publicUrl'
+> {
+  return {
+    bucketName: (process.env.R2_BUCKET_NAME || '').trim() || 'lidini',
+    privateBucketName: (process.env.R2_PRIVATE_BUCKET_NAME || '').trim(),
+    publicUrl: (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
+  };
+}
 
 export async function findReferencedMediaUrls(
   prisma: PrismaClient,
   uniqueUrls: string[]
 ): Promise<Set<string>> {
-  const [refStores, refCategories, refBrands, refProducts, refVariantOptions, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
+  const r2Cfg = getRuntimeR2ConfigForMatch();
+  const expandedUrlSet = new Set<string>();
+  const targetKeys = new Set<string>();
+
+  for (const raw of uniqueUrls) {
+    const clean = typeof raw === 'string' ? raw.trim() : '';
+    if (!clean) continue;
+    expandedUrlSet.add(clean);
+    const key = extractOwnedStorageKey(clean, r2Cfg);
+    if (key) {
+      targetKeys.add(key);
+      expandedUrlSet.add(key);
+      expandedUrlSet.add(`/uploads/${key}`);
+      expandedUrlSet.add(`/api/media/private?key=${key}`);
+      expandedUrlSet.add(`/api/media/private?key=${encodeURIComponent(key)}`);
+      if (r2Cfg.publicUrl) {
+        expandedUrlSet.add(`${r2Cfg.publicUrl}/${key}`);
+      }
+    }
+  }
+
+  const candidateUrls = Array.from(expandedUrlSet);
+  if (candidateUrls.length === 0) return new Set<string>();
+
+  const hasSkuModel = typeof (prisma as any)?.productSku?.findMany === 'function';
+  const hasFlowMediaModel = typeof (prisma as any)?.agentFlowMediaItem?.findMany === 'function';
+
+  const [
+    refStores,
+    refCategories,
+    refBrands,
+    refProducts,
+    refVariantOptions,
+    refSkus,
+    refTxs,
+    refChatMsgs,
+    refPayConfigs,
+    refManualMethods,
+    refFlowMediaItems,
+    refAgentConfigs,
+  ] = await Promise.all([
     prisma.store.findMany({
       where: {
         OR: [
-          { logoUrl: { in: uniqueUrls } },
-          { bannerUrl: { in: uniqueUrls } },
-          { mobileBannerUrl: { in: uniqueUrls } },
+          { logoUrl: { in: candidateUrls } },
+          { bannerUrl: { in: candidateUrls } },
+          { mobileBannerUrl: { in: candidateUrls } },
         ],
       },
       select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
     }),
     prisma.category.findMany({
-      where: { imageUrl: { in: uniqueUrls } },
+      where: { imageUrl: { in: candidateUrls } },
       select: { imageUrl: true },
     }),
     prisma.brand.findMany({
-      where: { imageUrl: { in: uniqueUrls } },
+      where: { imageUrl: { in: candidateUrls } },
       select: { imageUrl: true },
     }),
     prisma.product.findMany({
-      where: { images: { hasSome: uniqueUrls } },
+      where: { images: { hasSome: candidateUrls } },
       select: { images: true },
     }),
     prisma.productVariantOption.findMany({
       where: {
         OR: [
-          { imageUrl: { in: uniqueUrls } },
-          { images: { hasSome: uniqueUrls } },
+          { imageUrl: { in: candidateUrls } },
+          { images: { hasSome: candidateUrls } },
         ],
       },
       select: { imageUrl: true, images: true },
     }),
+    hasSkuModel
+      ? prisma.productSku.findMany({
+          where: {
+            OR: [
+              { imageUrl: { in: candidateUrls } },
+              { images: { hasSome: candidateUrls } },
+            ],
+          },
+          select: { imageUrl: true, images: true },
+        })
+      : Promise.resolve([]),
     prisma.balanceTransaction.findMany({
-      where: { receiptUrl: { in: uniqueUrls } },
+      where: { receiptUrl: { in: candidateUrls } },
       select: { receiptUrl: true },
     }),
     prisma.chatbotMessage.findMany({
-      where: { mediaUrl: { in: uniqueUrls } },
+      where: { mediaUrl: { in: candidateUrls } },
       select: { mediaUrl: true },
     }),
     prisma.storePaymentConfig.findMany({
-      where: { qrImages: { hasSome: uniqueUrls } },
+      where: { qrImages: { hasSome: candidateUrls } },
       select: { qrImages: true },
     }),
     prisma.storeManualPaymentMethod.findMany({
-      where: { qrImages: { hasSome: uniqueUrls } },
+      where: { qrImages: { hasSome: candidateUrls } },
       select: { qrImages: true },
     }),
+    hasFlowMediaModel
+      ? prisma.agentFlowMediaItem.findMany({
+          where: { url: { in: candidateUrls } },
+          select: { url: true },
+        })
+      : Promise.resolve([]),
     prisma.chatbotAgentConfig.findMany({
       select: { draftJson: true, publishedJson: true },
     }),
   ]);
 
   const stillReferenced = new Set<string>();
+  const addRef = (rawUrl: string | null | undefined) => {
+    if (typeof rawUrl !== 'string') return;
+    const clean = rawUrl.trim();
+    if (!clean) return;
+    stillReferenced.add(clean);
+    const k = extractOwnedStorageKey(clean, r2Cfg);
+    if (k) stillReferenced.add(`key:${k}`);
+  };
+
   for (const s of refStores) {
-    if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
-    if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
-    if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+    if (s.logoUrl) addRef(s.logoUrl);
+    if (s.bannerUrl) addRef(s.bannerUrl);
+    if (s.mobileBannerUrl) addRef(s.mobileBannerUrl);
   }
   for (const c of refCategories) {
-    if (c.imageUrl) stillReferenced.add(c.imageUrl.trim());
+    if (c.imageUrl) addRef(c.imageUrl);
   }
   for (const b of refBrands) {
-    if (b.imageUrl) stillReferenced.add(b.imageUrl.trim());
+    if (b.imageUrl) addRef(b.imageUrl);
   }
   for (const p of refProducts) {
     for (const img of p.images || []) {
-      if (img) stillReferenced.add(img.trim());
+      if (img) addRef(img);
     }
   }
   for (const vo of refVariantOptions) {
-    if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
+    if (vo.imageUrl) addRef(vo.imageUrl);
     for (const img of vo.images || []) {
-      if (img) stillReferenced.add(img.trim());
+      if (img) addRef(img);
     }
   }
-  for (const t of refTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
-  for (const cm of refChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
+  for (const sku of refSkus) {
+    if (sku.imageUrl) addRef(sku.imageUrl);
+    for (const img of sku.images || []) {
+      if (img) addRef(img);
+    }
+  }
+  for (const t of refTxs) if (t.receiptUrl) addRef(t.receiptUrl);
+  for (const cm of refChatMsgs) if (cm.mediaUrl) addRef(cm.mediaUrl);
   for (const pc of refPayConfigs) {
     for (const qr of pc.qrImages || []) {
-      if (qr) stillReferenced.add(qr.trim());
+      if (qr) addRef(qr);
     }
   }
   for (const mm of refManualMethods) {
     for (const qr of mm.qrImages || []) {
-      if (qr) stillReferenced.add(qr.trim());
+      if (qr) addRef(qr);
     }
   }
-  const uniqueUrlSet = new Set(uniqueUrls);
+  for (const fm of refFlowMediaItems) {
+    if (fm.url) addRef(fm.url);
+  }
+
   for (const ac of refAgentConfigs) {
-    const collectConfigUrls = (node: any) => {
-      const vc = node?.visualCatalog;
-      if (vc && typeof vc === 'object') {
-        for (const list of [vc.draftItems, vc.publishedItems]) {
-          if (!Array.isArray(list)) continue;
-          for (const item of list) {
-            const u = typeof item?.url === 'string' ? item.url.trim() : '';
-            if (u && uniqueUrlSet.has(u)) stillReferenced.add(u);
-          }
-        }
+    for (const u of extractAgentConfigMediaUrls(ac.draftJson)) {
+      const k = extractOwnedStorageKey(u, r2Cfg);
+      if (expandedUrlSet.has(u) || (k && targetKeys.has(k))) {
+        addRef(u);
       }
-      if (Array.isArray(node?.faqs)) {
-        for (const faq of node.faqs) {
-          const u = typeof faq?.mediaUrl === 'string' ? faq.mediaUrl.trim() : '';
-          if (u && uniqueUrlSet.has(u)) stillReferenced.add(u);
-        }
+    }
+    for (const u of extractAgentConfigMediaUrls(ac.publishedJson)) {
+      const k = extractOwnedStorageKey(u, r2Cfg);
+      if (expandedUrlSet.has(u) || (k && targetKeys.has(k))) {
+        addRef(u);
       }
-    };
-    collectConfigUrls(ac.draftJson);
-    collectConfigUrls(ac.publishedJson);
+    }
   }
 
   return stillReferenced;

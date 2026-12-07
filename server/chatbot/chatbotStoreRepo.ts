@@ -8,6 +8,8 @@ import {
   createDefaultAgentConfigBundle,
   sanitizeAgentConfigBundle,
 } from './agentConfigTypes';
+import { extractAgentConfigMediaUrls } from '../maintenanceAudit';
+import { deleteUnreferencedMediaUrls, extractStorageKey } from '../modules/media_r2/mediaR2Service';
 
 export type ChatbotChannelType = 'whatsapp';
 
@@ -3261,6 +3263,7 @@ export async function saveAgentConfigForStore(
 ): Promise<AgentConfigBundle> {
   const storeName = params.storeName || 'Tu Tienda';
   const cur = await getAgentConfigForStore(prisma, storeId, storeName, params.storeSlug);
+  const previousMediaUrls = extractAgentConfigMediaUrls(cur);
   const patch = params.patch || {};
 
   // Compute 24h auto-apply expiration when toggled from patch.flows
@@ -3448,6 +3451,24 @@ export async function saveAgentConfigForStore(
         });
       } catch {
         // Non-fatal version logging
+      }
+    }
+
+    if (previousMediaUrls.length > 0) {
+      const nextMediaUrls = extractAgentConfigMediaUrls(bundle);
+      const nextKeysAndUrls = new Set<string>();
+      for (const u of nextMediaUrls) {
+        nextKeysAndUrls.add(u);
+        const k = extractStorageKey(u);
+        if (k) nextKeysAndUrls.add(k);
+      }
+      const removedMediaUrls = previousMediaUrls.filter((u) => {
+        if (nextKeysAndUrls.has(u)) return false;
+        const k = extractStorageKey(u);
+        return !k || !nextKeysAndUrls.has(k);
+      });
+      if (removedMediaUrls.length > 0) {
+        void deleteUnreferencedMediaUrls(prisma, removedMediaUrls).catch(() => {});
       }
     }
   }

@@ -115,6 +115,8 @@ export function getS3Client(): { s3: S3Client | null; config: ReturnType<typeof 
     cachedS3Client = new S3Client({
       region: 'auto',
       endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,
@@ -266,8 +268,13 @@ export async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
   const { s3, config } = getS3Client();
 
   if (s3) {
+    const privateKey = isPrivateStorageKey(key);
     const candidateBuckets = Array.from(
-      new Set([config.privateBucketName, config.bucketName].filter(Boolean))
+      new Set(
+        privateKey
+          ? [config.privateBucketName, config.bucketName].filter(Boolean)
+          : [config.bucketName].filter(Boolean)
+      )
     );
     for (const bucket of candidateBuckets) {
       try {
@@ -280,7 +287,7 @@ export async function deleteFromStorage(urlOrKey: string): Promise<boolean> {
         deleted = true;
       } catch (err) {
         console.warn(
-          `[Cloudflare R2] No se pudo eliminar ${redactStorageKeyForLog(key)}:`,
+          `[Cloudflare R2] No se pudo eliminar ${redactStorageKeyForLog(key)} de ${bucket}:`,
           (err as any)?.message || err
         );
       }
@@ -326,15 +333,30 @@ export async function deleteUnreferencedMediaUrls(
   if (process.env.DATABASE_URL) {
     try {
       const stillReferenced = await findReferencedMediaUrls(prisma, uniqueUrls);
-      urlsToDelete = uniqueUrls.filter((u) => !stillReferenced.has(u));
+      urlsToDelete = uniqueUrls.filter((u) => {
+        if (stillReferenced.has(u)) return false;
+        const k = extractStorageKey(u);
+        if (k && stillReferenced.has(`key:${k}`)) return false;
+        return true;
+      });
     } catch {
       return 0;
     }
   }
 
-  if (urlsToDelete.length === 0) return 0;
+  // Deduplicar por storage key para no enviar múltiples deletes para la misma llave R2
+  const seenKeys = new Set<string>();
+  const dedupedTargets: string[] = [];
+  for (const u of urlsToDelete) {
+    const k = extractStorageKey(u) || u;
+    if (seenKeys.has(k)) continue;
+    seenKeys.add(k);
+    dedupedTargets.push(u);
+  }
+
+  if (dedupedTargets.length === 0) return 0;
   let deletedCount = 0;
-  const results = await Promise.allSettled(urlsToDelete.map((u) => deleteFromStorage(u)));
+  const results = await Promise.allSettled(dedupedTargets.map((u) => deleteFromStorage(u)));
   for (const r of results) {
     if (r.status === 'fulfilled' && r.value) deletedCount += 1;
   }

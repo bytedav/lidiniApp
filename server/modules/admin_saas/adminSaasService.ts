@@ -13,6 +13,7 @@ import {
   normalizeEvolutionInstanceName,
 } from '../../chatbot/evolutionClient';
 import {
+  extractAgentConfigMediaUrls,
   extractOwnedStorageKey,
   normalizeMaintenanceStorageKey,
   runDatabaseOrphansAudit,
@@ -1164,6 +1165,12 @@ export async function deleteAdminStore(
   if (store.logoUrl) rawUrls.push(store.logoUrl);
   if (store.bannerUrl) rawUrls.push(store.bannerUrl);
   if (store.mobileBannerUrl) rawUrls.push(store.mobileBannerUrl);
+  for (const cat of (store as any).categories || []) {
+    if (cat?.imageUrl) rawUrls.push(cat.imageUrl);
+  }
+  for (const b of (store as any).brands || []) {
+    if (b?.imageUrl) rawUrls.push(b.imageUrl);
+  }
   for (const p of store.products) {
     if (Array.isArray(p.images)) {
       for (const img of p.images) {
@@ -1182,9 +1189,36 @@ export async function deleteAdminStore(
         }
       }
     }
+    if (Array.isArray((p as any).skus)) {
+      for (const sku of (p as any).skus) {
+        if (sku?.imageUrl) rawUrls.push(sku.imageUrl);
+        if (Array.isArray(sku?.images)) {
+          for (const img of sku.images) {
+            if (img) rawUrls.push(img);
+          }
+        }
+      }
+    }
+  }
+  for (const qr of (store as any).paymentConfig?.qrImages || []) {
+    if (qr) rawUrls.push(qr);
+  }
+  for (const mm of (store as any).manualPaymentMethods || []) {
+    for (const qr of mm?.qrImages || []) {
+      if (qr) rawUrls.push(qr);
+    }
   }
   for (const t of store.transactions) {
     if (t.receiptUrl) rawUrls.push(t.receiptUrl);
+  }
+  if ((store as any).chatbotAgentConfig) {
+    rawUrls.push(...extractAgentConfigMediaUrls((store as any).chatbotAgentConfig.draftJson));
+    rawUrls.push(...extractAgentConfigMediaUrls((store as any).chatbotAgentConfig.publishedJson));
+  }
+  for (const node of (store as any).agentFlowNodes || []) {
+    for (const item of node?.mediaItems || []) {
+      if (item?.url) rawUrls.push(item.url);
+    }
   }
   const storeChatbotMedia = await findChatbotMessagesMediaByStore(prisma, store.id);
   for (const cm of storeChatbotMedia) {
@@ -1212,29 +1246,68 @@ export async function deleteAdminStore(
 
   let urlsToDelete = uniqueCandidateUrls;
   if (uniqueCandidateUrls.length > 0) {
-    const [otherStores, otherProducts, otherTxs, otherChatbotMedia] =
-      await findSharedUrlsAcrossOtherStores(prisma, store.id, uniqueCandidateUrls);
+    const {
+      otherStores,
+      otherCategories,
+      otherBrands,
+      otherProducts,
+      otherVarOpts,
+      otherSkus,
+      otherTxs,
+      otherChatbotMedia,
+      otherPayConfigs,
+      otherManualMethods,
+      otherFlowMedia,
+      otherAgentConfigs,
+    } = await findSharedUrlsAcrossOtherStores(prisma, store.id, uniqueCandidateUrls);
 
-    const sharedUrls = new Set<string>();
+    const sharedUrlsAndKeys = new Set<string>();
+    const markShared = (raw: string | null | undefined) => {
+      if (!raw || typeof raw !== 'string') return;
+      const t = raw.trim();
+      if (!t) return;
+      sharedUrlsAndKeys.add(t);
+      const nk = normalizeMaintenanceStorageKey(t);
+      if (nk) sharedUrlsAndKeys.add(nk);
+    };
     for (const os of otherStores) {
-      if (os.logoUrl) sharedUrls.add(os.logoUrl.trim());
-      if (os.bannerUrl) sharedUrls.add(os.bannerUrl.trim());
-      if (os.mobileBannerUrl) sharedUrls.add(os.mobileBannerUrl.trim());
+      markShared(os.logoUrl);
+      markShared(os.bannerUrl);
+      markShared(os.mobileBannerUrl);
     }
+    for (const oc of otherCategories) markShared(oc.imageUrl);
+    for (const ob of otherBrands) markShared(ob.imageUrl);
     for (const op of otherProducts) {
-      for (const img of op.images || []) {
-        if (img) sharedUrls.add(img.trim());
-      }
+      for (const img of op.images || []) markShared(img);
     }
-    for (const ot of otherTxs) {
-      if (ot.receiptUrl) sharedUrls.add(ot.receiptUrl.trim());
+    for (const ovo of otherVarOpts) {
+      markShared(ovo.imageUrl);
+      for (const img of ovo.images || []) markShared(img);
     }
-    for (const ocm of otherChatbotMedia) {
-      if (ocm.mediaUrl) sharedUrls.add(ocm.mediaUrl.trim());
+    for (const osku of otherSkus) {
+      markShared(osku.imageUrl);
+      for (const img of osku.images || []) markShared(img);
+    }
+    for (const ot of otherTxs) markShared(ot.receiptUrl);
+    for (const ocm of otherChatbotMedia) markShared(ocm.mediaUrl);
+    for (const opc of otherPayConfigs) {
+      for (const qr of opc.qrImages || []) markShared(qr);
+    }
+    for (const omm of otherManualMethods) {
+      for (const qr of omm.qrImages || []) markShared(qr);
+    }
+    for (const ofm of otherFlowMedia) markShared(ofm.url);
+    for (const oac of otherAgentConfigs as Array<{ draftJson?: any; publishedJson?: any }>) {
+      for (const u of extractAgentConfigMediaUrls(oac?.draftJson)) markShared(u);
+      for (const u of extractAgentConfigMediaUrls(oac?.publishedJson)) markShared(u);
     }
 
-    if (sharedUrls.size > 0) {
-      urlsToDelete = uniqueCandidateUrls.filter((u) => !sharedUrls.has(u));
+    if (sharedUrlsAndKeys.size > 0) {
+      urlsToDelete = uniqueCandidateUrls.filter((u) => {
+        if (sharedUrlsAndKeys.has(u)) return false;
+        const nk = normalizeMaintenanceStorageKey(u);
+        return !nk || !sharedUrlsAndKeys.has(nk);
+      });
     }
   }
 

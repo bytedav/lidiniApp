@@ -203,6 +203,100 @@ export function isInvalidDbMediaReference(
   return 'unrecognized_url';
 }
 
+/**
+ * Extrae todas las URLs multimedia referenciadas dentro de `ChatbotAgentConfig`
+ * (`draftJson`, `publishedJson` o `AgentConfigBundle`): catálogo visual (PDFs/imágenes),
+ * FAQs, adjuntos de recordatorios y adjuntos/saludos en nodos de flujo.
+ */
+export function extractAgentConfigMediaUrls(root: unknown): string[] {
+  if (!root || typeof root !== 'object') return [];
+  const node = root as Record<string, any>;
+  const urls = new Set<string>();
+
+  const pushUrl = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const clean = raw.trim();
+    if (!clean || clean.startsWith('data:') || clean.startsWith('blob:')) return;
+    urls.add(clean);
+  };
+
+  // 1. Catálogo visual (PDFs e imágenes)
+  const vc = node.visualCatalog;
+  if (vc && typeof vc === 'object') {
+    for (const list of [vc.draftItems, vc.publishedItems]) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (item && typeof item === 'object') {
+          pushUrl((item as any).url);
+        }
+      }
+    }
+  }
+
+  // 2. FAQs (imágenes, videos, audios, PDFs)
+  if (Array.isArray(node.faqs)) {
+    for (const faq of node.faqs) {
+      if (faq && typeof faq === 'object') {
+        pushUrl((faq as any).mediaUrl);
+      }
+    }
+  }
+
+  // 3. Recordatorios (adjuntos por paso)
+  const reminders = node.reminders;
+  if (reminders && typeof reminders === 'object') {
+    const stepsContainer = (reminders as any).steps;
+    const stepList = Array.isArray(stepsContainer)
+      ? stepsContainer
+      : stepsContainer && typeof stepsContainer === 'object'
+        ? Object.values(stepsContainer)
+        : [];
+    for (const st of stepList) {
+      if (st && typeof st === 'object') {
+        pushUrl((st as any).attachmentUrl);
+        pushUrl((st as any).mediaUrl);
+        pushUrl((st as any).url);
+      }
+    }
+  }
+
+  // 4. Flujos conversacionales (greetingItems, mediaAttachments, mediaItems)
+  const flows = node.flows;
+  if (flows && typeof flows === 'object' && Array.isArray((flows as any).nodes)) {
+    for (const fn of (flows as any).nodes) {
+      if (!fn || typeof fn !== 'object') continue;
+      if (Array.isArray((fn as any).greetingItems)) {
+        for (const gi of (fn as any).greetingItems) {
+          if (gi && typeof gi === 'object') {
+            pushUrl((gi as any).url);
+            pushUrl((gi as any).mediaUrl);
+            pushUrl((gi as any).dataUrl);
+          }
+        }
+      }
+      for (const list of [(fn as any).mediaAttachments, (fn as any).mediaItems]) {
+        if (!Array.isArray(list)) continue;
+        for (const mi of list) {
+          if (mi && typeof mi === 'object') {
+            pushUrl((mi as any).url);
+            pushUrl((mi as any).dataUrl);
+            pushUrl((mi as any).mediaUrl);
+          }
+        }
+      }
+    }
+  }
+
+  // 5. Snapshot publicado anidado (si el caller pasó el AgentConfigBundle completo)
+  if (node.publishedSnapshot && typeof node.publishedSnapshot === 'object') {
+    for (const nestedUrl of extractAgentConfigMediaUrls(node.publishedSnapshot)) {
+      urls.add(nestedUrl);
+    }
+  }
+
+  return Array.from(urls);
+}
+
 function isErrorPayloadHeader(buf: Buffer): boolean {
   if (!buf || buf.length === 0) return false;
   const text = buf
@@ -446,6 +540,7 @@ export async function runR2AndMediaAudit(
     paymentConfigs,
     manualPaymentMethods,
     flowMediaItems,
+    agentConfigs,
   ] = await Promise.all([
     deps.prisma.store.findMany({
       select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
@@ -491,6 +586,11 @@ export async function runR2AndMediaAudit(
       where: { url: { not: null } },
       select: { id: true, url: true },
     }),
+    typeof (deps.prisma as any)?.chatbotAgentConfig?.findMany === 'function'
+      ? (deps.prisma as any).chatbotAgentConfig.findMany({
+          select: { id: true, draftJson: true, publishedJson: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const referencedKeys = new Set<string>();
@@ -615,6 +715,24 @@ export async function runR2AndMediaAudit(
 
   for (const fm of flowMediaItems) {
     if (fm.url) registerUrl('agent_flow_media_items', fm.id, 'url', fm.url, true);
+  }
+
+  for (const ac of agentConfigs as Array<{ id: string; draftJson?: any; publishedJson?: any }>) {
+    const urls = [
+      ...extractAgentConfigMediaUrls(ac?.draftJson),
+      ...extractAgentConfigMediaUrls(ac?.publishedJson),
+    ];
+    for (const rawUrl of urls) {
+      const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+      if (!trimmed) continue;
+      report.summary.totalDbMediaUrlsScanned += 1;
+      const ownedKey = extractOwnedStorageKey(trimmed, deps.r2Config);
+      if (ownedKey) {
+        referencedKeys.add(ownedKey);
+      } else if (trimmed.toLowerCase().startsWith('http://') || trimmed.toLowerCase().startsWith('https://')) {
+        externalUrls.add(trimmed);
+      }
+    }
   }
 
   report.summary.uniqueStorageKeysReferenced = referencedKeys.size;
@@ -952,6 +1070,12 @@ export async function runR2AndMediaAudit(
               );
               const failed = delRes.Errors?.length || 0;
               report.summary.r2ObjectsDeleted += batch.length - failed;
+              if (failed > 0 && Array.isArray(delRes.Errors)) {
+                const sampleErr = delRes.Errors[0];
+                warnings.push(
+                  `R2 rechazó eliminar ${failed} objeto(s) en ${bucket}: ${sampleErr?.Code || 'Error'} ${sampleErr?.Message || ''}`.trim()
+                );
+              }
             }
             for (const k of batch) {
               deps.pendingPrivateUploadOwners?.delete(k);
@@ -1784,10 +1908,12 @@ export async function runDatabaseOrphansAudit(
 
   const [
     orphanProdImgs,
+    orphanCatImgs,
     orphanBrandImgs,
     orphanOptImgs,
     orphanSkuImgs,
     orphanFlowMediaUrls,
+    orphanAgentConfigRows,
     orphanTxUrls,
     orphanChatUrls,
     orphanQrConfigs,
@@ -1795,6 +1921,10 @@ export async function runDatabaseOrphansAudit(
   ] = await Promise.all([
     deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
       `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ imageUrl: string }>>(
+      `SELECT c."imageUrl" FROM public.categories c WHERE c."imageUrl" IS NOT NULL AND ${remainingStoreCheck('c')}`,
       ...paramArr
     ),
     deps.prisma.$queryRawUnsafe<Array<{ imageUrl: string }>>(
@@ -1823,6 +1953,11 @@ export async function runDatabaseOrphansAudit(
          AND (afn.id IS NULL OR ${remainingStoreIdCheck('afn."storeId"')})`,
       ...paramArr
     ),
+    deps.prisma.$queryRawUnsafe<Array<{ draftJson: any; publishedJson: any }>>(
+      `SELECT cac."draftJson", cac."publishedJson" FROM public.chatbot_agent_configs cac
+       WHERE ${remainingStoreCheck('cac')}`,
+      ...paramArr
+    ).catch(() => [] as Array<{ draftJson: any; publishedJson: any }>),
     deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
       `SELECT bt."receiptUrl" FROM public.balance_transactions bt
        WHERE bt."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('bt')}`,
@@ -1851,6 +1986,7 @@ export async function runDatabaseOrphansAudit(
       if (img && img.trim()) mediaCandidateSet.add(img.trim());
     }
   }
+  for (const r of orphanCatImgs) if (r.imageUrl) mediaCandidateSet.add(r.imageUrl.trim());
   for (const r of orphanBrandImgs) if (r.imageUrl) mediaCandidateSet.add(r.imageUrl.trim());
   for (const r of orphanOptImgs) {
     if (r.imageUrl) mediaCandidateSet.add(r.imageUrl.trim());
@@ -1865,6 +2001,10 @@ export async function runDatabaseOrphansAudit(
     }
   }
   for (const r of orphanFlowMediaUrls) if (r.url) mediaCandidateSet.add(r.url.trim());
+  for (const r of orphanAgentConfigRows) {
+    for (const u of extractAgentConfigMediaUrls(r.draftJson)) mediaCandidateSet.add(u);
+    for (const u of extractAgentConfigMediaUrls(r.publishedJson)) mediaCandidateSet.add(u);
+  }
   for (const r of orphanTxUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
   for (const r of orphanChatUrls) if (r.mediaUrl) mediaCandidateSet.add(r.mediaUrl.trim());
   for (const r of orphanQrConfigs) {
@@ -2386,6 +2526,7 @@ export async function runDatabaseOrphansAudit(
       keptPayConfigs,
       keptManualMethods,
       keptFlowMedia,
+      keptAgentConfigs,
     ] = await Promise.all([
       deps.prisma.store.findMany({
         where: {
@@ -2447,48 +2588,59 @@ export async function runDatabaseOrphansAudit(
         where: { url: { in: candidateMediaUrls } },
         select: { url: true },
       }),
+      typeof (deps.prisma as any)?.chatbotAgentConfig?.findMany === 'function'
+        ? (deps.prisma as any).chatbotAgentConfig.findMany({
+            select: { draftJson: true, publishedJson: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const stillReferenced = new Set<string>();
+    const markKept = (raw: string | null | undefined) => {
+      if (!raw || typeof raw !== 'string') return;
+      const t = raw.trim();
+      if (!t) return;
+      stillReferenced.add(t);
+      const nk = normalizeMaintenanceStorageKey(t);
+      if (nk) stillReferenced.add(nk);
+    };
     for (const s of keptStores) {
-      if (s.logoUrl) stillReferenced.add(s.logoUrl.trim());
-      if (s.bannerUrl) stillReferenced.add(s.bannerUrl.trim());
-      if (s.mobileBannerUrl) stillReferenced.add(s.mobileBannerUrl.trim());
+      markKept(s.logoUrl);
+      markKept(s.bannerUrl);
+      markKept(s.mobileBannerUrl);
     }
-    for (const cat of keptCategories) {
-      if (cat.imageUrl) stillReferenced.add(cat.imageUrl.trim());
-    }
-    for (const b of keptBrands) {
-      if (b.imageUrl) stillReferenced.add(b.imageUrl.trim());
-    }
+    for (const cat of keptCategories) markKept(cat.imageUrl);
+    for (const b of keptBrands) markKept(b.imageUrl);
     for (const p of keptProducts) {
-      for (const img of p.images || []) if (img) stillReferenced.add(img.trim());
+      for (const img of p.images || []) markKept(img);
     }
     for (const vo of keptVarOpts) {
-      if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
-      for (const img of vo.images || []) {
-        if (img) stillReferenced.add(img.trim());
-      }
+      markKept(vo.imageUrl);
+      for (const img of vo.images || []) markKept(img);
     }
     for (const sku of keptSkus) {
-      if (sku.imageUrl) stillReferenced.add(sku.imageUrl.trim());
-      for (const img of sku.images || []) {
-        if (img) stillReferenced.add(img.trim());
-      }
+      markKept(sku.imageUrl);
+      for (const img of sku.images || []) markKept(img);
     }
-    for (const t of keptTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
-    for (const cm of keptChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
+    for (const t of keptTxs) markKept(t.receiptUrl);
+    for (const cm of keptChatMsgs) markKept(cm.mediaUrl);
     for (const pc of keptPayConfigs) {
-      for (const qr of pc.qrImages || []) if (qr) stillReferenced.add(qr.trim());
+      for (const qr of pc.qrImages || []) markKept(qr);
     }
     for (const mm of keptManualMethods) {
-      for (const qr of mm.qrImages || []) if (qr) stillReferenced.add(qr.trim());
+      for (const qr of mm.qrImages || []) markKept(qr);
     }
-    for (const fm of keptFlowMedia) {
-      if (fm.url) stillReferenced.add(fm.url.trim());
+    for (const fm of keptFlowMedia) markKept(fm.url);
+    for (const ac of keptAgentConfigs as Array<{ draftJson?: any; publishedJson?: any }>) {
+      for (const u of extractAgentConfigMediaUrls(ac?.draftJson)) markKept(u);
+      for (const u of extractAgentConfigMediaUrls(ac?.publishedJson)) markKept(u);
     }
 
-    const urlsToDelete = candidateMediaUrls.filter((u) => !stillReferenced.has(u));
+    const urlsToDelete = candidateMediaUrls.filter((u) => {
+      if (stillReferenced.has(u)) return false;
+      const nk = normalizeMaintenanceStorageKey(u);
+      return !nk || !stillReferenced.has(nk);
+    });
     if (urlsToDelete.length > 0) {
       const results = await Promise.allSettled(urlsToDelete.map((u) => deps.deleteStorageUrl!(u)));
       for (const r of results) {
