@@ -6,6 +6,7 @@ import {
   IoChevronForwardOutline,
   IoCloseOutline,
   IoLogOutOutline,
+  IoRefreshOutline,
   IoSearchOutline,
   IoShieldCheckmarkOutline,
 } from '../components/Icons';
@@ -22,10 +23,13 @@ interface BusinessesViewProps {
   businesses: AccessibleBusinessSummary[];
   userEmail?: string;
   isAdmin?: boolean;
+  isLoading?: boolean;
+  loadError?: string | null;
   storeCreationQuota?: StoreCreationQuota | null;
   onSelectBusiness: (slug: string) => Promise<boolean> | boolean | void;
   onRespondInvitation?: (memberId: string, action: 'accept' | 'reject') => Promise<boolean | void> | void;
   onCreateBusiness: () => void;
+  onRetryLoad?: () => Promise<void> | void;
   onOpenAdmin?: () => void;
   onLogout: () => Promise<void> | void;
 }
@@ -70,16 +74,20 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
   businesses,
   userEmail = '',
   isAdmin = false,
+  isLoading = false,
+  loadError = null,
   storeCreationQuota = null,
   onSelectBusiness,
   onRespondInvitation,
   onCreateBusiness,
+  onRetryLoad,
   onOpenAdmin,
   onLogout,
 }) => {
   const [selectingSlug, setSelectingSlug] = useState<string | null>(null);
   const [respondingMemberId, setRespondingMemberId] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -168,6 +176,17 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
       await onLogout();
     } finally {
       setIsLoggingOut(false);
+    }
+  };
+
+  const handleRetryClick = async () => {
+    if (!onRetryLoad || isRetrying || isLoading || isLoggingOut) return;
+    setErrorMessage(null);
+    setIsRetrying(true);
+    try {
+      await onRetryLoad();
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -441,6 +460,30 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
               </div>
             )}
           </div>
+        ) : activeBusinesses.length === 0 && (isLoading || isRetrying) ? (
+          <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-5 text-center flex flex-col items-center gap-2">
+            <Spinner className="w-5 h-5 text-[#164e43]" />
+            <p className="text-sm md:text-[0.84375rem] font-medium text-slate-600">
+              Cargando tus negocios...
+            </p>
+          </div>
+        ) : activeBusinesses.length === 0 && loadError ? (
+          <div className="mt-3.5 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3 py-4 text-center space-y-2.5">
+            <p className="text-sm md:text-[0.84375rem] font-medium text-slate-700">
+              {loadError}
+            </p>
+            {onRetryLoad && (
+              <Button
+                type="button"
+                onClick={() => void handleRetryClick()}
+                disabled={isRetrying || isLoggingOut}
+                className="h-11 md:h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold shadow-none gap-1.5 select-none active:scale-[0.98]"
+              >
+                <IoRefreshOutline className="w-4 h-4" />
+                <span>Reintentar</span>
+              </Button>
+            )}
+          </div>
         ) : (
           <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-4 text-center space-y-2.5">
             <p className="text-sm md:text-[0.84375rem] font-medium text-slate-700">
@@ -486,7 +529,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
           <span className="text-xs text-slate-400 truncate">
             {userEmail || 'Sesión activa'}
           </span>
-          {canCreateOwnBusiness && (
+          {canCreateOwnBusiness && !loadError && !(activeBusinesses.length === 0 && (isLoading || isRetrying)) && (
             <Button
               type="button"
               variant="link"

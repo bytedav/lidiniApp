@@ -114,6 +114,8 @@ export interface LidiniSession {
   stores?: AccessibleBusinessSummary[];
   storeCreationQuota?: import('../types').StoreCreationQuota;
   currentUserAccessRole?: 'Propietario' | 'Admin' | 'Usuario';
+  isDegradedFallback?: boolean;
+  loadError?: string;
   timestamp: number;
 }
 
@@ -643,21 +645,24 @@ async function buildFallbackSessionFromSupabase(
       phoneCountryCode?: string;
       onboardingCompletedAt?: string | null;
     } | null = null;
+    let dbQueryFailed = false;
 
     const userSelect = 'id, role, fullName, phone, phoneCountryCode, onboardingCompletedAt';
-    const { data: userById } = await supabase
+    const { data: userById, error: userByIdErr } = await supabase
       .from('users')
       .select(userSelect)
       .eq('id', user.id)
       .maybeSingle();
+    if (userByIdErr) dbQueryFailed = true;
     dbUser = userById || null;
 
     if (!dbUser && cleanEmail) {
-      const { data: userByEmail } = await supabase
+      const { data: userByEmail, error: userByEmailErr } = await supabase
         .from('users')
         .select(userSelect)
         .ilike('email', cleanEmail)
         .maybeSingle();
+      if (userByEmailErr) dbQueryFailed = true;
       dbUser = userByEmail || null;
     }
 
@@ -687,7 +692,7 @@ async function buildFallbackSessionFromSupabase(
             .is('deletedAt', null)
             .eq('userId', effectiveUserId)
             .order('createdAt', { ascending: true })
-        : Promise.resolve({ data: [] as any[] }),
+        : Promise.resolve({ data: [] as any[], error: null }),
       cleanEmail
         ? supabase
             .from('stores')
@@ -695,7 +700,7 @@ async function buildFallbackSessionFromSupabase(
             .is('deletedAt', null)
             .eq('emailNormalized', cleanEmail)
             .order('createdAt', { ascending: true })
-        : Promise.resolve({ data: [] as any[] }),
+        : Promise.resolve({ data: [] as any[], error: null }),
       supabase
         .from('store_members')
         .select(memberSelect)
@@ -709,7 +714,7 @@ async function buildFallbackSessionFromSupabase(
             .is('store.deletedAt', null)
             .eq('userId', effectiveUserId)
             .order('createdAt', { ascending: true })
-        : Promise.resolve({ data: [] as any[] }),
+        : Promise.resolve({ data: [] as any[], error: null }),
       cleanEmail
         ? supabase
             .from('store_members')
@@ -717,8 +722,21 @@ async function buildFallbackSessionFromSupabase(
             .is('store.deletedAt', null)
             .ilike('email', cleanEmail)
             .order('createdAt', { ascending: true })
-        : Promise.resolve({ data: [] as any[] }),
+        : Promise.resolve({ data: [] as any[], error: null }),
     ]);
+
+    for (const r of [
+      ownedByUserRes,
+      ownedByIdRes,
+      ownedByEmailRes,
+      memberByUserRes,
+      memberByIdRes,
+      memberByEmailRes,
+    ]) {
+      if (r.status === 'rejected' || (r.status === 'fulfilled' && (r.value as any)?.error)) {
+        dbQueryFailed = true;
+      }
+    }
 
     const byStoreId = new Map<string, AccessibleBusinessSummary>();
     const addOwnedRows = (rows: any[] | null | undefined) => {
@@ -774,11 +792,14 @@ async function buildFallbackSessionFromSupabase(
     if (memberByEmailRes.status === 'fulfilled') addMemberRows((memberByEmailRes.value as any)?.data);
 
     let stores = Array.from(byStoreId.values());
+    let restoredFromCache = false;
     if (stores.length === 0) {
-      if (prevMem?.stores && prevMem.stores.length > 0) {
+      if (prevMem && !prevMem.isDegradedFallback && prevMem.stores && prevMem.stores.length > 0) {
         stores = prevMem.stores;
+        restoredFromCache = true;
       } else if (bootSnap?.userBusinesses && bootSnap.userBusinesses.length > 0) {
         stores = bootSnap.userBusinesses;
+        restoredFromCache = true;
       }
     }
 
@@ -799,11 +820,11 @@ async function buildFallbackSessionFromSupabase(
       bootSnap?.slug ||
       '';
 
-    const resolvedRole = dbUser?.role || prevMem?.role || 'user';
+    const resolvedRole = dbUser?.role || (!prevMem?.isDegradedFallback ? prevMem?.role : '') || 'user';
     const isAdmin =
       resolvedRole === 'admin' ||
       resolvedRole === 'superadmin' ||
-      Boolean(prevMem?.isAdmin) ||
+      Boolean(!prevMem?.isDegradedFallback && prevMem?.isAdmin) ||
       Boolean(bootSnap?.isUserAdmin);
 
     const metaPhone = String((user.user_metadata as any)?.phone || '').trim();
@@ -820,6 +841,9 @@ async function buildFallbackSessionFromSupabase(
       prevMem?.currentUserAccessRole ||
       bootSnap?.settings?.currentUserAccessRole ||
       (isAdmin ? 'Admin' : 'Propietario');
+
+    const isUnverifiedEmptyFallback =
+      dbQueryFailed && !dbUser && stores.length === 0 && !isAdmin && !restoredFromCache;
 
     const sess: LidiniSession = {
       userId: user.id,
@@ -845,9 +869,18 @@ async function buildFallbackSessionFromSupabase(
           ? { storeCreationQuota: bootSnap.storeCreationQuota }
           : {}),
       currentUserAccessRole,
+      ...(isUnverifiedEmptyFallback
+        ? {
+            isDegradedFallback: true,
+            loadError:
+              'No pudimos verificar tus negocios con el servidor en este momento. Intenta recargar.',
+          }
+        : {}),
       timestamp: Date.now(),
     };
-    inMemorySession = sess;
+    if (!isUnverifiedEmptyFallback || !prevMem || prevMem.isDegradedFallback) {
+      inMemorySession = sess;
+    }
     return sess;
   } catch {
     return null;
@@ -872,17 +905,16 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
   }
 
   const task = (async (): Promise<LidiniSession | null> => {
-    try {
-      const authHeader = await getClientAuthHeader();
+    const fetchAuthMe = async (withStore: boolean, timeoutMs: number, authHeader: string) => {
       const params = new URLSearchParams();
-      if (options?.includeStore) params.set('includeStore', '1');
+      if (withStore) params.set('includeStore', '1');
       if (preferredSlug) params.set('storeSlug', preferredSlug);
       const qs = params.toString();
       const url = qs ? `/api/auth/me?${qs}` : '/api/auth/me';
       let res = await fetch(url, {
         credentials: 'include',
         cache: 'no-store',
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: {
           'Accept': 'application/json',
           ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -894,7 +926,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
           res = await fetch(url, {
             credentials: 'include',
             cache: 'no-store',
-            signal: AbortSignal.timeout(6000),
+            signal: AbortSignal.timeout(timeoutMs),
             headers: {
               'Accept': 'application/json',
               'Authorization': refreshed,
@@ -902,6 +934,40 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
           });
         }
       }
+      return res;
+    };
+
+    try {
+      const authHeader = await getClientAuthHeader();
+      const wantStore = Boolean(options?.includeStore);
+      let res: Response | null = null;
+      let lastErr: unknown = null;
+
+      const attempts: Array<{ withStore: boolean; timeoutMs: number; delayMs: number }> = [
+        { withStore: wantStore, timeoutMs: 12000, delayMs: 0 },
+        { withStore: false, timeoutMs: 10000, delayMs: 350 },
+      ];
+
+      for (const attempt of attempts) {
+        if (attempt.delayMs > 0) {
+          await new Promise((r) => setTimeout(r, attempt.delayMs));
+        }
+        try {
+          const candidate = await fetchAuthMe(attempt.withStore, attempt.timeoutMs, authHeader);
+          if (candidate.ok || candidate.status === 401 || candidate.status === 403) {
+            res = candidate;
+            break;
+          }
+          lastErr = new Error(`HTTP_${candidate.status}`);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!res) {
+        throw lastErr || new Error('AUTH_ME_UNAVAILABLE');
+      }
+
       if (res.ok) {
         const data = await res.json();
         if (data.authenticated && data.user) {
@@ -921,7 +987,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
                   },
                 ]
               : [];
-          if (options?.includeStore && data.fullStore && slug) {
+          if (wantStore && data.fullStore && slug) {
             primeStoreDataCache(slug, data.fullStore);
           }
           const sess: LidiniSession = {
@@ -938,6 +1004,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
             stores,
             ...(data.storeCreationQuota ? { storeCreationQuota: data.storeCreationQuota } : {}),
             ...(data.currentUserAccessRole ? { currentUserAccessRole: data.currentUserAccessRole } : {}),
+            isDegradedFallback: false,
             timestamp: Date.now(),
           };
           inMemorySession = sess;
@@ -953,7 +1020,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
       // Errores temporales 5xx/429: pasar al respaldo de cliente en lugar de cerrar sesión
       throw new Error(`HTTP_${res.status}`);
     } catch {
-      // Si la API falla por red o error temporal, reconstruir sesión completa vía Supabase + snapshot
+      // Si la API falla por red o error temporal, reconstruir sesión vía Supabase + snapshot sin fabricar vacíos
       return buildFallbackSessionFromSupabase(null, preferredSlug);
     }
   })().finally(() => {
@@ -1136,6 +1203,8 @@ export async function validateLoginCredentials(
     let currentUserAccessRole: 'Propietario' | 'Admin' | 'Usuario' | undefined;
     let fullName = '';
     let resolvedFromMe = false;
+    let isDegradedFallback = false;
+    let loadError: string | undefined;
 
     try {
       const token = authData.session?.access_token;
@@ -1145,7 +1214,7 @@ export async function validateLoginCredentials(
           'Accept': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         },
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(12000),
       });
       if (meRes.ok) {
         const meData = await meRes.json();
@@ -1194,6 +1263,8 @@ export async function validateLoginCredentials(
         storeCreationQuota = fallbackSess.storeCreationQuota;
         currentUserAccessRole = fallbackSess.currentUserAccessRole;
         fullName = fallbackSess.fullName || '';
+        isDegradedFallback = Boolean(fallbackSess.isDegradedFallback);
+        loadError = fallbackSess.loadError;
       }
     }
 
@@ -1211,6 +1282,7 @@ export async function validateLoginCredentials(
       stores: fallbackStores,
       ...(storeCreationQuota ? { storeCreationQuota } : {}),
       ...(currentUserAccessRole ? { currentUserAccessRole } : {}),
+      ...(isDegradedFallback ? { isDegradedFallback, loadError } : { isDegradedFallback: false }),
     });
 
     if (storeSlug) {

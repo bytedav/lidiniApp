@@ -356,9 +356,16 @@ export default function App() {
       ? readBootSnapshot()
       : null
   );
-  const [businessesBootCache] = useState<BusinessesBootCache | null>(() =>
-    hasHints && initialScreen === 'businesses' ? businessesSwrCache.get('current') ?? null : null
-  );
+  const [businessesBootCache] = useState<BusinessesBootCache | null>(() => {
+    if (!hasHints || initialScreen !== 'businesses') return null;
+    const cached = businessesSwrCache.get('current') ?? null;
+    if (!cached) return null;
+    if (cached.businesses.length === 0 && !cached.isAdmin) {
+      businessesSwrCache.clear();
+      return null;
+    }
+    return cached;
+  });
 
   const canHydrateDashboard = Boolean(
     initialScreen === 'dashboard' &&
@@ -368,7 +375,10 @@ export default function App() {
   );
   const canHydrateBusinesses = Boolean(
     initialScreen === 'businesses' &&
-      (businessesBootCache || (bootSnapshot && Array.isArray(bootSnapshot.userBusinesses)))
+      (businessesBootCache ||
+        (bootSnapshot &&
+          Array.isArray(bootSnapshot.userBusinesses) &&
+          (bootSnapshot.userBusinesses.length > 0 || bootSnapshot.isUserAdmin)))
   );
   const canHydrateAdmin = Boolean(
     initialScreen === 'admin' && hasHints && hasPersistedSwrEntry('admin-portal', 'portal')
@@ -863,6 +873,8 @@ export default function App() {
   const [userAccountEmail, setUserAccountEmail] = useState<string>(
     () => bootSnapshot?.userAccountEmail ?? businessesBootCache?.email ?? ''
   );
+  const [businessesLoadError, setBusinessesLoadError] = useState<string | null>(null);
+  const [isRefreshingBusinesses, setIsRefreshingBusinesses] = useState<boolean>(false);
   const [isCreatingAdditionalBusiness, setIsCreatingAdditionalBusiness] = useState<boolean>(false);
   const pendingBusinessSelectorRef = useRef(false);
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
@@ -1293,20 +1305,44 @@ export default function App() {
       }
     }
 
-    setIsUserAdmin(Boolean(verified?.isAdmin));
-    setUserAccountEmail(verified?.email || '');
-    setUserBusinesses(verified?.stores || []);
-    setStoreCreationQuota(verified?.storeCreationQuota || null);
-    if (verified?.userId) {
-      businessesSwrCache.set('current', {
-        userId: verified.userId,
-        email: verified.email || '',
-        isAdmin: Boolean(verified.isAdmin),
-        businesses: verified.stores || [],
-        storeCreationQuota: verified.storeCreationQuota || null,
-      });
+    if (verified?.isDegradedFallback) {
+      const cachedSameUser =
+        businessesBootCache && businessesBootCache.userId === verified.userId
+          ? businessesBootCache
+          : null;
+      if (cachedSameUser && (cachedSameUser.businesses.length > 0 || cachedSameUser.isAdmin)) {
+        setIsUserAdmin(Boolean(cachedSameUser.isAdmin));
+        setUserAccountEmail(verified.email || cachedSameUser.email || '');
+        setUserBusinesses(cachedSameUser.businesses);
+        setStoreCreationQuota(cachedSameUser.storeCreationQuota || null);
+        setBusinessesLoadError(null);
+      } else {
+        setIsUserAdmin(Boolean(verified.isAdmin));
+        setUserAccountEmail(verified.email || '');
+        setUserBusinesses(verified.stores || []);
+        setStoreCreationQuota(verified.storeCreationQuota || null);
+        setBusinessesLoadError(
+          verified.loadError ||
+            'No pudimos verificar tus negocios con el servidor en este momento. Intenta recargar.'
+        );
+      }
     } else {
-      businessesSwrCache.clear();
+      setBusinessesLoadError(null);
+      setIsUserAdmin(Boolean(verified?.isAdmin));
+      setUserAccountEmail(verified?.email || '');
+      setUserBusinesses(verified?.stores || []);
+      setStoreCreationQuota(verified?.storeCreationQuota || null);
+      if (verified?.userId) {
+        businessesSwrCache.set('current', {
+          userId: verified.userId,
+          email: verified.email || '',
+          isAdmin: Boolean(verified.isAdmin),
+          businesses: verified.stores || [],
+          storeCreationQuota: verified.storeCreationQuota || null,
+        });
+      } else {
+        businessesSwrCache.clear();
+      }
     }
 
     if (route === 'invite' || liveRoute === 'invite') {
@@ -2650,11 +2686,55 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBalanceModalOpen]);
 
+  const refreshBusinessesList = async () => {
+    setIsRefreshingBusinesses(true);
+    setBusinessesLoadError(null);
+    try {
+      const verified = await getVerifiedSession({ includeStore: false });
+      if (!verified) {
+        setBusinessesLoadError(
+          'No pudimos verificar tu sesión en este momento. Intenta nuevamente.'
+        );
+        return;
+      }
+      if (verified.email) setUserAccountEmail(verified.email);
+      if (verified.isDegradedFallback) {
+        setBusinessesLoadError(
+          verified.loadError ||
+            'No pudimos conectar con el servidor para cargar tus negocios.'
+        );
+        return;
+      }
+      setBusinessesLoadError(null);
+      setIsUserAdmin(Boolean(verified.isAdmin));
+      if (verified.stores) setUserBusinesses(verified.stores);
+      if (verified.storeCreationQuota !== undefined) {
+        setStoreCreationQuota(verified.storeCreationQuota || null);
+      }
+      if (verified.userId) {
+        businessesSwrCache.set('current', {
+          userId: verified.userId,
+          email: verified.email || '',
+          isAdmin: Boolean(verified.isAdmin),
+          businesses: verified.stores || [],
+          storeCreationQuota: verified.storeCreationQuota || null,
+        });
+      }
+    } catch {
+      setBusinessesLoadError(
+        'No pudimos conectar con el servidor para cargar tus negocios.'
+      );
+    } finally {
+      setIsRefreshingBusinesses(false);
+    }
+  };
+
   const handleOpenBusinessesSelector = () => {
     const commit = () => {
       clearExplicitOnboardingIntent();
       setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
+      setBusinessesLoadError(null);
       const sess = getActiveSession();
       if (sess?.email) setUserAccountEmail(sess.email);
       if (sess?.stores && sess.stores.length > 0) {
@@ -2668,16 +2748,7 @@ export default function App() {
         window.history.pushState(null, '', '/negocios');
         document.title = 'Selecciona una cuenta · Lidini';
       }
-      void getVerifiedSession({ includeStore: false })
-        .then((verified) => {
-          if (!verified) return;
-          if (verified.email) setUserAccountEmail(verified.email);
-          if (verified.stores) setUserBusinesses(verified.stores);
-          if (verified.storeCreationQuota !== undefined) {
-            setStoreCreationQuota(verified.storeCreationQuota || null);
-          }
-        })
-        .catch(() => {});
+      void refreshBusinessesList();
     };
 
     if (screenRef.current === 'dashboard') {
@@ -2818,6 +2889,23 @@ export default function App() {
       stores && stores.length > 0 ? stores : sess?.stores || [];
     setUserBusinesses(resolvedStores);
     setStoreCreationQuota(sess?.storeCreationQuota || null);
+    if (sess?.isDegradedFallback && resolvedStores.length === 0 && !isAdmin) {
+      setBusinessesLoadError(
+        sess.loadError ||
+          'No pudimos verificar tus negocios con el servidor en este momento.'
+      );
+    } else {
+      setBusinessesLoadError(null);
+      if (sess?.userId) {
+        businessesSwrCache.set('current', {
+          userId: sess.userId,
+          email: sess.email || '',
+          isAdmin,
+          businesses: resolvedStores,
+          storeCreationQuota: sess.storeCreationQuota || null,
+        });
+      }
+    }
 
     const pendingInvite = getPendingInviteToken();
     if (pendingInvite) {
@@ -3108,6 +3196,8 @@ export default function App() {
       setUserBusinesses([]);
       setStoreCreationQuota(null);
       setUserAccountEmail('');
+      setBusinessesLoadError(null);
+      setIsRefreshingBusinesses(false);
       setOauthPendingEmail(null);
       setIsCreatingAdditionalBusiness(false);
       setIsUserAdmin(false);
@@ -5898,10 +5988,13 @@ export default function App() {
             businesses={userBusinesses}
             userEmail={userAccountEmail || getActiveSession()?.email || settings.email}
             isAdmin={isUserAdmin}
+            isLoading={isRefreshingBusinesses}
+            loadError={businessesLoadError}
             storeCreationQuota={storeCreationQuota}
             onSelectBusiness={handleSelectBusiness}
             onRespondInvitation={handleRespondInvitation}
             onCreateBusiness={handleCreateBusinessFromSelector}
+            onRetryLoad={refreshBusinessesList}
             onOpenAdmin={
               isUserAdmin
                 ? () => {
