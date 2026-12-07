@@ -2080,7 +2080,7 @@ function getOrderedCheckoutFields(
   const flowNodes = (ctx.agentConfig?.flows?.nodes || []).filter(isFlowNodeActive);
   const checkoutAndDeliveryNodes = [
     findFlowNodeByRole(flowNodes, 'checkout'),
-    findFlowNodeByRole(flowNodes, 'delivery'),
+    ...(!isPickup ? [findFlowNodeByRole(flowNodes, 'delivery')] : []),
   ].filter((n): n is FlowNodeConfig => Boolean(n));
   for (const node of checkoutAndDeliveryNodes) {
     const rawSlots =
@@ -2092,6 +2092,11 @@ function getOrderedCheckoutFields(
     for (const slot of rawSlots as any[]) {
       const sName = String(slot?.name || slot?.label || '').trim();
       if (!sName) continue;
+      // Ignorar el slot opcional de plantilla por defecto (slot-entrega-0: "Distrito o ciudad")
+      // salvo que el comercio lo haya marcado explícitamente como obligatorio.
+      if (String(slot?.id || '') === 'slot-entrega-0' && slot?.required === false) {
+        continue;
+      }
       const sn = normStr(sName);
       if (
         addedNames.has(sn) ||
@@ -2102,6 +2107,12 @@ function getOrderedCheckoutFields(
         sn.includes('pago') ||
         sn.includes('aclaracion')
       ) {
+        continue;
+      }
+      if ((sn.includes('distrito') && addedIds.has('cf_extra_distrito')) ||
+          ((sn.includes('ciudad') || sn.includes('departamento')) && addedIds.has('cf_extra_ciudad')) ||
+          (sn.includes('referencia') && addedIds.has('cf_extra_referencia')) ||
+          (sn.includes('agencia') && addedIds.has('cf_extra_agencia'))) {
         continue;
       }
       if (sn.includes('dni') || sn.includes('documento')) {

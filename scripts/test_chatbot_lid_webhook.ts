@@ -42,6 +42,17 @@ async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<void
 async function runTests() {
   const originalFetch = globalThis.fetch;
   const originalConsoleError = console.error;
+  const prevAiEnv = {
+    AI_PROVIDER: process.env.AI_PROVIDER,
+    AI_API_KEY: process.env.AI_API_KEY,
+    AI_MODEL: process.env.AI_MODEL,
+  };
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.AI_API_KEY = 'mock-lid-key';
+  process.env.AI_MODEL = 'gemini-4-hydrogen';
+
+  const { resetAiProviderCache } = await import('../server/chatbot/aiProvider');
+  resetAiProviderCache();
 
   const {
     normalizeWhatsappTarget,
@@ -134,6 +145,30 @@ async function runTests() {
       const url = new URL(String(input));
       const path = url.pathname;
       const body = init?.body ? JSON.parse(String(init.body)) : {};
+
+      if (url.hostname === 'generativelanguage.googleapis.com') {
+        const rawUserText = String(body?.contents?.[0]?.parts?.[0]?.text || '');
+        const isCatalog = /cat[aá]logo/i.test(rawUserText);
+        return makeJsonResponse(200, {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      intent: isCatalog ? 'view_catalog' : 'greeting',
+                      answerToCustomerQuestion: isCatalog
+                        ? 'Tenemos Café Latte disponible a S/12.'
+                        : '¡Hola! Bienvenido a Tienda LID. ¿Qué producto buscas hoy?',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+
       capturedCalls.push({ path, body });
 
       if (failLidTargets && String(body.number || '').endsWith('@lid')) {
@@ -643,6 +678,10 @@ async function runTests() {
   } finally {
     globalThis.fetch = originalFetch;
     console.error = originalConsoleError;
+    process.env.AI_PROVIDER = prevAiEnv.AI_PROVIDER;
+    process.env.AI_API_KEY = prevAiEnv.AI_API_KEY;
+    process.env.AI_MODEL = prevAiEnv.AI_MODEL;
+    resetAiProviderCache();
   }
 }
 

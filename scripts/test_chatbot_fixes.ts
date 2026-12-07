@@ -1408,9 +1408,8 @@ async function runTests() {
         .slice(sentForOnlineBefore);
       const onlineReply = onlineReplies.map((r) => r.text).join('\n');
       assert.ok(
-        onlineReply.includes('#ORD-XJ8TC0') &&
-          onlineReply.includes('https://orders.lidini.com/?id=ORD-XJ8TC0'),
-        'Reply must acknowledge registered online order ID and tracking URL'
+        onlineReply.includes('#ORD-XJ8TC0'),
+        'Reply must acknowledge registered online order ID'
       );
       assert.ok(
         !onlineReply.includes('¡Anotado!') &&

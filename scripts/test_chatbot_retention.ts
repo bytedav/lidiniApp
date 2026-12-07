@@ -8,14 +8,15 @@ async function runTests() {
 
   const repo = await import('../server/chatbot/chatbotStoreRepo');
 
-  const now = new Date('2026-11-16T12:00:00.000Z');
+  const now = new Date();
   const eightDaysAgo = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000);
   const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
 
   // 1. Cutoff check
   assert.equal(repo.CHATBOT_RETENTION_DAYS, 7);
+  const fixedCutoff = repo.getChatbotRetentionCutoff(new Date('2026-11-16T12:00:00.000Z'));
+  assert.equal(fixedCutoff.toISOString(), '2026-11-09T12:00:00.000Z');
   const cutoff = repo.getChatbotRetentionCutoff(now);
-  assert.equal(cutoff.toISOString(), '2026-11-09T12:00:00.000Z');
 
   // 2. In-memory mode: fully expired conversation & mixed conversation
   const dummyPrisma = {} as any;
