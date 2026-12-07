@@ -142,9 +142,36 @@ function createMockPrisma(): PrismaClient {
 function normalizeDatabaseUrlForPool(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    if (!parsed.searchParams.has('connection_limit')) {
-      parsed.searchParams.set('connection_limit', process.env.DB_CONNECTION_LIMIT || '10');
+    const isSupabasePooler = /\.pooler\.supabase\.com$/i.test(parsed.hostname);
+    const isTransactionPort =
+      parsed.port === '6543' || parsed.searchParams.get('pgbouncer') === 'true';
+
+    if (isSupabasePooler && parsed.port === '6543' && !parsed.searchParams.has('pgbouncer')) {
+      parsed.searchParams.set('pgbouncer', 'true');
     }
+
+    const requestedLimit = Math.max(
+      1,
+      Number.parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10) || 10
+    );
+    // El Session Pooler de Supabase (*.pooler.supabase.com:5432) comparte pool_size=15 globalmente;
+    // limitar conexiones por instancia si se usa ese endpoint evita FATAL: EMAXCONNSESSION.
+    const isSupabaseSessionPooler = isSupabasePooler && !isTransactionPort;
+    const effectiveLimit = isSupabaseSessionPooler
+      ? Math.min(requestedLimit, 3)
+      : requestedLimit;
+
+    if (!parsed.searchParams.has('connection_limit') || isSupabaseSessionPooler) {
+      const existing = Number.parseInt(parsed.searchParams.get('connection_limit') || '', 10);
+      const finalLimit =
+        Number.isFinite(existing) && existing > 0
+          ? isSupabaseSessionPooler
+            ? Math.min(existing, effectiveLimit)
+            : existing
+          : effectiveLimit;
+      parsed.searchParams.set('connection_limit', String(finalLimit));
+    }
+
     if (!parsed.searchParams.has('pool_timeout')) {
       parsed.searchParams.set('pool_timeout', process.env.DB_POOL_TIMEOUT || '20');
     }
@@ -196,18 +223,6 @@ function deriveSupabaseDirectUrl(rawUrl: string): string | null {
   }
 }
 
-function isTransactionPoolerUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return (
-      parsed.port === '6543' ||
-      parsed.searchParams.get('pgbouncer') === 'true'
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function resolveReachableDatabaseUrl(
   rawUrl: string,
   rawDirectUrl?: string
@@ -220,24 +235,8 @@ async function resolveReachableDatabaseUrl(
     const parsedPrimary = new URL(primary);
     const primaryPort = Number(parsedPrimary.port || '5432');
 
-    // En conexiones Supabase, el session pooler (:5432 sin pgbouncer=true) evita la latencia extra
-    // del transaction pooler (:6543) manteniendo pooling seguro con connection_limit acotado.
-    if (
-      normalizedDirect &&
-      isTransactionPoolerUrl(primary) &&
-      !isTransactionPoolerUrl(normalizedDirect)
-    ) {
-      try {
-        const parsedDirect = new URL(normalizedDirect);
-        const directPort = Number(parsedDirect.port || '5432');
-        if (await probeTcpReachable(parsedDirect.hostname, directPort, 1500)) {
-          return normalizedDirect;
-        }
-      } catch {
-        // Ignorar DIRECT_URL malformado y continuar con primary
-      }
-    }
-
+    // Priorizar siempre DATABASE_URL (Transaction Pooler :6543 cuando está configurado) para no
+    // saturar el límite reducido de conexiones simultáneas del Session Pooler (:5432).
     if (await probeTcpReachable(parsedPrimary.hostname, primaryPort, 1500)) {
       return primary;
     }
@@ -263,7 +262,7 @@ async function resolveReachableDatabaseUrl(
         }
         if (await probeTcpReachable(parsedCand.hostname, candPort, 1500)) {
           console.warn(
-            `[DB] Host ${parsedPrimary.hostname}:${primaryPort} no responde; usando conexión directa ${parsedCand.hostname}:${candPort}.`
+            `[DB] Host ${parsedPrimary.hostname}:${primaryPort} no responde; usando conexión alternativa ${parsedCand.hostname}:${candPort}.`
           );
           return candidate;
         }
