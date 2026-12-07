@@ -281,9 +281,9 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   ];
 
   const lengthOptions: Array<{ id: ResponseLengthPreset; label: string; description: string }> = [
-    { id: 'corto', label: 'Corto', description: 'Respuestas concisas, al punto.' },
-    { id: 'medio', label: 'Medio', description: 'Equilibrio entre contexto y brevedad.' },
-    { id: 'largo', label: 'Largo', description: 'Más contexto, ejemplos y persuasión.' },
+    { id: 'corto', label: 'Corto', description: '1 a 2 frases breves (~80–160 caracteres), directo al punto.' },
+    { id: 'medio', label: 'Medio', description: '2 a 3 frases equilibradas (~180–360 caracteres) con contexto.' },
+    { id: 'largo', label: 'Largo', description: 'Respuestas detalladas y persuasivas (~450–900 caracteres).' },
   ];
 
   const emojiOptions: Array<{ id: EmojiUsagePreset; label: string; description: string }> = [

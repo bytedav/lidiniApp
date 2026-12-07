@@ -850,11 +850,11 @@ function buildSellerStylePromptBlock(
   };
   const lengthInstructionsMap: Record<string, string> = {
     corto:
-      'LARGO CONFIGURADO = CORTO (ESTRICTO Y OBLIGATORIO): Responde en máximo 1 o 2 frases muy breves (ideal 12–30 palabras por burbuja). Ve directo al punto; PROHIBIDO escribir párrafos largos, introducciones largas, listas innecesarias o despedidas de relleno.',
+      'LARGO CONFIGURADO = CORTO (ESTRICTO Y OBLIGATORIO): Responde en 1 o 2 frases muy breves (~80–160 caracteres / 12–24 palabras en total). Máximo 1 o 2 burbujas cortas; idealmente 1 sola burbuja directa al punto. PROHIBIDO escribir párrafos, introducciones largas, explicaciones extra o despedidas de relleno.',
     medio:
-      'LARGO CONFIGURADO = MEDIO (EQUILIBRADO): Responde en 2 a 4 oraciones claras con el contexto necesario, sin extenderte demasiado.',
+      'LARGO CONFIGURADO = MEDIO (EQUILIBRADO): Responde en 2 a 3 frases claras o máximo 3 puntos breves (~180–360 caracteres / 30–55 palabras por burbuja, máx. 2–3 burbujas). Da el contexto necesario y cierra con el siguiente paso sin extenderte demasiado.',
     largo:
-      'LARGO CONFIGURADO = LARGO (DETALLADO): Brinda explicaciones completas, persuasivas y cálidas con contexto y ejemplos útiles cuando aporte valor.',
+      'LARGO CONFIGURADO = LARGO (DETALLADO): Brinda explicaciones completas, persuasivas y cálidas (~450–900 caracteres / 70–140 palabras) con beneficios, contexto útil y pasos claros o viñetas cuando aporte valor.',
   };
   const emojiInstructionsMap: Record<string, string> = {
     minimo: 'Uso de emojis MÍNIMO (evita emojis o usa máximo 1 puntual).',
@@ -901,7 +901,8 @@ function buildSellerStylePromptBlock(
           ? 'estilo EQUILIBRADO: guía hacia la compra con naturalidad sin presionar demasiado'
           : 'estilo DIRECTO: sé proactivo cerrando la venta y confirma compra con decisión';
 
-    const activeLengthKey = personality.responseLength || 'medio';
+    const rawLen = String(personality.responseLength || 'medio').toLowerCase();
+    const activeLengthKey = rawLen === 'conciso' ? 'corto' : rawLen;
     lines.push(
       `Identidad del vendedor: ${cleanSellerName ? `Nombre "${cleanSellerName}", ` : ''}género ${personality.gender || 'neutro'}.`
     );
@@ -1060,13 +1061,14 @@ async function composeContextualReplyWithAi(params: {
     new Set([...collectAllowedContextUrls(params.ctx), ...extractUrlsFromFacts(params.facts)])
   );
 
-  const configuredLen = params.ctx.agentConfig?.personality?.responseLength ?? 'medio';
+  const rawConfiguredLen = String(params.ctx.agentConfig?.personality?.responseLength ?? 'medio').toLowerCase();
+  const configuredLen = rawConfiguredLen === 'conciso' ? 'corto' : rawConfiguredLen;
   const lengthRuleLine =
     configuredLen === 'corto'
-      ? '- LARGO CORTO OBLIGATORIO: cada mensaje en "messages" debe tener máximo 1–2 frases muy breves (~12–30 palabras, sin relleno ni explicaciones largas) salvo que incluya "exactSummaryBlock".'
+      ? '- LARGO CORTO OBLIGATORIO: genera máximo 1 o 2 mensajes muy breves (~80–160 caracteres / 12–24 palabras en total), directo al punto y sin relleno, salvo que incluya "exactSummaryBlock" o "exactOptionsList".'
       : configuredLen === 'largo'
-        ? '- LARGO DETALLADO: ofrece explicaciones completas, claras y persuasivas acordes a la Personalidad.'
-        : '- LARGO MEDIO: mantén 2–4 oraciones claras y equilibradas entre contexto y brevedad.';
+        ? '- LARGO DETALLADO: ofrece explicaciones completas, claras y persuasivas (~450–900 caracteres) acordes a la Personalidad.'
+        : '- LARGO MEDIO: mantén 2–3 frases claras (~180–360 caracteres / 30–55 palabras por mensaje) equilibrando contexto y brevedad.';
 
   const systemPrompt = [
     `Eres el vendedor real de "${params.ctx.businessName}" en WhatsApp.`,
@@ -3267,15 +3269,29 @@ type ClassifyAiOutcome =
 
 // ── Cumplimiento del "Largo de las respuestas" ────────────────────────────────
 // El largo configurado se pide al modelo por instrucción, pero a veces lo ignora. Según la opción
-// elegida en "Largo de las respuestas", si una burbuja se pasa de su límite se divide en varios
-// mensajes (por frases) para que no parezca un bloque de texto enorme. No requiere otra llamada a
-// la IA ni cambia el contenido. "Largo" no divide nada.
-const BUBBLE_LIMITS: Record<string, { target: number; max: number } | null> = {
-  corto: { target: 28, max: 40 },
-  medio: { target: 55, max: 80 },
-  largo: null,
+// Límites calibrados por modo de extensión para mensajería tipo WhatsApp:
+// - corto: ~80–165 caracteres por burbuja (máx. 2 burbujas conversacionales)
+// - medio: ~180–360 caracteres por burbuja (máx. 4 burbujas)
+// - largo: ~520–750 caracteres por burbuja (auto-split limpio para móvil sin recortar contenido)
+function normalizeResponseLengthMode(raw?: string | null): 'corto' | 'medio' | 'largo' {
+  const clean = String(raw || 'medio').trim().toLowerCase();
+  if (clean === 'corto' || clean === 'conciso') return 'corto';
+  if (clean === 'largo') return 'largo';
+  return 'medio';
+}
+
+const BUBBLE_LIMITS: Record<'corto' | 'medio' | 'largo', { target: number; max: number }> = {
+  corto: { target: 20, max: 26 },
+  medio: { target: 42, max: 58 },
+  largo: { target: 85, max: 120 },
 };
 const MAX_REPLY_BUBBLES = 6;
+const MAX_CONVERSATIONAL_BUBBLES_BY_LENGTH: Record<'corto' | 'medio' | 'largo', number> = {
+  corto: 2,
+  medio: 4,
+  largo: 6,
+};
+const SHORT_MODE_CONDENSE_MAX_WORDS = 26;
 
 function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
@@ -3287,40 +3303,127 @@ function isProtectedStructuredBlock(text: string): boolean {
   if (/https?:\/\//i.test(clean)) return true;
   if (/\b(?:Subtotal|Total|Env[ií]o|Pedido\s*#|Resumen\s+del\s+pedido)\s*:/i.test(clean)) return true;
   if (/(?:^|\n)\s*\d+[.)]\s+\S+/.test(clean)) return true;
+  if ((clean.match(/(?:^|\n)\s*[-•*]\s+\S+/g) || []).length >= 2) return true;
   return false;
 }
 
-function condenseConversationalBubbleForShortMode(text: string, maxWords = 44): string {
+function splitIntoSentences(text: string): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  const out: string[] = [];
+  let buf = '';
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    buf += ch;
+    const isTerminator = ch === '!' || ch === '?' || ch === '.';
+    if (!isTerminator) continue;
+    const prev = i > 0 ? clean[i - 1] : '';
+    const next = i + 1 < clean.length ? clean[i + 1] : '';
+    if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue;
+    if (ch === '.' && next && !/[\s"')\]»]/.test(next)) continue;
+    while (i + 1 < clean.length && /[.!?"')\]»]/.test(clean[i + 1])) {
+      i++;
+      buf += clean[i];
+    }
+    if (buf.trim()) out.push(buf.trim());
+    buf = '';
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out.length > 0 ? out : [clean];
+}
+
+function condenseConversationalBubbleForShortMode(
+  text: string,
+  maxWords = SHORT_MODE_CONDENSE_MAX_WORDS
+): string {
   const clean = text.trim();
   if (!clean || countWords(clean) <= maxWords) return clean;
-  if (isProtectedStructuredBlock(clean) || /\n/.test(clean)) return clean;
+  if (isProtectedStructuredBlock(clean)) return clean;
 
-  const sentences = (clean.match(/[^.!?¡¿]*[¿¡]?[^.!?]*[.!?]+["')\]]*\s*|[^.!?]+$/g) || [clean])
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (sentences.length <= 2) return clean;
+  const flattened = clean.replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  let sentences = splitIntoSentences(flattened);
 
-  const isEssentialSentence = (s: string, idx: number, total: number): boolean =>
-    idx === 0 ||
-    idx === total - 1 ||
-    /[?¿]/.test(s) ||
-    /(?:S\/|\$|PEN|USD|\d{2,})/i.test(s) ||
-    /https?:\/\//i.test(s);
+  if (sentences.length <= 1 && flattened.includes(';')) {
+    const semiParts = flattened
+      .split(/\s*;\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (semiParts.length >= 2) sentences = semiParts;
+  }
 
-  const selected: string[] = [];
-  let wordsAcc = 0;
-  for (let i = 0; i < sentences.length; i++) {
+  if (sentences.length <= 1) return flattened;
+
+  const isPriceOrDataSentence = (s: string): boolean =>
+    /(?:S\/|\$|PEN|USD|\d{2,})/i.test(s) || /https?:\/\//i.test(s);
+  const isQuestionSentence = (s: string): boolean => /[?¿]/.test(s);
+
+  const selected: string[] = [sentences[0]];
+  let wordsAcc = countWords(sentences[0]);
+
+  const lastIdx = sentences.length - 1;
+  const lastSentence = sentences[lastIdx];
+  const lastIsPriority = isQuestionSentence(lastSentence) || isPriceOrDataSentence(lastSentence);
+
+  for (let i = 1; i < sentences.length; i++) {
     const s = sentences[i];
-    const essential = isEssentialSentence(s, i, sentences.length);
+    if (i === lastIdx && lastIsPriority) continue;
     const sWords = countWords(s);
-    if (essential || wordsAcc + sWords <= maxWords) {
-      if (!essential && wordsAcc + sWords > maxWords) continue;
+    const reserveForLast = lastIsPriority ? countWords(lastSentence) : 0;
+    const priority = isPriceOrDataSentence(s) || isQuestionSentence(s);
+    if (priority && wordsAcc + sWords + reserveForLast <= maxWords + 6) {
+      selected.push(s);
+      wordsAcc += sWords;
+    } else if (!priority && wordsAcc + sWords + reserveForLast <= maxWords) {
       selected.push(s);
       wordsAcc += sWords;
     }
   }
+
+  if (lastIdx > 0 && lastIsPriority) {
+    const lastWords = countWords(lastSentence);
+    if (wordsAcc + lastWords <= maxWords + 8 || selected.length === 1) {
+      selected.push(lastSentence);
+    }
+  }
+
   const compacted = selected.join(' ').trim();
-  return compacted && countWords(compacted) < countWords(clean) ? compacted : clean;
+  return compacted && countWords(compacted) < countWords(clean) ? compacted : flattened;
+}
+
+function capConversationalBubblesForLength(
+  bubbles: string[],
+  lenMode: 'corto' | 'medio' | 'largo'
+): string[] {
+  const maxAllowed = MAX_CONVERSATIONAL_BUBBLES_BY_LENGTH[lenMode] ?? MAX_REPLY_BUBBLES;
+  if (bubbles.length <= maxAllowed) return bubbles;
+
+  const hasProtected = bubbles.some((b) => isProtectedStructuredBlock(b));
+  if (!hasProtected) {
+    if (lenMode === 'corto' && bubbles.length >= 2) {
+      const first = bubbles[0];
+      const last = bubbles[bubbles.length - 1];
+      if (last !== first && /[?¿]/.test(last)) {
+        return [first, last];
+      }
+      return bubbles.slice(0, maxAllowed);
+    }
+    return [
+      ...bubbles.slice(0, maxAllowed - 1),
+      bubbles.slice(maxAllowed - 1).join(' '),
+    ];
+  }
+
+  const kept: string[] = [];
+  let plainCount = 0;
+  for (const b of bubbles) {
+    if (isProtectedStructuredBlock(b)) {
+      kept.push(b);
+    } else if (plainCount < (lenMode === 'corto' ? 1 : maxAllowed)) {
+      kept.push(b);
+      plainCount++;
+    }
+  }
+  return kept.length > 0 ? kept : bubbles.slice(0, maxAllowed);
 }
 
 function splitLongBubble(text: string, limits: { target: number; max: number }): string[] {
@@ -3363,7 +3466,7 @@ function splitLongBubble(text: string, limits: { target: number; max: number }):
       continue;
     }
     // 3) Frases (., !, ?) agrupadas hasta limits.target palabras por burbuja.
-    const sentences = para.match(/[^.!?¡¿]*[¿¡]?[^.!?]*[.!?]+["')\]]*\s*|[^.!?]+$/g) || [para];
+    const sentences = splitIntoSentences(para);
     let current = '';
     for (const raw of sentences) {
       const sentence = raw.trim();
@@ -3381,22 +3484,24 @@ function splitLongBubble(text: string, limits: { target: number; max: number }):
   return out.length > 0 ? out : [clean];
 }
 
-/** Divide un texto en varias burbujas según el "Largo de las respuestas" configurado ("Largo" no divide). */
+/** Divide un texto en varias burbujas según el "Largo de las respuestas" configurado. */
 function splitReplyByConfiguredLength(text: string, ctx: ChatbotStoreContext): string[] {
-  const limits = BUBBLE_LIMITS[ctx.agentConfig?.personality?.responseLength ?? 'medio'];
+  const lenMode = normalizeResponseLengthMode(ctx.agentConfig?.personality?.responseLength);
+  const limits = BUBBLE_LIMITS[lenMode];
   const clean = (text || '').trim();
   if (!clean) return [];
-  if (!limits || countWords(clean) <= limits.max) return [clean];
-  const split = splitLongBubble(clean, limits);
-  return split.length > MAX_REPLY_BUBBLES
-    ? [...split.slice(0, MAX_REPLY_BUBBLES - 1), split.slice(MAX_REPLY_BUBBLES - 1).join(' ')]
-    : split;
+  const base =
+    lenMode === 'corto'
+      ? condenseConversationalBubbleForShortMode(clean, SHORT_MODE_CONDENSE_MAX_WORDS)
+      : clean;
+  if (countWords(base) <= limits.max) return [base];
+  const split = splitLongBubble(base, limits);
+  return capConversationalBubblesForLength(split, lenMode);
 }
 
 function enforceReplyLength(parsed: ParsedUserIntent, ctx: ChatbotStoreContext): ParsedUserIntent {
-  const lenMode = ctx.agentConfig?.personality?.responseLength ?? 'medio';
+  const lenMode = normalizeResponseLengthMode(ctx.agentConfig?.personality?.responseLength);
   const limits = BUBBLE_LIMITS[lenMode];
-  if (!limits) return parsed;
 
   const rawBubbles =
     parsed.replyMessages && parsed.replyMessages.length > 0
@@ -3408,19 +3513,18 @@ function enforceReplyLength(parsed: ParsedUserIntent, ctx: ChatbotStoreContext):
 
   const normalizedBubbles =
     lenMode === 'corto'
-      ? rawBubbles.map((b) => condenseConversationalBubbleForShortMode(b, 44))
+      ? rawBubbles.map((b) =>
+          condenseConversationalBubbleForShortMode(b, SHORT_MODE_CONDENSE_MAX_WORDS)
+        )
       : rawBubbles;
 
   const split = normalizedBubbles.flatMap((b) => splitLongBubble(b, limits));
+  const finalBubbles = capConversationalBubblesForLength(split, lenMode);
   const changed =
-    split.length !== rawBubbles.length || split.some((b, idx) => b !== rawBubbles[idx]);
+    finalBubbles.length !== rawBubbles.length ||
+    finalBubbles.some((b, idx) => b !== rawBubbles[idx]);
   if (!changed) return parsed;
 
-  // Si hay demasiadas burbujas, las últimas se unen para no superar el máximo permitido.
-  const finalBubbles =
-    split.length > MAX_REPLY_BUBBLES
-      ? [...split.slice(0, MAX_REPLY_BUBBLES - 1), split.slice(MAX_REPLY_BUBBLES - 1).join(' ')]
-      : split;
   return {
     ...parsed,
     replyMessages: finalBubbles,
@@ -3910,11 +4014,11 @@ async function classifyWithAi(
       ? `12. TEMAS AJENOS vs CHARLA PERSONAL (antiSpamEnabled=true): Preguntas fuera de tema en medio de una compra o conversación activa -> intent="off_topic" con respuesta cordial redirigiendo al flujo/compra. SOLO clasifica intent="unknown" y deja answerToCustomerQuestion/replyMessages vacíos si NO hay ninguna pregunta o flujo pendiente en recentHistory Y el primer mensaje es inequívocamente una charla privada entre conocidos totalmente ajena a una compra en "${ctx.businessName}".`
       : `12. TEMAS AJENOS (antiSpamEnabled=false): El filtro anti-spam está desactivado. NUNCA dejes replyMessages vacío ni devuelvas "unknown" mudo; responde siempre de manera breve, amable y acorde a tu Personalidad redirigiendo al cliente hacia "${ctx.businessName}".`,
     ``,
-    personality?.responseLength === 'corto'
-      ? `RECORDATORIO CRÍTICO DE LARGO ("Corto"): cada burbuja en replyMessages DEBE ser muy concisa (máximo 1–2 frases breves, ~12–30 palabras, sin párrafos largos ni relleno).`
-      : personality?.responseLength === 'largo'
-        ? `RECORDATORIO DE LARGO ("Largo"): ofrece respuestas completas, útiles y persuasivas según tu Personalidad.`
-        : `RECORDATORIO DE LARGO ("Medio"): mantén respuestas claras de 2 a 4 oraciones equilibradas.`,
+    normalizeResponseLengthMode(personality?.responseLength) === 'corto'
+      ? `RECORDATORIO CRÍTICO DE LARGO ("Corto"): devuelve idealmente 1 sola burbuja en replyMessages (máximo 2 burbujas breves). Cada burbuja debe tener 1–2 frases muy cortas (~80–160 caracteres / 12–24 palabras), sin párrafos, introducciones ni relleno.`
+      : normalizeResponseLengthMode(personality?.responseLength) === 'largo'
+        ? `RECORDATORIO DE LARGO ("Largo"): ofrece respuestas detalladas, persuasivas y útiles con contexto completo (~450–900 caracteres) acorde a tu Personalidad.`
+        : `RECORDATORIO DE LARGO ("Medio"): devuelve 1–2 burbujas equilibradas (máximo 3), cada una de 2–3 frases claras (~180–360 caracteres / 30–55 palabras).`,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
     JSON.stringify(PARSED_INTENT_JSON_SCHEMA),
   ].join('\n');
@@ -8178,9 +8282,9 @@ export async function runChatbotAiTurn(params: {
   }
 
   // Enforce responseLength across ALL return paths (including greeting/checkout/composer/fallbacks)
-  const postLenMode = params.ctx.agentConfig?.personality?.responseLength ?? 'medio';
+  const postLenMode = normalizeResponseLengthMode(params.ctx.agentConfig?.personality?.responseLength);
   const postLimits = BUBBLE_LIMITS[postLenMode];
-  if (postLimits && Array.isArray(result.outboundMessages) && result.outboundMessages.length > 0) {
+  if (Array.isArray(result.outboundMessages) && result.outboundMessages.length > 0) {
     let lengthChanged = false;
     const adjusted: OutboundTurnMessage[] = [];
     for (const msg of result.outboundMessages) {
@@ -8190,7 +8294,7 @@ export async function runChatbotAiTurn(params: {
       }
       const condensed =
         postLenMode === 'corto'
-          ? condenseConversationalBubbleForShortMode(msg.text, 44)
+          ? condenseConversationalBubbleForShortMode(msg.text, SHORT_MODE_CONDENSE_MAX_WORDS)
           : msg.text.trim();
       const split = splitLongBubble(condensed, postLimits);
       if (split.length !== 1 || split[0] !== msg.text.trim()) {
@@ -8200,8 +8304,32 @@ export async function runChatbotAiTurn(params: {
         if (part.trim()) adjusted.push({ text: part.trim() });
       }
     }
-    if (lengthChanged && adjusted.length > 0) {
-      result.outboundMessages = adjusted.slice(0, MAX_REPLY_BUBBLES + 2);
+    const maxConvBubbles = MAX_CONVERSATIONAL_BUBBLES_BY_LENGTH[postLenMode];
+    const plainNonProtectedIndices = adjusted
+      .map((m, idx) =>
+        !m.media && m.text && !isProtectedStructuredBlock(m.text) ? idx : -1
+      )
+      .filter((idx) => idx !== -1);
+    let finalAdjusted = adjusted;
+    if (postLenMode === 'corto' && plainNonProtectedIndices.length > maxConvBubbles) {
+      const keepPlainSet = new Set<number>([
+        plainNonProtectedIndices[0],
+        ...(plainNonProtectedIndices[plainNonProtectedIndices.length - 1] !== plainNonProtectedIndices[0] &&
+        /[?¿]/.test(adjusted[plainNonProtectedIndices[plainNonProtectedIndices.length - 1]].text || '')
+          ? [plainNonProtectedIndices[plainNonProtectedIndices.length - 1]]
+          : plainNonProtectedIndices.slice(1, maxConvBubbles)),
+      ]);
+      finalAdjusted = adjusted.filter(
+        (m, idx) => m.media || !m.text || isProtectedStructuredBlock(m.text) || keepPlainSet.has(idx)
+      );
+      lengthChanged = true;
+    } else if (finalAdjusted.length > MAX_REPLY_BUBBLES + 2 && !adjusted.some((m) => m.media)) {
+      finalAdjusted = adjusted.slice(0, MAX_REPLY_BUBBLES + 2);
+      lengthChanged = true;
+    }
+
+    if (lengthChanged && finalAdjusted.length > 0) {
+      result.outboundMessages = finalAdjusted;
       result.replyMessages = result.outboundMessages
         .map((m) => m.text?.trim() || '')
         .filter(Boolean);

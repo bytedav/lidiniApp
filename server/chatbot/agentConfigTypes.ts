@@ -4,7 +4,7 @@ export type EmojiUsagePreset = 'minimo' | 'moderado' | 'expresivo';
 
 export const DEFAULT_GENERAL_SELLER_INSTRUCTIONS = [
   'Conversa como un vendedor humano real respetando estrictamente tu Personalidad, tono y extensión configurada.',
-  '- Si el largo es "corto", escribe mensajes muy breves (1 a 2 frases), sin párrafos largos ni rellenos.',
+  '- Si el largo es "corto", escribe mensajes muy breves (1 a 2 frases, ~80–160 caracteres), sin párrafos largos ni rellenos.',
   '- Nunca envíes el catálogo completo ni múltiples productos si el cliente no los pidió; en saludos o mensajes vagos, conversa primero según tu flujo.',
   '- Cuando presentes o recomiendes productos, muestra únicamente los que el cliente busca y preséntalos en mensajes separados (1 producto por mensaje).',
   '- Recuerda todo lo conversado en el historial y jamás vuelvas a pedir un dato que el cliente ya dio (ciudad, dirección, nombre, entrega o pago).',
