@@ -13,6 +13,7 @@ import {
   createRouteTimingMiddleware,
   runWithRequestContext,
   shutdownDistributedStore,
+  withDistributedLock,
 } from './server/core';
 import { createChatbotModule } from './server/modules/chatbot';
 import { createCrmRouter } from './server/modules/crm';
@@ -85,6 +86,7 @@ import {
 } from './server/modules/domains';
 import { createStorefrontApiRouter } from './server/modules/storefront_api';
 import { createMcpRouter } from './server/modules/mcp';
+import { createIntegrationsRouter } from './server/modules/integrations';
 
 const runtimeNodeEnv = process.env.NODE_ENV;
 const runtimePort = process.env.PORT;
@@ -537,15 +539,15 @@ function getClientIp(req: express.Request): string {
   return forwarded || req.socket?.remoteAddress || 'unknown';
 }
 
-function enforceIpRateLimit(
+async function enforceIpRateLimit(
   limiter: SlidingWindowRateLimiter,
   req: express.Request,
   res: express.Response,
   prefix: string,
   errorMessage: string
-): boolean {
+): Promise<boolean> {
   const clientIp = getClientIp(req);
-  const check = limiter.check(`${prefix}:${clientIp}`);
+  const check = await limiter.checkAsync(`${prefix}:${clientIp}`);
   if (!check.allowed) {
     res.setHeader('Retry-After', String(check.retryAfterSeconds));
     res.status(429).json({
@@ -843,13 +845,22 @@ app.use(
     isStoreAdminSuspended,
   })
 );
+app.use(
+  createIntegrationsRouter({
+    prisma,
+    getVerifiedAuth,
+    getCachedStoreSummary,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended,
+  })
+);
 
 app.all('/api/{*splat}', (_req, res) => {
   res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
 });
 
 async function ensureWholesaleSchema(db: PrismaClient): Promise<void> {
-  if (!normalizedDatabaseUrl) return;
+  if (!normalizedDatabaseUrl || process.env.SKIP_STARTUP_DDL === 'true') return;
   try {
     const checkRows = await db.$queryRawUnsafe<
       Array<{ has_step: boolean; has_disc: boolean; has_sku_tbl: boolean }>
@@ -864,38 +875,54 @@ async function ensureWholesaleSchema(db: PrismaClient): Promise<void> {
       return;
     }
 
-    const statements = [
-      `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'WholesaleDiscountType') THEN CREATE TYPE "WholesaleDiscountType" AS ENUM ('fixed', 'percent'); END IF; END $$;`,
-      `ALTER TABLE public.products ADD COLUMN IF NOT EXISTS "wholesaleStepQuantity" INTEGER NOT NULL DEFAULT 1;`,
-      `ALTER TABLE public.product_wholesale_tiers ADD COLUMN IF NOT EXISTS "discountType" "WholesaleDiscountType" NOT NULL DEFAULT 'fixed', ADD COLUMN IF NOT EXISTS "discountPercent" DECIMAL(5, 2);`,
-      `CREATE TABLE IF NOT EXISTS public.product_sku_wholesale_tiers (
-        "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
-        "productSkuId" TEXT NOT NULL,
-        "minQuantity" INTEGER NOT NULL,
-        "discountType" "WholesaleDiscountType" NOT NULL DEFAULT 'fixed',
-        "unitPrice" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
-        "discountPercent" DECIMAL(5, 2),
-        "sortOrder" INTEGER NOT NULL DEFAULT 0,
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT "product_sku_wholesale_tiers_pkey" PRIMARY KEY ("id"),
-        CONSTRAINT "product_sku_wholesale_tiers_productSkuId_fkey"
-          FOREIGN KEY ("productSkuId") REFERENCES public.product_skus("id") ON DELETE CASCADE ON UPDATE CASCADE
-      );`,
-      `CREATE UNIQUE INDEX IF NOT EXISTS "product_sku_wholesale_tiers_productSkuId_minQuantity_key" ON public.product_sku_wholesale_tiers ("productSkuId", "minQuantity");`,
-      `CREATE INDEX IF NOT EXISTS "product_sku_wholesale_tiers_productSkuId_sortOrder_idx" ON public.product_sku_wholesale_tiers ("productSkuId", "sortOrder");`,
-    ];
-    for (const stmt of statements) {
-      await db.$executeRawUnsafe(stmt);
-    }
-    console.log('[DB] Esquema mayorista (2 capas) verificado/actualizado.');
+    await db.$transaction(async (tx: any) => {
+      const lockRows = await tx.$queryRawUnsafe(
+        `SELECT pg_try_advisory_xact_lock(hashtext('lidini:ddl:wholesale_v2')) AS locked`
+      );
+      if (!lockRows?.[0]?.locked) return;
+
+      const recheck = await tx.$queryRawUnsafe(
+        `SELECT
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'wholesaleStepQuantity') AS has_step,
+           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'product_wholesale_tiers' AND column_name = 'discountType') AS has_disc,
+           EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'product_sku_wholesale_tiers') AS has_sku_tbl`
+      );
+      const rs = recheck?.[0];
+      if (rs?.has_step && rs?.has_disc && rs?.has_sku_tbl) return;
+
+      const statements = [
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'WholesaleDiscountType') THEN CREATE TYPE "WholesaleDiscountType" AS ENUM ('fixed', 'percent'); END IF; END $$;`,
+        `ALTER TABLE public.products ADD COLUMN IF NOT EXISTS "wholesaleStepQuantity" INTEGER NOT NULL DEFAULT 1;`,
+        `ALTER TABLE public.product_wholesale_tiers ADD COLUMN IF NOT EXISTS "discountType" "WholesaleDiscountType" NOT NULL DEFAULT 'fixed', ADD COLUMN IF NOT EXISTS "discountPercent" DECIMAL(5, 2);`,
+        `CREATE TABLE IF NOT EXISTS public.product_sku_wholesale_tiers (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "productSkuId" TEXT NOT NULL,
+          "minQuantity" INTEGER NOT NULL,
+          "discountType" "WholesaleDiscountType" NOT NULL DEFAULT 'fixed',
+          "unitPrice" DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+          "discountPercent" DECIMAL(5, 2),
+          "sortOrder" INTEGER NOT NULL DEFAULT 0,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "product_sku_wholesale_tiers_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "product_sku_wholesale_tiers_productSkuId_fkey"
+            FOREIGN KEY ("productSkuId") REFERENCES public.product_skus("id") ON DELETE CASCADE ON UPDATE CASCADE
+        );`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "product_sku_wholesale_tiers_productSkuId_minQuantity_key" ON public.product_sku_wholesale_tiers ("productSkuId", "minQuantity");`,
+        `CREATE INDEX IF NOT EXISTS "product_sku_wholesale_tiers_productSkuId_sortOrder_idx" ON public.product_sku_wholesale_tiers ("productSkuId", "sortOrder");`,
+      ];
+      for (const stmt of statements) {
+        await tx.$executeRawUnsafe(stmt);
+      }
+      console.log('[DB] Esquema mayorista (2 capas) verificado/actualizado.');
+    });
   } catch (err: any) {
     console.warn('[DB] No se pudo verificar/aplicar esquema mayorista en arranque:', err?.message || err);
   }
 }
 
 async function ensureStoreVisitsSchema(db: PrismaClient): Promise<void> {
-  if (!normalizedDatabaseUrl) return;
+  if (!normalizedDatabaseUrl || process.env.SKIP_STARTUP_DDL === 'true') return;
   try {
     const checkRows = await db.$queryRawUnsafe<Array<{ has_idx: boolean }>>(
       `SELECT EXISTS (
@@ -907,12 +934,18 @@ async function ensureStoreVisitsSchema(db: PrismaClient): Promise<void> {
        ) AS has_idx`
     );
     if (checkRows?.[0]?.has_idx) return;
-    await db.$executeRawUnsafe(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "store_visits_storeId_sessionKey_key"
-       ON "public"."store_visits" ("storeId", "sessionKey")
-       WHERE "sessionKey" IS NOT NULL;`
-    );
-    console.log('[DB] Índice único parcial de store_visits verificado/creado.');
+    await db.$transaction(async (tx: any) => {
+      const lockRows = await tx.$queryRawUnsafe(
+        `SELECT pg_try_advisory_xact_lock(hashtext('lidini:ddl:store_visits_idx')) AS locked`
+      );
+      if (!lockRows?.[0]?.locked) return;
+      await tx.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "store_visits_storeId_sessionKey_key"
+         ON "public"."store_visits" ("storeId", "sessionKey")
+         WHERE "sessionKey" IS NOT NULL;`
+      );
+      console.log('[DB] Índice único parcial de store_visits verificado/creado.');
+    });
   } catch (err: any) {
     console.warn('[DB] No se pudo verificar índice único de store_visits en arranque:', err?.message || err);
   }
@@ -933,17 +966,16 @@ async function startServer() {
     validateMpEncryptionConfig();
   }
   void getCachedJwks().catch(() => {});
-  void migrateLegacyPublicPrivateAssets(prisma)
-    .then((r) => {
-      if (r.migratedDbRecords > 0 || r.deletedLegacyObjects > 0) {
-        console.log(
-          `[PrivateMedia Migration] Migrados ${r.migratedDbRecords} registros privados y eliminados ${r.deletedLegacyObjects} objetos legados públicos.`
-        );
-      }
-    })
-    .catch(() => {});
-  chatbotModule.startChatbotHealthMonitor();
-  startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
+  void withDistributedLock('boot:migrate_legacy_private_media', 300_000, async () => {
+    const r = await migrateLegacyPublicPrivateAssets(prisma);
+    if (r.migratedDbRecords > 0 || r.deletedLegacyObjects > 0) {
+      console.log(
+        `[PrivateMedia Migration] Migrados ${r.migratedDbRecords} registros privados y eliminados ${r.deletedLegacyObjects} objetos legados públicos.`
+      );
+    }
+  }).catch(() => {});
+  const stopChatbotMonitor = chatbotModule.startChatbotHealthMonitor();
+  const stopMpMonitor = startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
     prisma,
@@ -1043,6 +1075,8 @@ async function startServer() {
   });
 
   const gracefulShutdown = async () => {
+    stopChatbotMonitor();
+    stopMpMonitor();
     stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);

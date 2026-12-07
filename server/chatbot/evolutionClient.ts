@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
 import sharp from 'sharp';
+import {
+  hasDistributedPresence,
+  markDistributedPresence,
+  reserveDistributedCooldownSlot,
+} from '../core';
 import { detectFileSignature } from '../privateMediaCrypto';
 
 export interface EvolutionConfig {
@@ -896,6 +901,12 @@ export function registerBotSentMessageId(
   for (const key of keys) {
     botSentMessageExpiries.set(key, expiresAt);
   }
+  void markDistributedPresence(
+    'wa_bot_sent',
+    inst ? `${inst}:${cleanId}` : `*:${cleanId}`,
+    OUTGOING_SENT_ID_TTL_MS
+  ).catch(() => {});
+  void markDistributedPresence('wa_bot_sent', cleanId, OUTGOING_SENT_ID_TTL_MS).catch(() => {});
 }
 
 export function isBotSentMessageId(
@@ -915,6 +926,20 @@ export function isBotSentMessageId(
     }
   }
   return false;
+}
+
+export async function isBotSentMessageIdAsync(
+  externalMessageId?: string | null,
+  instanceName?: string | null
+): Promise<boolean> {
+  if (isBotSentMessageId(externalMessageId, instanceName)) return true;
+  const cleanId = String(externalMessageId || '').trim();
+  if (!cleanId) return false;
+  const inst = String(instanceName || '').trim();
+  if (inst && (await hasDistributedPresence('wa_bot_sent', `${inst}:${cleanId}`))) {
+    return true;
+  }
+  return hasDistributedPresence('wa_bot_sent', cleanId);
 }
 
 export function registerSentExternalMessageId(
@@ -1241,6 +1266,14 @@ export function enqueueInstanceSend<T>(
       const minIntervalMs = getInstanceSendMinIntervalMs();
       if (lastSentAt > 0 && elapsed < minIntervalMs) {
         await sleep(minIntervalMs - elapsed);
+      }
+      const remoteWaitMs = await reserveDistributedCooldownSlot(
+        'wa_instance_send',
+        queueKey,
+        minIntervalMs
+      );
+      if (remoteWaitMs > 0) {
+        await sleep(remoteWaitMs);
       }
       try {
         return await task();

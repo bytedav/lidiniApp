@@ -138,6 +138,7 @@ const envBaseSchema = z.object({
   ),
   PORT: optionalInt('PORT', 1, 65535, 3000),
   SLOW_TIMING_THRESHOLD_MS: optionalInt('SLOW_TIMING_THRESHOLD_MS', 0, 60000, 200),
+  SKIP_STARTUP_DDL: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).optional()),
 
   // Base de datos PostgreSQL / Supabase
   DATABASE_URL: optionalPostgresUrl('DATABASE_URL'),
@@ -259,6 +260,7 @@ const envBaseSchema = z.object({
   CUSTOMER_JWT_SECRET: optionalString(),
   INVITE_TOKEN_SECRET: optionalString(),
   MCP_OAUTH_SECRET: optionalString(),
+  INTEGRATION_ENCRYPTION_SECRET: optionalString(),
   RESEND_API_KEY: optionalString(),
   RESEND_FROM_EMAIL: optionalString(),
 });
@@ -353,6 +355,11 @@ export function validateEnv(
   if (data.MCP_OAUTH_SECRET && data.MCP_OAUTH_SECRET.length < 32) {
     warnings.push(
       `[MCP_OAUTH_SECRET] Tiene menos de 32 caracteres (${data.MCP_OAUTH_SECRET.length}); recomendamos al menos 32 caracteres.`
+    );
+  }
+  if (data.INTEGRATION_ENCRYPTION_SECRET && data.INTEGRATION_ENCRYPTION_SECRET.length < 32) {
+    warnings.push(
+      `[INTEGRATION_ENCRYPTION_SECRET] Tiene menos de 32 caracteres (${data.INTEGRATION_ENCRYPTION_SECRET.length}); recomendamos al menos 32 caracteres.`
     );
   }
 

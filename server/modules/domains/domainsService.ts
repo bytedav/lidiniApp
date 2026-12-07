@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { LRUCache } from 'lru-cache';
+import { createDistributedCache, withDistributedLock } from '../../core';
 import {
   classifyHost,
   LIDINI_ROOT_DOMAIN,
@@ -80,9 +80,10 @@ type HostLookupCacheValue =
       canonicalRedirect: boolean;
     };
 
-const hostResolutionCache = new LRUCache<string, HostLookupCacheValue>({
+const hostResolutionCache = createDistributedCache<HostLookupCacheValue>({
+  namespace: 'domain_host_resolution',
   max: 2000,
-  ttl: 30_000,
+  ttlMs: 30_000,
 });
 
 export function invalidateDomainHostCache(hostname?: string): void {
@@ -91,7 +92,7 @@ export function invalidateDomainHostCache(hostname?: string): void {
     return;
   }
   const clean = normalizeHost(hostname);
-  if (clean) hostResolutionCache.delete(clean);
+  if (clean) hostResolutionCache.invalidateAcrossInstances([clean]);
 }
 
 function formatDomainDto(row: any): DomainDto {
@@ -593,7 +594,7 @@ export async function resolveHostToStore(
     return classified;
   }
 
-  const cached = hostResolutionCache.get(normalized);
+  const cached = await hostResolutionCache.get(normalized);
   if (cached) {
     if (!cached.found) {
       return { kind: classified.kind, host: normalized, found: false };
@@ -611,11 +612,11 @@ export async function resolveHostToStore(
 
   const hit = await findActiveStoreByHostInRepo(prisma, normalized).catch(() => null);
   if (!hit) {
-    hostResolutionCache.set(normalized, { found: false }, { ttl: 10_000 });
+    await hostResolutionCache.set(normalized, { found: false }, 10_000);
     return { kind: classified.kind, host: normalized, found: false };
   }
 
-  hostResolutionCache.set(normalized, {
+  await hostResolutionCache.set(normalized, {
     found: true,
     storeId: hit.storeId,
     storeSlug: hit.storeSlug,
@@ -693,7 +694,9 @@ export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () =
   let running = false;
   const intervalMs = 120_000;
 
-  void ensureAllStoreSubdomainsActive(prisma).catch((err) => {
+  void withDistributedLock('cron:domains_subdomains_boot', 60_000, () =>
+    ensureAllStoreSubdomainsActive(prisma)
+  ).catch((err) => {
     console.warn('[Domains] ensureAllStoreSubdomainsActive failed:', err?.message || err);
   });
 
@@ -701,19 +704,21 @@ export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () =
     if (running) return;
     running = true;
     try {
-      const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma);
-      for (const sid of storeIdsWithCustom) {
-        await enforceCustomDomainPlanEntitlementForStore(prisma, sid).catch(() => {});
-      }
-      if (isCloudflareConfigured()) {
-        const pending = await listPendingCustomDomainsInRepo(prisma, 15);
-        for (const dom of pending) {
-          await verifyCustomDomain(prisma, {
-            storeId: dom.storeId,
-            domainId: dom.id,
-          }).catch(() => {});
+      await withDistributedLock('cron:domains_verify', 110_000, async () => {
+        const storeIdsWithCustom = await listStoreIdsWithCustomDomainsInRepo(prisma);
+        for (const sid of storeIdsWithCustom) {
+          await enforceCustomDomainPlanEntitlementForStore(prisma, sid).catch(() => {});
         }
-      }
+        if (isCloudflareConfigured()) {
+          const pending = await listPendingCustomDomainsInRepo(prisma, 15);
+          for (const dom of pending) {
+            await verifyCustomDomain(prisma, {
+              storeId: dom.storeId,
+              domainId: dom.id,
+            }).catch(() => {});
+          }
+        }
+      });
     } catch {
       // ignore transient monitor errors
     } finally {

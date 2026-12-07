@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import { markIfNotSeenDistributed } from '../../core';
 import {
   getEvolutionConfig,
   isLidJid,
@@ -10,7 +11,7 @@ import {
   downloadEvolutionMedia,
   extractQrFromPayload,
   consumeOutgoingEcho,
-  isBotSentMessageId,
+  isBotSentMessageIdAsync,
 } from '../../chatbot/evolutionClient';
 import { transcribeChatbotAudio } from '../../chatbot/aiProvider';
 import type { ChatbotMediaType } from '../../chatbot/chatbotStoreRepo';
@@ -421,7 +422,7 @@ export function createEvolutionWebhookHandler(
     seenIncomingMediaTokens,
     seenIncomingMediaHashes,
     seenFallbackMediaKeys,
-    isDuplicateWebhookDelivery,
+    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     getStoreLiteBySlugOrId,
     enqueueCustomerMessage,
@@ -873,7 +874,7 @@ export function createEvolutionWebhookHandler(
         const canonicalKey = getCanonicalQueueKey(store.id, customerPhone, realPhone);
         const dedupFingerprint = `${canonicalKey}:${isFromMe ? 'me' : 'in'}:${msgTimestampMs}:${mediaType || 'text'}:${cleanText}`;
 
-        if (isDuplicateWebhookDelivery(store.id, extMsgId, dedupFingerprint)) {
+        if (await isDuplicateWebhookDeliveryAsync(store.id, extMsgId, dedupFingerprint)) {
           return res.status(200).json({ received: true, ignored: 'duplicate_webhook' });
         }
 
@@ -937,14 +938,13 @@ export function createEvolutionWebhookHandler(
           ? extractWebhookMediaTokens(activeMediaObj)
           : { token: null, fallbackHint: '' };
 
-        const checkPreDownloadMediaTokenDup = (): boolean => {
+        const checkPreDownloadMediaTokenDup = async (): Promise<boolean> => {
           if (!mediaType || !mediaTokens.token) return false;
           const tokenKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaTokens.token}:${cleanText}`;
-          const dup = checkAndMarkTimedKey(
-            seenIncomingMediaTokens,
-            tokenKey,
-            getMediaDedupWindowMs(mediaType)
-          );
+          const windowMs = getMediaDedupWindowMs(mediaType);
+          const dup =
+            checkAndMarkTimedKey(seenIncomingMediaTokens, tokenKey, windowMs) ||
+            (await markIfNotSeenDistributed('chatbot_media_token', tokenKey, windowMs));
           if (dup) {
             console.warn(
               `[Chatbot Media] Webhook multimedia duplicado bloqueado pre-descarga (store=${store.id}, tipo=${mediaType}, msgId=${extMsgId || 'N/A'})`
@@ -1041,12 +1041,10 @@ export function createEvolutionWebhookHandler(
           if (buffer && buffer.length > 0) {
             const mediaSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
             const contentKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaSha256}:${cleanText}`;
+            const mediaWindowMs = getMediaDedupWindowMs(mediaType);
             if (
-              checkAndMarkTimedKey(
-                seenIncomingMediaHashes,
-                contentKey,
-                getMediaDedupWindowMs(mediaType)
-              )
+              checkAndMarkTimedKey(seenIncomingMediaHashes, contentKey, mediaWindowMs) ||
+              (await markIfNotSeenDistributed('chatbot_media_hash', contentKey, mediaWindowMs))
             ) {
               console.warn(
                 `[Chatbot Media] Archivo duplicado omitido antes de subir/guardar (store=${store.id}, tipo=${mediaType}, sha256=${mediaSha256.slice(0, 12)}, msgId=${extMsgId || 'N/A'})`
@@ -1066,7 +1064,12 @@ export function createEvolutionWebhookHandler(
                 seenFallbackMediaKeys,
                 fallbackKey,
                 FALLBACK_MEDIA_DEDUP_WINDOW_MS
-              )
+              ) ||
+              (await markIfNotSeenDistributed(
+                'chatbot_media_fallback',
+                fallbackKey,
+                FALLBACK_MEDIA_DEDUP_WINDOW_MS
+              ))
             ) {
               console.warn(
                 `[Chatbot Media] Fallback multimedia duplicado omitido (store=${store.id}, tipo=${mediaType}, msgId=${extMsgId || 'N/A'})`
@@ -1150,7 +1153,7 @@ export function createEvolutionWebhookHandler(
         if (isFromMe) {
           const activeInstance = instanceName || cfg.evolutionInstanceName;
           const isBotApiMessage = Boolean(
-            (extMsgId && isBotSentMessageId(extMsgId, activeInstance)) ||
+            (extMsgId && (await isBotSentMessageIdAsync(extMsgId, activeInstance))) ||
               consumeOutgoingEcho({
                 instanceName: activeInstance,
                 recipients: [customerPhone, realPhone, normalizeWhatsappNumber(customerPhone)],
@@ -1170,13 +1173,13 @@ export function createEvolutionWebhookHandler(
             }
           }
 
-          if (checkPreDownloadMediaTokenDup()) {
+          if (await checkPreDownloadMediaTokenDup()) {
             return res.status(200).json({ received: true, ignored: 'duplicate_media_token' });
           }
 
           enqueueCustomerMessage(canonicalKey, async () => {
             if (extMsgId) {
-              if (isBotSentMessageId(extMsgId, activeInstance)) return;
+              if (await isBotSentMessageIdAsync(extMsgId, activeInstance)) return;
               const existingRecheck = await findMessageByExternalId(prisma, extMsgId, store.id);
               if (existingRecheck) return;
             }
@@ -1367,7 +1370,7 @@ export function createEvolutionWebhookHandler(
           return res.status(200).json({ received: true, synced: 'store_whatsapp' });
         }
 
-        if (checkPreDownloadMediaTokenDup()) {
+        if (await checkPreDownloadMediaTokenDup()) {
           return res.status(200).json({ received: true, ignored: 'duplicate_media_token' });
         }
 

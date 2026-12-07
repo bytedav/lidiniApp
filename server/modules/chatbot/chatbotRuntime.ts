@@ -1,5 +1,6 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
+import { markIfNotSeenDistributed } from '../../core';
 import {
   getEvolutionConfig,
   normalizeEvolutionInstanceName,
@@ -746,6 +747,21 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     return false;
   }
 
+  async function isDuplicateWebhookDeliveryAsync(
+    storeId: string,
+    extMsgId: string | null,
+    fingerprint: string
+  ): Promise<boolean> {
+    if (isDuplicateWebhookDelivery(storeId, extMsgId, fingerprint)) {
+      return true;
+    }
+    if (extMsgId) {
+      const extKey = `${storeId}:${extMsgId}`;
+      return markIfNotSeenDistributed('chatbot_webhook_ext', extKey, TEN_MINUTES_MS);
+    }
+    return markIfNotSeenDistributed('chatbot_webhook_fp', fingerprint, 20_000);
+  }
+
   const pendingDebounceByKey = new Map<string, PendingDebounceBucket>();
   const readyBatchesByKey = new Map<string, ReadyBatchEntry>();
   const activeAiRunnerKeys = new Set<string>();
@@ -1472,6 +1488,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     invalidateStoreCache,
     runChatbotRetentionCleanup,
     isDuplicateWebhookDelivery,
+    isDuplicateWebhookDeliveryAsync,
     cancelPendingDebounce,
     cancelPendingDebounceForStore,
     cancelPendingDebounceForExcludedPhones,

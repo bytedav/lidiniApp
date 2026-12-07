@@ -1,15 +1,25 @@
 import assert from 'node:assert/strict';
 import type { PrismaClient } from '@prisma/client';
 import {
+  acquireDistributedLock,
+  createDistributedRateLimiter,
+  decryptIntegrationSecret,
   domainEventBus,
+  encryptIntegrationSecret,
   evaluateModuleFeatureFlag,
+  hasDistributedPresence,
   invalidateStoreFeatureFlagsCache,
+  markDistributedPresence,
+  markIfNotSeenDistributed,
   moduleRegistry,
   resolveStorePlanSnapshot,
+  sanitizeIntegrationConfigForClient,
   setRuntimeModuleOverride,
+  validateWebhookUrlSyntax,
   type ModulePermission,
 } from '../server/core';
 import { registerAllPlatformModules } from '../server/modules';
+import { integrationRegistry } from '../server/modules/integrations';
 import {
   isToolAllowedForMode,
   SALES_MODE_ALLOWED_TOOLS,
@@ -35,6 +45,7 @@ const EXPECTED_MODULE_KEYS = [
   'store_settings',
   'storefront_api',
   'mcp',
+  'integrations',
 ];
 
 function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = {}): PrismaClient {
@@ -110,12 +121,12 @@ async function runTests() {
   const modules = registerAllPlatformModules();
   const keys = modules.map((m) => m.key);
 
-  // 1. Verificar que los 14 módulos esperados están registrados sin duplicados
+  // 1. Verificar que los 17 módulos esperados están registrados sin duplicados
   assert.equal(new Set(keys).size, keys.length, 'Las claves de módulos deben ser únicas');
   for (const expectedKey of EXPECTED_MODULE_KEYS) {
     assert.ok(keys.includes(expectedKey), `Falta el módulo registrado: ${expectedKey}`);
   }
-  assert.equal(modules.length, 16, 'Deben existir exactamente 16 PlatformModules registrados');
+  assert.equal(modules.length, 17, 'Deben existir exactamente 17 PlatformModules registrados');
 
   // 2. Verificar contrato de cada módulo y 100% de tools con Zod inputSchema
   const seenToolNames = new Set<string>();
@@ -376,6 +387,70 @@ async function runTests() {
   });
   assert.equal(cancelledConfirm.ok, true);
   assert.equal(cancelledConfirm.cancelled, true);
+
+  // 7. Verificar SDK de Integraciones, cifrado AES-GCM, protección SSRF y banderas dinámicas __module:*
+  const providers = integrationRegistry.listAll();
+  assert.ok(providers.some((p) => p.key === 'webhook_automation'), 'Debe registrar webhook_automation');
+  assert.equal(validateWebhookUrlSyntax('http://127.0.0.1:8080/hook').ok, false, 'SSRF: debe bloquear 127.0.0.1');
+  assert.equal(validateWebhookUrlSyntax('https://169.254.169.254/latest').ok, false, 'SSRF: debe bloquear metadata IP');
+  assert.equal(validateWebhookUrlSyntax('https://localhost/webhook').ok, false, 'SSRF: debe bloquear localhost');
+  assert.equal(validateWebhookUrlSyntax('https://webhooks.tu-erp.com/lidini').ok, true, 'Debe aceptar URL HTTPS pública');
+
+  const encSecret = encryptIntegrationSecret('whsec_super_secreto_123');
+  assert.ok(encSecret.startsWith('v1:'), 'El secreto cifrado debe usar formato versionado v1');
+  assert.equal(decryptIntegrationSecret(encSecret), 'whsec_super_secreto_123');
+  const sanitizedCfg = sanitizeIntegrationConfigForClient({
+    webhookUrl: 'https://webhooks.tu-erp.com/lidini',
+    __enc_signingSecret: encSecret,
+    signingSecretMasked: '****_123',
+  });
+  assert.equal(sanitizedCfg?.__enc_signingSecret, undefined, 'Nunca debe exponerse __enc_* al cliente');
+  assert.equal(sanitizedCfg?.signingSecretMasked, '****_123');
+
+  invalidateStoreFeatureFlagsCache('store-dyn-flags');
+  const dynamicFlagsPrisma = {
+    ...createPlanMockPrisma('comercial'),
+    storeIntegration: {
+      findMany: async () => [
+        {
+          providerKey: '__module:reports',
+          isConnected: false,
+          configJson: { settings: { currencyMode: 'PEN' } },
+        },
+      ],
+    },
+  } as unknown as PrismaClient;
+  const dynList = await moduleRegistry.listModulesForStore(dynamicFlagsPrisma, 'store-dyn-flags', {
+    skipCache: true,
+  });
+  const dynReports = [...dynList.activeModules, ...dynList.inactiveModules].find(
+    (d) => d.key === 'reports'
+  );
+  assert.equal(dynReports?.enabled, false, 'Flag dinámico __module:reports=false debe desactivar el módulo');
+  assert.equal((dynReports?.settings as any)?.currencyMode, 'PEN', 'Settings dinámicos deben exponerse en descriptor');
+
+  // 8. Verificar primitivas distribuidas (rate limiter async, locks y presencia/dedup)
+  const testRl = createDistributedRateLimiter({
+    namespace: `contract_${Date.now()}`,
+    windowMs: 60_000,
+    maxHits: 2,
+  });
+  assert.equal((await testRl.checkAsync('ip1')).allowed, true);
+  assert.equal((await testRl.checkAsync('ip1')).allowed, true);
+  assert.equal((await testRl.checkAsync('ip1')).allowed, false, 'Debe bloquear al exceder maxHits');
+
+  const lock1 = await acquireDistributedLock(`contract_lock_${Date.now()}`, 5000);
+  assert.equal(lock1.acquired, true);
+  await lock1.release();
+
+  const idemKey = `contract_idem_${Date.now()}`;
+  assert.equal(await markIfNotSeenDistributed('contract', idemKey, 5000), false);
+  assert.equal(await markIfNotSeenDistributed('contract', idemKey, 5000), true);
+
+  const presKey = `contract_pres_${Date.now()}`;
+  assert.equal(await hasDistributedPresence('contract', presKey), false);
+  await markDistributedPresence('contract', presKey, 5000);
+  assert.equal(await hasDistributedPresence('contract', presKey), true);
 
   console.log(`ALL ${modules.length} MODULE CONTRACTS & ${seenToolNames.size} TOOLS PASSED`);
 }

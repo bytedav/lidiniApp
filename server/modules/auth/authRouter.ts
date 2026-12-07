@@ -41,7 +41,7 @@ export interface AuthRouterDeps {
     res: Response,
     prefix: string,
     errorMessage: string
-  ) => boolean;
+  ) => Promise<boolean>;
   authRegisterRateLimiter: SlidingWindowRateLimiter;
   authLoginRateLimiter: SlidingWindowRateLimiter;
 }
@@ -211,13 +211,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   // Auth API: Registro atómico de usuario y tienda con verificación y auto-activación
   router.post('/api/auth/register', async (req, res) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         authRegisterRateLimiter,
         req,
         res,
         'register',
         'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
-      )
+      ))
     ) {
       return;
     }
@@ -247,13 +247,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   // Auth API: Registro exclusivo de usuario (sin crear tienda; la tienda se crea aparte)
   router.post('/api/auth/register-user', async (req, res) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         authRegisterRateLimiter,
         req,
         res,
         'register',
         'Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto.'
-      )
+      ))
     ) {
       return;
     }
@@ -283,13 +283,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   // Auth API: Iniciar sesión en el servidor con verificación en PostgreSQL (y carga completa de tienda en 1 paso)
   router.post('/api/auth/login', async (req, res) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         authLoginRateLimiter,
         req,
         res,
         'login',
         'Demasiados intentos de inicio de sesión. Espera un minuto e intenta nuevamente.'
-      )
+      ))
     ) {
       return;
     }
@@ -354,15 +354,15 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   });
 
   // Auth API: Inicio directo de Google OAuth (Opción B -> id_token en Supabase; fallback si falta env)
-  router.post('/api/auth/google/start', (req, res) => {
+  router.post('/api/auth/google/start', async (req, res) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         authLoginRateLimiter,
         req,
         res,
         'google-oauth-start',
         'Demasiados intentos de conexión con Google. Espera un minuto e intenta nuevamente.'
-      )
+      ))
     ) {
       return;
     }

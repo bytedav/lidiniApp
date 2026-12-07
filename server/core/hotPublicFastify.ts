@@ -288,7 +288,7 @@ export async function createHotPublicFastifyRouter(
   // 6. Seguimiento público de pedidos (polling frecuente)
   fastify.get('/api/orders/track/:orderId', async (req, reply) => {
     const clientIp = getRequestClientIp(req);
-    const rate = publicOrderTrackRateLimiter.check(`track:${clientIp}`);
+    const rate = await publicOrderTrackRateLimiter.checkAsync(`track:${clientIp}`);
     if (!rate.allowed) {
       reply.header('Retry-After', String(rate.retryAfterSeconds));
       return reply.code(429).send({

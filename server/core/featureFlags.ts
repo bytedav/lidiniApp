@@ -1,9 +1,17 @@
 import type { PrismaClient } from '@prisma/client';
+import { createDistributedCache, distributedPubSub } from './distributedStore';
 import {
   PLAN_TIER_ORDER,
   type PlanTierKey,
   type PlatformModule,
 } from './types';
+
+export const MODULE_STATE_PROVIDER_PREFIX = '__module:';
+
+export interface StoreModuleStateEntry {
+  enabled?: boolean;
+  settings?: Record<string, unknown>;
+}
 
 export interface StorePlanSnapshot {
   storeId: string;
@@ -17,6 +25,7 @@ export interface StorePlanSnapshot {
     sellerActive: boolean;
     showMiWebModule: boolean;
   };
+  moduleStates: Record<string, StoreModuleStateEntry>;
   saasFlags: Record<string, boolean>;
 }
 
@@ -41,9 +50,30 @@ const STORE_TOGGLE_TO_MODULE: Record<string, keyof StorePlanSnapshot['storeToggl
   mi_web: 'showMiWebModule',
 };
 
+const RUNTIME_OVERRIDE_CHANNEL = 'lidini:feature_flags:override';
 const RUNTIME_FLAG_OVERRIDES = new Map<string, boolean>();
-const SNAPSHOT_CACHE = new Map<string, { expiresAt: number; snapshot: StorePlanSnapshot }>();
-const SNAPSHOT_TTL_MS = 15_000;
+const snapshotCache = createDistributedCache<{ snapshot: StorePlanSnapshot }>({
+  namespace: 'store_plan_snapshot',
+  max: 1500,
+  ttlMs: 15_000,
+});
+
+function applyLocalRuntimeOverride(storeId: string, moduleKey: string, enabled: boolean | null) {
+  const k = `${storeId}:${moduleKey}`;
+  if (enabled === null) {
+    RUNTIME_FLAG_OVERRIDES.delete(k);
+  } else {
+    RUNTIME_FLAG_OVERRIDES.set(k, enabled);
+  }
+}
+
+distributedPubSub.subscribe(
+  RUNTIME_OVERRIDE_CHANNEL,
+  (msg: { storeId?: string; moduleKey?: string; enabled?: boolean | null }) => {
+    if (!msg?.storeId || !msg?.moduleKey) return;
+    applyLocalRuntimeOverride(msg.storeId, msg.moduleKey, msg.enabled ?? null);
+  }
+);
 
 export function normalizePlanKey(raw?: string | null): PlanTierKey {
   const clean = String(raw || '')
@@ -72,20 +102,19 @@ export function setRuntimeModuleOverride(
   moduleKey: string,
   enabled: boolean | null
 ): void {
-  const k = `${storeId}:${moduleKey}`;
-  if (enabled === null) {
-    RUNTIME_FLAG_OVERRIDES.delete(k);
-  } else {
-    RUNTIME_FLAG_OVERRIDES.set(k, enabled);
+  if (distributedPubSub.isRedisEnabled()) {
+    void distributedPubSub.publish(RUNTIME_OVERRIDE_CHANNEL, { storeId, moduleKey, enabled });
+    return;
   }
+  applyLocalRuntimeOverride(storeId, moduleKey, enabled);
 }
 
 export function invalidateStoreFeatureFlagsCache(storeId?: string): void {
   if (!storeId) {
-    SNAPSHOT_CACHE.clear();
+    snapshotCache.clear();
     return;
   }
-  SNAPSHOT_CACHE.delete(storeId);
+  snapshotCache.invalidateAcrossInstances([storeId]);
 }
 
 /**
@@ -116,8 +145,8 @@ function extractSaasModuleFlags(saasRow: {
 }
 
 /**
- * Resuelve el snapshot de plan, features de `PlanConfig`, toggles en `ChatbotConfig`
- * y configuración SaaS en `SaasSetting` para una tienda sin crear tablas nuevas.
+ * Resuelve el snapshot de plan, features de `PlanConfig`, toggles en `ChatbotConfig`,
+ * configuración modular en `StoreIntegration (__module:*)` y configuración SaaS en `SaasSetting`.
  */
 export async function resolveStorePlanSnapshot(
   prisma: PrismaClient,
@@ -125,13 +154,16 @@ export async function resolveStorePlanSnapshot(
   options?: { skipCache?: boolean }
 ): Promise<StorePlanSnapshot> {
   if (!options?.skipCache) {
-    const cached = SNAPSHOT_CACHE.get(storeId);
-    if (cached && cached.expiresAt > Date.now()) {
+    const cached = await snapshotCache.get(storeId);
+    if (cached?.snapshot) {
       return cached.snapshot;
     }
   }
 
-  const [sub, storeFlags, chatbotCfg, saasCfg] = await Promise.all([
+  const hasStoreIntegrationModel =
+    typeof (prisma as any)?.storeIntegration?.findMany === 'function';
+
+  const [sub, storeFlags, chatbotCfg, saasCfg, moduleIntegrationRows] = await Promise.all([
     prisma.subscription.findUnique({
       where: { storeId },
       include: {
@@ -166,6 +198,21 @@ export async function resolveStorePlanSnapshot(
         rechargeTiers: true,
       },
     }),
+    hasStoreIntegrationModel
+      ? prisma.storeIntegration
+          .findMany({
+            where: {
+              storeId,
+              providerKey: { startsWith: MODULE_STATE_PROVIDER_PREFIX },
+            },
+            select: {
+              providerKey: true,
+              isConnected: true,
+              configJson: true,
+            },
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   let isPlanActive = Boolean(sub?.planIsActive ?? true);
@@ -209,6 +256,31 @@ export async function resolveStorePlanSnapshot(
     }
   }
 
+  const moduleStates: Record<string, StoreModuleStateEntry> = {};
+  if (Array.isArray(moduleIntegrationRows)) {
+    for (const row of moduleIntegrationRows) {
+      const modKey = String(row.providerKey || '')
+        .slice(MODULE_STATE_PROVIDER_PREFIX.length)
+        .trim();
+      if (!modKey) continue;
+      const rawCfg =
+        row.configJson && typeof row.configJson === 'object' && !Array.isArray(row.configJson)
+          ? (row.configJson as Record<string, unknown>)
+          : undefined;
+      const extractedSettings =
+        rawCfg &&
+        rawCfg.settings &&
+        typeof rawCfg.settings === 'object' &&
+        !Array.isArray(rawCfg.settings)
+          ? (rawCfg.settings as Record<string, unknown>)
+          : rawCfg;
+      moduleStates[modKey] = {
+        enabled: typeof row.isConnected === 'boolean' ? row.isConnected : undefined,
+        ...(extractedSettings ? { settings: extractedSettings } : {}),
+      };
+    }
+  }
+
   const snapshot: StorePlanSnapshot = {
     storeId,
     planKey,
@@ -221,13 +293,11 @@ export async function resolveStorePlanSnapshot(
       sellerActive: chatbotCfg?.sellerActive ?? DEFAULT_STORE_TOGGLES.sellerActive,
       showMiWebModule: storeFlags?.showMiWebModule ?? DEFAULT_STORE_TOGGLES.showMiWebModule,
     },
+    moduleStates,
     saasFlags: extractSaasModuleFlags(saasCfg),
   };
 
-  SNAPSHOT_CACHE.set(storeId, {
-    expiresAt: Date.now() + SNAPSHOT_TTL_MS,
-    snapshot,
-  });
+  await snapshotCache.set(storeId, { snapshot });
 
   return snapshot;
 }
@@ -292,13 +362,24 @@ export function evaluateModuleFeatureFlag(
     }
   }
 
-  // 5. Toggles propios de la tienda ("Tu equipo" persistido en ChatbotConfig)
+  // 5. Toggles propios de la tienda ("Tu equipo" o Mi Web en columns clásicas + toggles modulares genéricos)
   const toggleField = STORE_TOGGLE_TO_MODULE[moduleDef.key];
   if (toggleField && snapshot.storeToggles[toggleField] === false) {
     return {
       enabled: false,
       source: 'store_toggle',
       reason: `Desactivado por el dueño de la tienda en "Tu equipo" (${toggleField}=false).`,
+    };
+  }
+
+  const dynamicState = snapshot.moduleStates?.[moduleDef.key];
+  if (dynamicState && typeof dynamicState.enabled === 'boolean') {
+    return {
+      enabled: dynamicState.enabled,
+      source: 'store_toggle',
+      reason: dynamicState.enabled
+        ? `Activado explícitamente para la tienda (${moduleDef.key}).`
+        : `Desactivado por la tienda (${moduleDef.key}).`,
     };
   }
 

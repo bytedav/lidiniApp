@@ -143,15 +143,23 @@ export class PlatformModuleRegistry {
 
     for (const mod of this.modules.values()) {
       const flag = evaluateModuleFeatureFlag(mod, snapshot);
+      const dynamicSettings = snapshot.moduleStates?.[mod.key]?.settings;
+      const mergedSettings =
+        mod.defaultSettings || dynamicSettings
+          ? { ...(mod.defaultSettings || {}), ...(dynamicSettings || {}) }
+          : undefined;
       const descriptor: ResolvedModuleDescriptor = {
         key: mod.key,
         name: mod.name,
         description: mod.description,
         version: mod.version,
+        ...(mod.category ? { category: mod.category } : {}),
+        ...(typeof mod.toggleable === 'boolean' ? { toggleable: mod.toggleable } : {}),
         requiresPlan: mod.requiresPlan,
         enabled: flag.enabled,
         activationSource: flag.source,
         activationReason: flag.reason,
+        ...(mergedSettings ? { settings: mergedSettings } : {}),
         permissions: [...mod.permissions],
         toolNames: mod.tools.map((t) => t.name),
         emits: [...mod.emits],

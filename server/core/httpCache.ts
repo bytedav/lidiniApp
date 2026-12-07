@@ -1,26 +1,52 @@
 import crypto from 'node:crypto';
 import type express from 'express';
+import { distributedPubSub } from './distributedStore';
 
-const PROCESS_EPOCH = Math.random().toString(36).slice(2, 7);
+const DEPLOY_EPOCH =
+  String(
+    process.env.K_REVISION ||
+      process.env.RAILWAY_DEPLOYMENT_ID ||
+      process.env.BUILD_ID ||
+      process.env.npm_package_version ||
+      'v1'
+  )
+    .slice(0, 12)
+    .replace(/[^a-zA-Z0-9_-]/g, '') || 'v1';
+
+const ETAG_BUMP_CHANNEL = 'lidini:etag:bump';
 const storeEtagVersions = new Map<string, number>();
 
-export function getStoreEtagVersion(scopeKey: string): string {
-  const clean = String(scopeKey || '').toLowerCase().trim();
-  const ver = storeEtagVersions.get(clean) ?? 0;
-  return `${PROCESS_EPOCH}-${ver}`;
-}
-
-export function bumpStoreEtagVersion(scopeKey?: string): string {
+function applyLocalStoreEtagBump(scopeKey?: string | null): string {
   if (!scopeKey) {
     for (const [k, v] of storeEtagVersions.entries()) {
       storeEtagVersions.set(k, v + 1);
     }
-    return `${PROCESS_EPOCH}-all`;
+    return `${DEPLOY_EPOCH}-all`;
   }
   const clean = String(scopeKey).toLowerCase().trim();
   const next = (storeEtagVersions.get(clean) ?? 0) + 1;
   storeEtagVersions.set(clean, next);
-  return `${PROCESS_EPOCH}-${next}`;
+  return `${DEPLOY_EPOCH}-${next}`;
+}
+
+distributedPubSub.subscribe(ETAG_BUMP_CHANNEL, (msg: { scopeKey?: string | null }) => {
+  applyLocalStoreEtagBump(msg?.scopeKey ?? null);
+});
+
+export function getStoreEtagVersion(scopeKey: string): string {
+  const clean = String(scopeKey || '').toLowerCase().trim();
+  const ver = storeEtagVersions.get(clean) ?? 0;
+  return `${DEPLOY_EPOCH}-${ver}`;
+}
+
+export function bumpStoreEtagVersion(scopeKey?: string): string {
+  const clean = scopeKey ? String(scopeKey).toLowerCase().trim() : null;
+  if (distributedPubSub.isRedisEnabled()) {
+    void distributedPubSub.publish(ETAG_BUMP_CHANNEL, { scopeKey: clean });
+    const ver = clean ? (storeEtagVersions.get(clean) ?? 0) : 0;
+    return clean ? `${DEPLOY_EPOCH}-${ver}` : `${DEPLOY_EPOCH}-all`;
+  }
+  return applyLocalStoreEtagBump(clean);
 }
 
 function normalizeEtagValue(tag: string): string {

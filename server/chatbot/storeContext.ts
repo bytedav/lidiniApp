@@ -346,7 +346,16 @@ export function resolveCurrencyMeta(rawCurrency?: string | null): { code: string
 }
 
 const STORE_CONTEXT_CACHE_TTL_MS = 60_000;
+const STORE_CONTEXT_INVALIDATE_CHANNEL = 'lidini:store_context:invalidate';
 const storeContextCache = new Map<string, { value: ChatbotStoreContext; expiresAt: number }>();
+
+function applyLocalStoreContextInvalidation(storeId?: string): void {
+  if (!storeId) {
+    storeContextCache.clear();
+    return;
+  }
+  storeContextCache.delete(String(storeId).trim());
+}
 
 export function getCachedStoreContext(storeId: string): ChatbotStoreContext | null {
   const key = String(storeId || '').trim();
@@ -376,12 +385,28 @@ export function setCachedStoreContext(
 }
 
 export function invalidateStoreContextCache(storeId?: string): void {
-  if (!storeId) {
-    storeContextCache.clear();
-    return;
-  }
-  storeContextCache.delete(String(storeId).trim());
+  applyLocalStoreContextInvalidation(storeId);
+  void import('../core/distributedStore')
+    .then(({ distributedPubSub }) => {
+      if (distributedPubSub.isRedisEnabled()) {
+        void distributedPubSub.publish(STORE_CONTEXT_INVALIDATE_CHANNEL, {
+          storeId: storeId ? String(storeId).trim() : null,
+        });
+      }
+    })
+    .catch(() => {});
 }
+
+void import('../core/distributedStore')
+  .then(({ distributedPubSub }) => {
+    distributedPubSub.subscribe(
+      STORE_CONTEXT_INVALIDATE_CHANNEL,
+      (msg: { storeId?: string | null }) => {
+        applyLocalStoreContextInvalidation(msg?.storeId ?? undefined);
+      }
+    );
+  })
+  .catch(() => {});
 
 const DAY_INDEX_TO_NAMES: Array<{ keys: string[]; label: string }> = [
   { keys: ['domingo', 'sunday'], label: 'Domingo' },

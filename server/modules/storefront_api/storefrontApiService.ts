@@ -625,7 +625,7 @@ export async function loginStorefrontCustomerWithPassword(
   };
 }> {
   const ip = getClientIp(params.req);
-  const ipCheck = storefrontAuthLimiter.check(`login:ip:${ip}`);
+  const ipCheck = await storefrontAuthLimiter.checkAsync(`login:ip:${ip}`);
   if (!ipCheck.allowed) {
     return {
       status: 429,
@@ -707,7 +707,7 @@ export async function sendStorefrontRegisterOtp(
   }
 ): Promise<{ status: number; body: Record<string, any> }> {
   const ip = getClientIp(params.req);
-  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
+  const ipCheck = await otpIpLimiter.checkAsync(`otp:ip:${ip}`);
   if (!ipCheck.allowed) {
     return {
       status: 429,
@@ -750,7 +750,7 @@ export async function sendStorefrontRegisterOtp(
     };
   }
 
-  const destCheck = otpDestLimiter.check(
+  const destCheck = await otpDestLimiter.checkAsync(
     `otp:dest:${params.store.id}:register:${normalizedPhone}`
   );
   if (!destCheck.allowed) {
@@ -763,7 +763,7 @@ export async function sendStorefrontRegisterOtp(
     };
   }
 
-  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
+  const storeCheck = await otpStoreLimiter.checkAsync(`otp:store:${params.store.id}`);
   if (!storeCheck.allowed) {
     return {
       status: 429,
@@ -834,7 +834,7 @@ export async function verifyStorefrontRegisterOtp(
     avatarUrl: string | null;
   };
 }> {
-  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
+  const ipCheck = await storefrontAuthLimiter.checkAsync(`verify:ip:${getClientIp(params.req)}`);
   if (!ipCheck.allowed) {
     return {
       status: 429,
@@ -908,7 +908,7 @@ export async function sendStorefrontPasswordResetOtp(
   }
 ): Promise<{ status: number; body: Record<string, any> }> {
   const ip = getClientIp(params.req);
-  const ipCheck = otpIpLimiter.check(`otp:ip:${ip}`);
+  const ipCheck = await otpIpLimiter.checkAsync(`otp:ip:${ip}`);
   if (!ipCheck.allowed) {
     return {
       status: 429,
@@ -941,7 +941,7 @@ export async function sendStorefrontPasswordResetOtp(
     };
   }
 
-  const destCheck = otpDestLimiter.check(
+  const destCheck = await otpDestLimiter.checkAsync(
     `otp:dest:${params.store.id}:reset:${normalizedPhone}`
   );
   if (!destCheck.allowed) {
@@ -954,7 +954,7 @@ export async function sendStorefrontPasswordResetOtp(
     };
   }
 
-  const storeCheck = otpStoreLimiter.check(`otp:store:${params.store.id}`);
+  const storeCheck = await otpStoreLimiter.checkAsync(`otp:store:${params.store.id}`);
   if (!storeCheck.allowed) {
     return {
       status: 429,
@@ -1023,7 +1023,7 @@ export async function verifyStorefrontPasswordResetOtp(
     avatarUrl: string | null;
   };
 }> {
-  const ipCheck = storefrontAuthLimiter.check(`verify:ip:${getClientIp(params.req)}`);
+  const ipCheck = await storefrontAuthLimiter.checkAsync(`verify:ip:${getClientIp(params.req)}`);
   if (!ipCheck.allowed) {
     return {
       status: 429,

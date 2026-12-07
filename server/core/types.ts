@@ -41,6 +41,8 @@ export type ModulePermission =
   | 'billing:write'
   | 'media:read'
   | 'media:write'
+  | 'integrations:read'
+  | 'integrations:write'
   | 'auth:read'
   | 'admin:all';
 
@@ -268,6 +270,14 @@ export interface PlatformModule<
    * toggles de tienda en `ChatbotConfig` o `SaasSetting`.
    */
   featureFlagKey?: string;
+  /** Categoría funcional del módulo para manifest y UI modular. */
+  category?: string;
+  /** Si el módulo puede ser activado/desactivado por tienda de forma dinámica. */
+  toggleable?: boolean;
+  /** Esquema Zod opcional para configuración propia del módulo por tienda. */
+  settingsSchema?: ZodTypeAny;
+  /** Configuración predeterminada cuando el módulo declara `settingsSchema`. */
+  defaultSettings?: Record<string, unknown>;
   /** Si el módulo está habilitado por defecto cuando cumple el plan (default: true). */
   defaultEnabled?: boolean;
   /** Permisos que declara/consume este módulo. */
@@ -291,10 +301,13 @@ export interface ResolvedModuleDescriptor {
   name: string;
   description: string;
   version: string;
+  category?: string;
+  toggleable?: boolean;
   requiresPlan: PlanTierKey | PlanTierKey[] | null;
   enabled: boolean;
   activationSource: 'plan' | 'store_toggle' | 'saas_setting' | 'default' | 'override';
   activationReason: string;
+  settings?: Record<string, unknown>;
   permissions: ModulePermission[];
   toolNames: string[];
   emits: DomainEventName[];

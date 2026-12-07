@@ -3,10 +3,10 @@ import type express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { validarNombre } from '../../../lib/reserved';
 import { createServerClient } from '@supabase/ssr';
-import { LRUCache } from 'lru-cache';
 import {
   addResponseTiming,
   createDistributedCache,
+  distributedPubSub,
   registerAuthMeStoreInvalidator,
 } from '../../core';
 import {
@@ -95,9 +95,12 @@ type CachedDbUser = {
   memberStoreRoles: Record<string, 'Admin' | 'Usuario'>;
 };
 const USER_CACHE_TTL_MS = 60_000;
-const userCacheById = new LRUCache<string, CachedDbUser>({
+const AUTH_INVALIDATE_CHANNEL = 'lidini:auth:invalidate';
+
+const userCacheById = createDistributedCache<CachedDbUser>({
+  namespace: 'db_user',
   max: 2000,
-  ttl: USER_CACHE_TTL_MS,
+  ttlMs: USER_CACHE_TTL_MS,
 });
 
 export function primeUserCache(
@@ -129,9 +132,9 @@ export function primeUserCache(
     onboardingCompletedAt: u.onboardingCompletedAt ?? null,
     memberStoreRoles: u.memberStoreRoles ? { ...u.memberStoreRoles } : {},
   };
-  userCacheById.set(u.id, entry);
+  userCacheById.setSync(u.id, entry);
   if (aliasId && aliasId !== u.id) {
-    userCacheById.set(aliasId, entry);
+    userCacheById.setSync(aliasId, entry);
   }
 }
 
@@ -161,6 +164,31 @@ function bumpAuthMeUserVersion(userId?: string) {
     authMeCache.deleteSync(k);
   }
 }
+
+function applyLocalAuthCacheInvalidation(userIds: string[], clearAll = false) {
+  if (clearAll || userIds.length === 0) {
+    userCacheById.clear();
+    bumpAuthMeUserVersion();
+    return;
+  }
+  for (const id of userIds) {
+    userCacheById.deleteSync(id);
+    bumpAuthMeUserVersion(id);
+  }
+}
+
+distributedPubSub.subscribe(
+  AUTH_INVALIDATE_CHANNEL,
+  (msg: { userIds?: string[]; clearAll?: boolean }) => {
+    if (msg?.clearAll) {
+      applyLocalAuthCacheInvalidation([], true);
+      return;
+    }
+    if (Array.isArray(msg?.userIds) && msg.userIds.length > 0) {
+      applyLocalAuthCacheInvalidation(msg.userIds, false);
+    }
+  }
+);
 
 registerAuthMeStoreInvalidator((aliases) => {
   if (!aliases) {
@@ -192,9 +220,17 @@ registerAuthMeStoreInvalidator((aliases) => {
 });
 
 export function invalidateUserCache(userId?: string) {
-  if (userId) userCacheById.delete(userId);
-  else userCacheById.clear();
-  bumpAuthMeUserVersion(userId);
+  if (userId) {
+    applyLocalAuthCacheInvalidation([userId], false);
+    if (distributedPubSub.isRedisEnabled()) {
+      void distributedPubSub.publish(AUTH_INVALIDATE_CHANNEL, { userIds: [userId] });
+    }
+  } else {
+    applyLocalAuthCacheInvalidation([], true);
+    if (distributedPubSub.isRedisEnabled()) {
+      void distributedPubSub.publish(AUTH_INVALIDATE_CHANNEL, { clearAll: true });
+    }
+  }
 }
 
 export async function invalidateUserCacheForUsersOrEmails(
@@ -209,7 +245,7 @@ export async function invalidateUserCacheForUsersOrEmails(
   );
 
   for (const id of userIds) {
-    userCacheById.delete(id);
+    userCacheById.deleteSync(id);
     bumpAuthMeUserVersion(id);
   }
 
@@ -219,7 +255,9 @@ export async function invalidateUserCacheForUsersOrEmails(
       userIds.has(cached.id) ||
       (cached.email && emails.has(cached.email.trim().toLowerCase()))
     ) {
-      userCacheById.delete(key);
+      userCacheById.deleteSync(key);
+      userIds.add(key);
+      userIds.add(cached.id);
       bumpAuthMeUserVersion(cached.id);
     }
   }
@@ -236,14 +274,25 @@ export async function invalidateUserCacheForUsersOrEmails(
       })
       .catch(() => []);
     for (const row of matched) {
-      userCacheById.delete(row.id);
+      userCacheById.deleteSync(row.id);
+      userIds.add(row.id);
       bumpAuthMeUserVersion(row.id);
     }
+  }
+
+  if (userIds.size > 0 && distributedPubSub.isRedisEnabled()) {
+    void distributedPubSub.publish(AUTH_INVALIDATE_CHANNEL, { userIds: Array.from(userIds) });
   }
 }
 
 export function getCachedDbUser(userId: string): CachedDbUser | null {
-  const hit = userCacheById.get(userId);
+  const hit = userCacheById.getSync(userId);
+  if (!hit) return null;
+  return { ...hit, memberStoreRoles: { ...(hit.memberStoreRoles || {}) } };
+}
+
+export async function getCachedDbUserAsync(userId: string): Promise<CachedDbUser | null> {
+  const hit = await userCacheById.get(userId);
   if (!hit) return null;
   return { ...hit, memberStoreRoles: { ...(hit.memberStoreRoles || {}) } };
 }
@@ -508,7 +557,7 @@ export async function getVerifiedAdminUser(
   }
 
   const cleanEmail = (user.email || '').toLowerCase().trim();
-  const cachedDbUser = getCachedDbUser(user.id);
+  const cachedDbUser = await getCachedDbUserAsync(user.id);
   const dbUser = cachedDbUser || (await findDbUserByIdOrEmail(prisma, user.id, cleanEmail));
 
   if (!dbUser || !dbUser.isActive) {
@@ -548,7 +597,7 @@ export async function getVerifiedAuth(
     };
   }
 
-  let dbUser = getCachedDbUser(user.id);
+  let dbUser = await getCachedDbUserAsync(user.id);
   const cleanEmail = (user.email || '').toLowerCase().trim();
   const googleDisplayName = String(
     (user.user_metadata as any)?.full_name || (user.user_metadata as any)?.name || ''
@@ -1956,7 +2005,7 @@ export async function getCurrentAuthSession(params: {
   }
 
   const tDb0 = performance.now();
-  const cachedDbUser = getCachedDbUser(user.id);
+  const cachedDbUser = await getCachedDbUserAsync(user.id);
   let dbUser = cachedDbUser
     ? cachedDbUser
     : await findDbUserByIdOrEmail(prisma, user.id, cleanEmail).then((r) =>

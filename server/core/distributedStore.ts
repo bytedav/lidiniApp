@@ -329,6 +329,268 @@ export function createDistributedCache<T extends object>(
   };
 }
 
+const RATE_LIMIT_LUA = `
+local current = redis.call("INCR", KEYS[1])
+if current == 1 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+end
+local ttl = redis.call("PTTL", KEYS[1])
+if ttl < 0 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return {current, ttl}
+`;
+
+const RELEASE_LOCK_LUA = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
+
+const PACE_WINDOW_LUA = `
+local last = tonumber(redis.call("GET", KEYS[1]) or "0")
+local now = tonumber(ARGV[1])
+local interval = tonumber(ARGV[2])
+local ttl = tonumber(ARGV[3])
+local nextAt = now
+local waitMs = 0
+if last > 0 and (last + interval) > now then
+  waitMs = (last + interval) - now
+  nextAt = last + interval
+end
+redis.call("SET", KEYS[1], tostring(nextAt), "PX", ttl)
+return waitMs
+`;
+
+const MAX_LOCAL_ENTRIES = 5000;
+const inProcessLocks = new Set<string>();
+const localIdempotencyMap = new Map<string, number>();
+
+function pruneLocalTimestamps(map: Map<string, number>, now: number): void {
+  for (const [k, exp] of map.entries()) {
+    if (exp <= now) {
+      map.delete(k);
+    }
+  }
+  while (map.size > MAX_LOCAL_ENTRIES) {
+    const firstKey = map.keys().next().value;
+    if (firstKey === undefined) break;
+    map.delete(firstKey);
+  }
+}
+
+export interface DistributedLockHandle {
+  acquired: boolean;
+  release: () => Promise<void>;
+}
+
+/**
+ * Adquiere un lock distribuido (Redis NX + local) con TTL y liberación segura por token.
+ */
+export async function acquireDistributedLock(
+  lockKey: string,
+  ttlMs = 30_000
+): Promise<DistributedLockHandle> {
+  const cleanKey = String(lockKey || '').trim();
+  if (!cleanKey) {
+    return { acquired: false, release: async () => {} };
+  }
+  if (inProcessLocks.has(cleanKey)) {
+    return { acquired: false, release: async () => {} };
+  }
+  inProcessLocks.add(cleanKey);
+
+  const token = `${INSTANCE_ID}:${crypto.randomUUID()}`;
+  const redisKey = `lidini:lock:${cleanKey}`;
+  const { pub } = ensureRedisClients();
+  let acquiredInRedis = false;
+
+  if (pub && pub.status === 'ready') {
+    try {
+      const res = await pub.set(redisKey, token, 'PX', Math.max(1000, ttlMs), 'NX');
+      if (res !== 'OK') {
+        inProcessLocks.delete(cleanKey);
+        return { acquired: false, release: async () => {} };
+      }
+      acquiredInRedis = true;
+    } catch {
+      // Fail-open to local lock if Redis temporarily fails
+    }
+  }
+
+  let released = false;
+  return {
+    acquired: true,
+    release: async () => {
+      if (released) return;
+      released = true;
+      inProcessLocks.delete(cleanKey);
+      if (acquiredInRedis && pub && pub.status === 'ready') {
+        try {
+          await pub.eval(RELEASE_LOCK_LUA, 1, redisKey, token);
+        } catch {
+          // Will naturally expire via TTL
+        }
+      }
+    },
+  };
+}
+
+/**
+ * Ejecuta una tarea crítica solo si esta réplica adquiere el lock distribuido (cron/boot/runners).
+ */
+export async function withDistributedLock<T>(
+  lockKey: string,
+  ttlMs: number,
+  task: () => Promise<T>
+): Promise<{ acquired: boolean; result?: T }> {
+  const handle = await acquireDistributedLock(lockKey, ttlMs);
+  if (!handle.acquired) {
+    return { acquired: false };
+  }
+  try {
+    const result = await task();
+    return { acquired: true, result };
+  } finally {
+    await handle.release();
+  }
+}
+
+/**
+ * Deduplicación distribuida (atomic Redis SET NX PX + fallback local acotado).
+ * Retorna `true` si la clave YA existía (duplicado), o `false` si se registró por primera vez.
+ */
+export async function markIfNotSeenDistributed(
+  namespace: string,
+  key: string,
+  ttlMs: number
+): Promise<boolean> {
+  const cleanNs = String(namespace || 'default').trim();
+  const cleanKey = String(key || '').trim();
+  if (!cleanKey) return false;
+
+  const now = Date.now();
+  const localKey = `${cleanNs}:${cleanKey}`;
+  if (localIdempotencyMap.size > MAX_LOCAL_ENTRIES) {
+    pruneLocalTimestamps(localIdempotencyMap, now);
+  }
+  const existingLocalExp = localIdempotencyMap.get(localKey);
+  if (existingLocalExp && existingLocalExp > now) {
+    return true;
+  }
+
+  const { pub } = ensureRedisClients();
+  if (pub && pub.status === 'ready') {
+    try {
+      const redisKey = `lidini:idem:${cleanNs}:${cleanKey}`;
+      const res = await pub.set(redisKey, '1', 'PX', Math.max(500, ttlMs), 'NX');
+      localIdempotencyMap.set(localKey, now + ttlMs);
+      return res !== 'OK';
+    } catch {
+      // Fallback to local map
+    }
+  }
+
+  localIdempotencyMap.set(localKey, now + ttlMs);
+  return false;
+}
+
+/**
+ * Marca una presencia efímera distribuida (p. ej. IDs de mensajes enviados por el bot) sin exigir condición NX.
+ */
+export async function markDistributedPresence(
+  namespace: string,
+  key: string,
+  ttlMs: number
+): Promise<void> {
+  const cleanNs = String(namespace || 'default').trim();
+  const cleanKey = String(key || '').trim();
+  if (!cleanKey) return;
+
+  const now = Date.now();
+  const localKey = `pres:${cleanNs}:${cleanKey}`;
+  if (localIdempotencyMap.size > MAX_LOCAL_ENTRIES) {
+    pruneLocalTimestamps(localIdempotencyMap, now);
+  }
+  localIdempotencyMap.set(localKey, now + Math.max(500, ttlMs));
+
+  const { pub } = ensureRedisClients();
+  if (pub && pub.status === 'ready') {
+    try {
+      const redisKey = `lidini:pres:${cleanNs}:${cleanKey}`;
+      await pub.set(redisKey, '1', 'PX', Math.max(500, ttlMs));
+    } catch {
+      // ignore transient Redis errors
+    }
+  }
+}
+
+/**
+ * Consulta si una clave de presencia fue marcada recientemente en cualquier réplica.
+ */
+export async function hasDistributedPresence(
+  namespace: string,
+  key: string
+): Promise<boolean> {
+  const cleanNs = String(namespace || 'default').trim();
+  const cleanKey = String(key || '').trim();
+  if (!cleanKey) return false;
+
+  const now = Date.now();
+  const localKey = `pres:${cleanNs}:${cleanKey}`;
+  const localExp = localIdempotencyMap.get(localKey);
+  if (localExp && localExp > now) {
+    return true;
+  }
+
+  const { pub } = ensureRedisClients();
+  if (!pub || pub.status !== 'ready') return false;
+  try {
+    const redisKey = `lidini:pres:${cleanNs}:${cleanKey}`;
+    const pttl = await pub.pttl(redisKey);
+    if (pttl > 0) {
+      localIdempotencyMap.set(localKey, now + pttl);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sincroniza intervalos mínimos entre múltiples réplicas usando Redis Lua (p. ej. pacing de envíos WhatsApp).
+ * Retorna la cantidad de milisegundos que el llamador debe esperar antes de ejecutar.
+ */
+export async function reserveDistributedCooldownSlot(
+  namespace: string,
+  key: string,
+  minIntervalMs: number
+): Promise<number> {
+  if (minIntervalMs <= 0) return 0;
+  const { pub } = ensureRedisClients();
+  if (!pub || pub.status !== 'ready') return 0;
+  try {
+    const redisKey = `lidini:pace:${namespace}:${key}`;
+    const now = Date.now();
+    const ttl = Math.max(minIntervalMs * 4, 60_000);
+    const waitMs = await pub.eval(
+      PACE_WINDOW_LUA,
+      1,
+      redisKey,
+      String(now),
+      String(minIntervalMs),
+      String(ttl)
+    );
+    const numWait = Number(waitMs);
+    return Number.isFinite(numWait) && numWait > 0 ? Math.min(numWait, minIntervalMs * 5) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export function createDistributedRateLimiter(options: {
   namespace: string;
   windowMs: number;
@@ -344,10 +606,15 @@ export function createDistributedRateLimiter(options: {
       if (kept.length === 0) localHits.delete(key);
       else localHits.set(key, kept);
     }
+    while (localHits.size > MAX_LOCAL_ENTRIES) {
+      const oldestKey = localHits.keys().next().value;
+      if (oldestKey === undefined) break;
+      localHits.delete(oldestKey);
+    }
   };
 
   const checkLocal = (bucketKey: string, now: number): RateLimitCheckResult => {
-    if (localHits.size > 5000) pruneLocal(now);
+    if (localHits.size >= MAX_LOCAL_ENTRIES) pruneLocal(now);
     const windowStart = now - windowMs;
     const existing = localHits.get(bucketKey) || [];
     const recent = existing.filter((ts) => ts > windowStart);
@@ -378,12 +645,7 @@ export function createDistributedRateLimiter(options: {
       if (pub && pub.status === 'ready') {
         const slot = Math.floor(now / windowMs);
         const rk = redisBucketKey(bucketKey, slot);
-        void pub
-          .multi()
-          .incr(rk)
-          .pexpire(rk, windowMs)
-          .exec()
-          .catch(() => {});
+        void pub.eval(RATE_LIMIT_LUA, 1, rk, String(windowMs)).catch(() => {});
       }
       return res;
     },
@@ -396,13 +658,9 @@ export function createDistributedRateLimiter(options: {
       try {
         const slot = Math.floor(now / windowMs);
         const rk = redisBucketKey(bucketKey, slot);
-        const results = await pub.multi().incr(rk).pttl(rk).exec();
-        const count = Number(results?.[0]?.[1] || 1);
-        let pttl = Number(results?.[1]?.[1] || -1);
-        if (pttl < 0) {
-          await pub.pexpire(rk, windowMs);
-          pttl = windowMs;
-        }
+        const raw = (await pub.eval(RATE_LIMIT_LUA, 1, rk, String(windowMs))) as [number, number];
+        const count = Number(raw?.[0] || 1);
+        const pttl = Math.max(1, Number(raw?.[1] || windowMs));
         if (count > maxHits) {
           return {
             allowed: false,
@@ -427,5 +685,7 @@ export async function shutdownDistributedStore(): Promise<void> {
   pubClient = null;
   subClient = null;
   redisInitAttempted = false;
+  inProcessLocks.clear();
+  localIdempotencyMap.clear();
   await Promise.all(clients.map((c) => c.quit().catch(() => {})));
 }

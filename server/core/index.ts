@@ -5,12 +5,14 @@ export {
   type EventBusMetricsSnapshot,
 } from './eventBus';
 export {
+  MODULE_STATE_PROVIDER_PREFIX,
   normalizePlanKey,
   isPlanTierSatisfied,
   setRuntimeModuleOverride,
   invalidateStoreFeatureFlagsCache,
   resolveStorePlanSnapshot,
   evaluateModuleFeatureFlag,
+  type StoreModuleStateEntry,
   type StorePlanSnapshot,
   type ModuleFlagEvaluation,
   type StoreFeatureFlagsResult,
@@ -45,12 +47,19 @@ export {
 } from './httpCache';
 export {
   INSTANCE_ID,
+  acquireDistributedLock,
   createDistributedCache,
   createDistributedRateLimiter,
   distributedPubSub,
+  hasDistributedPresence,
+  markDistributedPresence,
+  markIfNotSeenDistributed,
+  reserveDistributedCooldownSlot,
   shutdownDistributedStore,
+  withDistributedLock,
   type DistributedCacheAdapter,
   type DistributedCacheOptions,
+  type DistributedLockHandle,
   type PubSubBroker,
   type RateLimitBackend,
   type RateLimitCheckResult,
@@ -65,3 +74,12 @@ export {
   runWithRequestContext,
   type RequestRealtimeContext,
 } from './requestContext';
+export {
+  assertSafeOutboundWebhookUrl,
+  decryptIntegrationSecret,
+  encryptIntegrationSecret,
+  isPrivateOrReservedIp,
+  maskSecretValue,
+  sanitizeIntegrationConfigForClient,
+  validateWebhookUrlSyntax,
+} from './integrationCrypto';

@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { withDistributedLock } from '../../core';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import { publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
@@ -389,7 +390,7 @@ export async function startMercadoPagoOAuth(params: {
     };
   }
 
-  const rate = oauthStartLimiter.check(`mp-oauth-start:${storeId}:${userId}`);
+  const rate = await oauthStartLimiter.checkAsync(`mp-oauth-start:${storeId}:${userId}`);
   if (!rate.allowed) {
     return {
       status: 429,
@@ -463,7 +464,7 @@ export async function handleMercadoPagoOAuthCallback(params: {
   const { prisma, invalidateStoreLookupCache } = params;
 
   const ipKey = `mp-oauth-cb:${String(params.clientIp || 'unknown')}`;
-  const rate = oauthCallbackLimiter.check(ipKey);
+  const rate = await oauthCallbackLimiter.checkAsync(ipKey);
   if (!rate.allowed) {
     return {
       status: 429,
@@ -1428,12 +1429,14 @@ export function startMercadoPagoTokenRefreshMonitor(
       return;
     }
     try {
-      const stats = await refreshExpiringTokens(prisma, invalidateStoreLookupCache);
-      if (stats.checked > 0 || stats.failed > 0 || stats.revoked > 0) {
-        console.log(
-          `[MercadoPago TokenRefresh] checked=${stats.checked} refreshed=${stats.refreshed} skippedLocked=${stats.skippedLocked} revoked=${stats.revoked} failed=${stats.failed}`
-        );
-      }
+      await withDistributedLock('cron:mp_token_refresh', 5 * 60_000, async () => {
+        const stats = await refreshExpiringTokens(prisma, invalidateStoreLookupCache);
+        if (stats.checked > 0 || stats.failed > 0 || stats.revoked > 0) {
+          console.log(
+            `[MercadoPago TokenRefresh] checked=${stats.checked} refreshed=${stats.refreshed} skippedLocked=${stats.skippedLocked} revoked=${stats.revoked} failed=${stats.failed}`
+          );
+        }
+      });
     } catch (err: any) {
       console.warn(
         '[MercadoPago TokenRefresh] Error en ciclo diario de renovación:',

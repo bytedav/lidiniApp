@@ -42,6 +42,14 @@ import { Textarea } from '../components/ui/textarea';
 import { StoreSettings } from '../types';
 import { submitFeedbackToSupabase } from '../services/storeService';
 import {
+  connectIntegrationProvider,
+  disconnectIntegrationProvider,
+  fetchIntegrationCatalog,
+  testIntegrationProvider,
+  type BackendIntegrationCatalogItem,
+  type BackendIntegrationConfigField,
+} from '../services/integrationService';
+import {
   BusinessApiKeyItem,
   BusinessWorkspaceConfig,
   loadWorkspaceConfig,
@@ -75,6 +83,42 @@ interface IntegrationCatalogItem {
   comingSoon?: boolean;
   iconBg: string;
   icon: React.ReactNode;
+  authType?: BackendIntegrationCatalogItem['authType'];
+  badgeLabel?: string;
+  supportsDisconnect?: boolean;
+  supportsTest?: boolean;
+  configFields?: BackendIntegrationConfigField[];
+  connectedFromServer?: boolean;
+  externalLabel?: string | null;
+  publicConfig?: Record<string, any> | null;
+  planAllowed?: boolean;
+  requiresPlan?: string | null;
+}
+
+function mapBackendCategoryToUi(
+  cat: BackendIntegrationCatalogItem['category']
+): Exclude<IntegrationCategory, 'Todas'> {
+  if (cat === 'payments') return 'Pagos';
+  if (cat === 'automation') return 'Marketing';
+  if (cat === 'ai') return 'IA';
+  return 'Canal';
+}
+
+function renderDynamicProviderIcon(iconKey: string): { iconBg: string; icon: React.ReactNode } {
+  switch (iconKey) {
+    case 'whatsapp':
+      return { iconBg: 'bg-emerald-50 text-emerald-600', icon: <IoLogoWhatsapp className="w-6 h-6" /> };
+    case 'mercadopago':
+      return { iconBg: 'bg-sky-50 text-sky-600', icon: <IoLinkOutline className="w-6 h-6" /> };
+    case 'storefront':
+      return { iconBg: 'bg-[#ecfdf5] text-[#164e43]', icon: <IoStorefrontOutline className="w-6 h-6" /> };
+    case 'mcp_ia':
+      return { iconBg: 'bg-emerald-50 text-[#164e43]', icon: <IoSparklesOutline className="w-6 h-6" /> };
+    case 'webhook':
+      return { iconBg: 'bg-amber-50 text-amber-600', icon: <IoFlashOutline className="w-6 h-6" /> };
+    default:
+      return { iconBg: 'bg-slate-100 text-slate-700', icon: <IoGlobeOutline className="w-6 h-6" /> };
+  }
 }
 
 const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
@@ -237,6 +281,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
   const [detailItem, setDetailItem] = useState<IntegrationCatalogItem | null>(null);
   const [activeConfigModal, setActiveConfigModal] = useState<'storefront' | 'mcp_ia' | null>(null);
+  const [backendCatalog, setBackendCatalog] = useState<BackendIntegrationCatalogItem[]>([]);
+  const [activeDynamicItem, setActiveDynamicItem] = useState<IntegrationCatalogItem | null>(null);
+  const [dynamicFormValues, setDynamicFormValues] = useState<Record<string, any>>({});
+  const [dynamicSaving, setDynamicSaving] = useState(false);
+  const [dynamicTesting, setDynamicTesting] = useState(false);
+  const [dynamicDisconnecting, setDynamicDisconnecting] = useState(false);
+  const [dynamicFeedback, setDynamicFeedback] = useState<{
+    status: 'idle' | 'ok' | 'error';
+    message?: string;
+  }>({ status: 'idle' });
   const [revealedKeyIds, setRevealedKeyIds] = useState<Record<string, boolean>>({});
   const [sessionPlaintextKeys, setSessionPlaintextKeys] = useState<Record<string, string>>({});
   const [originFormKeyId, setOriginFormKeyId] = useState<string | null>(null);
@@ -249,6 +303,27 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     message?: string;
   }>({ status: 'idle' });
   const [mcpSnippetTab, setMcpSnippetTab] = useState<'mcp_json' | 'claude_cli'>('mcp_json');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!settings.username) return;
+    void fetchIntegrationCatalog(settings.username).then((res) => {
+      if (!cancelled && Array.isArray(res.items) && res.items.length > 0) {
+        setBackendCatalog(res.items);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.username]);
+
+  const reloadBackendCatalog = async () => {
+    if (!settings.username) return;
+    const res = await fetchIntegrationCatalog(settings.username);
+    if (Array.isArray(res.items) && res.items.length > 0) {
+      setBackendCatalog(res.items);
+    }
+  };
 
   const categories: IntegrationCategory[] = [
     'Todas',
@@ -390,30 +465,112 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     notifyAction('Origen eliminado', 'info');
   };
 
+  const mergedCatalogItems = useMemo<IntegrationCatalogItem[]>(() => {
+    const byKey = new Map<string, BackendIntegrationCatalogItem>();
+    for (const remote of backendCatalog) {
+      byKey.set(remote.key.toLowerCase(), remote);
+    }
+
+    const baseMerged = INTEGRATION_ITEMS.map((localItem) => {
+      const remote = byKey.get(localItem.id.toLowerCase());
+      if (!remote) return localItem;
+      byKey.delete(localItem.id.toLowerCase());
+      return {
+        ...localItem,
+        authType: remote.authType,
+        badgeLabel: remote.badgeLabel,
+        supportsDisconnect: remote.supportsDisconnect,
+        supportsTest: remote.supportsTest,
+        configFields: remote.configFields,
+        connectedFromServer: remote.connected,
+        externalLabel: remote.externalLabel,
+        publicConfig: remote.publicConfig,
+        planAllowed: remote.planAllowed,
+        requiresPlan: remote.requiresPlan,
+      };
+    });
+
+    const dynamicExtras: IntegrationCatalogItem[] = Array.from(byKey.values()).map((remote) => {
+      const iconMeta = renderDynamicProviderIcon(remote.iconKey);
+      return {
+        id: remote.key,
+        name: remote.name,
+        category: mapBackendCategoryToUi(remote.category),
+        description: remote.description,
+        actionLabel: remote.connected ? 'Administrar' : 'Conectar',
+        details: remote.details,
+        iconBg: iconMeta.iconBg,
+        icon: iconMeta.icon,
+        authType: remote.authType,
+        badgeLabel: remote.badgeLabel,
+        supportsDisconnect: remote.supportsDisconnect,
+        supportsTest: remote.supportsTest,
+        configFields: remote.configFields,
+        connectedFromServer: remote.connected,
+        externalLabel: remote.externalLabel,
+        publicConfig: remote.publicConfig,
+        planAllowed: remote.planAllowed,
+        requiresPlan: remote.requiresPlan,
+      };
+    });
+
+    return [...baseMerged, ...dynamicExtras];
+  }, [backendCatalog]);
+
   const isConnected = (id: string) => {
-    if (id === 'mercadopago') return Boolean(settings.paymentConfig?.mercadoPagoConnected);
+    const remote = backendCatalog.find((b) => b.key.toLowerCase() === id.toLowerCase());
+    if (remote && (remote.key === 'webhook_automation' || (remote.configFields && remote.configFields.length > 0))) {
+      return Boolean(remote.connected);
+    }
+    if (id === 'mercadopago') return Boolean(settings.paymentConfig?.mercadoPagoConnected || remote?.connected);
     if (id === 'storefront') return publishableKeys.some((ak) => ak.active);
     if (id === 'mcp_ia') return secretKeys.some((ak) => ak.active);
-    return wsBundle.integrations.connectedIds.includes(id);
+    return Boolean(remote?.connected || wsBundle.integrations.connectedIds.includes(id));
   };
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return INTEGRATION_ITEMS.filter((item) => {
+    return mergedCatalogItems.filter((item) => {
       if (activeCat !== 'Todas' && item.category !== activeCat) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q)
+        item.category.toLowerCase().includes(q) ||
+        String(item.badgeLabel || '').toLowerCase().includes(q)
       );
     });
-  }, [searchQuery, activeCat]);
+  }, [mergedCatalogItems, searchQuery, activeCat]);
 
   const canModifyItem = (item: IntegrationCatalogItem) => {
     if (item.id === 'mercadopago') return canManageShippingPaymentsOAuth;
     if (item.id === 'whatsapp') return true; // WhatsApp route has read-only channel view + conversations link
     return canEditStoreSettings;
+  };
+
+  const openDynamicProviderModal = (item: IntegrationCatalogItem) => {
+    const initialValues: Record<string, any> = {};
+    for (const field of item.configFields || []) {
+      const existingVal = item.publicConfig?.[field.key];
+      if (existingVal !== undefined) {
+        initialValues[field.key] = existingVal;
+      } else if (field.secret) {
+        initialValues[field.key] = '';
+      } else if (field.defaultValue !== undefined) {
+        initialValues[field.key] = field.defaultValue;
+      } else if (field.type === 'multiselect') {
+        initialValues[field.key] = [];
+      } else if (field.type === 'boolean') {
+        initialValues[field.key] = false;
+      } else {
+        initialValues[field.key] = '';
+      }
+    }
+    setDynamicFormValues(initialValues);
+    setDynamicFeedback({ status: 'idle' });
+    setDetailItem(null);
+    setActiveConfigModal(null);
+    setActiveDynamicItem(item);
   };
 
   useEffect(() => {
@@ -422,13 +579,15 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     if (!rawId) {
       setDetailItem(null);
       setActiveConfigModal(null);
+      setActiveDynamicItem(null);
       return;
     }
     const normalizedId = rawId === 'mcp-ia' ? 'mcp_ia' : rawId;
-    const found = INTEGRATION_ITEMS.find((it) => it.id.toLowerCase() === normalizedId) || null;
+    const found = mergedCatalogItems.find((it) => it.id.toLowerCase() === normalizedId) || null;
     if (!found) {
       setDetailItem(null);
       setActiveConfigModal(null);
+      setActiveDynamicItem(null);
       return;
     }
     const wantsConfig =
@@ -437,15 +596,25 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       canModifyItem(found);
     if (wantsConfig && controlledIntegrationSection === 'configurar') {
       setDetailItem(null);
+      setActiveDynamicItem(null);
       setActiveConfigModal(found.id as 'storefront' | 'mcp_ia');
+    } else if (
+      controlledIntegrationSection === 'configurar' &&
+      found.configFields &&
+      found.configFields.length > 0 &&
+      canModifyItem(found)
+    ) {
+      openDynamicProviderModal(found);
     } else {
       setActiveConfigModal(null);
+      setActiveDynamicItem(null);
       setDetailItem(found);
     }
-  }, [controlledIntegrationId, controlledIntegrationSection, canEditStoreSettings, canManageShippingPaymentsOAuth]);
+  }, [controlledIntegrationId, controlledIntegrationSection, mergedCatalogItems, canEditStoreSettings, canManageShippingPaymentsOAuth]);
 
   const openIntegrationDetails = (item: IntegrationCatalogItem) => {
     setActiveConfigModal(null);
+    setActiveDynamicItem(null);
     setDetailItem(item);
     onIntegrationRouteChange?.({
       category: activeCatSlug,
@@ -457,6 +626,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const closeIntegrationDialogs = () => {
     setDetailItem(null);
     setActiveConfigModal(null);
+    setActiveDynamicItem(null);
     onIntegrationRouteChange?.({
       category: activeCatSlug,
       integrationId: null,
@@ -481,7 +651,17 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       setStorefrontTestResult({ status: 'idle' });
       setMcpSnippetTab('mcp_json');
       setDetailItem(null);
+      setActiveDynamicItem(null);
       setActiveConfigModal(item.id);
+      onIntegrationRouteChange?.({
+        category: activeCatSlug,
+        integrationId: item.id,
+        integrationSection: 'configurar',
+      });
+      return;
+    }
+    if (item.configFields && item.configFields.length > 0) {
+      openDynamicProviderModal(item);
       onIntegrationRouteChange?.({
         category: activeCatSlug,
         integrationId: item.id,
@@ -665,6 +845,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
                       {item.category}
                     </Badge>
+                    {item.badgeLabel && (
+                      <Badge variant="secondary" appearance="light" size="xs" className="rounded-full">
+                        {item.badgeLabel}
+                      </Badge>
+                    )}
+                    {item.externalLabel && connected && (
+                      <span className="text-[0.6875rem] font-medium text-slate-500 truncate max-w-[12rem]">
+                        · {item.externalLabel}
+                      </span>
+                    )}
                   </div>
 
                   <p className="hidden md:block text-[0.8125rem] md:text-[0.78125rem] text-slate-500 leading-snug">{item.description}</p>
@@ -844,6 +1034,267 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     {detailItem.actionLabel}
                   </Button>
                 )}
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Configuración dinámica para integraciones extensibles (Webhooks, conectores, etc.) */}
+      <Dialog
+        open={Boolean(activeDynamicItem)}
+        onOpenChange={(open) => !open && closeIntegrationDialogs()}
+      >
+        <DialogContent className="sm:max-w-lg rounded-2xl p-4 sm:p-5 gap-3.5 max-h-[90vh] overflow-y-auto">
+          {activeDynamicItem && (
+            <>
+              <DialogHeader className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${activeDynamicItem.iconBg}`}
+                  >
+                    {activeDynamicItem.icon}
+                  </div>
+                  <div className="min-w-0">
+                    <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <span>{activeDynamicItem.name}</span>
+                      {activeDynamicItem.badgeLabel && (
+                        <Badge variant="secondary" appearance="light" size="xs" className="rounded-full">
+                          {activeDynamicItem.badgeLabel}
+                        </Badge>
+                      )}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-slate-500">
+                      {activeDynamicItem.description}
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+
+              <div className="space-y-3">
+                {(activeDynamicItem.configFields || []).map((field) => {
+                  const val = dynamicFormValues[field.key];
+                  if (field.type === 'multiselect' && Array.isArray(field.options)) {
+                    const selected = Array.isArray(val) ? val.map(String) : [];
+                    return (
+                      <div key={field.key} className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          {field.label}
+                        </Label>
+                        <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                          {field.options.map((opt) => {
+                            const checked = selected.includes(opt.value);
+                            return (
+                              <label
+                                key={opt.value}
+                                className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    const next = e.target.checked
+                                      ? Array.from(new Set([...selected, opt.value]))
+                                      : selected.filter((x) => x !== opt.value);
+                                    setDynamicFormValues((prev) => ({ ...prev, [field.key]: next }));
+                                  }}
+                                  className="rounded border-slate-300 text-[#164e43] focus:ring-[#164e43]"
+                                />
+                                <span>{opt.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (field.type === 'boolean') {
+                    return (
+                      <label
+                        key={field.key}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 cursor-pointer"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-slate-800">{field.label}</div>
+                          {field.description && (
+                            <div className="text-[0.6875rem] text-slate-500">{field.description}</div>
+                          )}
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(val)}
+                          onChange={(e) =>
+                            setDynamicFormValues((prev) => ({
+                              ...prev,
+                              [field.key]: e.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-[#164e43]"
+                        />
+                      </label>
+                    );
+                  }
+
+                  const maskedSavedSecret =
+                    field.secret && activeDynamicItem.publicConfig?.signingSecretMasked
+                      ? String(activeDynamicItem.publicConfig.signingSecretMasked)
+                      : '';
+
+                  return (
+                    <div key={field.key} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          {field.label}
+                        </Label>
+                        {maskedSavedSecret && (
+                          <span className="text-[0.6875rem] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                            Guardado: {maskedSavedSecret}
+                          </span>
+                        )}
+                      </div>
+                      <Input
+                        type={field.type === 'password' ? 'password' : field.type === 'url' ? 'url' : 'text'}
+                        value={String(val ?? '')}
+                        onChange={(e) =>
+                          setDynamicFormValues((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          maskedSavedSecret
+                            ? 'Deja vacío para conservar el secreto actual'
+                            : field.placeholder || ''
+                        }
+                        className="h-9 rounded-xl text-sm md:text-xs"
+                      />
+                      {field.description && (
+                        <p className="text-[0.6875rem] text-slate-500">{field.description}</p>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {dynamicFeedback.status !== 'idle' && (
+                  <div
+                    className={`rounded-xl px-3 py-2 text-xs font-medium border ${
+                      dynamicFeedback.status === 'ok'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-800'
+                    }`}
+                  >
+                    {dynamicFeedback.message}
+                  </div>
+                )}
+              </div>
+
+              <DialogFooter className="flex flex-wrap items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-2">
+                  {activeDynamicItem.supportsDisconnect && isConnected(activeDynamicItem.id) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={dynamicDisconnecting || dynamicSaving}
+                      onClick={async () => {
+                        if (!settings.username) return;
+                        setDynamicDisconnecting(true);
+                        const res = await disconnectIntegrationProvider(
+                          settings.username,
+                          activeDynamicItem.id
+                        );
+                        setDynamicDisconnecting(false);
+                        if (!res.success) {
+                          notifyAction(res.error || 'No se pudo desconectar.', 'error');
+                          return;
+                        }
+                        notifyAction(`${activeDynamicItem.name} desconectado`, 'info');
+                        await reloadBackendCatalog();
+                        closeIntegrationDialogs();
+                      }}
+                      className="rounded-xl text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
+                    >
+                      {dynamicDisconnecting ? 'Desconectando...' : 'Desconectar'}
+                    </Button>
+                  )}
+
+                  {activeDynamicItem.supportsTest && isConnected(activeDynamicItem.id) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={dynamicTesting || dynamicSaving}
+                      onClick={async () => {
+                        if (!settings.username) return;
+                        setDynamicTesting(true);
+                        setDynamicFeedback({ status: 'idle' });
+                        const res = await testIntegrationProvider(
+                          settings.username,
+                          activeDynamicItem.id
+                        );
+                        setDynamicTesting(false);
+                        setDynamicFeedback({
+                          status: res.ok ? 'ok' : 'error',
+                          message: res.message,
+                        });
+                      }}
+                      className="rounded-xl text-xs"
+                    >
+                      {dynamicTesting ? 'Probando...' : 'Probar conexión'}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={closeIntegrationDialogs}
+                    className="rounded-xl text-xs"
+                  >
+                    Cerrar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={dynamicSaving}
+                    onClick={async () => {
+                      if (!settings.username) return;
+                      setDynamicSaving(true);
+                      setDynamicFeedback({ status: 'idle' });
+                      const payload: Record<string, any> = { ...dynamicFormValues };
+                      if (!String(payload.signingSecret || '').trim()) {
+                        delete payload.signingSecret;
+                      }
+                      const res = await connectIntegrationProvider(
+                        settings.username,
+                        activeDynamicItem.id,
+                        payload
+                      );
+                      setDynamicSaving(false);
+                      if (!res.success) {
+                        setDynamicFeedback({
+                          status: 'error',
+                          message: res.error || 'No se pudo guardar.',
+                        });
+                        return;
+                      }
+                      notifyAction(`${activeDynamicItem.name} conectado y guardado`, 'success');
+                      await reloadBackendCatalog();
+                      setDynamicFeedback({
+                        status: 'ok',
+                        message: res.integration?.publicConfig?.signingSecretMasked
+                          ? `Configuración guardada (firma ${res.integration.publicConfig.signingSecretMasked}).`
+                          : 'Configuración guardada correctamente.',
+                      });
+                    }}
+                    className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs"
+                  >
+                    {dynamicSaving ? 'Guardando...' : 'Guardar configuración'}
+                  </Button>
+                </div>
               </DialogFooter>
             </>
           )}

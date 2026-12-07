@@ -54,7 +54,7 @@ export interface OrdersRouterDeps {
     res: express.Response,
     bucket: string,
     message: string
-  ) => boolean;
+  ) => Promise<boolean>;
   publicOrderCreateRateLimiter: any;
   publicOrderTrackRateLimiter: any;
   maskPersonName: (name: string | null | undefined) => string | null;
@@ -454,13 +454,13 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
   // API PÚBLICA DE SEGUIMIENTO / RASTREO DE PEDIDOS
   router.get('/api/orders/track/:orderId', async (req, res) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         publicOrderTrackRateLimiter,
         req,
         res,
         'track',
         'Demasiadas consultas de seguimiento. Intenta nuevamente en unos segundos.'
-      )
+      ))
     ) {
       return;
     }
@@ -507,13 +507,13 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
   // API PÚBLICA PARA CREAR PEDIDOS DESDE EL CATÁLOGO CLIENTE / PANEL / CAJA
   router.post('/api/orders', async (req, res) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         publicOrderCreateRateLimiter,
         req,
         res,
         'orders',
         'Demasiados pedidos enviados en poco tiempo. Espera unos segundos e intenta de nuevo.'
-      )
+      ))
     ) {
       return;
     }

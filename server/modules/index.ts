@@ -16,6 +16,7 @@ import { mediaR2Module } from './media_r2';
 import { storeSettingsModule } from './store_settings';
 import { storefrontApiModule } from './storefront_api';
 import { mcpModule } from './mcp';
+import { integrationsModule, registerBuiltInIntegrationProviders } from './integrations';
 
 let initialized = false;
 
@@ -41,6 +42,8 @@ export function registerAllPlatformModules() {
     moduleRegistry.register(storeSettingsModule);
     moduleRegistry.register(storefrontApiModule);
     moduleRegistry.register(mcpModule);
+    moduleRegistry.register(integrationsModule);
+    registerBuiltInIntegrationProviders();
 
     domainEventBus.subscribe('order.created', (p, meta) => {
       if (meta.isRemote) return;
@@ -83,6 +86,7 @@ export {
   catalogModule,
   chatbotModule,
   crmModule,
+  integrationsModule,
   mcpModule,
   mediaR2Module,
   miWebModule,

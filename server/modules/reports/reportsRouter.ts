@@ -35,7 +35,7 @@ export interface ReportsRouterDeps {
     res: express.Response,
     bucket: string,
     message: string
-  ) => boolean;
+  ) => Promise<boolean>;
   publicVisitRateLimiter: any;
   invalidateStoreLookupCache?: (storeIdOrSlug?: string) => void;
 }
@@ -59,13 +59,13 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
    */
   router.post('/api/visits', async (req: Request, res: Response) => {
     if (
-      !enforceIpRateLimit(
+      !(await enforceIpRateLimit(
         publicVisitRateLimiter,
         req,
         res,
         'visits',
         'Demasiadas solicitudes de visita.'
-      )
+      ))
     ) {
       return;
     }

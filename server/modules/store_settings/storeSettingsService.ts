@@ -17,6 +17,7 @@ import {
   domainEventBus,
   invalidateStoreFeatureFlagsCache,
   notifyAuthMeStoreInvalidator,
+  sanitizeIntegrationConfigForClient,
   type DistributedCacheAdapter,
 } from '../../core';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
@@ -444,12 +445,21 @@ export async function getActiveRubros(prisma: PrismaClient, forceFresh = false) 
 
 function filterActiveStoreIntegrations(integrations: any): any[] {
   if (!Array.isArray(integrations)) return [];
-  return integrations.filter((item: any) => {
-    const key = String(item?.providerKey || item?.provider || '')
-      .trim()
-      .toLowerCase();
-    return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
-  });
+  return integrations
+    .filter((item: any) => {
+      const key = String(item?.providerKey || item?.provider || '')
+        .trim()
+        .toLowerCase();
+      return (
+        Boolean(key) &&
+        !key.startsWith('__module:') &&
+        !REMOVED_INTEGRATION_PROVIDER_SET.has(key)
+      );
+    })
+    .map((item: any) => ({
+      ...item,
+      configJson: sanitizeIntegrationConfigForClient(item?.configJson),
+    }));
 }
 
 export function normalizeAllowedOriginUrl(raw: unknown): string | null {
@@ -2038,7 +2048,13 @@ export async function saveStoreWorkspaceSettings(params: {
             connectedAt: validConnectedAt,
           };
         })
-        .filter((si: any) => Boolean(si.providerKey) && !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey))
+        .filter(
+          (si: any) =>
+            Boolean(si.providerKey) &&
+            !si.providerKey.startsWith('__module:') &&
+            si.providerKey !== 'webhook_automation' &&
+            !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey)
+        )
     : undefined;
 
   const syncRes = await saveWorkspaceSettingsInRepo(prisma, {

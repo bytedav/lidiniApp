@@ -1,4 +1,5 @@
 import express from 'express';
+import { withDistributedLock } from '../../core';
 import {
   deleteEvolutionInstance,
   getEvolutionConfig,
@@ -364,70 +365,74 @@ export function registerChatbotAdminAndMonitor(
     }
   }
 
-  function startChatbotHealthMonitor(): void {
+  function startChatbotHealthMonitor(): () => void {
     const ONE_HOUR_MS = 60 * 60 * 1000;
     const bootCleanupTimer = setTimeout(() => {
-      void runChatbotRetentionCleanup(true).catch(() => {});
+      void withDistributedLock('cron:chatbot_retention_boot', 5 * 60_000, async () => {
+        await runChatbotRetentionCleanup(true);
+      }).catch(() => {});
     }, 5000);
     bootCleanupTimer.unref?.();
 
     const runCheck = async () => {
-      await runChatbotRetentionCleanup(true);
-      if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
-      try {
-        const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma);
-        for (const row of connectedConfigs) {
-          if (!row.evolutionInstanceName) continue;
-          await markChatbotHealthCheckAtInRepo(prisma, row.id);
-          const { webhookUrl } = buildWebhookUrl(row.storeId);
-          await verifyOrRecoverWhatsappConnection({
-            store: row.store,
-            instanceName: row.evolutionInstanceName,
-            webhookUrl,
-            reason: 'health_check',
-          });
-        }
+      await withDistributedLock('cron:chatbot_health_check', 10 * 60_000, async () => {
+        await runChatbotRetentionCleanup(true);
+        if (!process.env.DATABASE_URL || !getEvolutionConfig().isConfigured) return;
+        try {
+          const connectedConfigs = await findConnectedChatbotConfigsWithStoreInRepo(prisma);
+          for (const row of connectedConfigs) {
+            if (!row.evolutionInstanceName) continue;
+            await markChatbotHealthCheckAtInRepo(prisma, row.id);
+            const { webhookUrl } = buildWebhookUrl(row.storeId);
+            await verifyOrRecoverWhatsappConnection({
+              store: row.store,
+              instanceName: row.evolutionInstanceName,
+              webhookUrl,
+              reason: 'health_check',
+            });
+          }
 
-        const evoList = await listAllEvolutionGoInstances();
-        if (!evoList.ok) {
-          console.warn(
-            `[Chatbot HealthCheck] No se pudo listar instancias de Evolution GO (status=${evoList.status ?? 'N/A'}): ${evoList.error || 'Error desconocido'}`
-          );
-        } else {
-          const allConfigs = await findAllChatbotConfigInstanceStatesInRepo(prisma);
-          const configByInstanceName = new Map(
-            allConfigs
-              .filter((c) => Boolean(c.evolutionInstanceName))
-              .map((c) => [c.evolutionInstanceName as string, c])
-          );
-          const systemInstance = (process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
-
-          for (const evoInst of evoList.instances) {
-            if (!evoInst.name || (systemInstance && evoInst.name === systemInstance)) {
-              continue;
-            }
-            const dbRow = configByInstanceName.get(evoInst.name);
-            const isOrphan = !dbRow || dbRow.connectionStatus === 'disconnected';
-            if (!isOrphan) {
-              continue;
-            }
-
+          const evoList = await listAllEvolutionGoInstances();
+          if (!evoList.ok) {
             console.warn(
-              `[Chatbot HealthCheck] Instancia huérfana detectada en Evolution GO ("${evoInst.name}", estadoDB=${dbRow?.connectionStatus || 'sin_config'}). Eliminando...`
+              `[Chatbot HealthCheck] No se pudo listar instancias de Evolution GO (status=${evoList.status ?? 'N/A'}): ${evoList.error || 'Error desconocido'}`
             );
-            const deleted = await deleteEvolutionInstance(evoInst.name);
-            if (!deleted) {
-              console.error(
-                `[Chatbot HealthCheck] No se pudo eliminar la instancia huérfana "${evoInst.name}" de Evolution GO.`
+          } else {
+            const allConfigs = await findAllChatbotConfigInstanceStatesInRepo(prisma);
+            const configByInstanceName = new Map(
+              allConfigs
+                .filter((c) => Boolean(c.evolutionInstanceName))
+                .map((c) => [c.evolutionInstanceName as string, c])
+            );
+            const systemInstance = (process.env.EVOLUTION_SYSTEM_INSTANCE || '').trim();
+
+            for (const evoInst of evoList.instances) {
+              if (!evoInst.name || (systemInstance && evoInst.name === systemInstance)) {
+                continue;
+              }
+              const dbRow = configByInstanceName.get(evoInst.name);
+              const isOrphan = !dbRow || dbRow.connectionStatus === 'disconnected';
+              if (!isOrphan) {
+                continue;
+              }
+
+              console.warn(
+                `[Chatbot HealthCheck] Instancia huérfana detectada en Evolution GO ("${evoInst.name}", estadoDB=${dbRow?.connectionStatus || 'sin_config'}). Eliminando...`
               );
-            } else if (dbRow?.evolutionInstanceName) {
-              await clearDisconnectedInstanceConfig(dbRow.storeId);
+              const deleted = await deleteEvolutionInstance(evoInst.name);
+              if (!deleted) {
+                console.error(
+                  `[Chatbot HealthCheck] No se pudo eliminar la instancia huérfana "${evoInst.name}" de Evolution GO.`
+                );
+              } else if (dbRow?.evolutionInstanceName) {
+                await clearDisconnectedInstanceConfig(dbRow.storeId);
+              }
             }
           }
+        } catch (err) {
+          console.warn('[Chatbot HealthCheck]', (err as any)?.message || err);
         }
-      } catch (err) {
-        console.warn('[Chatbot HealthCheck]', (err as any)?.message || err);
-      }
+      });
     };
 
     const timer = setInterval(() => {
@@ -441,24 +446,26 @@ export function registerChatbotAdminAndMonitor(
       if (autoResumeSweepRunning) return;
       autoResumeSweepRunning = true;
       try {
-        const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma, new Date());
-        for (const storeId of dueStoreIds) {
-          const cfg = await getOrCreateChatbotConfig(prisma, storeId);
-          if (!cfg.isEnabled || !cfg.sellerActive || !cfg.channels.whatsapp) continue;
-          const resumedIds = await autoResumeExpiredConversations(
-            prisma,
-            storeId,
-            cfg.excludedPhones
-          );
-          for (const convId of resumedIds) {
-            publishStoreEvent({
-              type: 'conversation:updated',
+        await withDistributedLock('cron:chatbot_autoresume', 55_000, async () => {
+          const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma, new Date());
+          for (const storeId of dueStoreIds) {
+            const cfg = await getOrCreateChatbotConfig(prisma, storeId);
+            if (!cfg.isEnabled || !cfg.sellerActive || !cfg.channels.whatsapp) continue;
+            const resumedIds = await autoResumeExpiredConversations(
+              prisma,
               storeId,
-              conversationId: convId,
-              patch: { mode: 'IA', pauseReason: null, autoResumeAt: null },
-            });
+              cfg.excludedPhones
+            );
+            for (const convId of resumedIds) {
+              publishStoreEvent({
+                type: 'conversation:updated',
+                storeId,
+                conversationId: convId,
+                patch: { mode: 'IA', pauseReason: null, autoResumeAt: null },
+              });
+            }
           }
-        }
+        });
       } catch (err) {
         console.warn('[Chatbot AutoResume]', (err as any)?.message || err);
       } finally {
@@ -469,6 +476,12 @@ export function registerChatbotAdminAndMonitor(
       void runAutoResumeSweep();
     }, AUTO_RESUME_SWEEP_MS);
     autoResumeTimer.unref?.();
+
+    return () => {
+      clearTimeout(bootCleanupTimer);
+      clearInterval(timer);
+      clearInterval(autoResumeTimer);
+    };
   }
 
   return {

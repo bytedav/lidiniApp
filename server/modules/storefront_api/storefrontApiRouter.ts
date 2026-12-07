@@ -72,7 +72,7 @@ export interface StorefrontApiRouterDeps {
     res: express.Response,
     bucket: string,
     message: string
-  ) => boolean;
+  ) => Promise<boolean>;
   publicVisitRateLimiter?: any;
 }
 
@@ -970,20 +970,20 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     try {
       if (enforceIpRateLimit) {
         if (
-          !enforceIpRateLimit(
+          !(await enforceIpRateLimit(
             fallbackVisitLimiter,
             req,
             res,
             'storefront_visits',
             'Demasiadas solicitudes de visita.'
-          )
+          ))
         ) {
           return;
         }
       } else {
         const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
         const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
-        const check = fallbackVisitLimiter.check(`storefront_visits:${clientIp}`);
+        const check = await fallbackVisitLimiter.checkAsync(`storefront_visits:${clientIp}`);
         if (!check.allowed) {
           res.setHeader('Retry-After', String(check.retryAfterSeconds));
           return res.status(429).json({

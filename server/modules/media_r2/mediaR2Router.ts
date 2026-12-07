@@ -156,7 +156,7 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
       (String(req.headers['x-forwarded-for'] || '').split(',')[0] || '').trim() ||
       req.socket?.remoteAddress ||
       'unknown';
-    const ipLimit = privateMediaIpRateLimiter.check(`ip:${clientIp}`);
+    const ipLimit = await privateMediaIpRateLimiter.checkAsync(`ip:${clientIp}`);
     if (!ipLimit.allowed) {
       res.setHeader('Retry-After', String(ipLimit.retryAfterSeconds));
       return res.status(429).json({
@@ -182,7 +182,7 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
 
-      const userLimit = privateMediaUserRateLimiter.check(`user:${auth.user.id}`);
+      const userLimit = await privateMediaUserRateLimiter.checkAsync(`user:${auth.user.id}`);
       if (!userLimit.allowed) {
         res.setHeader('Retry-After', String(userLimit.retryAfterSeconds));
         return res.status(429).json({

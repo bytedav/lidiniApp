@@ -614,6 +614,7 @@ const STORE_WORKSPACE_SQL = `
     )
     FROM store_integrations si
     WHERE si."storeId" = s.id
+      AND si."providerKey" NOT LIKE '__module:%'
       AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago', 'woocommerce')
   ), '[]'::json) AS integrations
 `;
@@ -2048,10 +2049,23 @@ export async function saveWorkspaceSettingsInRepo(
     }
 
     if (params.integrations !== undefined) {
-      await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeIntegration.deleteMany({
+        where: {
+          storeId: params.storeId,
+          AND: [
+            { providerKey: { not: { startsWith: '__module:' } } },
+            { providerKey: { not: 'webhook_automation' } },
+          ],
+        },
+      });
       const activeIntegrations = params.integrations.filter((si) => {
         const key = String(si.providerKey || '').trim().toLowerCase();
-        return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
+        return (
+          Boolean(key) &&
+          !key.startsWith('__module:') &&
+          key !== 'webhook_automation' &&
+          !REMOVED_INTEGRATION_PROVIDER_SET.has(key)
+        );
       });
       if (activeIntegrations.length > 0) {
         await tx.storeIntegration.createMany({

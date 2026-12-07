@@ -177,11 +177,11 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     return res.status(204).end();
   });
 
-  router.post('/api/mcp/oauth/register', (req, res) => {
+  router.post('/api/mcp/oauth/register', async (req, res) => {
     setDiscoveryCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store');
 
-    const rl = mcpOAuthRegisterRateLimiter.check(`mcp-dcr:${getClientIp(req)}`);
+    const rl = await mcpOAuthRegisterRateLimiter.checkAsync(`mcp-dcr:${getClientIp(req)}`);
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSeconds));
       return res.status(429).json({
@@ -417,7 +417,7 @@ export function createMcpRouter(deps: McpRouterDeps): express.Router {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
 
-    const rl = mcpOAuthTokenRateLimiter.check(`mcp-token:${getClientIp(req)}`);
+    const rl = await mcpOAuthTokenRateLimiter.checkAsync(`mcp-token:${getClientIp(req)}`);
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSeconds));
       return res.status(429).json({

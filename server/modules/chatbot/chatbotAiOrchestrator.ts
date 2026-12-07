@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { acquireDistributedLock } from '../../core';
 import {
   HUMAN_CHUNK_GAP_MAX_MS,
   getEvolutionConfig,
@@ -1956,6 +1957,16 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     activeAiRunnerKeys.add(key);
 
     void (async () => {
+      const distLock = await acquireDistributedLock(`chatbot:runner:${key}`, 90_000);
+      if (!distLock.acquired) {
+        activeAiRunnerKeys.delete(key);
+        if (readyBatchesByKey.has(key)) {
+          const retryTimer = setTimeout(() => runAiTurnLoopForKey(key), 350);
+          retryTimer.unref?.();
+        }
+        return;
+      }
+
       try {
         while (true) {
           const ready = readyBatchesByKey.get(key);
@@ -1978,6 +1989,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       } catch (err: any) {
         console.error(`[Chatbot AI Runner] Error en ciclo IA (${key}):`, err?.message || err);
       } finally {
+        await distLock.release().catch(() => {});
         activeAiRunnerKeys.delete(key);
         if (readyBatchesByKey.has(key)) {
           runAiTurnLoopForKey(key);
