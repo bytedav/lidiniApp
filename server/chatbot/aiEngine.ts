@@ -760,8 +760,9 @@ function resolveFlowNodeMeta(
     if (fuzzy) return { activeNodeId: fuzzy.id, activeNodeTitle: fuzzy.title };
   }
   const entry = nodes.find((n) => n.id !== 'start' && n.uiKind !== 'start');
+  const existingPref = preferredIds.find((pid) => pid && nodes.some((n) => n.id === pid));
   return {
-    activeNodeId: preferredIds[0] || entry?.id || 'asesoria',
+    activeNodeId: existingPref || entry?.id || '',
     activeNodeTitle: entry?.title || fallbackTitle,
   };
 }
@@ -849,9 +850,11 @@ function buildSellerStylePromptBlock(
   };
   const lengthInstructionsMap: Record<string, string> = {
     corto:
-      'EXTENSIÓN CORTA OBLIGATORIA: responde con máximo 1 o 2 frases muy breves por burbuja (ideal <35 palabras). Prohibido explicar de más, prohibidos rodeos o párrafos largos.',
-    medio: 'EXTENSIÓN MEDIA: 2 a 4 oraciones claras, conversacionales y útiles.',
-    largo: 'EXTENSIÓN LARGA: explicación completa, cálida y detallada cuando aporte valor.',
+      'LARGO CONFIGURADO = CORTO (ESTRICTO Y OBLIGATORIO): Responde en máximo 1 o 2 frases muy breves (ideal 12–30 palabras por burbuja). Ve directo al punto; PROHIBIDO escribir párrafos largos, introducciones largas, listas innecesarias o despedidas de relleno.',
+    medio:
+      'LARGO CONFIGURADO = MEDIO (EQUILIBRADO): Responde en 2 a 4 oraciones claras con el contexto necesario, sin extenderte demasiado.',
+    largo:
+      'LARGO CONFIGURADO = LARGO (DETALLADO): Brinda explicaciones completas, persuasivas y cálidas con contexto y ejemplos útiles cuando aporte valor.',
   };
   const emojiInstructionsMap: Record<string, string> = {
     minimo: 'Uso de emojis MÍNIMO (evita emojis o usa máximo 1 puntual).',
@@ -898,12 +901,14 @@ function buildSellerStylePromptBlock(
           ? 'estilo EQUILIBRADO: guía hacia la compra con naturalidad sin presionar demasiado'
           : 'estilo DIRECTO: sé proactivo cerrando la venta y confirma compra con decisión';
 
+    const activeLengthKey = personality.responseLength || 'medio';
     lines.push(
       `Identidad del vendedor: ${cleanSellerName ? `Nombre "${cleanSellerName}", ` : ''}género ${personality.gender || 'neutro'}.`
     );
     lines.push(
-      `Estilo: ${toneInstructionsMap[personality.tone] || ''} ${lengthInstructionsMap[personality.responseLength] || ''} ${emojiInstructionsMap[personality.emojiUsage] || ''}`
+      `Estilo: ${toneInstructionsMap[personality.tone] || ''} ${emojiInstructionsMap[personality.emojiUsage] || ''}`
     );
+    lines.push(lengthInstructionsMap[activeLengthKey] || lengthInstructionsMap.medio);
     lines.push(`Nivel de persuasión comercial: ${pLevel}/100 (${persuasionStyle}).`);
     if (personality.useCustomerName && customerFirstName) {
       lines.push(
@@ -1055,6 +1060,14 @@ async function composeContextualReplyWithAi(params: {
     new Set([...collectAllowedContextUrls(params.ctx), ...extractUrlsFromFacts(params.facts)])
   );
 
+  const configuredLen = params.ctx.agentConfig?.personality?.responseLength ?? 'medio';
+  const lengthRuleLine =
+    configuredLen === 'corto'
+      ? '- LARGO CORTO OBLIGATORIO: cada mensaje en "messages" debe tener máximo 1–2 frases muy breves (~12–30 palabras, sin relleno ni explicaciones largas) salvo que incluya "exactSummaryBlock".'
+      : configuredLen === 'largo'
+        ? '- LARGO DETALLADO: ofrece explicaciones completas, claras y persuasivas acordes a la Personalidad.'
+        : '- LARGO MEDIO: mantén 2–4 oraciones claras y equilibradas entre contexto y brevedad.';
+
   const systemPrompt = [
     `Eres el vendedor real de "${params.ctx.businessName}" en WhatsApp.`,
     ...styleLines,
@@ -1063,6 +1076,7 @@ async function composeContextualReplyWithAi(params: {
     params.task,
     `REGLAS ESTRICTAS:`,
     `- Redacta el resultado en "messages" (máximo ${params.maxMessages ?? 2} mensajes breves) como una persona real hablando en este mismo hilo de chat.`,
+    lengthRuleLine,
     ...(hasBotInHistory
       ? [
           `- La conversación ya está en curso: NO empieces con "Hola" ni repitas "¡Claro, [Nombre]!" en cada mensaje.`,
@@ -3256,6 +3270,48 @@ function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
+function isProtectedStructuredBlock(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  if (/https?:\/\//i.test(clean)) return true;
+  if (/\b(?:Subtotal|Total|Env[ií]o|Pedido\s*#|Resumen\s+del\s+pedido)\s*:/i.test(clean)) return true;
+  if (/(?:^|\n)\s*\d+[.)]\s+\S+/.test(clean)) return true;
+  return false;
+}
+
+function condenseConversationalBubbleForShortMode(text: string, maxWords = 44): string {
+  const clean = text.trim();
+  if (!clean || countWords(clean) <= maxWords) return clean;
+  if (isProtectedStructuredBlock(clean) || /\n/.test(clean)) return clean;
+
+  const sentences = (clean.match(/[^.!?¡¿]*[¿¡]?[^.!?]*[.!?]+["')\]]*\s*|[^.!?]+$/g) || [clean])
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (sentences.length <= 2) return clean;
+
+  const isEssentialSentence = (s: string, idx: number, total: number): boolean =>
+    idx === 0 ||
+    idx === total - 1 ||
+    /[?¿]/.test(s) ||
+    /(?:S\/|\$|PEN|USD|\d{2,})/i.test(s) ||
+    /https?:\/\//i.test(s);
+
+  const selected: string[] = [];
+  let wordsAcc = 0;
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i];
+    const essential = isEssentialSentence(s, i, sentences.length);
+    const sWords = countWords(s);
+    if (essential || wordsAcc + sWords <= maxWords) {
+      if (!essential && wordsAcc + sWords > maxWords) continue;
+      selected.push(s);
+      wordsAcc += sWords;
+    }
+  }
+  const compacted = selected.join(' ').trim();
+  return compacted && countWords(compacted) < countWords(clean) ? compacted : clean;
+}
+
 function splitLongBubble(text: string, limits: { target: number; max: number }): string[] {
   const clean = text.trim();
   if (countWords(clean) <= limits.max) return [clean];
@@ -3268,12 +3324,34 @@ function splitLongBubble(text: string, limits: { target: number; max: number }):
       out.push(para);
       continue;
     }
-    // 2) Listas o líneas con salto simple: no se rompen por frases para no desordenarlas.
-    if (/\n/.test(para)) {
+    // 2) Bloques estructurados (resúmenes, URLs o listas numeradas): mantener íntegros.
+    if (isProtectedStructuredBlock(para)) {
       out.push(para);
       continue;
     }
-    // 3) Frases (., !, ?) agrupadas hasta ~28 palabras por burbuja.
+    // Saltos simples que no son listas estructuradas: dividir por líneas o frases si exceden el límite.
+    if (/\n/.test(para)) {
+      const lines = para.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      let lineAcc = '';
+      for (const line of lines) {
+        const merged = lineAcc ? `${lineAcc}\n${line}` : line;
+        if (lineAcc && countWords(merged) > limits.target) {
+          out.push(lineAcc);
+          lineAcc = line;
+        } else {
+          lineAcc = merged;
+        }
+      }
+      if (lineAcc) {
+        if (countWords(lineAcc) > limits.max && !/\n/.test(lineAcc)) {
+          out.push(...splitLongBubble(lineAcc, limits));
+        } else {
+          out.push(lineAcc);
+        }
+      }
+      continue;
+    }
+    // 3) Frases (., !, ?) agrupadas hasta limits.target palabras por burbuja.
     const sentences = para.match(/[^.!?¡¿]*[¿¡]?[^.!?]*[.!?]+["')\]]*\s*|[^.!?]+$/g) || [para];
     let current = '';
     for (const raw of sentences) {
@@ -3297,7 +3375,7 @@ function splitReplyByConfiguredLength(text: string, ctx: ChatbotStoreContext): s
   const limits = BUBBLE_LIMITS[ctx.agentConfig?.personality?.responseLength ?? 'medio'];
   const clean = (text || '').trim();
   if (!clean) return [];
-  if (!limits || clean.length < 150) return [clean];
+  if (!limits || countWords(clean) <= limits.max) return [clean];
   const split = splitLongBubble(clean, limits);
   return split.length > MAX_REPLY_BUBBLES
     ? [...split.slice(0, MAX_REPLY_BUBBLES - 1), split.slice(MAX_REPLY_BUBBLES - 1).join(' ')]
@@ -3305,19 +3383,27 @@ function splitReplyByConfiguredLength(text: string, ctx: ChatbotStoreContext): s
 }
 
 function enforceReplyLength(parsed: ParsedUserIntent, ctx: ChatbotStoreContext): ParsedUserIntent {
-  const limits = BUBBLE_LIMITS[ctx.agentConfig?.personality?.responseLength ?? 'medio'];
+  const lenMode = ctx.agentConfig?.personality?.responseLength ?? 'medio';
+  const limits = BUBBLE_LIMITS[lenMode];
   if (!limits) return parsed;
 
-  const bubbles =
+  const rawBubbles =
     parsed.replyMessages && parsed.replyMessages.length > 0
       ? parsed.replyMessages
       : parsed.answerToCustomerQuestion
         ? [parsed.answerToCustomerQuestion]
         : [];
-  if (bubbles.length === 0) return parsed;
+  if (rawBubbles.length === 0) return parsed;
 
-  const split = bubbles.flatMap((b) => splitLongBubble(b, limits));
-  if (split.length === bubbles.length) return parsed;
+  const normalizedBubbles =
+    lenMode === 'corto'
+      ? rawBubbles.map((b) => condenseConversationalBubbleForShortMode(b, 44))
+      : rawBubbles;
+
+  const split = normalizedBubbles.flatMap((b) => splitLongBubble(b, limits));
+  const changed =
+    split.length !== rawBubbles.length || split.some((b, idx) => b !== rawBubbles[idx]);
+  if (!changed) return parsed;
 
   // Si hay demasiadas burbujas, las últimas se unen para no superar el máximo permitido.
   const finalBubbles =
@@ -3669,7 +3755,8 @@ async function classifyWithAi(
     const globalJumpNodes = otherNodes.filter((n) => Boolean(n.accessibleFromAnywhere));
 
     flowsPromptBlock.push(
-      `MOTOR DE FLUJOS Y REGLAS (Grafo conversacional flexible del comercio):`
+      `MOTOR DE FLUJOS Y REGLAS (Grafo conversacional estricto del comercio):`,
+      `REGLA DE TRANSICIONES (CRÍTICA): SOLO puedes dejar "activeNodeId" en el nodo actual ("${currentFlowNodeId}"), moverlo a un destino listado en TRANSICIONES SALIENTES DESDE EL NODO ACTUAL (cuando su condición esté cumplida y NO esté marcado [PENDIENTE]), o a un nodo listado en NODOS ACCESIBLES DESDE CUALQUIER MOMENTO (o Derivación humana si aplica). NUNCA saltes a un nodo sin arista habilitada ni omitas nodos obligatorios.`
     );
     if (currentFlowNode) {
       flowsPromptBlock.push(`NODO ACTUAL ACTIVO:\n${formatNodeSummary(currentFlowNode)}`);
@@ -3704,7 +3791,7 @@ async function classifyWithAi(
     }
     if (otherNodes.length > 0) {
       flowsPromptBlock.push(
-        `CATÁLOGO COMPLETO DE NODOS DEL FLUJO:\n${otherNodes.map(formatNodeSummary).join('\n')}`
+        `CATÁLOGO COMPLETO DE NODOS DEL FLUJO (solo referencia de estructura):\n${otherNodes.map(formatNodeSummary).join('\n')}`
       );
     }
     if (activeEdges.length > 0) {
@@ -3812,6 +3899,11 @@ async function classifyWithAi(
       ? `12. TEMAS AJENOS vs CHARLA PERSONAL (antiSpamEnabled=true): Preguntas fuera de tema en medio de una compra o conversación activa -> intent="off_topic" con respuesta cordial redirigiendo al flujo/compra. SOLO clasifica intent="unknown" y deja answerToCustomerQuestion/replyMessages vacíos si NO hay ninguna pregunta o flujo pendiente en recentHistory Y el primer mensaje es inequívocamente una charla privada entre conocidos totalmente ajena a una compra en "${ctx.businessName}".`
       : `12. TEMAS AJENOS (antiSpamEnabled=false): El filtro anti-spam está desactivado. NUNCA dejes replyMessages vacío ni devuelvas "unknown" mudo; responde siempre de manera breve, amable y acorde a tu Personalidad redirigiendo al cliente hacia "${ctx.businessName}".`,
     ``,
+    personality?.responseLength === 'corto'
+      ? `RECORDATORIO CRÍTICO DE LARGO ("Corto"): cada burbuja en replyMessages DEBE ser muy concisa (máximo 1–2 frases breves, ~12–30 palabras, sin párrafos largos ni relleno).`
+      : personality?.responseLength === 'largo'
+        ? `RECORDATORIO DE LARGO ("Largo"): ofrece respuestas completas, útiles y persuasivas según tu Personalidad.`
+        : `RECORDATORIO DE LARGO ("Medio"): mantén respuestas claras de 2 a 4 oraciones equilibradas.`,
     `Responde EXCLUSIVAMENTE con un único objeto JSON válido que cumpla este JSON Schema:`,
     JSON.stringify(PARSED_INTENT_JSON_SCHEMA),
   ].join('\n');
@@ -5766,8 +5858,7 @@ async function runChatbotAiTurnCore(params: {
         ? parsed.activeNodeId
         : undefined);
 
-  // Guard: if the AI tried to advance out of currentFlowId over an edge requiring all_instructions/structured_conditions
-  // whose rules are NOT yet satisfied (e.g. pending required slots), stay on currentFlowId unless jumping to a global/handoff node.
+  // Guard: strictly enforce published graph edges & rules (only move to outgoing edges when satisfied or accessibleFromAnywhere nodes)
   if (
     !matchedStructuredTargetId &&
     effectiveParsedActiveNodeId &&
@@ -5775,13 +5866,31 @@ async function runChatbotAiTurnCore(params: {
     parsed.intent !== 'talk_to_human'
   ) {
     const targetNodeObj = activeFlowNodes.find((nd) => nd.id === effectiveParsedActiveNodeId);
-    const matchingEdge = effectiveFlowEdges.find(
-      (e) => (e.source || e.from || '') === currentFlowId && (e.target || e.to || '') === effectiveParsedActiveNodeId
-    );
-    if (matchingEdge && !targetNodeObj?.accessibleFromAnywhere) {
-      const evalEdge = evaluateEdgeRules(matchingEdge, state, ctx, text);
-      if (evalEdge.satisfied === false) {
+    const isInitialTurn = (state.visitedNodeIds || []).length === 0 && !recentHistory.some((m) => m.sender === 'bot' || m.sender === 'ai');
+    const matchingEdge = effectiveFlowEdges.find((e) => {
+      const from = e.source || e.from || '';
+      const to = e.target || e.to || '';
+      return to === effectiveParsedActiveNodeId && (from === currentFlowId || (isInitialTurn && from === 'start'));
+    });
+    if (effectiveParsedActiveNodeId === '__end__') {
+      if (!matchingEdge || evaluateEdgeRules(matchingEdge, state, ctx, text).satisfied === false) {
         effectiveParsedActiveNodeId = currentFlowId;
+      }
+    } else if (!targetNodeObj?.accessibleFromAnywhere) {
+      if (effectiveFlowEdges.length > 0 && !matchingEdge) {
+        const isClosingNode = targetNodeObj ? Boolean(findFlowNodeByRole([targetNodeObj], 'closing')) : false;
+        const isGreetingNode = targetNodeObj ? Boolean(findFlowNodeByRole([targetNodeObj], 'greeting')) : false;
+        const allowByExplicitIntent =
+          (parsed.intent === 'thanks' && isClosingNode) ||
+          (parsed.intent === 'greeting' && isGreetingNode && isInitialTurn);
+        if (!allowByExplicitIntent) {
+          effectiveParsedActiveNodeId = currentFlowId;
+        }
+      } else if (matchingEdge) {
+        const evalEdge = evaluateEdgeRules(matchingEdge, state, ctx, text);
+        if (evalEdge.satisfied === false) {
+          effectiveParsedActiveNodeId = currentFlowId;
+        }
       }
     }
   }
@@ -6270,8 +6379,8 @@ async function runChatbotAiTurnCore(params: {
     state.step = 'browsing';
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || state.activeNodeId || 'asesoria', 'asesoria'],
-      'Asesoría'
+      [effectiveParsedActiveNodeId || state.activeNodeId || currentFlowId, entryFlowNodeId],
+      activeFlowNodes.find((nd) => nd.id === currentFlowId)?.title || 'Flujo principal'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const executedNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
@@ -6443,9 +6552,8 @@ async function runChatbotAiTurnCore(params: {
   if (parsed.intent === 'store_info') {
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || 'asesoria', 'asesoria'],
-      'Asesoría',
-      'advisory'
+      [effectiveParsedActiveNodeId || currentFlowId, advisoryRoleNode?.id || '', catalogRoleNode?.id || '', entryFlowNodeId],
+      advisoryRoleNode?.title || catalogRoleNode?.title || 'Información'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const asksQrOrPay = isPaymentOrQrQuery(n, ctx);
@@ -6543,8 +6651,8 @@ async function runChatbotAiTurnCore(params: {
     state.step = 'browsing';
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || 'catalogo', 'catalogo', 'recomendacion', 'asesoria'],
-      'Catálogo',
+      [effectiveParsedActiveNodeId || catalogRoleNode?.id || 'catalogo', 'catalogo', currentFlowId, entryFlowNodeId],
+      catalogRoleNode?.title || 'Catálogo',
       'catalog'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
@@ -6631,7 +6739,7 @@ async function runChatbotAiTurnCore(params: {
           });
       const checkoutMeta = resolveFlowNodeMeta(
         ctx,
-        ['carrito_checkout', 'asesoria'],
+        ['carrito_checkout', currentFlowId, entryFlowNodeId],
         'Carrito y Checkout',
         'checkout'
       );
@@ -6667,8 +6775,8 @@ async function runChatbotAiTurnCore(params: {
     }
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || 'catalogo', 'catalogo', 'recomendacion', 'asesoria'],
-      'Catálogo',
+      [effectiveParsedActiveNodeId || catalogRoleNode?.id || 'catalogo', 'catalogo', currentFlowId, entryFlowNodeId],
+      catalogRoleNode?.title || 'Catálogo',
       'catalog'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
@@ -6737,7 +6845,7 @@ async function runChatbotAiTurnCore(params: {
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
       [currentFlowId, entryFlowNodeId],
-      activeNodeForOffTopic?.title || 'Asesoría'
+      activeNodeForOffTopic?.title || 'Atención'
     );
     const multi = buildMultiBubbleTurnOutput({
       parsed: parsedForOffTopic,
@@ -6782,7 +6890,7 @@ async function runChatbotAiTurnCore(params: {
     multi.replyText = multi.replyMessages.join('\n\n');
     const orderStepMeta = statusResult.escalate
       ? resolveFlowNodeMeta(ctx, ['derivacion'], 'Derivación humana', 'handoff')
-      : resolveFlowNodeMeta(ctx, [currentFlowId, 'asesoria'], 'Seguimiento de pedidos BD', 'advisory');
+      : resolveFlowNodeMeta(ctx, [currentFlowId, entryFlowNodeId], 'Seguimiento de pedidos BD');
     return {
       ...multi,
       nextState: state,
@@ -6808,9 +6916,14 @@ async function runChatbotAiTurnCore(params: {
     }
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || 'asesoria', 'asesoria'],
-      'Asesoría',
-      'advisory'
+      [
+        effectiveParsedActiveNodeId || catalogRoleNode?.id || advisoryRoleNode?.id || currentFlowId,
+        catalogRoleNode?.id || '',
+        advisoryRoleNode?.id || '',
+        entryFlowNodeId,
+      ],
+      catalogRoleNode?.title || advisoryRoleNode?.title || 'Catálogo',
+      catalogRoleNode ? 'catalog' : 'advisory'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const hasActiveFaqs = Boolean(ctx.agentConfig?.faqs?.some(isActiveFaqItem));
@@ -7827,9 +7940,8 @@ async function runChatbotAiTurnCore(params: {
     }
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || state.activeNodeId || entryFlowNodeId, 'asesoria'],
-      'Asesoría',
-      'advisory'
+      [effectiveParsedActiveNodeId || state.activeNodeId || entryFlowNodeId, currentFlowId],
+      activeFlowNodes[0]?.title || 'Flujo principal'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const shouldIncludeVisualCatalogInFallback =
@@ -7873,9 +7985,8 @@ async function runChatbotAiTurnCore(params: {
     }
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || state.activeNodeId || entryFlowNodeId, 'asesoria'],
-      'Asesoría',
-      'advisory'
+      [effectiveParsedActiveNodeId || state.activeNodeId || entryFlowNodeId, currentFlowId],
+      activeFlowNodes[0]?.title || 'Flujo principal'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const activeNodeObj = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId) || null;
@@ -8052,6 +8163,38 @@ export async function runChatbotAiTurn(params: {
         result.replyText = cleaned;
         result.replyMessages = [cleaned];
       }
+    }
+  }
+
+  // Enforce responseLength across ALL return paths (including greeting/checkout/composer/fallbacks)
+  const postLenMode = params.ctx.agentConfig?.personality?.responseLength ?? 'medio';
+  const postLimits = BUBBLE_LIMITS[postLenMode];
+  if (postLimits && Array.isArray(result.outboundMessages) && result.outboundMessages.length > 0) {
+    let lengthChanged = false;
+    const adjusted: OutboundTurnMessage[] = [];
+    for (const msg of result.outboundMessages) {
+      if (!msg.text || !msg.text.trim() || msg.media) {
+        adjusted.push(msg);
+        continue;
+      }
+      const condensed =
+        postLenMode === 'corto'
+          ? condenseConversationalBubbleForShortMode(msg.text, 44)
+          : msg.text.trim();
+      const split = splitLongBubble(condensed, postLimits);
+      if (split.length !== 1 || split[0] !== msg.text.trim()) {
+        lengthChanged = true;
+      }
+      for (const part of split) {
+        if (part.trim()) adjusted.push({ text: part.trim() });
+      }
+    }
+    if (lengthChanged && adjusted.length > 0) {
+      result.outboundMessages = adjusted.slice(0, MAX_REPLY_BUBBLES + 2);
+      result.replyMessages = result.outboundMessages
+        .map((m) => m.text?.trim() || '')
+        .filter(Boolean);
+      result.replyText = result.replyMessages.join('\n\n');
     }
   }
 

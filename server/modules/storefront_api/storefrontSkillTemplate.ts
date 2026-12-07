@@ -355,11 +355,23 @@ export function createLidiniClient(opts: LidiniClientOptions) {
               sessionKey = generated;
             }
           }
-          return await request<{ success: boolean; recorded: boolean; id?: string | null }>('/visits', {
-            method: 'POST',
-            keepalive: true,
-            body: JSON.stringify(sessionKey ? { sessionKey } : {}),
-          });
+          try {
+            return await request<{ success: boolean; recorded: boolean; id?: string | null }>('/visits', {
+              method: 'POST',
+              keepalive: true,
+              body: JSON.stringify(sessionKey ? { sessionKey } : {}),
+            });
+          } catch {
+            if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+              const payload = JSON.stringify({ ...(sessionKey ? { sessionKey } : {}), publishableKey });
+              const queued = navigator.sendBeacon(
+                \`\${baseUrl}/visits?key=\${encodeURIComponent(publishableKey)}\`,
+                new Blob([payload], { type: 'text/plain;charset=UTF-8' })
+              );
+              return { success: queued, recorded: queued, id: null };
+            }
+            return { success: false, recorded: false, id: null };
+          }
         } catch {
           return { success: false, recorded: false, id: null };
         }

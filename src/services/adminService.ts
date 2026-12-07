@@ -1403,15 +1403,26 @@ export async function deleteAdminNews(
       headers,
       body: JSON.stringify({ newsId: id }),
     });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.success) return { success: true };
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      cachedAdminNewsBadges = null;
+      return { success: true };
+    }
+    if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+      return {
+        success: false,
+        error:
+          json?.error ||
+          (res.status === 401 || res.status === 403
+            ? 'No tienes permisos para eliminar este comunicado.'
+            : 'No se pudo eliminar el comunicado.'),
+      };
     }
   } catch (apiErr) {
     console.warn('Error llamando /api/admin/news/delete:', apiErr);
   }
 
-  // 2. Fallback vía RPC de Supabase solo si la API no respondió
+  // 2. Fallback vía RPC de Supabase solo si la API no respondió o devolvió 404/5xx
   try {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : null;
     const { data, error } = await supabase.rpc('admin_delete_news', {
@@ -1420,10 +1431,15 @@ export async function deleteAdminNews(
     });
 
     if (!error && data?.success) {
+      cachedAdminNewsBadges = null;
       return { success: true };
     }
-  } catch (rpcErr) {
+    if (error || data?.error) {
+      return { success: false, error: error?.message || data?.error || 'No se pudo eliminar el comunicado.' };
+    }
+  } catch (rpcErr: any) {
     console.warn('Error en supabase.rpc admin_delete_news:', rpcErr);
+    return { success: false, error: rpcErr?.message || 'No se pudo eliminar el comunicado.' };
   }
 
   return { success: false, error: 'No se pudo eliminar el comunicado.' };
@@ -1942,9 +1958,11 @@ export interface DbOrphansAuditReport {
     orphanOrderItems: number;
     orphanOrders: number;
     orphanProductVariantOptions: number;
+    orphanProductSkus: number;
     orphanProductVariants: number;
     orphanProducts: number;
     orphanCategories: number;
+    orphanBrands: number;
     orphanTimeRanges: number;
     orphanDaySchedules: number;
     orphanSubscriptions: number;

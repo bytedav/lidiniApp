@@ -1421,7 +1421,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
             })()}
           </div>
 
-          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
+          <DialogFooter className="flex flex-wrap items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
             <Button
               type="button"
               variant="ghost"
@@ -1746,7 +1746,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
             })()}
           </div>
 
-          <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
+          <DialogFooter className="flex flex-wrap items-center justify-between sm:justify-between gap-2 pt-2 border-t border-slate-100">
             <Button
               type="button"
               variant="ghost"

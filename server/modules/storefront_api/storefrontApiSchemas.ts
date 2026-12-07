@@ -164,5 +164,8 @@ export const oauthTokenExchangeSchema = z.object({
 
 export const storefrontVisitSchema = z.object({
   sessionKey: z.string().trim().min(4).max(128).optional(),
+  publishableKey: z.string().trim().max(160).optional(),
+  pk: z.string().trim().max(160).optional(),
+  key: z.string().trim().max(160).optional(),
 });
 

@@ -376,7 +376,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           !turn.escalateToPersonal,
         nextState: turn.nextState,
         escalateToPersonal: Boolean(turn.escalateToPersonal),
-        activeNodeId: turn.activeNodeId || fallbackNode?.id || 'asesoria',
+        activeNodeId: turn.activeNodeId || fallbackNode?.id || '',
         activeNodeTitle: turn.activeNodeTitle || fallbackNode?.title || 'Asistente',
         matchedSources: turn.matchedSources || ['Base de datos de la tienda'],
         dbSummary: {

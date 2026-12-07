@@ -61,7 +61,7 @@ export function AlertDialogFooter({ className, ...props }: React.HTMLAttributes<
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        'flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end pt-1 max-md:[&>button]:h-12 max-md:[&>button]:w-full',
+        'flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end pt-1 max-md:[&>button]:h-12 max-md:[&:not(.flex-row)>button]:w-full max-md:[&.flex-row]:flex-wrap max-md:[&.flex-row>button]:min-w-0 max-md:[&.flex-row>button]:max-w-full max-md:[&.flex-row>button]:w-auto',
         className
       )}
       {...props}

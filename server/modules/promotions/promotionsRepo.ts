@@ -362,19 +362,22 @@ export async function upsertPromotionInStoreRepo(
   );
   const allCandidateProdIds = [...requestedProductIds, ...requestedExcludedIds];
 
-  const [validProdRows, storeCats] = await Promise.all([
+  const [validProdRows, storeCats]: [
+    Array<{ id: string }>,
+    Array<{ id: string; name: string }>,
+  ] = await Promise.all([
     allCandidateProdIds.length > 0
       ? prisma.product.findMany({
           where: { storeId, id: { in: allCandidateProdIds } },
           select: { id: true },
         })
-      : Promise.resolve([]),
+      : Promise.resolve([] as Array<{ id: string }>),
     normalized.categoryNames.length > 0
       ? prisma.category.findMany({
           where: { storeId },
           select: { id: true, name: true },
         })
-      : Promise.resolve([]),
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
   ]);
 
   const validProdSet = new Set(validProdRows.map((pr) => pr.id));

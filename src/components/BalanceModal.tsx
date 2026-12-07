@@ -40,7 +40,9 @@ interface BalanceModalProps {
   onClose: () => void;
   balance: number;
   transactions: BalanceTransaction[];
-  onAddTransaction: (tx: BalanceTransaction) => void;
+  onAddTransaction: (
+    tx: BalanceTransaction
+  ) => void | Promise<{ success: boolean; error?: string } | void>;
   onAddBalance: (amount: number) => void;
 }
 
@@ -276,7 +278,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     }
   };
 
-  const handleSubmitRecharge = (e: React.FormEvent) => {
+  const handleSubmitRecharge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageBilling) {
       setErrorMessage('Solo administradores o propietarios pueden registrar recargas.');
@@ -322,16 +324,25 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
       receiptUrl: receiptPreview || undefined,
     };
 
-    onAddTransaction(newTx);
+    try {
+      const txRes = await Promise.resolve(onAddTransaction(newTx));
+      if (txRes && typeof txRes === 'object' && 'success' in txRes && txRes.success === false) {
+        setErrorMessage(txRes.error || 'No se pudo registrar tu solicitud de recarga.');
+        return;
+      }
 
-    setIsSubmitting(false);
-    setSuccessMessage(
-      `¡Solicitud de recarga registrada! Tu pago está pendiente de evaluación (N° Op: ${operationCode.trim()}). Nuestro equipo lo validará a la brevedad y tu saldo de S/ ${formatPriceNumber(totalCredit)} se acreditará automáticamente.`
-    );
-    setOperationCode('');
-    setReceiptFile(null);
-    setReceiptPreview(null);
-    setActiveTab('resumen');
+      setSuccessMessage(
+        `¡Solicitud de recarga registrada! Tu pago está pendiente de evaluación (N° Op: ${operationCode.trim()}). Nuestro equipo lo validará a la brevedad y tu saldo de S/ ${formatPriceNumber(totalCredit)} se acreditará automáticamente.`
+      );
+      setOperationCode('');
+      setReceiptFile(null);
+      setReceiptPreview(null);
+      setActiveTab('resumen');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'No se pudo registrar tu solicitud de recarga.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCloseModal = () => {

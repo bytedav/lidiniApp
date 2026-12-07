@@ -130,7 +130,7 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
                 setDraft(rulesText);
                 setIsEditing(false);
               }}
-              className="flex-1 md:flex-none h-12 md:h-9 rounded-xl border-slate-200 text-sm md:text-[0.78125rem] font-semibold text-slate-700"
+              className="flex-1 min-w-0 md:flex-none h-12 md:h-9 rounded-xl border-slate-200 text-sm md:text-[0.78125rem] font-semibold text-slate-700"
             >
               Cancelar
             </Button>
@@ -141,7 +141,7 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
                 setIsEditing(false);
                 notifyAction('Reglas en texto guardadas en borrador', 'success');
               }}
-              className="flex-1 md:flex-none h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold"
+              className="flex-1 min-w-0 md:flex-none h-12 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.78125rem] font-semibold"
             >
               Guardar
             </Button>

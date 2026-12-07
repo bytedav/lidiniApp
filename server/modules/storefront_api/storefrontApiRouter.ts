@@ -37,6 +37,7 @@ import {
   createServerAuthoritativeStorefrontOrder,
   deleteCustomerAddressInRepo,
   exchangeCustomerOAuthCode,
+  expandAllowedOriginVariants,
   getCustomerMe,
   getMyStoreOrderDetail,
   getPublicStoreOverviewForStorefront,
@@ -485,13 +486,11 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
 
       const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
       if (origin) {
-        const normalizedOrigin = normalizeAllowedOriginUrl(origin);
-        const counterpartOrigin = getAiStudioOriginCounterpart(normalizedOrigin);
+        const originVariants = expandAllowedOriginVariants(origin);
         if (
-          !normalizedOrigin ||
+          originVariants.length === 0 ||
           (!isSelfPlatformOrigin(req, origin) &&
-            !clientCheck.allowedOrigins.includes(normalizedOrigin) &&
-            !(counterpartOrigin && clientCheck.allowedOrigins.includes(counterpartOrigin)))
+            !originVariants.some((ov) => clientCheck.allowedOrigins.includes(ov)))
         ) {
           return res.status(403).json({
             success: false,

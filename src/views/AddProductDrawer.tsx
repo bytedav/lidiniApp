@@ -1297,7 +1297,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
     setIsSaving(true);
     try {
-      await Promise.resolve(onAddProduct(newProduct));
+      const saveRes: any = await Promise.resolve(onAddProduct(newProduct));
+      if (saveRes && typeof saveRes === 'object' && 'success' in saveRes && saveRes.success === false) {
+        throw new Error(saveRes.error || 'No se pudo guardar el producto.');
+      }
       const keptSet = new Set([...cleanImgs, ...keptVariantOptionImgs, ...keptSkuImgs]);
       for (const pendingUrl of pendingUploadedImagesRef.current) {
         if (!keptSet.has(pendingUrl)) {

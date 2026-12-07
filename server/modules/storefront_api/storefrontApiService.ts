@@ -247,6 +247,44 @@ export function verifyPkceS256(codeVerifier: string, codeChallenge: string): boo
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+export function expandAllowedOriginVariants(rawOrigin?: string | null): string[] {
+  const normalized = normalizeAllowedOriginUrl(rawOrigin);
+  if (!normalized) return [];
+
+  const variants = new Set<string>([normalized]);
+  const aiCounterpart = getAiStudioOriginCounterpart(normalized);
+  if (aiCounterpart) variants.add(aiCounterpart);
+
+  try {
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase();
+    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':');
+    const portSuffix = parsed.port ? `:${parsed.port}` : '';
+    if (host !== 'localhost' && !host.endsWith('.localhost') && !isIp && !host.endsWith('.run.app')) {
+      if (host.startsWith('www.')) {
+        const apex = host.slice(4);
+        if (apex.includes('.')) {
+          const apexNorm = normalizeAllowedOriginUrl(`${parsed.protocol}//${apex}${portSuffix}`);
+          if (apexNorm) variants.add(apexNorm);
+        }
+      } else {
+        const labels = host.split('.');
+        const isRootOrSecondLevelCcTld =
+          labels.length === 2 ||
+          (labels.length === 3 &&
+            labels[2].length === 2 &&
+            ['com', 'net', 'org', 'edu', 'gob', 'gov', 'co', 'tienda'].includes(labels[1]));
+        if (isRootOrSecondLevelCcTld) {
+          const wwwNorm = normalizeAllowedOriginUrl(`${parsed.protocol}//www.${host}${portSuffix}`);
+          if (wwwNorm) variants.add(wwwNorm);
+        }
+      }
+    }
+  } catch {}
+
+  return Array.from(variants);
+}
+
 function isOriginAllowedForKey(
   req: Request,
   requestOrigin: string | undefined,
@@ -268,33 +306,19 @@ function isOriginAllowedForKey(
     ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
     : req.protocol || 'https';
   if (host) {
-    const selfOrigin = normalizeAllowedOriginUrl(`${proto}://${host}`);
-    const selfCounterpart = getAiStudioOriginCounterpart(selfOrigin);
-    if (
-      (selfOrigin && selfOrigin === normalized) ||
-      (selfCounterpart && selfCounterpart === normalized)
-    ) {
+    const selfVariants = expandAllowedOriginVariants(`${proto}://${host}`);
+    if (selfVariants.includes(normalized)) {
       return { allowed: true, normalizedOrigin: normalized };
     }
   }
-  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL]
-    .flatMap((u) => {
-      const norm = normalizeAllowedOriginUrl(u);
-      const cp = getAiStudioOriginCounterpart(norm);
-      return [norm, cp];
-    })
-    .filter((v): v is string => Boolean(v));
+  const appOrigins = [process.env.APP_URL, process.env.PUBLIC_APP_URL].flatMap((u) =>
+    expandAllowedOriginVariants(u)
+  );
   if (appOrigins.includes(normalized)) {
     return { allowed: true, normalizedOrigin: normalized };
   }
 
-  const normalizedAllowList = allowedOrigins
-    .flatMap((o) => {
-      const norm = normalizeAllowedOriginUrl(o);
-      const cp = getAiStudioOriginCounterpart(norm);
-      return [norm, cp];
-    })
-    .filter((v): v is string => Boolean(v));
+  const normalizedAllowList = allowedOrigins.flatMap((o) => expandAllowedOriginVariants(o));
 
   if (normalizedAllowList.includes(normalized)) {
     return { allowed: true, normalizedOrigin: normalized };
@@ -316,10 +340,35 @@ function applyDynamicCorsHeaders(res: Response, origin: string) {
 
 const lastUsedTouchCache = new Map<string, number>();
 
+function extractVisitBeaconPublishableKey(req: Request): string {
+  const queryKey = req.query?.key ?? req.query?.pk ?? req.query?.publishableKey;
+  if (typeof queryKey === 'string' && queryKey.trim()) {
+    return queryKey.trim();
+  }
+  let bodyObj: any = req.body;
+  if (typeof bodyObj === 'string') {
+    try {
+      bodyObj = JSON.parse(bodyObj);
+    } catch {
+      bodyObj = null;
+    }
+  }
+  if (bodyObj && typeof bodyObj === 'object') {
+    const bodyKey = bodyObj.publishableKey ?? bodyObj.pk ?? bodyObj.key ?? bodyObj.lidiniKey;
+    if (typeof bodyKey === 'string' && bodyKey.trim()) {
+      return bodyKey.trim();
+    }
+  }
+  return '';
+}
+
 export function createRequirePublishableKeyMiddleware(prisma: PrismaClient) {
   return async (req: StorefrontRequest, res: Response, next: NextFunction) => {
     // El preflight CORS se evalúa primero si trae key o para evitar cacheo abierto
-    const rawKey = String(req.headers['x-lidini-key'] || '').trim();
+    let rawKey = String(req.headers['x-lidini-key'] || '').trim();
+    if (!rawKey && req.method === 'POST' && req.path === '/visits') {
+      rawKey = extractVisitBeaconPublishableKey(req);
+    }
     const requestOrigin =
       typeof req.headers.origin === 'string' ? req.headers.origin.trim() : undefined;
 
@@ -1628,13 +1677,9 @@ export async function validateOAuthClientAndRedirectUri(
   if (!normalizedRedirectOrigin) {
     return { ok: false, status: 400, error: 'redirect_uri debe usar https:// (o http://localhost en desarrollo).' };
   }
-  const allowedList = (keyRecord.allowedOrigins || [])
-    .flatMap((o) => {
-      const norm = normalizeAllowedOriginUrl(o);
-      const cp = getAiStudioOriginCounterpart(norm);
-      return [norm, cp];
-    })
-    .filter((v): v is string => Boolean(v));
+  const allowedList = (keyRecord.allowedOrigins || []).flatMap((o) =>
+    expandAllowedOriginVariants(o)
+  );
   if (!allowedList.includes(normalizedRedirectOrigin)) {
     return {
       ok: false,

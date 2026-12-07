@@ -4348,7 +4348,10 @@ export async function createOrderInSupabase(
   }
 }
 
-export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, storeSlug: string): Promise<void> {
+export async function addBalanceTransactionToSupabase(
+  tx: BalanceTransaction,
+  storeSlug: string
+): Promise<{ success: boolean; error?: string }> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
     try {
@@ -4357,19 +4360,24 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeSlug: cleanSlug, transaction: tx }),
       });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return;
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        return { success: true };
       }
-      if (res.status >= 400 && res.status < 500) {
-        return;
+      if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+        return {
+          success: false,
+          error: json?.error || 'No se pudo registrar el movimiento de saldo.',
+        };
       }
     } catch {}
 
     const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
+    if (!store?.id) {
+      return { success: false, error: 'No se encontró la tienda para registrar el movimiento.' };
+    }
 
-    await supabase.from('balance_transactions').insert({
+    const { error } = await supabase.from('balance_transactions').insert({
       id: tx.id,
       storeId: store.id,
       type: tx.type,
@@ -4385,8 +4393,13 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
         : null,
       approvedAt: tx.approvedAt || null,
     });
-  } catch (err) {
+    if (error) {
+      return { success: false, error: error.message || 'No se pudo registrar la transacción.' };
+    }
+    return { success: true };
+  } catch (err: any) {
     console.warn('Error registrando transacción en Supabase:', err);
+    return { success: false, error: err?.message || 'Error al registrar la transacción.' };
   }
 }
 

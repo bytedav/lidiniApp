@@ -168,7 +168,7 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
     <div
       data-slot="dialog-footer"
       className={cn(
-        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2 max-md:[&>button]:h-12 max-md:[&>button]:w-full max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))]',
+        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2 max-md:[&>button]:h-12 max-md:[&:not(.flex-row)>button]:w-full max-md:[&.flex-row]:flex-wrap max-md:[&.flex-row>button]:min-w-0 max-md:[&.flex-row>button]:max-w-full max-md:[&.flex-row>button]:w-auto max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))]',
         className
       )}
       {...props}

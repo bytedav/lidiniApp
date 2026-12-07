@@ -1642,7 +1642,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 )}
               </div>
 
-              <DialogFooter className="p-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-3 bg-slate-50 border-t border-slate-100 flex-row justify-between items-center shrink-0 sm:justify-between">
+              <DialogFooter className="p-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-3 bg-slate-50 border-t border-slate-100 flex-row flex-wrap justify-between items-center gap-2 shrink-0 sm:justify-between">
                 <a
                   href={resolvedViewingReceiptUrl || viewingReceiptUrl}
                   target="_blank"

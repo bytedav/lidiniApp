@@ -1103,18 +1103,30 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const ensureMutationResult = (res: unknown, fallbackError: string) => {
+    if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
+      throw new Error((res as any).error || fallbackError);
+    }
+  };
+
   // Sort alphabetically
-  const handleSortAlphabetically = () => {
+  const handleSortAlphabetically = async () => {
     if (!canManageCatalog) return;
     const sorted = [...products]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((p, idx) => ({ ...p, sortOrder: idx }));
-    if (onSaveCatalogOrder) {
-      onSaveCatalogOrder(categories, sorted);
-    } else if (onUpdateProducts) {
-      onUpdateProducts(sorted);
+    try {
+      if (onSaveCatalogOrder) {
+        const res = await Promise.resolve(onSaveCatalogOrder(categories, sorted));
+        ensureMutationResult(res, 'No se pudo guardar el orden del catálogo.');
+      } else if (onUpdateProducts) {
+        const res = await Promise.resolve(onUpdateProducts(sorted));
+        ensureMutationResult(res, 'No se pudo guardar el orden del catálogo.');
+      }
+      notifyAction('Productos ordenados alfabéticamente', 'success', { durationMs: 2200 });
+    } catch (err: any) {
+      notifyAction(err?.message || 'No se pudo guardar el orden del catálogo.', 'error');
     }
-    notifyAction('Productos ordenados alfabéticamente', 'success', { durationMs: 2200 });
   };
 
   const sortLabels: Record<SortOption, string> = {
@@ -1611,17 +1623,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setWholesaleModalError(null);
     try {
       if (onUpdateProduct) {
-        await Promise.resolve(onUpdateProduct(nextProd));
+        const res = await Promise.resolve(onUpdateProduct(nextProd));
+        ensureMutationResult(res, 'No se pudo guardar la configuración mayorista.');
       } else if (onUpdateProducts) {
-        await Promise.resolve(
+        const res = await Promise.resolve(
           onUpdateProducts(products.map((p) => (p.id === nextProd.id ? nextProd : p)))
         );
+        ensureMutationResult(res, 'No se pudo guardar la configuración mayorista.');
       }
       setWholesaleModalProduct(null);
       notifyAction('Precios al por mayor actualizados', 'success', { durationMs: 2000 });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error al guardar precios mayoristas:', err);
-      setWholesaleModalError('No se pudo guardar la configuración mayorista.');
+      setWholesaleModalError(err?.message || 'No se pudo guardar la configuración mayorista.');
     } finally {
       setIsSavingWholesaleModal(false);
     }
@@ -1646,16 +1660,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     };
     try {
       if (onUpdateProduct) {
-        await Promise.resolve(onUpdateProduct(nextProd));
+        const res = await Promise.resolve(onUpdateProduct(nextProd));
+        ensureMutationResult(res, 'No se pudo actualizar el estado');
       } else if (onUpdateProducts) {
-        await Promise.resolve(
+        const res = await Promise.resolve(
           onUpdateProducts(products.map((p) => (p.id === prod.id ? nextProd : p)))
         );
+        ensureMutationResult(res, 'No se pudo actualizar el estado');
       }
       notifyAction('Disponibilidad actualizada', 'success', { durationMs: 1800 });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error al actualizar disponibilidad:', err);
-      notifyAction('No se pudo actualizar el estado', 'error');
+      notifyAction(err?.message || 'No se pudo actualizar el estado', 'error');
     }
   };
 
@@ -1717,19 +1733,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         previousPrice: parsedOrig,
       };
       if (onUpdateProduct) {
-        await Promise.resolve(onUpdateProduct(nextProd));
+        const res = await Promise.resolve(onUpdateProduct(nextProd));
+        ensureMutationResult(res, 'No se pudo guardar la promoción.');
       } else if (onUpdateProducts) {
-        await Promise.resolve(
+        const res = await Promise.resolve(
           onUpdateProducts(products.map((p) => (p.id === targetProd.id ? nextProd : p)))
         );
+        ensureMutationResult(res, 'No se pudo guardar la promoción.');
       }
       setStatusPopoverKey(null);
       setStatusPopoverMode('list');
       setPromoSheetProduct(null);
       notifyAction('Promoción aplicada al producto', 'success', { durationMs: 2000 });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error al guardar promoción:', err);
-      setPromoError('No se pudo guardar la promoción. Intenta nuevamente.');
+      setPromoError(err?.message || 'No se pudo guardar la promoción. Intenta nuevamente.');
     } finally {
       setIsSavingPromo(false);
     }
@@ -1742,20 +1760,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     try {
       if (onDeleteProducts) {
         const res = await Promise.resolve(onDeleteProducts(ids));
-        if (res && typeof res === 'object' && 'success' in res && res.success === false) {
-          throw new Error(res.error || 'Error eliminando productos');
-        }
+        ensureMutationResult(res, 'Error eliminando productos');
       } else {
-        await Promise.all(ids.map((id) => Promise.resolve(onDeleteProduct(id))));
+        for (const id of ids) {
+          const res = await Promise.resolve(onDeleteProduct(id));
+          ensureMutationResult(res, 'Error eliminando productos');
+        }
       }
       setSelectedIds(new Set());
       setShowBulkDeleteModal(false);
       setShowMobileBulkActionsSheet(false);
       setMobileSelectionMode(false);
       notifyAction(`${ids.length} producto(s) eliminado(s)`, 'success');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error eliminando productos:', err);
-      notifyAction('Ocurrió un error al eliminar algunos productos', 'error');
+      notifyAction(err?.message || 'Ocurrió un error al eliminar algunos productos', 'error');
     } finally {
       setIsBulkProcessing(false);
     }
@@ -1776,11 +1795,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         targetIds.has(p.id) ? { ...p, productType: nextType, isAvailable: nextIsAvailable } : p
       );
       if (onUpdateProducts) {
-        await Promise.resolve(onUpdateProducts(updated));
+        const res = await Promise.resolve(onUpdateProducts(updated));
+        ensureMutationResult(res, 'No se pudieron actualizar algunos productos');
       } else if (onUpdateProduct) {
         for (const p of updated) {
           if (targetIds.has(p.id)) {
-            await Promise.resolve(onUpdateProduct(p));
+            const res = await Promise.resolve(onUpdateProduct(p));
+            ensureMutationResult(res, 'No se pudieron actualizar algunos productos');
           }
         }
       }
@@ -1788,9 +1809,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       setMobileSelectionMode(false);
       setSelectedIds(new Set());
       notifyAction(`${targetIds.size} producto(s) actualizados`, 'success', { durationMs: 2000 });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error actualizando productos en lote:', err);
-      notifyAction('No se pudieron actualizar algunos productos', 'error');
+      notifyAction(err?.message || 'No se pudieron actualizar algunos productos', 'error');
     } finally {
       setIsBulkProcessing(false);
     }
@@ -1968,9 +1989,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
     setIsSavingMassDimensions(true);
     try {
-      await Promise.resolve(onUpdateProducts(updated));
+      const res = await Promise.resolve(onUpdateProducts(updated));
+      ensureMutationResult(res, 'No se pudieron actualizar las dimensiones.');
       setShowDimensionsModal(false);
       notifyAction('¡Dimensiones actualizadas masivamente!', 'success');
+    } catch (err: any) {
+      notifyAction(err?.message || 'No se pudieron actualizar las dimensiones.', 'error');
     } finally {
       setIsSavingMassDimensions(false);
     }
@@ -2342,26 +2366,36 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       }
       return p;
     });
-    setSelectedFilterCategories((prev) =>
-      prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c))
-    );
-    if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
-      setSelectedCategoryFilter(cleanNewName);
-      onCategoryFilterChange?.(cleanNewName);
-    }
-    setCategoryModalMode(null);
-    setRenameCategoryTarget(null);
-    setEditingCategoryId(null);
-    setEditingCategoryParentId(null);
-    setNewCategoryName('');
-    setEditingCategoryImageUrl(null);
+    setIsSavingCategoryEdit(true);
     setCategoryImageError(null);
-    if (matchedAny && onUpdateProducts) {
-      await Promise.resolve(onUpdateProducts(updated));
-    } else if (_onRenameCategory) {
-      _onRenameCategory(renameCategoryTarget, cleanNewName);
+    try {
+      if (matchedAny && onUpdateProducts) {
+        const res = await Promise.resolve(onUpdateProducts(updated));
+        ensureMutationResult(res, 'No se pudo actualizar la categoría.');
+      } else if (_onRenameCategory) {
+        const res = await Promise.resolve(_onRenameCategory(renameCategoryTarget, cleanNewName));
+        ensureMutationResult(res, 'No se pudo actualizar la categoría.');
+      }
+      setSelectedFilterCategories((prev) =>
+        prev.map((c) => (c.trim().toLowerCase() === targetLower ? cleanNewName : c))
+      );
+      if (selectedCategoryFilter.trim().toLowerCase() === targetLower) {
+        setSelectedCategoryFilter(cleanNewName);
+        onCategoryFilterChange?.(cleanNewName);
+      }
+      setCategoryModalMode(null);
+      setRenameCategoryTarget(null);
+      setEditingCategoryId(null);
+      setEditingCategoryParentId(null);
+      setNewCategoryName('');
+      setEditingCategoryImageUrl(null);
+      setCategoryImageError(null);
+      notifyAction('Categoría actualizada', 'success');
+    } catch (err: any) {
+      setCategoryImageError(err?.message || 'No se pudo actualizar la categoría.');
+    } finally {
+      setIsSavingCategoryEdit(false);
     }
-    notifyAction('Categoría actualizada', 'success');
   };
 
   const handleConfirmDeleteCategory = async () => {
@@ -2919,7 +2953,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setIsSavingPlanilla(true);
     setPlanillaError(null);
     try {
-      await Promise.resolve(onUpdateProducts(pendingPlanillaProducts));
+      const res = await Promise.resolve(onUpdateProducts(pendingPlanillaProducts));
+      ensureMutationResult(res, 'No se pudieron guardar los cambios en el servidor.');
       const changedCount = planillaSummary?.changed ?? 0;
       notifyAction(
         changedCount > 0
@@ -3137,10 +3172,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         });
 
         if (onUpdateProducts) {
-          await Promise.resolve(onUpdateProducts([...products, ...newProds]));
+          const res = await Promise.resolve(onUpdateProducts([...products, ...newProds]));
+          ensureMutationResult(res, 'No se pudo guardar la importación en el catálogo.');
         } else {
           for (const np of newProds) {
-            await Promise.resolve(onAddProduct(np));
+            const res = await Promise.resolve(onAddProduct(np));
+            ensureMutationResult(res, 'No se pudo importar uno de los productos.');
           }
         }
 
@@ -3221,13 +3258,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         }
 
         if (onUpdateProducts) {
-          await Promise.resolve(onUpdateProducts(updated));
+          const res = await Promise.resolve(onUpdateProducts(updated));
+          ensureMutationResult(res, 'No se pudieron guardar las dimensiones en el servidor.');
           setShowDimensionsModal(false);
           notifyAction(`¡Dimensiones de ${count} productos actualizadas en la base de datos!`, 'success');
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error al procesar dimensiones CSV:', err);
-        notifyAction('Error al leer el archivo de dimensiones.', 'error');
+        notifyAction(err?.message || 'Error al leer el archivo de dimensiones.', 'error');
       }
     };
     reader.readAsText(file, 'UTF-8');
@@ -6303,7 +6341,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               variant="outline"
               onClick={() => setShowStockModal(false)}
-              className="rounded-lg text-sm font-semibold"
+              className="flex-1 min-w-0 sm:flex-none rounded-lg text-sm font-semibold"
             >
               Cancelar
             </Button>
@@ -6311,7 +6349,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               onClick={handleSaveStockChanges}
               disabled={isSavingMassStock}
-              className="px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-bold rounded-lg"
+              className="flex-1 min-w-0 sm:flex-none px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-bold rounded-lg"
             >
               {isSavingMassStock ? (
                 <>
@@ -6446,7 +6484,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setPlanillaSummary(null);
                 setPlanillaError(null);
               }}
-              className="rounded-xl text-xs font-bold"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl text-xs font-bold"
             >
               Cancelar
             </Button>
@@ -6454,7 +6492,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               onClick={handleConfirmPlanillaChanges}
               disabled={!pendingPlanillaProducts || isSavingPlanilla}
-              className="px-5 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
+              className="flex-1 min-w-0 sm:flex-none px-5 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
               {isSavingPlanilla ? (
                 <>
@@ -7090,7 +7128,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               variant="secondary"
               disabled={isUploadingCategoryImage || isSavingCategoryEdit}
               onClick={handleCloseEditCategoryModal}
-              className="rounded-xl text-xs font-bold"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl text-xs font-bold"
             >
               Cancelar
             </Button>
@@ -7098,7 +7136,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               disabled={!newCategoryName.trim() || isUploadingCategoryImage || isSavingCategoryEdit}
               onClick={() => void handleConfirmCategorySave()}
-              className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
+              className="flex-1 min-w-0 sm:flex-none px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
               {isSavingCategoryEdit ? (
                 <>
@@ -7136,7 +7174,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           <AlertDialogFooter className="pt-1 flex-row justify-end gap-2">
             <AlertDialogCancel
               disabled={isDeletingCategory}
-              className="rounded-xl text-xs font-semibold mt-0"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl text-xs font-semibold mt-0"
             >
               Cancelar
             </AlertDialogCancel>
@@ -7146,7 +7184,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 e.preventDefault();
                 void handleConfirmDeleteCategory();
               }}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
             >
               {isDeletingCategory ? (
                 <>
@@ -7437,7 +7475,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               variant="secondary"
               disabled={isUploadingBrandImage || isSavingBrandEdit}
               onClick={handleCloseEditBrandModal}
-              className="rounded-xl text-xs font-bold"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl text-xs font-bold"
             >
               Cancelar
             </Button>
@@ -7445,7 +7483,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               disabled={!newBrandName.trim() || isUploadingBrandImage || isSavingBrandEdit}
               onClick={() => void handleConfirmBrandSave()}
-              className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
+              className="flex-1 min-w-0 sm:flex-none px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
               {isSavingBrandEdit ? (
                 <>
@@ -7483,7 +7521,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           <AlertDialogFooter className="pt-1 flex-row justify-end gap-2">
             <AlertDialogCancel
               disabled={isDeletingBrand}
-              className="rounded-xl text-xs font-semibold mt-0"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl text-xs font-semibold mt-0"
             >
               Cancelar
             </AlertDialogCancel>
@@ -7493,7 +7531,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 e.preventDefault();
                 void handleConfirmDeleteBrand();
               }}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+              className="flex-1 min-w-0 sm:flex-none rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
             >
               {isDeletingBrand ? (
                 <>
@@ -7549,7 +7587,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           )}
 
           <AlertDialogFooter className="pt-1 flex-row justify-end gap-2">
-            <AlertDialogCancel disabled={isDeletingProduct} className="rounded-lg text-xs sm:text-sm font-semibold">
+            <AlertDialogCancel disabled={isDeletingProduct} className="flex-1 min-w-0 sm:flex-none rounded-lg text-xs sm:text-sm font-semibold">
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction
@@ -7561,18 +7599,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setIsDeletingProduct(true);
                   const res = (await Promise.resolve(onDeleteProduct(productToDelete.id))) as any;
                   if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+                    notifyAction(res.error || 'No se pudo eliminar el producto', 'error');
                     return;
                   }
                   setProductToDelete(null);
                   notifyAction('Producto eliminado');
-                } catch (err) {
+                } catch (err: any) {
                   console.error('Error al eliminar producto:', err);
-                  notifyAction('No se pudo eliminar el producto', 'error');
+                  notifyAction(err?.message || 'No se pudo eliminar el producto', 'error');
                 } finally {
                   setIsDeletingProduct(false);
                 }
               }}
-              className="px-4 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold"
+              className="flex-1 min-w-0 sm:flex-none px-4 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold"
             >
               {isDeletingProduct ? (
                 <>
@@ -8091,7 +8130,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="pt-2 flex-row justify-end gap-2.5">
-            <AlertDialogCancel disabled={isBulkProcessing} className="rounded-xl text-sm font-semibold">
+            <AlertDialogCancel disabled={isBulkProcessing} className="flex-1 min-w-0 sm:flex-none rounded-xl text-sm font-semibold">
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction
@@ -8100,7 +8139,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 e.preventDefault();
                 void handleConfirmBulkDelete();
               }}
-              className="px-5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-sm font-semibold"
+              className="flex-1 min-w-0 sm:flex-none px-5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-sm font-semibold"
             >
               {isBulkProcessing ? (
                 <>
@@ -8934,12 +8973,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           onVariantSectionChange={onVariantSectionChange}
           onSaveProduct={async (savedProduct) => {
             if (onUpdateProduct) {
-              await onUpdateProduct(savedProduct);
+              const res = await Promise.resolve(onUpdateProduct(savedProduct));
+              ensureMutationResult(res, 'No se pudieron guardar las variantes.');
             } else if (onUpdateProducts) {
               const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-              await onUpdateProducts(updated);
+              const res = await Promise.resolve(onUpdateProducts(updated));
+              ensureMutationResult(res, 'No se pudieron guardar las variantes.');
             }
-            notifyAction('¡Variantes guardadas!', 'success');
           }}
           onBackToProduct={() => {
             if (routeProductId) {
@@ -8967,13 +9007,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           onAddProduct={async (savedProduct) => {
             if (editingProduct) {
               if (onUpdateProduct) {
-                await onUpdateProduct(savedProduct);
+                const res = await Promise.resolve(onUpdateProduct(savedProduct));
+                ensureMutationResult(res, 'No se pudo actualizar el producto.');
               } else if (onUpdateProducts) {
                 const updated = products.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-                await onUpdateProducts(updated);
+                const res = await Promise.resolve(onUpdateProducts(updated));
+                ensureMutationResult(res, 'No se pudo actualizar el producto.');
               }
             } else {
-              await onAddProduct(savedProduct);
+              const res = await Promise.resolve(onAddProduct(savedProduct));
+              ensureMutationResult(res, 'No se pudo guardar el producto.');
             }
             const savedCategory = (savedProduct.category || 'General').trim() || 'General';
             if (

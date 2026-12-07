@@ -3211,18 +3211,31 @@ export default function App() {
     setAuthNotice({ type: 'info', text: 'Tu cuenta de administrador no tiene un negocio asociado.' });
   };
 
-  const handleAddTransaction = (tx: BalanceTransaction, opts?: { localOnly?: boolean }) => {
+  const handleAddTransaction = async (
+    tx: BalanceTransaction,
+    opts?: { localOnly?: boolean }
+  ): Promise<{ success: boolean; error?: string }> => {
     if (!resolveStorePermissions(settingsRef.current).canManageBilling) {
-      notifyAction('Tu rol Usuario no puede gestionar saldo ni recargas.', 'error');
-      return;
+      const msg = 'Tu rol Usuario no puede gestionar saldo ni recargas.';
+      notifyAction(msg, 'error');
+      return { success: false, error: msg };
     }
     setTransactions((prev) => [tx, ...prev]);
     lastLocalTxAtRef.current = Date.now();
-    if (opts?.localOnly) return;
-    addBalanceTransactionToSupabase(tx, settings.username).finally(() => {
+    if (opts?.localOnly) return { success: true };
+    try {
+      const res = await addBalanceTransactionToSupabase(tx, settings.username);
+      if (!res.success) {
+        setTransactions((prev) => prev.filter((item) => item.id !== tx.id));
+        const errMsg = res.error || 'No se pudo registrar la recarga.';
+        notifyAction(errMsg, 'error');
+        return { success: false, error: errMsg };
+      }
+      return { success: true };
+    } finally {
       lastLocalTxAtRef.current = 0;
       syncBalance();
-    });
+    }
   };
 
   const handleDeductBalance = (amount: number) => {
@@ -4225,7 +4238,9 @@ export default function App() {
     if (!delResult?.success) {
       setProducts(prevProducts);
       syncLocalCategoriesFromProducts(prevProducts);
-      return { success: false, error: delResult?.error || 'No se pudieron eliminar los productos.' };
+      const errMsg = delResult?.error || 'No se pudieron eliminar los productos.';
+      notifyAction(errMsg, 'error');
+      return { success: false, error: errMsg };
     }
     if (!delResult.mediaCleanedOnServer && prodsToDelete.length > 0) {
       for (const prodToDelete of prodsToDelete) {

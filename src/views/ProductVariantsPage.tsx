@@ -1433,7 +1433,10 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
 
     setIsSaving(true);
     try {
-      await Promise.resolve(onSaveProduct(updatedProduct));
+      const saveRes: any = await Promise.resolve(onSaveProduct(updatedProduct));
+      if (saveRes && typeof saveRes === 'object' && 'success' in saveRes && saveRes.success === false) {
+        throw new Error(saveRes.error || 'No se pudieron guardar las variantes.');
+      }
       const keptSet = new Set([
         ...productGalleryImages,
         ...keptVariantOptionImgs,
@@ -2996,7 +2999,7 @@ export const ProductVariantsPage: React.FC<ProductVariantsPageProps> = ({
                 </div>
               )}
 
-              <DialogFooter className="pt-2 border-t border-slate-100 flex-row justify-between gap-2">
+              <DialogFooter className="pt-2 border-t border-slate-100 flex-row flex-wrap justify-between gap-2">
                 {!readOnly && activeWholesaleSku && skuTiers.length > 0 ? (
                   <Button
                     type="button"

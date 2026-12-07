@@ -306,11 +306,15 @@ export interface BrokenDbMediaRef {
   table:
     | 'stores'
     | 'categories'
+    | 'brands'
     | 'products'
+    | 'product_variant_options'
+    | 'product_skus'
     | 'balance_transactions'
     | 'chatbot_messages'
     | 'store_payment_configs'
-    | 'store_manual_payment_methods';
+    | 'store_manual_payment_methods'
+    | 'agent_flow_media_items';
   recordId: string;
   field: string;
   reason: string;
@@ -430,42 +434,64 @@ export async function runR2AndMediaAudit(
   }
 
   // 1. Collect all DB media references
-  const [stores, categories, products, variantOptions, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] =
-    await Promise.all([
-      deps.prisma.store.findMany({
-        select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
-      }),
-      deps.prisma.category.findMany({
-        where: { imageUrl: { not: null } },
-        select: { id: true, imageUrl: true },
-      }),
-      deps.prisma.product.findMany({
-        select: { id: true, images: true },
-      }),
-      deps.prisma.productVariantOption.findMany({
-        where: {
-          OR: [
-            { imageUrl: { not: null } },
-            { images: { isEmpty: false } },
-          ],
-        },
-        select: { id: true, imageUrl: true, images: true },
-      }),
-      deps.prisma.balanceTransaction.findMany({
-        where: { receiptUrl: { not: null } },
-        select: { id: true, receiptUrl: true },
-      }),
-      deps.prisma.chatbotMessage.findMany({
-        where: { mediaUrl: { not: null } },
-        select: { id: true, mediaUrl: true },
-      }),
-      deps.prisma.storePaymentConfig.findMany({
-        select: { id: true, qrImages: true },
-      }),
-      deps.prisma.storeManualPaymentMethod.findMany({
-        select: { id: true, qrImages: true },
-      }),
-    ]);
+  const [
+    stores,
+    categories,
+    brands,
+    products,
+    variantOptions,
+    productSkus,
+    transactions,
+    chatbotMessages,
+    paymentConfigs,
+    manualPaymentMethods,
+    flowMediaItems,
+  ] = await Promise.all([
+    deps.prisma.store.findMany({
+      select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+    }),
+    deps.prisma.category.findMany({
+      where: { imageUrl: { not: null } },
+      select: { id: true, imageUrl: true },
+    }),
+    deps.prisma.brand.findMany({
+      where: { imageUrl: { not: null } },
+      select: { id: true, imageUrl: true },
+    }),
+    deps.prisma.product.findMany({
+      select: { id: true, images: true },
+    }),
+    deps.prisma.productVariantOption.findMany({
+      where: {
+        OR: [{ imageUrl: { not: null } }, { images: { isEmpty: false } }],
+      },
+      select: { id: true, imageUrl: true, images: true },
+    }),
+    deps.prisma.productSku.findMany({
+      where: {
+        OR: [{ imageUrl: { not: null } }, { images: { isEmpty: false } }],
+      },
+      select: { id: true, imageUrl: true, images: true },
+    }),
+    deps.prisma.balanceTransaction.findMany({
+      where: { receiptUrl: { not: null } },
+      select: { id: true, receiptUrl: true },
+    }),
+    deps.prisma.chatbotMessage.findMany({
+      where: { mediaUrl: { not: null } },
+      select: { id: true, mediaUrl: true },
+    }),
+    deps.prisma.storePaymentConfig.findMany({
+      select: { id: true, qrImages: true },
+    }),
+    deps.prisma.storeManualPaymentMethod.findMany({
+      select: { id: true, qrImages: true },
+    }),
+    deps.prisma.agentFlowMediaItem.findMany({
+      where: { url: { not: null } },
+      select: { id: true, url: true },
+    }),
+  ]);
 
   const referencedKeys = new Set<string>();
   const externalUrls = new Set<string>();
@@ -539,6 +565,10 @@ export async function runR2AndMediaAudit(
     if (cat.imageUrl) registerUrl('categories', cat.id, 'imageUrl', cat.imageUrl);
   }
 
+  for (const b of brands) {
+    if (b.imageUrl) registerUrl('brands', b.id, 'imageUrl', b.imageUrl);
+  }
+
   for (const p of products) {
     for (const img of p.images || []) {
       registerUrl('products', p.id, 'images', img);
@@ -546,22 +576,20 @@ export async function runR2AndMediaAudit(
   }
 
   for (const vo of variantOptions) {
-    const voUrls = Array.from(
-      new Set(
-        [
-          ...(Array.isArray(vo.images) ? vo.images : []),
-          ...(vo.imageUrl ? [vo.imageUrl] : []),
-        ]
-          .map((u) => (typeof u === 'string' ? u.trim() : ''))
-          .filter(Boolean)
-      )
-    );
-    for (const voClean of voUrls) {
-      report.summary.totalDbMediaUrlsScanned += 1;
-      const ownedKey = !isInvalidDbMediaReference(voClean)
-        ? extractOwnedStorageKey(voClean, deps.r2Config)
-        : null;
-      if (ownedKey) referencedKeys.add(ownedKey);
+    if (vo.imageUrl) {
+      registerUrl('product_variant_options', vo.id, 'imageUrl', vo.imageUrl);
+    }
+    for (const img of vo.images || []) {
+      registerUrl('product_variant_options', vo.id, 'images', img);
+    }
+  }
+
+  for (const sku of productSkus) {
+    if (sku.imageUrl) {
+      registerUrl('product_skus', sku.id, 'imageUrl', sku.imageUrl);
+    }
+    for (const img of sku.images || []) {
+      registerUrl('product_skus', sku.id, 'images', img);
     }
   }
 
@@ -583,6 +611,10 @@ export async function runR2AndMediaAudit(
     for (const qr of mm.qrImages || []) {
       if (qr) registerUrl('store_manual_payment_methods', mm.id, 'qrImages', qr);
     }
+  }
+
+  for (const fm of flowMediaItems) {
+    if (fm.url) registerUrl('agent_flow_media_items', fm.id, 'url', fm.url, true);
   }
 
   report.summary.uniqueStorageKeysReferenced = referencedKeys.size;
@@ -981,6 +1013,18 @@ export async function runR2AndMediaAudit(
       }
     }
 
+    for (const b of brands) {
+      if (b.imageUrl && brokenDbUrlSetByRecord.has(`brands:${b.id}:imageUrl`)) {
+        await deps.prisma.brand.update({
+          where: { id: b.id },
+          data: { imageUrl: null },
+        });
+        report.summary.dbRecordsCleaned += 1;
+        report.summary.dbMediaEntriesRemoved += 1;
+        touchedStores = true;
+      }
+    }
+
     for (const pu of productsToUpdate) {
       await deps.prisma.product.update({
         where: { id: pu.id },
@@ -989,6 +1033,56 @@ export async function runR2AndMediaAudit(
       report.summary.dbRecordsCleaned += 1;
       report.summary.dbMediaEntriesRemoved += pu.removedCount;
       touchedStores = true;
+    }
+
+    for (const vo of variantOptions) {
+      const badPrimary = vo.imageUrl && brokenDbUrlSetByRecord.has(`product_variant_options:${vo.id}:imageUrl`);
+      const badImages = brokenDbUrlSetByRecord.get(`product_variant_options:${vo.id}:images`);
+      if (badPrimary || (badImages && badImages.size > 0)) {
+        const nextImages = (vo.images || []).filter((u) => {
+          const clean = typeof u === 'string' ? u.trim() : '';
+          return Boolean(clean) && !(badImages && (badImages.has(u) || badImages.has(clean)));
+        });
+        const removedFromArray = (vo.images || []).length - nextImages.length;
+        const removedCount = (badPrimary ? 1 : 0) + removedFromArray;
+        if (removedCount > 0) {
+          await deps.prisma.productVariantOption.update({
+            where: { id: vo.id },
+            data: {
+              ...(badPrimary ? { imageUrl: nextImages[0] ?? null } : {}),
+              ...(removedFromArray > 0 ? { images: nextImages } : {}),
+            },
+          });
+          report.summary.dbRecordsCleaned += 1;
+          report.summary.dbMediaEntriesRemoved += removedCount;
+          touchedStores = true;
+        }
+      }
+    }
+
+    for (const sku of productSkus) {
+      const badPrimary = sku.imageUrl && brokenDbUrlSetByRecord.has(`product_skus:${sku.id}:imageUrl`);
+      const badImages = brokenDbUrlSetByRecord.get(`product_skus:${sku.id}:images`);
+      if (badPrimary || (badImages && badImages.size > 0)) {
+        const nextImages = (sku.images || []).filter((u) => {
+          const clean = typeof u === 'string' ? u.trim() : '';
+          return Boolean(clean) && !(badImages && (badImages.has(u) || badImages.has(clean)));
+        });
+        const removedFromArray = (sku.images || []).length - nextImages.length;
+        const removedCount = (badPrimary ? 1 : 0) + removedFromArray;
+        if (removedCount > 0) {
+          await deps.prisma.productSku.update({
+            where: { id: sku.id },
+            data: {
+              ...(badPrimary ? { imageUrl: nextImages[0] ?? null } : {}),
+              ...(removedFromArray > 0 ? { images: nextImages } : {}),
+            },
+          });
+          report.summary.dbRecordsCleaned += 1;
+          report.summary.dbMediaEntriesRemoved += removedCount;
+          touchedStores = true;
+        }
+      }
     }
 
     for (const tx of transactions) {
@@ -1053,6 +1147,18 @@ export async function runR2AndMediaAudit(
       }
     }
 
+    for (const fm of flowMediaItems) {
+      if (fm.url && brokenDbUrlSetByRecord.has(`agent_flow_media_items:${fm.id}:url`)) {
+        await deps.prisma.agentFlowMediaItem.update({
+          where: { id: fm.id },
+          data: { url: null },
+        });
+        report.summary.dbRecordsCleaned += 1;
+        report.summary.dbMediaEntriesRemoved += 1;
+        touchedStores = true;
+      }
+    }
+
     if (touchedStores && deps.onStoresModified) {
       deps.onStoresModified();
     }
@@ -1081,9 +1187,11 @@ export interface DbOrphansAuditReport {
     orphanOrderItems: number;
     orphanOrders: number;
     orphanProductVariantOptions: number;
+    orphanProductSkus: number;
     orphanProductVariants: number;
     orphanProducts: number;
     orphanCategories: number;
+    orphanBrands: number;
     orphanTimeRanges: number;
     orphanDaySchedules: number;
     orphanSubscriptions: number;
@@ -1179,9 +1287,11 @@ export async function runDatabaseOrphansAudit(
       orphanOrderItems: 0,
       orphanOrders: 0,
       orphanProductVariantOptions: 0,
+      orphanProductSkus: 0,
       orphanProductVariants: 0,
       orphanProducts: 0,
       orphanCategories: 0,
+      orphanBrands: 0,
       orphanTimeRanges: 0,
       orphanDaySchedules: 0,
       orphanSubscriptions: 0,
@@ -1271,9 +1381,11 @@ export async function runDatabaseOrphansAudit(
     cOrderItems,
     cOrders,
     cOpt,
+    cSkus,
     cVars,
     cProds,
     cCats,
+    cBrands,
     cRanges,
     cScheds,
     cSubs,
@@ -1358,6 +1470,11 @@ export async function runDatabaseOrphansAudit(
     countSql(
       deps.prisma,
       `SELECT COUNT(*)::bigint AS cnt FROM public.categories c WHERE ${remainingStoreCheck('c')}`,
+      ...paramArr
+    ),
+    countSql(
+      deps.prisma,
+      `SELECT COUNT(*)::bigint AS cnt FROM public.brands b WHERE ${remainingStoreCheck('b')}`,
       ...paramArr
     ),
     countSql(
@@ -1516,9 +1633,11 @@ export async function runDatabaseOrphansAudit(
   report.counts.orphanOrderItems = cOrderItems;
   report.counts.orphanOrders = cOrders;
   report.counts.orphanProductVariantOptions = cOpt;
+  report.counts.orphanProductSkus = cSkus;
   report.counts.orphanProductVariants = cVars;
   report.counts.orphanProducts = cProds;
   report.counts.orphanCategories = cCats;
+  report.counts.orphanBrands = cBrands;
   report.counts.orphanTimeRanges = cRanges;
   report.counts.orphanDaySchedules = cScheds;
   report.counts.orphanSubscriptions = cSubs;
@@ -1608,9 +1727,11 @@ export async function runDatabaseOrphansAudit(
     report.counts.orphanOrderItems +
     report.counts.orphanOrders +
     report.counts.orphanProductVariantOptions +
+    report.counts.orphanProductSkus +
     report.counts.orphanProductVariants +
     report.counts.orphanProducts +
     report.counts.orphanCategories +
+    report.counts.orphanBrands +
     report.counts.orphanTimeRanges +
     report.counts.orphanDaySchedules +
     report.counts.orphanSubscriptions +
@@ -1661,40 +1782,89 @@ export async function runDatabaseOrphansAudit(
     }
   }
 
-  const [orphanProdImgs, orphanTxUrls, orphanChatUrls, orphanQrConfigs, orphanMethodQrRows] =
-    await Promise.all([
-      deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
-        `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
-        ...paramArr
-      ),
-      deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
-        `SELECT bt."receiptUrl" FROM public.balance_transactions bt
-         WHERE bt."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('bt')}`,
-        ...paramArr
-      ),
-      deps.prisma.$queryRawUnsafe<Array<{ mediaUrl: string }>>(
-        `SELECT cm."mediaUrl" FROM public.chatbot_messages cm
-         LEFT JOIN public.chatbot_conversations cc ON cc.id = cm."conversationId"
-         WHERE cm."mediaUrl" IS NOT NULL AND (cc.id IS NULL OR ${remainingStoreIdCheck('cc."storeId"')})`,
-        ...paramArr
-      ),
-      deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
-        `SELECT spc."qrImages" FROM public.store_payment_configs spc
-         WHERE ${remainingStoreCheck('spc')}`,
-        ...paramArr
-      ),
-      deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
-        `SELECT smm."qrImages" FROM public.store_manual_payment_methods smm
-         WHERE ${remainingStoreCheck('smm')}`,
-        ...paramArr
-      ),
-    ]);
+  const [
+    orphanProdImgs,
+    orphanBrandImgs,
+    orphanOptImgs,
+    orphanSkuImgs,
+    orphanFlowMediaUrls,
+    orphanTxUrls,
+    orphanChatUrls,
+    orphanQrConfigs,
+    orphanMethodQrRows,
+  ] = await Promise.all([
+    deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
+      `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ imageUrl: string }>>(
+      `SELECT b."imageUrl" FROM public.brands b WHERE b."imageUrl" IS NOT NULL AND ${remainingStoreCheck('b')}`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ imageUrl: string | null; images: string[] }>>(
+      `SELECT pvo."imageUrl", pvo.images FROM public.product_variant_options pvo
+       LEFT JOIN public.product_variants pv ON pv.id = pvo."variantId"
+       LEFT JOIN public.products p ON p.id = pv."productId"
+       WHERE (pvo."imageUrl" IS NOT NULL OR COALESCE(array_length(pvo.images, 1), 0) > 0)
+         AND (pv.id IS NULL OR p.id IS NULL OR ${remainingStoreIdCheck('p."storeId"')})`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ imageUrl: string | null; images: string[] }>>(
+      `SELECT ps."imageUrl", ps.images FROM public.product_skus ps
+       LEFT JOIN public.products p ON p.id = ps."productId"
+       WHERE (ps."imageUrl" IS NOT NULL OR COALESCE(array_length(ps.images, 1), 0) > 0)
+         AND (p.id IS NULL OR ${remainingStoreIdCheck('p."storeId"')})`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ url: string }>>(
+      `SELECT afmi.url FROM public.agent_flow_media_items afmi
+       LEFT JOIN public.agent_flow_nodes afn ON afn.id = afmi."nodeId"
+       WHERE afmi.url IS NOT NULL
+         AND (afn.id IS NULL OR ${remainingStoreIdCheck('afn."storeId"')})`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
+      `SELECT bt."receiptUrl" FROM public.balance_transactions bt
+       WHERE bt."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('bt')}`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ mediaUrl: string }>>(
+      `SELECT cm."mediaUrl" FROM public.chatbot_messages cm
+       LEFT JOIN public.chatbot_conversations cc ON cc.id = cm."conversationId"
+       WHERE cm."mediaUrl" IS NOT NULL AND (cc.id IS NULL OR ${remainingStoreIdCheck('cc."storeId"')})`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
+      `SELECT spc."qrImages" FROM public.store_payment_configs spc
+       WHERE ${remainingStoreCheck('spc')}`,
+      ...paramArr
+    ),
+    deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
+      `SELECT smm."qrImages" FROM public.store_manual_payment_methods smm
+       WHERE ${remainingStoreCheck('smm')}`,
+      ...paramArr
+    ),
+  ]);
 
   for (const r of orphanProdImgs) {
     for (const img of r.images || []) {
       if (img && img.trim()) mediaCandidateSet.add(img.trim());
     }
   }
+  for (const r of orphanBrandImgs) if (r.imageUrl) mediaCandidateSet.add(r.imageUrl.trim());
+  for (const r of orphanOptImgs) {
+    if (r.imageUrl) mediaCandidateSet.add(r.imageUrl.trim());
+    for (const img of r.images || []) {
+      if (img && img.trim()) mediaCandidateSet.add(img.trim());
+    }
+  }
+  for (const r of orphanSkuImgs) {
+    if (r.imageUrl) mediaCandidateSet.add(r.imageUrl.trim());
+    for (const img of r.images || []) {
+      if (img && img.trim()) mediaCandidateSet.add(img.trim());
+    }
+  }
+  for (const r of orphanFlowMediaUrls) if (r.url) mediaCandidateSet.add(r.url.trim());
   for (const r of orphanTxUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
   for (const r of orphanChatUrls) if (r.mediaUrl) mediaCandidateSet.add(r.mediaUrl.trim());
   for (const r of orphanQrConfigs) {
@@ -1883,6 +2053,10 @@ export async function runDatabaseOrphansAudit(
       );
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.categories c WHERE ${remainingStoreCheck('c')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.brands b WHERE ${remainingStoreCheck('b')}`,
         ...paramArr
       );
 
@@ -2074,6 +2248,31 @@ export async function runDatabaseOrphansAudit(
         `DELETE FROM public.push_subscriptions ps WHERE ${remainingStoreCheck('ps')}`,
         ...paramArr
       );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_domains sd WHERE ${remainingStoreCheck('sd')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.agent_copilot_messages acm
+         WHERE NOT EXISTS (SELECT 1 FROM public.agent_copilot_sessions acs WHERE acs.id = acm."sessionId")
+            OR EXISTS (
+              SELECT 1 FROM public.agent_copilot_sessions acs
+              WHERE acs.id = acm."sessionId" AND ${remainingStoreCheck('acs')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.agent_copilot_sessions acs WHERE ${remainingStoreCheck('acs')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.agent_flow_edges afe WHERE ${remainingStoreCheck('afe')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.agent_flow_nodes afn WHERE ${remainingStoreCheck('afn')}`,
+        ...paramArr
+      );
 
       // Delete soft-deleted and ownerless stores
       if (purgeStoreIds.length > 0) {
@@ -2175,52 +2374,80 @@ export async function runDatabaseOrphansAudit(
 
   // 5. Cleanup storage media belonging to deleted orphan rows (only if not referenced by any remaining row)
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptCategories, keptProducts, keptVarOpts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] =
-      await Promise.all([
-        deps.prisma.store.findMany({
-          where: {
-            OR: [
-              { logoUrl: { in: candidateMediaUrls } },
-              { bannerUrl: { in: candidateMediaUrls } },
-              { mobileBannerUrl: { in: candidateMediaUrls } },
-            ],
-          },
-          select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
-        }),
-        deps.prisma.category.findMany({
-          where: { imageUrl: { in: candidateMediaUrls } },
-          select: { imageUrl: true },
-        }),
-        deps.prisma.product.findMany({
-          where: { images: { hasSome: candidateMediaUrls } },
-          select: { images: true },
-        }),
-        deps.prisma.productVariantOption.findMany({
-          where: {
-            OR: [
-              { imageUrl: { in: candidateMediaUrls } },
-              { images: { hasSome: candidateMediaUrls } },
-            ],
-          },
-          select: { imageUrl: true, images: true },
-        }),
-        deps.prisma.balanceTransaction.findMany({
-          where: { receiptUrl: { in: candidateMediaUrls } },
-          select: { receiptUrl: true },
-        }),
-        deps.prisma.chatbotMessage.findMany({
-          where: { mediaUrl: { in: candidateMediaUrls } },
-          select: { mediaUrl: true },
-        }),
-        deps.prisma.storePaymentConfig.findMany({
-          where: { qrImages: { hasSome: candidateMediaUrls } },
-          select: { qrImages: true },
-        }),
-        deps.prisma.storeManualPaymentMethod.findMany({
-          where: { qrImages: { hasSome: candidateMediaUrls } },
-          select: { qrImages: true },
-        }),
-      ]);
+    const [
+      keptStores,
+      keptCategories,
+      keptBrands,
+      keptProducts,
+      keptVarOpts,
+      keptSkus,
+      keptTxs,
+      keptChatMsgs,
+      keptPayConfigs,
+      keptManualMethods,
+      keptFlowMedia,
+    ] = await Promise.all([
+      deps.prisma.store.findMany({
+        where: {
+          OR: [
+            { logoUrl: { in: candidateMediaUrls } },
+            { bannerUrl: { in: candidateMediaUrls } },
+            { mobileBannerUrl: { in: candidateMediaUrls } },
+          ],
+        },
+        select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+      }),
+      deps.prisma.category.findMany({
+        where: { imageUrl: { in: candidateMediaUrls } },
+        select: { imageUrl: true },
+      }),
+      deps.prisma.brand.findMany({
+        where: { imageUrl: { in: candidateMediaUrls } },
+        select: { imageUrl: true },
+      }),
+      deps.prisma.product.findMany({
+        where: { images: { hasSome: candidateMediaUrls } },
+        select: { images: true },
+      }),
+      deps.prisma.productVariantOption.findMany({
+        where: {
+          OR: [
+            { imageUrl: { in: candidateMediaUrls } },
+            { images: { hasSome: candidateMediaUrls } },
+          ],
+        },
+        select: { imageUrl: true, images: true },
+      }),
+      deps.prisma.productSku.findMany({
+        where: {
+          OR: [
+            { imageUrl: { in: candidateMediaUrls } },
+            { images: { hasSome: candidateMediaUrls } },
+          ],
+        },
+        select: { imageUrl: true, images: true },
+      }),
+      deps.prisma.balanceTransaction.findMany({
+        where: { receiptUrl: { in: candidateMediaUrls } },
+        select: { receiptUrl: true },
+      }),
+      deps.prisma.chatbotMessage.findMany({
+        where: { mediaUrl: { in: candidateMediaUrls } },
+        select: { mediaUrl: true },
+      }),
+      deps.prisma.storePaymentConfig.findMany({
+        where: { qrImages: { hasSome: candidateMediaUrls } },
+        select: { qrImages: true },
+      }),
+      deps.prisma.storeManualPaymentMethod.findMany({
+        where: { qrImages: { hasSome: candidateMediaUrls } },
+        select: { qrImages: true },
+      }),
+      deps.prisma.agentFlowMediaItem.findMany({
+        where: { url: { in: candidateMediaUrls } },
+        select: { url: true },
+      }),
+    ]);
 
     const stillReferenced = new Set<string>();
     for (const s of keptStores) {
@@ -2231,12 +2458,21 @@ export async function runDatabaseOrphansAudit(
     for (const cat of keptCategories) {
       if (cat.imageUrl) stillReferenced.add(cat.imageUrl.trim());
     }
+    for (const b of keptBrands) {
+      if (b.imageUrl) stillReferenced.add(b.imageUrl.trim());
+    }
     for (const p of keptProducts) {
       for (const img of p.images || []) if (img) stillReferenced.add(img.trim());
     }
     for (const vo of keptVarOpts) {
       if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
       for (const img of vo.images || []) {
+        if (img) stillReferenced.add(img.trim());
+      }
+    }
+    for (const sku of keptSkus) {
+      if (sku.imageUrl) stillReferenced.add(sku.imageUrl.trim());
+      for (const img of sku.images || []) {
         if (img) stillReferenced.add(img.trim());
       }
     }
@@ -2247,6 +2483,9 @@ export async function runDatabaseOrphansAudit(
     }
     for (const mm of keptManualMethods) {
       for (const qr of mm.qrImages || []) if (qr) stillReferenced.add(qr.trim());
+    }
+    for (const fm of keptFlowMedia) {
+      if (fm.url) stillReferenced.add(fm.url.trim());
     }
 
     const urlsToDelete = candidateMediaUrls.filter((u) => !stillReferenced.has(u));
