@@ -949,34 +949,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
     }
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      // Graceful local audio stub when microphone API isn't available in restricted iframe
-      const audioName = `Nota de voz (${new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })})`;
-      if (target === 'greeting') {
-        const nextItem: GreetingMessageItem = {
-          id: `gaudio-${Date.now()}`,
-          kind: 'audio',
-          name: audioName,
-          durationSec: 4,
-        };
-        onUpdateNode(node.id, (n) => ({
-          ...n,
-          greetingItems: [...getNormalizedGreetingItems(n), nextItem],
-          messages: [...n.messages, `[Audio: ${audioName}]`],
-        }));
-      } else {
-        const nextMedia: NodeMediaItem = {
-          id: `maudio-${Date.now()}`,
-          name: audioName,
-          kind: 'audio',
-          durationSec: 4,
-        };
-        onUpdateNode(node.id, (n) => ({
-          ...n,
-          mediaAttachments: [...getNormalizedMediaAttachments(n), nextMedia],
-          mediaItems: [...n.mediaItems, audioName],
-        }));
-      }
-      notifyAction('Audio adjuntado al flujo', 'success');
+      notifyAction(
+        'Este navegador o vista previa no permite grabar audio directo. Usa "Subir archivo" para adjuntar una nota de voz.',
+        'error'
+      );
       return;
     }
 

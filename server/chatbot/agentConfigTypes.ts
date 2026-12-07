@@ -692,8 +692,15 @@ export function buildDefaultStoreVisualCatalogItem(
 ): VisualCatalogItem | null {
   const cleanSlug = String(storeSlug || '').trim();
   if (!cleanSlug || cleanSlug.toLowerCase() === 'default') return null;
+  const envPublicUrl =
+    typeof process !== 'undefined' && process.env
+      ? String(process.env.PUBLIC_APP_URL || process.env.APP_URL || '')
+          .trim()
+          .replace(/\/+$/, '')
+      : '';
   const publicUrl =
-    String(primaryUrl || '').trim() || `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
+    String(primaryUrl || '').trim() ||
+    `${envPublicUrl || 'https://lidini.com'}/${encodeURIComponent(cleanSlug)}`;
   return {
     id: 'vc-default-store-link',
     title: publicUrl,

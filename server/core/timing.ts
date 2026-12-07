@@ -1,9 +1,11 @@
 import type express from 'express';
 
-export const SLOW_TIMING_THRESHOLD_MS = Math.max(
-  1,
-  Number(process.env.SLOW_TIMING_THRESHOLD_MS || 200)
-);
+export function getSlowTimingThresholdMs(): number {
+  const raw = Number(process.env.SLOW_TIMING_THRESHOLD_MS || 200);
+  return Number.isFinite(raw) ? Math.max(1, raw) : 200;
+}
+
+export const SLOW_TIMING_THRESHOLD_MS = getSlowTimingThresholdMs();
 
 export interface RecordedStepTiming {
   step: string;
@@ -16,7 +18,7 @@ export class StepTimer {
   private readonly startedAt: number;
   private readonly steps: RecordedStepTiming[] = [];
 
-  constructor(label: string, thresholdMs = SLOW_TIMING_THRESHOLD_MS) {
+  constructor(label: string, thresholdMs = getSlowTimingThresholdMs()) {
     this.label = label;
     this.thresholdMs = thresholdMs;
     this.startedAt = performance.now();
@@ -81,7 +83,7 @@ export class StepTimer {
 export async function measureDb<T>(
   label: string,
   fn: () => Promise<T>,
-  thresholdMs = SLOW_TIMING_THRESHOLD_MS
+  thresholdMs = getSlowTimingThresholdMs()
 ): Promise<T> {
   const t0 = performance.now();
   try {
@@ -116,7 +118,7 @@ export function addResponseTiming(
 }
 
 export function createRouteTimingMiddleware(
-  thresholdMs = SLOW_TIMING_THRESHOLD_MS
+  thresholdMs?: number
 ): express.RequestHandler {
   return (req, res, next) => {
     // SSE streams remain open long-term and must not be timed as slow HTTP requests
@@ -128,6 +130,7 @@ export function createRouteTimingMiddleware(
       return next();
     }
 
+    const effectiveThreshold = thresholdMs ?? getSlowTimingThresholdMs();
     const t0 = performance.now();
     const spans: ServerTimingSpan[] = [];
     responseTimingSpans.set(res, spans);
@@ -155,7 +158,7 @@ export function createRouteTimingMiddleware(
 
     res.on('finish', () => {
       const elapsed = Number((performance.now() - t0).toFixed(1));
-      if (elapsed > thresholdMs) {
+      if (elapsed > effectiveThreshold) {
         const pathOnly = req.originalUrl?.split('?')[0] || req.path || req.url;
         console.warn(
           `[SLOW ROUTE] ${req.method} ${pathOnly} -> ${res.statusCode} (${elapsed}ms)`

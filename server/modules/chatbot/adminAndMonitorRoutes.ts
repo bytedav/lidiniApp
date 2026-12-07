@@ -230,12 +230,16 @@ export function registerChatbotAdminAndMonitor(
       if (!order || !order.store) return;
 
       if (isRejectionStatus) {
-        const payCfg = await prisma.storePaymentConfig
-          .findUnique({
-            where: { storeId: order.store.id },
-            select: { notifyBuyerRejection: true },
-          })
-          .catch(() => null);
+        const payCfgDelegate = (prisma as any)?.storePaymentConfig;
+        const payCfg =
+          typeof payCfgDelegate?.findUnique === 'function'
+            ? await payCfgDelegate
+                .findUnique({
+                  where: { storeId: order.store.id },
+                  select: { notifyBuyerRejection: true },
+                })
+                .catch(() => null)
+            : null;
         if (payCfg && payCfg.notifyBuyerRejection === false) {
           return;
         }

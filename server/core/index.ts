@@ -24,6 +24,7 @@ export {
 } from './registry';
 export {
   SLOW_TIMING_THRESHOLD_MS,
+  getSlowTimingThresholdMs,
   StepTimer,
   addResponseTiming,
   createRouteTimingMiddleware,

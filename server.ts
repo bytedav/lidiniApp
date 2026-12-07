@@ -419,7 +419,7 @@ app.use('/api', (req, _res, next) => {
       : null;
   runWithRequestContext({ originClientId }, next);
 });
-app.use('/api', createRouteTimingMiddleware(200));
+app.use('/api', createRouteTimingMiddleware());
 
 // Compresión Brotli rápida para respuestas JSON >= 1.5 KB (ahorra 20-35% vs gzip)
 app.use('/api', (req, res, next) => {

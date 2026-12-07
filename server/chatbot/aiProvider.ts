@@ -586,8 +586,52 @@ function createAnthropicProvider(cfg: {
   };
 }
 
-function normalizeGeminiModelId(rawModel: string): string {
+const MODEL_DEGRADED_COOLDOWN_MS = 3 * 60 * 1000;
+const temporarilyDegradedModels = new Map<string, number>();
+
+export const GEMINI_AUTO_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash',
+] as const;
+
+export function normalizeGeminiModelId(rawModel: string): string {
   return rawModel.trim().replace(/^models\//i, '');
+}
+
+export function getGeminiAutoFallbackModels(primaryModel: string): string[] {
+  const cleanPrimary = normalizeGeminiModelId(primaryModel).toLowerCase();
+  return GEMINI_AUTO_FALLBACK_MODELS.filter((m) => m.toLowerCase() !== cleanPrimary);
+}
+
+export function isAiFallbackEligibleError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '');
+  return /\bHTTP\s*(?:404|408|429|5\d\d)\b|\b(?:TIMEOUT|NETWORK_ERROR)\b/i.test(msg);
+}
+
+function getModelCooldownKey(cfg: {
+  providerName: SupportedProviderName;
+  model: string;
+  baseUrl?: string;
+}): string {
+  const normalizedModel =
+    cfg.providerName === 'gemini' ? normalizeGeminiModelId(cfg.model).toLowerCase() : cfg.model.trim();
+  const cleanUrl = (cfg.baseUrl || '').trim().replace(/\/+$/, '');
+  return `${cfg.providerName}:${normalizedModel}:${cleanUrl}`;
+}
+
+function isModelTemporarilyDegraded(key: string): boolean {
+  const until = temporarilyDegradedModels.get(key);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    temporarilyDegradedModels.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markModelTemporarilyDegraded(key: string): void {
+  temporarilyDegradedModels.set(key, Date.now() + MODEL_DEGRADED_COOLDOWN_MS);
 }
 
 function extractGeminiPartsText(parsed: any, model: string): string {
@@ -825,7 +869,22 @@ export function resolveAiConfigFromEnv(prefix?: 'MEDIA' | 'AUDIO'): ResolvedAiEn
   };
 }
 
-function resolveFallbackProvider(primaryCfg: ResolvedAiEnvConfig | null): AiProvider | null {
+export function resolveAiFallbackConfigs(
+  primaryCfg: ResolvedAiEnvConfig | null
+): ResolvedAiEnvConfig[] {
+  const configs: ResolvedAiEnvConfig[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (cfg: ResolvedAiEnvConfig) => {
+    const key = getModelCooldownKey(cfg);
+    if (seen.has(key)) return;
+    seen.add(key);
+    configs.push(cfg);
+  };
+
+  if (primaryCfg) {
+    seen.add(getModelCooldownKey(primaryCfg));
+  }
+
   const fbModel = (process.env.AI_FALLBACK_MODEL || '').trim();
   const fbProviderName =
     normalizeProviderName(process.env.AI_FALLBACK_PROVIDER || '') ||
@@ -836,58 +895,140 @@ function resolveFallbackProvider(primaryCfg: ResolvedAiEnvConfig | null): AiProv
   const fbBaseUrl = (process.env.AI_FALLBACK_BASE_URL || '').trim() || undefined;
 
   if (fbProviderName && fbKey && fbModel) {
-    return buildProviderAdapter(fbProviderName, {
+    pushUnique({
+      providerName: fbProviderName,
       apiKey: fbKey,
       model: fbModel,
       baseUrl: fbBaseUrl,
     });
   }
-  return null;
+
+  // Automatic fallback chain for Google Gemini hosted models (handles 503 overloaded / 404 retired models)
+  if (primaryCfg && primaryCfg.providerName === 'gemini' && !primaryCfg.baseUrl) {
+    for (const candidateModel of getGeminiAutoFallbackModels(primaryCfg.model)) {
+      pushUnique({
+        providerName: 'gemini',
+        apiKey: primaryCfg.apiKey,
+        model: candidateModel,
+      });
+    }
+  }
+
+  return configs;
 }
 
-function wrapSafeMediaAndFallback(
-  textOrPrimary: AiProvider,
-  mediaAdapter: AiProvider,
-  audioAdapter: AiProvider,
-  fallbackAdapter: AiProvider | null
-): AiProvider {
+interface CandidateAdapterEntry {
+  cfg: ResolvedAiEnvConfig;
+  adapter: AiProvider;
+  cooldownKey: string;
+}
+
+function buildCandidateEntries(
+  primaryCfg: ResolvedAiEnvConfig,
+  primaryAdapter: AiProvider,
+  fallbackEntries: CandidateAdapterEntry[]
+): CandidateAdapterEntry[] {
+  const primaryKey = getModelCooldownKey(primaryCfg);
+  const list: CandidateAdapterEntry[] = [
+    { cfg: primaryCfg, adapter: primaryAdapter, cooldownKey: primaryKey },
+  ];
+  const seen = new Set<string>([primaryKey]);
+  for (const fb of fallbackEntries) {
+    if (seen.has(fb.cooldownKey)) continue;
+    seen.add(fb.cooldownKey);
+    list.push(fb);
+  }
+  return list;
+}
+
+function orderCandidatesByCooldown(entries: CandidateAdapterEntry[]): CandidateAdapterEntry[] {
+  if (entries.length <= 1) return entries;
+  const healthy: CandidateAdapterEntry[] = [];
+  const cooled: CandidateAdapterEntry[] = [];
+  for (const entry of entries) {
+    if (isModelTemporarilyDegraded(entry.cooldownKey)) {
+      cooled.push(entry);
+    } else {
+      healthy.push(entry);
+    }
+  }
+  return [...healthy, ...cooled];
+}
+
+function wrapSafeMediaAndFallback(params: {
+  primaryCfg: ResolvedAiEnvConfig;
+  primaryAdapter: AiProvider;
+  mediaCfg: ResolvedAiEnvConfig;
+  mediaAdapter: AiProvider;
+  audioCfg: ResolvedAiEnvConfig;
+  audioAdapter: AiProvider;
+  fallbackEntries: CandidateAdapterEntry[];
+}): AiProvider {
+  const textCandidates = buildCandidateEntries(
+    params.primaryCfg,
+    params.primaryAdapter,
+    params.fallbackEntries
+  );
+  const mediaCandidates = buildCandidateEntries(
+    params.mediaCfg,
+    params.mediaAdapter,
+    params.fallbackEntries
+  );
+  const audioCandidates = buildCandidateEntries(
+    params.audioCfg,
+    params.audioAdapter,
+    params.fallbackEntries
+  );
+
   return {
-    name: textOrPrimary.name,
+    name: params.primaryAdapter.name,
     async completeJson(req, opts) {
-      if (!fallbackAdapter) {
-        return textOrPrimary.completeJson(req, opts);
+      const ordered = orderCandidatesByCooldown(textCandidates);
+      let lastErr: unknown = null;
+
+      for (let i = 0; i < ordered.length; i++) {
+        const candidate = ordered[i];
+        try {
+          const out = await candidate.adapter.completeJson(req, opts);
+          temporarilyDegradedModels.delete(candidate.cooldownKey);
+          return out;
+        } catch (err: any) {
+          lastErr = err;
+          const canFailover = ordered.length > 1 && i < ordered.length - 1;
+          if (!canFailover || !isAiFallbackEligibleError(err)) {
+            throw err;
+          }
+          markModelTemporarilyDegraded(candidate.cooldownKey);
+          const next = ordered[i + 1];
+          console.warn(
+            `[Chatbot AI] Falló ${candidate.cfg.providerName}/${candidate.cfg.model} (${err?.message || err}); usando fallback (${next.cfg.providerName}/${next.cfg.model}).`
+          );
+        }
       }
-      try {
-        return await textOrPrimary.completeJson(req, opts);
-      } catch (primaryErr: any) {
-        console.warn(
-          `[Chatbot AI] Falló proveedor primario (${textOrPrimary.name}); usando fallback (${fallbackAdapter.name}):`,
-          primaryErr?.message || primaryErr
-        );
-        return fallbackAdapter.completeJson(req, opts);
-      }
+
+      throw lastErr || new Error('AI provider request failed');
     },
     async describeMedia(req, opts) {
       if (!isMediaBufferValid(req.buffer)) return null;
       const resolvedOpts = opts || getAiRequestOptions();
-      try {
-        const res = mediaAdapter.describeMedia
-          ? await mediaAdapter.describeMedia(req, resolvedOpts)
-          : null;
-        if (res) return res;
-      } catch (primaryErr: any) {
-        console.warn(
-          `[Chatbot AI] Falló análisis visual (${mediaAdapter.name}):`,
-          primaryErr?.message || primaryErr
-        );
-      }
-      if (fallbackAdapter?.describeMedia) {
+      const ordered = orderCandidatesByCooldown(mediaCandidates);
+
+      for (let i = 0; i < ordered.length; i++) {
+        const candidate = ordered[i];
+        if (!candidate.adapter.describeMedia) continue;
         try {
-          return await fallbackAdapter.describeMedia(req, resolvedOpts);
-        } catch (fbErr: any) {
+          const res = await candidate.adapter.describeMedia(req, resolvedOpts);
+          if (res) {
+            temporarilyDegradedModels.delete(candidate.cooldownKey);
+            return res;
+          }
+        } catch (err: any) {
+          if (isAiFallbackEligibleError(err) && ordered.length > 1) {
+            markModelTemporarilyDegraded(candidate.cooldownKey);
+          }
           console.warn(
-            `[Chatbot AI] Falló fallback visual (${fallbackAdapter.name}):`,
-            fbErr?.message || fbErr
+            `[Chatbot AI] Falló análisis visual (${candidate.cfg.providerName}/${candidate.cfg.model}):`,
+            err?.message || err
           );
         }
       }
@@ -896,24 +1037,24 @@ function wrapSafeMediaAndFallback(
     async transcribeAudio(req, opts) {
       if (!isMediaBufferValid(req.buffer)) return null;
       const resolvedOpts = opts || getAiRequestOptions();
-      try {
-        const res = audioAdapter.transcribeAudio
-          ? await audioAdapter.transcribeAudio(req, resolvedOpts)
-          : null;
-        if (res) return res;
-      } catch (primaryErr: any) {
-        console.warn(
-          `[Chatbot AI] Falló transcripción de audio (${audioAdapter.name}):`,
-          primaryErr?.message || primaryErr
-        );
-      }
-      if (fallbackAdapter?.transcribeAudio) {
+      const ordered = orderCandidatesByCooldown(audioCandidates);
+
+      for (let i = 0; i < ordered.length; i++) {
+        const candidate = ordered[i];
+        if (!candidate.adapter.transcribeAudio) continue;
         try {
-          return await fallbackAdapter.transcribeAudio(req, resolvedOpts);
-        } catch (fbErr: any) {
+          const res = await candidate.adapter.transcribeAudio(req, resolvedOpts);
+          if (res) {
+            temporarilyDegradedModels.delete(candidate.cooldownKey);
+            return res;
+          }
+        } catch (err: any) {
+          if (isAiFallbackEligibleError(err) && ordered.length > 1) {
+            markModelTemporarilyDegraded(candidate.cooldownKey);
+          }
           console.warn(
-            `[Chatbot AI] Falló fallback de audio (${fallbackAdapter.name}):`,
-            fbErr?.message || fbErr
+            `[Chatbot AI] Falló transcripción de audio (${candidate.cfg.providerName}/${candidate.cfg.model}):`,
+            err?.message || err
           );
         }
       }
@@ -942,6 +1083,7 @@ export function resetAiProviderCache(): void {
   cachedAudioProvider = undefined;
   missingConfigWarned = false;
   anthropicAudioWarned = false;
+  temporarilyDegradedModels.clear();
 }
 
 export function getAiProvider(): AiProvider | null {
@@ -995,8 +1137,21 @@ export function getAiProvider(): AiProvider | null {
       ? primary
       : buildProviderAdapter(audioCfg.providerName, audioCfg);
 
-  const fallbackAdapter = resolveFallbackProvider(primaryCfg);
-  cachedProvider = wrapSafeMediaAndFallback(primary, mediaAdapter, audioAdapter, fallbackAdapter);
+  const fallbackEntries: CandidateAdapterEntry[] = resolveAiFallbackConfigs(primaryCfg).map((cfg) => ({
+    cfg,
+    adapter: buildProviderAdapter(cfg.providerName, cfg),
+    cooldownKey: getModelCooldownKey(cfg),
+  }));
+
+  cachedProvider = wrapSafeMediaAndFallback({
+    primaryCfg,
+    primaryAdapter: primary,
+    mediaCfg,
+    mediaAdapter,
+    audioCfg,
+    audioAdapter,
+    fallbackEntries,
+  });
   return cachedProvider;
 }
 
@@ -1013,8 +1168,20 @@ export function getAiMediaProvider(): AiProvider | null {
     return null;
   }
   const adapter = buildProviderAdapter(mediaCfg.providerName, mediaCfg);
-  const fallback = resolveFallbackProvider(mediaCfg);
-  cachedMediaProvider = wrapSafeMediaAndFallback(adapter, adapter, adapter, fallback);
+  const fallbackEntries: CandidateAdapterEntry[] = resolveAiFallbackConfigs(mediaCfg).map((cfg) => ({
+    cfg,
+    adapter: buildProviderAdapter(cfg.providerName, cfg),
+    cooldownKey: getModelCooldownKey(cfg),
+  }));
+  cachedMediaProvider = wrapSafeMediaAndFallback({
+    primaryCfg: mediaCfg,
+    primaryAdapter: adapter,
+    mediaCfg,
+    mediaAdapter: adapter,
+    audioCfg: mediaCfg,
+    audioAdapter: adapter,
+    fallbackEntries,
+  });
   return cachedMediaProvider;
 }
 
@@ -1031,8 +1198,20 @@ export function getAiAudioProvider(): AiProvider | null {
     return null;
   }
   const adapter = buildProviderAdapter(audioCfg.providerName, audioCfg);
-  const fallback = resolveFallbackProvider(audioCfg);
-  cachedAudioProvider = wrapSafeMediaAndFallback(adapter, adapter, adapter, fallback);
+  const fallbackEntries: CandidateAdapterEntry[] = resolveAiFallbackConfigs(audioCfg).map((cfg) => ({
+    cfg,
+    adapter: buildProviderAdapter(cfg.providerName, cfg),
+    cooldownKey: getModelCooldownKey(cfg),
+  }));
+  cachedAudioProvider = wrapSafeMediaAndFallback({
+    primaryCfg: audioCfg,
+    primaryAdapter: adapter,
+    mediaCfg: audioCfg,
+    mediaAdapter: adapter,
+    audioCfg,
+    audioAdapter: adapter,
+    fallbackEntries,
+  });
   return cachedAudioProvider;
 }
 

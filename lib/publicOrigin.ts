@@ -5,10 +5,17 @@
 
 export function normalizePublicIntegrationOrigin(rawUrl?: string | null): string {
   const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
-  if (!clean) return 'https://app.lidini.com';
+  const envUrl =
+    !clean && typeof process !== 'undefined' && process.env
+      ? String(process.env.APP_URL || process.env.PUBLIC_APP_URL || '')
+          .trim()
+          .replace(/\/+$/, '')
+      : '';
+  const target = clean || envUrl;
+  if (!target) return 'https://app.lidini.com';
 
   try {
-    const parsed = new URL(clean);
+    const parsed = new URL(target);
     if (
       parsed.hostname.startsWith('ais-dev-') &&
       parsed.hostname.endsWith('.run.app')
@@ -17,7 +24,7 @@ export function normalizePublicIntegrationOrigin(rawUrl?: string | null): string
     }
     return parsed.origin.replace(/\/+$/, '');
   } catch {
-    return clean;
+    return target;
   }
 }
 

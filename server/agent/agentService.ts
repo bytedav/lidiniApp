@@ -11,7 +11,9 @@ import {
 import { getOrCreateChatbotConfig } from '../chatbot/chatbotStoreRepo';
 import {
   getAiRequestOptions,
+  isAiFallbackEligibleError,
   resolveAiConfigFromEnv,
+  resolveAiFallbackConfigs,
   type ResolvedAiEnvConfig,
 } from '../chatbot/aiProvider';
 import type {
@@ -21,8 +23,10 @@ import type {
   RunPlatformAgentTurnResult,
 } from './types';
 
-function resolveAgentAiConfig(): ResolvedAiEnvConfig | null {
-  return resolveAiConfigFromEnv();
+function resolveAgentAiConfigs(): ResolvedAiEnvConfig[] {
+  const primary = resolveAiConfigFromEnv();
+  if (!primary) return [];
+  return [primary, ...resolveAiFallbackConfigs(primary)];
 }
 
 function buildSystemInstruction(
@@ -142,18 +146,12 @@ async function fetchToolRoundJson(params: {
 }
 
 async function callGeminiToolRound(params: {
-  cfg: ResolvedAiEnvConfig;
+  candidateCfgs: ResolvedAiEnvConfig[];
   systemInstruction: string;
   contents: any[];
   declarations: AgentFunctionDeclaration[];
   timeoutMs: number;
-}): Promise<{ text: string; toolCalls: ParsedToolCall[]; rawContent?: any }> {
-  const model = params.cfg.model.trim().replace(/^models\//i, '');
-  const base = (params.cfg.baseUrl || 'https://generativelanguage.googleapis.com')
-    .trim()
-    .replace(/\/+$/, '');
-  const endpoint = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
+}): Promise<{ text: string; toolCalls: ParsedToolCall[]; rawContent?: any; usedCfg: ResolvedAiEnvConfig }> {
   const body: Record<string, any> = {
     systemInstruction: { parts: [{ text: params.systemInstruction }] },
     contents: params.contents,
@@ -162,40 +160,65 @@ async function callGeminiToolRound(params: {
     body.tools = [{ functionDeclarations: params.declarations }];
   }
 
-  const parsed: any = await fetchToolRoundJson({
-    providerLabel: 'gemini',
-    url: endpoint,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': params.cfg.apiKey,
-      'User-Agent': 'aistudio-build',
-    },
-    body,
-    timeoutMs: params.timeoutMs,
-  });
-  const candidateContent = parsed?.candidates?.[0]?.content;
-  const parts: any[] = Array.isArray(candidateContent?.parts) ? candidateContent.parts : [];
-  const toolCalls: ParsedToolCall[] = [];
-  const textParts: string[] = [];
-  for (const p of parts) {
-    if (p?.functionCall?.name) {
-      toolCalls.push({
-        id: p.functionCall.id ? String(p.functionCall.id) : undefined,
-        name: String(p.functionCall.name),
-        args:
-          p.functionCall.args && typeof p.functionCall.args === 'object'
-            ? p.functionCall.args
-            : {},
+  let lastErr: unknown = null;
+  for (let i = 0; i < params.candidateCfgs.length; i++) {
+    const cfg = params.candidateCfgs[i];
+    const model = cfg.model.trim().replace(/^models\//i, '');
+    const base = (cfg.baseUrl || 'https://generativelanguage.googleapis.com')
+      .trim()
+      .replace(/\/+$/, '');
+    const endpoint = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+    try {
+      const parsed: any = await fetchToolRoundJson({
+        providerLabel: 'gemini',
+        url: endpoint,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cfg.apiKey,
+          'User-Agent': 'aistudio-build',
+        },
+        body,
+        timeoutMs: params.timeoutMs,
       });
-    } else if (typeof p?.text === 'string') {
-      textParts.push(p.text);
+      const candidateContent = parsed?.candidates?.[0]?.content;
+      const parts: any[] = Array.isArray(candidateContent?.parts) ? candidateContent.parts : [];
+      const toolCalls: ParsedToolCall[] = [];
+      const textParts: string[] = [];
+      for (const p of parts) {
+        if (p?.functionCall?.name) {
+          toolCalls.push({
+            id: p.functionCall.id ? String(p.functionCall.id) : undefined,
+            name: String(p.functionCall.name),
+            args:
+              p.functionCall.args && typeof p.functionCall.args === 'object'
+                ? p.functionCall.args
+                : {},
+          });
+        } else if (typeof p?.text === 'string') {
+          textParts.push(p.text);
+        }
+      }
+      return {
+        text: textParts.join('\n').trim(),
+        toolCalls,
+        rawContent: candidateContent,
+        usedCfg: cfg,
+      };
+    } catch (err: any) {
+      lastErr = err;
+      const hasNext = i < params.candidateCfgs.length - 1;
+      if (!hasNext || !isAiFallbackEligibleError(err)) {
+        throw err;
+      }
+      const next = params.candidateCfgs[i + 1];
+      console.warn(
+        `[Agent] Falló gemini/${model} (${err?.message || err}); usando fallback (gemini/${next.model}).`
+      );
     }
   }
-  return {
-    text: textParts.join('\n').trim(),
-    toolCalls,
-    rawContent: candidateContent,
-  };
+
+  throw lastErr || new Error('gemini request failed');
 }
 
 async function callOpenAiToolRound(params: {
@@ -393,8 +416,8 @@ export async function runPlatformAgentTurn(
     }
   }
 
-  const aiCfg = resolveAgentAiConfig();
-  if (!aiCfg) {
+  const candidateConfigs = resolveAgentAiConfigs();
+  if (candidateConfigs.length === 0) {
     return {
       ok: false,
       mode: effectiveParams.mode,
@@ -424,9 +447,20 @@ export async function runPlatformAgentTurn(
   const historySlice = (effectiveParams.history || []).slice(-8);
   const traces: AgentToolCallTrace[] = [];
   let pendingConfirmation: AgentPendingConfirmation | null = null;
+  let lastProviderErr: unknown = null;
 
-  try {
+  const runWithSingleProviderConfig = async (
+    aiCfg: ResolvedAiEnvConfig
+  ): Promise<RunPlatformAgentTurnResult> => {
     if (aiCfg.providerName === 'gemini') {
+      let geminiCandidates = candidateConfigs.filter((c) => c.providerName === 'gemini');
+      const idx = geminiCandidates.indexOf(aiCfg);
+      if (idx > 0) {
+        geminiCandidates = [aiCfg, ...geminiCandidates.slice(0, idx), ...geminiCandidates.slice(idx + 1)];
+      } else if (geminiCandidates.length === 0) {
+        geminiCandidates = [aiCfg];
+      }
+
       const contents: any[] = [
         ...historySlice.map((h) => ({
           role: h.role === 'assistant' ? 'model' : 'user',
@@ -437,12 +471,18 @@ export async function runPlatformAgentTurn(
 
       for (let round = 0; round < 4; round++) {
         const res = await callGeminiToolRound({
-          cfg: aiCfg,
+          candidateCfgs: geminiCandidates,
           systemInstruction,
           contents,
           declarations: bridged.declarations,
           timeoutMs,
         });
+        if (res.usedCfg && geminiCandidates[0] !== res.usedCfg) {
+          geminiCandidates = [
+            res.usedCfg,
+            ...geminiCandidates.filter((c) => c !== res.usedCfg),
+          ];
+        }
 
         if (res.toolCalls.length === 0) {
           const replyText =
@@ -616,18 +656,43 @@ export async function runPlatformAgentTurn(
       pendingConfirmation,
       injectionDetected: sanitized.injectionDetected,
     };
-  } catch (err: any) {
-    console.error('[Agent] Error en tool calling de IA:', err?.message || err);
-    return {
-      ok: false,
-      mode: effectiveParams.mode,
-      replyText:
-        'No se pudo obtener respuesta de la IA en este momento. Verifica la conexión y la clave configurada.',
-      providerUsed: 'none',
-      toolCalls: traces,
-      pendingConfirmation: null,
-      injectionDetected: sanitized.injectionDetected,
-      error: 'AI_PROVIDER_ERROR',
-    };
+  };
+
+  for (let i = 0; i < candidateConfigs.length; i++) {
+    const cfg = candidateConfigs[i];
+    // Gemini fallbacks are already attempted inside callGeminiToolRound when starting with Gemini
+    if (i > 0 && cfg.providerName === 'gemini' && candidateConfigs[0].providerName === 'gemini') {
+      continue;
+    }
+    try {
+      return await runWithSingleProviderConfig(cfg);
+    } catch (err: any) {
+      lastProviderErr = err;
+      const canFallback =
+        traces.length === 0 &&
+        !pendingConfirmation &&
+        i < candidateConfigs.length - 1 &&
+        isAiFallbackEligibleError(err);
+      if (canFallback) {
+        console.warn(
+          `[Agent] Falló proveedor ${cfg.providerName}/${cfg.model} (${err?.message || err}); probando respaldo.`
+        );
+        continue;
+      }
+      break;
+    }
   }
+
+  console.error('[Agent] Error en tool calling de IA:', (lastProviderErr as any)?.message || lastProviderErr);
+  return {
+    ok: false,
+    mode: effectiveParams.mode,
+    replyText:
+      'No se pudo obtener respuesta de la IA en este momento. Verifica la conexión y la clave configurada.',
+    providerUsed: 'none',
+    toolCalls: traces,
+    pendingConfirmation: null,
+    injectionDetected: sanitized.injectionDetected,
+    error: 'AI_PROVIDER_ERROR',
+  };
 }

@@ -55,12 +55,17 @@ let orderListenerRegistered = false;
 
 function normalizeVapidSubject(raw?: string | null): string {
   const clean = String(raw || '').trim();
-  if (!clean) return 'mailto:soporte@lidini.com';
-  if (clean.startsWith('mailto:') || clean.startsWith('https://') || clean.startsWith('http://')) {
-    return clean;
+  if (clean) {
+    if (clean.startsWith('mailto:') || clean.startsWith('https://') || clean.startsWith('http://')) {
+      return clean;
+    }
+    if (clean.includes('@')) {
+      return `mailto:${clean}`;
+    }
   }
-  if (clean.includes('@')) {
-    return `mailto:${clean}`;
+  const envPublic = String(process.env.PUBLIC_APP_URL || process.env.APP_URL || '').trim();
+  if (envPublic.startsWith('https://') || envPublic.startsWith('http://')) {
+    return envPublic;
   }
   return 'mailto:soporte@lidini.com';
 }

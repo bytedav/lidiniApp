@@ -12,6 +12,7 @@ import {
   verifyCustomDomain,
 } from './domainsService';
 import { verifyCloudflareToken } from './cloudflareClient';
+import { resolvePublicWebRedirectUrl } from './hostResolution';
 
 import type { StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 
@@ -326,7 +327,7 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
           success: true,
           kind: 'root',
           host: resolved.host,
-          redirectUrl: 'https://web.lidini.com',
+          redirectUrl: resolvePublicWebRedirectUrl(),
         });
       }
 

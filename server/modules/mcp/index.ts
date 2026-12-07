@@ -1,4 +1,5 @@
 import type { PlatformModule } from '../../core';
+import { normalizePublicIntegrationOrigin } from '../../../lib/publicOrigin';
 import { createMcpRouter, type McpRouterDeps } from './mcpRouter';
 import {
   MCP_TOOL_DEFINITIONS,
@@ -12,6 +13,10 @@ import {
   mcpGetStoreOverviewInputSchema,
   mcpListProductsInputSchema,
 } from './mcpSchemas';
+
+function getMcpDefaultBaseUrl(): string {
+  return normalizePublicIntegrationOrigin(process.env.APP_URL || process.env.PUBLIC_APP_URL);
+}
 
 export {
   MCP_TOOL_DEFINITIONS,
@@ -57,7 +62,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_get_store_overview',
           {},
-          process.env.APP_URL || 'https://app.lidini.com'
+          getMcpDefaultBaseUrl()
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Resumen de tienda obtenido.' }
@@ -99,7 +104,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_list_products_and_categories',
           args,
-          process.env.APP_URL || 'https://app.lidini.com'
+          getMcpDefaultBaseUrl()
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Catálogo listado.' }
@@ -141,7 +146,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_get_or_create_publishable_key',
           args,
-          process.env.APP_URL || 'https://app.lidini.com'
+          getMcpDefaultBaseUrl()
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Llave pública pk_live_ lista.' }
@@ -168,7 +173,7 @@ export const mcpModule: PlatformModule = {
           },
           'lidini_get_api_contracts',
           {},
-          process.env.APP_URL || 'https://app.lidini.com'
+          getMcpDefaultBaseUrl()
         );
         return res.ok
           ? { success: true, data: res.data, summary: 'Contratos API y SKILL.md generados.' }

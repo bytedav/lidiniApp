@@ -1118,30 +1118,55 @@ function readIntEnv(name: string, fallback: number, min = 0): number {
   return Math.max(min, Math.round(parsed));
 }
 
-export const HUMAN_READ_DELAY_MIN_MS = readIntEnv('CHATBOT_HUMAN_READ_DELAY_MIN_MS', 1500, 0);
-export const HUMAN_READ_DELAY_MAX_MS = Math.max(
-  HUMAN_READ_DELAY_MIN_MS,
-  readIntEnv('CHATBOT_HUMAN_READ_DELAY_MAX_MS', 4000, 0)
-);
-export const HUMAN_MS_PER_CHAR = readIntEnv('CHATBOT_HUMAN_MS_PER_CHAR', 50, 1);
-export const HUMAN_TYPING_JITTER_PCT = Math.min(
-  80,
-  readIntEnv('CHATBOT_HUMAN_TYPING_JITTER_PCT', 20, 0)
-);
-export const HUMAN_TYPING_MIN_MS = readIntEnv('CHATBOT_HUMAN_TYPING_MIN_MS', 1000, 0);
-export const HUMAN_TYPING_MAX_MS = Math.max(
-  HUMAN_TYPING_MIN_MS,
-  readIntEnv('CHATBOT_HUMAN_TYPING_MAX_MS', 7000, 0)
-);
-export const HUMAN_CHUNK_GAP_MIN_MS = readIntEnv('CHATBOT_HUMAN_CHUNK_GAP_MIN_MS', 500, 0);
-export const HUMAN_CHUNK_GAP_MAX_MS = Math.max(
-  HUMAN_CHUNK_GAP_MIN_MS,
-  readIntEnv('CHATBOT_HUMAN_CHUNK_GAP_MAX_MS', 1500, 0)
-);
-export const HUMAN_CHUNK_MAX_CHARS = readIntEnv('CHATBOT_HUMAN_CHUNK_MAX_CHARS', 300, 80);
-export const HUMAN_CHUNK_MAX_PARTS = readIntEnv('CHATBOT_HUMAN_CHUNK_MAX_PARTS', 3, 1);
-export const INSTANCE_SEND_MIN_INTERVAL_MS = readIntEnv('CHATBOT_INSTANCE_SEND_MIN_INTERVAL_MS', 2000, 0);
-export const STATUS_ALERT_TYPING_MS = readIntEnv('CHATBOT_STATUS_ALERT_TYPING_MS', 800, 0);
+function getHumanReadDelayMinMs(): number {
+  return readIntEnv('CHATBOT_HUMAN_READ_DELAY_MIN_MS', 1500, 0);
+}
+function getHumanReadDelayMaxMs(): number {
+  return Math.max(getHumanReadDelayMinMs(), readIntEnv('CHATBOT_HUMAN_READ_DELAY_MAX_MS', 4000, 0));
+}
+function getHumanMsPerChar(): number {
+  return readIntEnv('CHATBOT_HUMAN_MS_PER_CHAR', 50, 1);
+}
+function getHumanTypingJitterPct(): number {
+  return Math.min(80, readIntEnv('CHATBOT_HUMAN_TYPING_JITTER_PCT', 20, 0));
+}
+function getHumanTypingMinMs(): number {
+  return readIntEnv('CHATBOT_HUMAN_TYPING_MIN_MS', 1000, 0);
+}
+function getHumanTypingMaxMs(): number {
+  return Math.max(getHumanTypingMinMs(), readIntEnv('CHATBOT_HUMAN_TYPING_MAX_MS', 7000, 0));
+}
+function getHumanChunkGapMinMs(): number {
+  return readIntEnv('CHATBOT_HUMAN_CHUNK_GAP_MIN_MS', 500, 0);
+}
+function getHumanChunkGapMaxMs(): number {
+  return Math.max(getHumanChunkGapMinMs(), readIntEnv('CHATBOT_HUMAN_CHUNK_GAP_MAX_MS', 1500, 0));
+}
+function getHumanChunkMaxChars(): number {
+  return readIntEnv('CHATBOT_HUMAN_CHUNK_MAX_CHARS', 300, 80);
+}
+function getHumanChunkMaxParts(): number {
+  return readIntEnv('CHATBOT_HUMAN_CHUNK_MAX_PARTS', 3, 1);
+}
+function getInstanceSendMinIntervalMs(): number {
+  return readIntEnv('CHATBOT_INSTANCE_SEND_MIN_INTERVAL_MS', 2000, 0);
+}
+function getStatusAlertTypingMs(): number {
+  return readIntEnv('CHATBOT_STATUS_ALERT_TYPING_MS', 800, 0);
+}
+
+export const HUMAN_READ_DELAY_MIN_MS = getHumanReadDelayMinMs();
+export const HUMAN_READ_DELAY_MAX_MS = getHumanReadDelayMaxMs();
+export const HUMAN_MS_PER_CHAR = getHumanMsPerChar();
+export const HUMAN_TYPING_JITTER_PCT = getHumanTypingJitterPct();
+export const HUMAN_TYPING_MIN_MS = getHumanTypingMinMs();
+export const HUMAN_TYPING_MAX_MS = getHumanTypingMaxMs();
+export const HUMAN_CHUNK_GAP_MIN_MS = getHumanChunkGapMinMs();
+export const HUMAN_CHUNK_GAP_MAX_MS = getHumanChunkGapMaxMs();
+export const HUMAN_CHUNK_MAX_CHARS = getHumanChunkMaxChars();
+export const HUMAN_CHUNK_MAX_PARTS = getHumanChunkMaxParts();
+export const INSTANCE_SEND_MIN_INTERVAL_MS = getInstanceSendMinIntervalMs();
+export const STATUS_ALERT_TYPING_MS = getStatusAlertTypingMs();
 
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -1156,11 +1181,11 @@ function randomIntBetween(minMs: number, maxMs: number): number {
 }
 
 function computeTypingDurationMs(partLength: number): number {
-  const base = partLength * HUMAN_MS_PER_CHAR;
-  const jitterRatio = HUMAN_TYPING_JITTER_PCT / 100;
+  const base = partLength * getHumanMsPerChar();
+  const jitterRatio = getHumanTypingJitterPct() / 100;
   const factor = 1 + (Math.random() * 2 - 1) * jitterRatio;
   const jittered = Math.round(base * factor);
-  return Math.max(HUMAN_TYPING_MIN_MS, Math.min(HUMAN_TYPING_MAX_MS, jittered));
+  return Math.max(getHumanTypingMinMs(), Math.min(getHumanTypingMaxMs(), jittered));
 }
 
 // Cola secuencial por conversación para respetar el orden de lectura/escritura/burbujas
@@ -1213,8 +1238,9 @@ export function enqueueInstanceSend<T>(
     .then(async () => {
       const lastSentAt = instanceLastSendAt.get(queueKey) || 0;
       const elapsed = Date.now() - lastSentAt;
-      if (lastSentAt > 0 && elapsed < INSTANCE_SEND_MIN_INTERVAL_MS) {
-        await sleep(INSTANCE_SEND_MIN_INTERVAL_MS - elapsed);
+      const minIntervalMs = getInstanceSendMinIntervalMs();
+      if (lastSentAt > 0 && elapsed < minIntervalMs) {
+        await sleep(minIntervalMs - elapsed);
       }
       try {
         return await task();
@@ -1385,8 +1411,8 @@ export async function markEvolutionMessageRead(
  */
 export function splitMessageIntoHumanChunks(
   text: string,
-  maxChars = HUMAN_CHUNK_MAX_CHARS,
-  maxParts = HUMAN_CHUNK_MAX_PARTS
+  maxChars = getHumanChunkMaxChars(),
+  maxParts = getHumanChunkMaxParts()
 ): string[] {
   const clean = String(text || '').trim();
   if (!clean) return [];
@@ -1505,11 +1531,15 @@ export async function sendHumanLikeReply(
     }
 
     if (!opts?.skipReadDelay) {
-      const readDelayMs = randomIntBetween(HUMAN_READ_DELAY_MIN_MS, HUMAN_READ_DELAY_MAX_MS);
+      const readDelayMs = randomIntBetween(getHumanReadDelayMinMs(), getHumanReadDelayMaxMs());
       await sleep(readDelayMs);
     }
 
-    const parts = splitMessageIntoHumanChunks(text, HUMAN_CHUNK_MAX_CHARS, HUMAN_CHUNK_MAX_PARTS);
+    const parts = splitMessageIntoHumanChunks(
+      text,
+      getHumanChunkMaxChars(),
+      getHumanChunkMaxParts()
+    );
     if (parts.length === 0) {
       return { ok: false, error: 'Mensaje vacío' };
     }
@@ -1548,7 +1578,7 @@ export async function sendHumanLikeReply(
       }
 
       if (i < parts.length - 1) {
-        const gapMs = randomIntBetween(HUMAN_CHUNK_GAP_MIN_MS, HUMAN_CHUNK_GAP_MAX_MS);
+        const gapMs = randomIntBetween(getHumanChunkGapMinMs(), getHumanChunkGapMaxMs());
         await sleep(gapMs);
       }
     }
@@ -1929,13 +1959,14 @@ export async function sendQueuedEvolutionMedia(
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   return enqueueConversationSend(instanceName, phone, fallbackRealPhone, async () => {
     const isAudio = opts.mediaType === 'audio';
-    if (STATUS_ALERT_TYPING_MS > 0) {
+    const alertTypingMs = getStatusAlertTypingMs();
+    if (alertTypingMs > 0) {
       await sendEvolutionPresence(instanceName, phone, 'composing', isAudio, fallbackRealPhone);
-      await sleep(Math.min(STATUS_ALERT_TYPING_MS, 500));
+      await sleep(Math.min(alertTypingMs, 500));
     }
     return enqueueInstanceSend(instanceName, async () => {
       const sent = await sendEvolutionMediaMessage(instanceName, phone, opts, fallbackRealPhone);
-      if (STATUS_ALERT_TYPING_MS > 0) {
+      if (alertTypingMs > 0) {
         await sendEvolutionPresence(
           instanceName,
           sent.resolvedTarget || phone,
@@ -1960,12 +1991,13 @@ export async function sendQueuedEvolutionAlert(
   fallbackRealPhone?: string | null
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
   return enqueueInstanceSend(instanceName, async () => {
-    if (STATUS_ALERT_TYPING_MS > 0) {
+    const alertTypingMs = getStatusAlertTypingMs();
+    if (alertTypingMs > 0) {
       await sendEvolutionPresence(instanceName, phone, 'composing', false, fallbackRealPhone);
-      await sleep(STATUS_ALERT_TYPING_MS);
+      await sleep(alertTypingMs);
     }
     const sent = await sendEvolutionTextMessage(instanceName, phone, text, fallbackRealPhone);
-    if (STATUS_ALERT_TYPING_MS > 0) {
+    if (alertTypingMs > 0) {
       await sendEvolutionPresence(
         instanceName,
         sent.resolvedTarget || phone,

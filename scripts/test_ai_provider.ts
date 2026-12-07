@@ -609,6 +609,71 @@ async function runTests() {
     });
     assert.equal(gemSilentAudio, null, 'Respuesta [SILENCIO] debe normalizarse a null');
 
+    // 12. Automatic Gemini fallback on HTTP 503 + temporary cooldown skips broken primary on next turn
+    clearAiEnv();
+    resetAiProviderCache();
+    process.env.AI_PROVIDER = 'gemini';
+    process.env.AI_API_KEY = 'test-gem-fb-key';
+    process.env.AI_MODEL = 'gemini-3.1-flash-lite';
+    process.env.AI_MAX_RETRIES = '0';
+
+    const fbUrlsCalled: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fbUrlsCalled.push(url);
+      if (url.includes('gemini-3.1-flash-lite')) {
+        return makeMockResponse(503, { error: { code: 503, status: 'UNAVAILABLE' } });
+      }
+      return makeMockResponse(200, {
+        candidates: [{ content: { parts: [{ text: '{"intent":"greeting"}' }] } }],
+      });
+    }) as typeof fetch;
+
+    const fbProvider = getAiProvider();
+    assert.ok(fbProvider);
+    const fbFirst = await fbProvider.completeJson(
+      { system: 's', user: 'u', jsonSchema: PARSED_INTENT_JSON_SCHEMA },
+      getAiRequestOptions()
+    );
+    assert.equal(JSON.parse(fbFirst).intent, 'greeting');
+    assert.equal(fbUrlsCalled.length, 2);
+    assert.ok(fbUrlsCalled[0].includes('gemini-3.1-flash-lite'));
+    assert.ok(fbUrlsCalled[1].includes('gemini-3.5-flash-lite'));
+
+    // Second call during cooldown goes straight to healthy gemini-3.5-flash-lite
+    const fbSecond = await fbProvider.completeJson(
+      { system: 's', user: 'u2', jsonSchema: PARSED_INTENT_JSON_SCHEMA },
+      getAiRequestOptions()
+    );
+    assert.equal(JSON.parse(fbSecond).intent, 'greeting');
+    assert.equal(fbUrlsCalled.length, 3);
+    assert.ok(fbUrlsCalled[2].includes('gemini-3.5-flash-lite'));
+
+    // 13. Auth/config errors (401) must fail fast without falling back across models
+    clearAiEnv();
+    resetAiProviderCache();
+    process.env.AI_PROVIDER = 'gemini';
+    process.env.AI_API_KEY = 'bad-gem-key';
+    process.env.AI_MODEL = 'gemini-3.1-flash-lite';
+    const authErrUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      authErrUrls.push(String(input));
+      return makeMockResponse(401, { error: { code: 401, message: 'API key invalid' } });
+    }) as typeof fetch;
+
+    const authErrProvider = getAiProvider();
+    assert.ok(authErrProvider);
+    await assert.rejects(
+      () =>
+        authErrProvider.completeJson(
+          { system: 's', user: 'u', jsonSchema: PARSED_INTENT_JSON_SCHEMA },
+          getAiRequestOptions()
+        ),
+      /HTTP 401/
+    );
+    assert.equal(authErrUrls.length, 1, 'HTTP 401 no debe hacer failover a otros modelos');
+    delete process.env.AI_MAX_RETRIES;
+
     console.log('ALL AI PROVIDER, MEDIA & PARSER TESTS PASSED');
   } finally {
     globalThis.fetch = originalFetch;

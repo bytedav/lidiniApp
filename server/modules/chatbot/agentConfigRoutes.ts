@@ -597,10 +597,14 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         ...(persistedSessionId ? { sessionId: persistedSessionId, userMessageId, mayaMessageId } : {}),
       });
     } catch (err: any) {
-      return res.status(500).json({
+      const errMsg = String(err?.message || '');
+      const isProviderFailure = /\b(?:HTTP\s*\d{3}|TIMEOUT|NETWORK_ERROR|AI provider)\b/i.test(errMsg);
+      return res.status(isProviderFailure ? 503 : 500).json({
         success: false,
         code: 'AI_PROVIDER_ERROR',
-        error: err?.message || 'Error ejecutando Copiloto de Flujos',
+        error: isProviderFailure
+          ? 'El proveedor de IA no pudo responder en este momento. Intenta nuevamente.'
+          : errMsg || 'Error ejecutando Copiloto de Flujos',
       });
     }
   });

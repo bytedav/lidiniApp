@@ -155,6 +155,7 @@ const envBaseSchema = z.object({
   // URLs públicas
   APP_URL: optionalHttpUrl('APP_URL'),
   PUBLIC_APP_URL: optionalHttpUrl('PUBLIC_APP_URL').transform((v) => v ?? 'https://lidini.com'),
+  PUBLIC_WEB_URL: optionalHttpUrl('PUBLIC_WEB_URL'),
   PUBLIC_ORDERS_URL: optionalHttpUrl('PUBLIC_ORDERS_URL'),
   WEBHOOK_BASE_URL: optionalHttpUrl('WEBHOOK_BASE_URL'),
 
@@ -254,8 +255,10 @@ const envBaseSchema = z.object({
   CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? 'origin.lidini.com'),
   CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? 'connect.lidini.com'),
 
-  // Storefront Headless & Customer Auth (opcionales)
+  // Storefront Headless, Invitaciones, MCP & Auth auxiliares (opcionales)
   CUSTOMER_JWT_SECRET: optionalString(),
+  INVITE_TOKEN_SECRET: optionalString(),
+  MCP_OAUTH_SECRET: optionalString(),
   RESEND_API_KEY: optionalString(),
   RESEND_FROM_EMAIL: optionalString(),
 });
@@ -336,6 +339,21 @@ export function validateEnv(
     data.MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS.length < 32
   ) {
     warnings.push('[MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS] Tiene menos de 32 caracteres.');
+  }
+  if (data.CUSTOMER_JWT_SECRET && data.CUSTOMER_JWT_SECRET.length < 32) {
+    warnings.push(
+      `[CUSTOMER_JWT_SECRET] Tiene menos de 32 caracteres (${data.CUSTOMER_JWT_SECRET.length}); se ignorará y usará PRIVATE_MEDIA_SECRET.`
+    );
+  }
+  if (data.INVITE_TOKEN_SECRET && data.INVITE_TOKEN_SECRET.length < 16) {
+    warnings.push(
+      `[INVITE_TOKEN_SECRET] Tiene menos de 16 caracteres (${data.INVITE_TOKEN_SECRET.length}); se ignorará y usará PRIVATE_MEDIA_SECRET.`
+    );
+  }
+  if (data.MCP_OAUTH_SECRET && data.MCP_OAUTH_SECRET.length < 32) {
+    warnings.push(
+      `[MCP_OAUTH_SECRET] Tiene menos de 32 caracteres (${data.MCP_OAUTH_SECRET.length}); recomendamos al menos 32 caracteres.`
+    );
   }
 
   // Validaciones cruzadas de integraciones parcialmente configuradas

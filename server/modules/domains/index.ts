@@ -2,6 +2,7 @@ export { createDomainsRouter, type DomainsRouterDeps } from './domainsRouter';
 export {
   createHostResolutionMiddleware,
   isPreviewOrLocalHost,
+  resolvePublicWebRedirectUrl,
   resolveRequestHost,
   type ResolvedHostContext,
 } from './hostResolution';

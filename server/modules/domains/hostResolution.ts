@@ -41,10 +41,34 @@ export function resolveRequestHost(
   };
 }
 
+export function resolvePublicWebRedirectUrl(
+  rootDomain: string = LIDINI_ROOT_DOMAIN
+): string {
+  const explicitWeb = String(process.env.PUBLIC_WEB_URL || '').trim().replace(/\/+$/, '');
+  if (explicitWeb) return explicitWeb;
+
+  const publicAppUrl = String(process.env.PUBLIC_APP_URL || '').trim();
+  if (publicAppUrl) {
+    try {
+      const parsed = new URL(publicAppUrl);
+      const host = parsed.hostname.toLowerCase();
+      if (host && !isPreviewOrLocalHost(host)) {
+        const baseHost = host.replace(/^(?:www|app|web)\./, '');
+        const portSuffix = parsed.port ? `:${parsed.port}` : '';
+        return `${parsed.protocol}//web.${baseHost}${portSuffix}`;
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  return `https://web.${rootDomain}`;
+}
+
 /**
  * Middleware de resolución por Host:
  * - Rechaza subdominios multi-nivel inválidos (a.b.lidini.com) con 404.
- * - Redirige la raíz lidini.com/ (y www.lidini.com/) hacia https://web.lidini.com.
+ * - Redirige la raíz lidini.com/ (y www.lidini.com/) hacia PUBLIC_WEB_URL o https://web.<rootDomain>.
  * - Permite hosts reservados (app, web, origin, connect, orders, wa, cdn...).
  * - Resuelve subdominios de tienda (*.lidini.com) y dominios propios contra store_domains.
  */
@@ -82,7 +106,7 @@ export function createHostResolutionMiddleware(options?: {
           (context.classification.kind === 'reserved_subdomain' &&
             context.classification.subdomain === 'www'))
       ) {
-        return res.redirect(302, `https://web.${rootDomain}`);
+        return res.redirect(302, resolvePublicWebRedirectUrl(rootDomain));
       }
 
       if (

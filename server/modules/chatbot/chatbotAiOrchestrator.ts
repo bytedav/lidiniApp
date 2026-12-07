@@ -1454,14 +1454,36 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             ? 'Desculpe, tive um pequeno atraso ao processar sua mensagem. Pode repetir ou confirmar em um instante?'
             : 'Disculpa, tuve una demora momentánea al procesar tu mensaje. ¿Me lo puedes repetir o confirmar en un momento?';
 
-      const fallbackReplyToSend = !hasOngoingBotSession
-        ? formattedGreetingFallback
-        : RECOVERY_TEXT;
+      const latestIncomingText =
+        activeItems
+          .filter((it) => !it.isUnsupportedMedia && it.text.trim())
+          .map((it) => it.text.trim())
+          .join('\n')
+          .trim() || initialCombinedText;
+      const isSimpleGreeting =
+        /^(?:hola+|buen(?:os|as)(?:\s*(?:d[ií]as|tardes|noches))?|hey+|hi+|hello+|ola+|qu[eé]\s*tal|saludos)[!?.¡¿,\s]*$/i.test(
+          latestIncomingText
+        );
+      const msSinceLastBot = lastBotMsgSinceStore
+        ? Math.max(0, Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime())
+        : Number.POSITIVE_INFINITY;
+      const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
+      const shouldUseGreetingFallback =
+        Boolean(formattedGreetingFallback) &&
+        (!hasOngoingBotSession || (isSimpleGreeting && msSinceLastBot >= TWO_HOURS_MS));
+
+      const fallbackReplyToSend = shouldUseGreetingFallback
+        ? formattedGreetingFallback
+        : hasOngoingBotSession
+          ? RECOVERY_TEXT
+          : formattedGreetingFallback;
+
+      const lastBotTrimmed = lastBotMsgSinceStore?.text?.trim() || '';
       const alreadySentRecovery =
         Boolean(fallbackReplyToSend) &&
-        Boolean(lastBotMsgSinceStore?.text?.trim() === fallbackReplyToSend) &&
-        Date.now() - new Date(lastBotMsgSinceStore!.createdAt).getTime() < FIVE_MINUTES_MS;
+        (lastBotTrimmed === fallbackReplyToSend &&
+          (fallbackReplyToSend === RECOVERY_TEXT || msSinceLastBot < FIVE_MINUTES_MS));
 
       if (
         !isSimulated &&
@@ -1505,54 +1527,69 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     if (turn.isPaymentReceiptDetected) {
       try {
         const cleanDigits = normalizeWhatsappNumber(conv.realPhone || conv.customerPhone || '');
-        const openOrder = await prisma.order.findFirst({
-          where: {
-            storeId,
-            workflowStage: { notIn: ['finalizado', 'cancelado', 'rechazado'] },
-            paymentCondition: { not: 'completo' },
-            OR: [
-              { chatbotConversationId: conv.id },
-              ...(cleanDigits
-                ? [{ customerPhone: { contains: cleanDigits.slice(-9) } }]
-                : []),
-            ],
-          },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            orderNumber: true,
-            paymentCondition: true,
-            customerName: true,
-            customerPhone: true,
-          },
-        });
+        const orderDelegate = (prisma as any)?.order;
+        const orderHistoryDelegate = (prisma as any)?.orderHistory;
+        const payConfigDelegate = (prisma as any)?.storePaymentConfig;
+
+        const openOrder =
+          typeof orderDelegate?.findFirst === 'function'
+            ? await orderDelegate.findFirst({
+                where: {
+                  storeId,
+                  workflowStage: { notIn: ['finalizado', 'cancelado', 'rechazado'] },
+                  paymentCondition: { not: 'completo' },
+                  OR: [
+                    { chatbotConversationId: conv.id },
+                    ...(cleanDigits
+                      ? [{ customerPhone: { contains: cleanDigits.slice(-9) } }]
+                      : []),
+                  ],
+                },
+                orderBy: { createdAt: 'desc' },
+                select: {
+                  id: true,
+                  orderNumber: true,
+                  paymentCondition: true,
+                  customerName: true,
+                  customerPhone: true,
+                },
+              })
+            : null;
 
         if (openOrder) {
-          if (openOrder.paymentCondition !== 'por_validar') {
-            await prisma.order.update({
+          if (
+            openOrder.paymentCondition !== 'por_validar' &&
+            typeof orderDelegate?.update === 'function'
+          ) {
+            await orderDelegate.update({
               where: { id: openOrder.id },
               data: { paymentCondition: 'por_validar' },
             });
           }
-          await prisma.orderHistory
-            .create({
-              data: {
-                orderId: openOrder.id,
-                action: 'payment_updated',
-                title: 'Comprobante de pago recibido por WhatsApp',
-                details: 'El cliente envió un comprobante o referencia de pago para validación.',
-                actor: 'Cliente',
-              },
-            })
-            .catch(() => {});
+          if (typeof orderHistoryDelegate?.create === 'function') {
+            await orderHistoryDelegate
+              .create({
+                data: {
+                  orderId: openOrder.id,
+                  action: 'payment_updated',
+                  title: 'Comprobante de pago recibido por WhatsApp',
+                  details: 'El cliente envió un comprobante o referencia de pago para validación.',
+                  actor: 'Cliente',
+                },
+              })
+              .catch(() => {});
+          }
         }
 
-        const payCfg = await prisma.storePaymentConfig
-          .findUnique({
-            where: { storeId },
-            select: { notifyNewReceipts: true },
-          })
-          .catch(() => null);
+        const payCfg =
+          typeof payConfigDelegate?.findUnique === 'function'
+            ? await payConfigDelegate
+                .findUnique({
+                  where: { storeId },
+                  select: { notifyNewReceipts: true },
+                })
+                .catch(() => null)
+            : null;
 
         if (payCfg?.notifyNewReceipts) {
           const customerName = openOrder?.customerName || conv.customerName || null;
