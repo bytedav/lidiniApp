@@ -363,7 +363,10 @@ const STORE_VISITS_SQL = `
       ) ORDER BY d.day_str DESC
     )
     FROM (
-      SELECT to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_str,
+      SELECT to_char(
+               sv."visitedAt" AT TIME ZONE COALESCE(NULLIF(s."businessHoursTimezone", ''), 'America/Lima'),
+               'YYYY-MM-DD'
+             ) AS day_str,
              COUNT(*)::int AS visit_count
       FROM store_visits sv
       WHERE sv."storeId" = s.id

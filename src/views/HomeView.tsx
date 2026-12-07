@@ -872,18 +872,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end;
   });
 
-  const periodVisitsCount = visits.reduce((sum, v) => {
+  const getHomeVisitYmd = (v: StoreVisit): string | null => {
+    if (typeof v.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.day)) {
+      return v.day;
+    }
     const dt = parseHomeDate(v.visitedAt);
-    if (!dt) return sum;
-    const ymd = toHomeLocalYMD(dt);
+    return dt ? toHomeLocalYMD(dt) : null;
+  };
+  const periodVisitsCount = visits.reduce((sum, v) => {
+    const ymd = getHomeVisitYmd(v);
+    if (!ymd) return sum;
     return ymd >= homeBounds.curr.start && ymd <= homeBounds.curr.end
       ? sum + (v.count != null ? Number(v.count) || 0 : 1)
       : sum;
   }, 0);
   const prevPeriodVisitsCount = visits.reduce((sum, v) => {
-    const dt = parseHomeDate(v.visitedAt);
-    if (!dt) return sum;
-    const ymd = toHomeLocalYMD(dt);
+    const ymd = getHomeVisitYmd(v);
+    if (!ymd) return sum;
     return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end
       ? sum + (v.count != null ? Number(v.count) || 0 : 1)
       : sum;

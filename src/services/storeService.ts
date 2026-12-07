@@ -1947,6 +1947,7 @@ function mapRawTransactions(rawTransactions: any[]): BalanceTransaction[] {
 function mapRawVisits(rawVisits: any[]): StoreVisit[] {
   return (rawVisits || []).map((v: any, idx: number) => ({
     id: String(v.id || `day_${v.day || idx}`),
+    ...(typeof v.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.day) ? { day: v.day } : {}),
     visitedAt: v.visitedAt
       ? v.visitedAt instanceof Date
         ? v.visitedAt.toISOString()
@@ -3404,14 +3405,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     }
   }
 
-  await Promise.all([
-    (async () => {
-      try {
-        await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
-      } catch {}
-    })(),
-    cleanupEmptyCategoriesInSupabase(store.id),
-  ]);
+  await cleanupEmptyCategoriesInSupabase(store.id);
 
   if (product.variants && Array.isArray(product.variants) && product.variants.length > 0) {
     const nowTs = Date.now();
@@ -3608,104 +3602,119 @@ export async function deleteProductFromSupabase(
   storeSlug?: string
 ): Promise<{ success: boolean; mediaCleanedOnServer?: boolean; error?: string }> {
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
-  let dbDeleted = false;
 
-  // 1. Eliminación en el backend con verificación de permisos y cascada en PostgreSQL (limpia R2 de forma segura)
   try {
     const res = await fetchWithAuthRetry('/api/products/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId, storeSlug: cleanSlug }),
     });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.success) return { success: true, mediaCleanedOnServer: true };
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, mediaCleanedOnServer: true };
     }
-  } catch (apiErr) {
-    console.warn('API /api/products/delete fallback a Supabase client:', apiErr);
-  }
-
-  // 2. Eliminación directa en Supabase
-  try {
-    const { error: sbErr } = await supabase.from('products').delete().eq('id', productId);
-    if (!sbErr) dbDeleted = true;
-
-    if (cleanSlug) {
-      const store = await resolveStoreRecord(cleanSlug);
-      if (store?.id) {
-        await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
-        await cleanupEmptyCategoriesInSupabase(store.id);
-      }
+    if (res.status >= 400 && json?.error) {
+      return { success: false, error: json.error };
     }
-  } catch (err) {
-    console.warn('Error eliminando producto de Supabase:', err);
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al eliminar el producto.`,
+    };
+  } catch (apiErr: any) {
+    return {
+      success: false,
+      error: apiErr?.message || 'Error de conexión al eliminar el producto.',
+    };
   }
-
-  return { success: dbDeleted, mediaCleanedOnServer: false };
 }
 
-export async function cancelAndDowngradeToFreePlan(storeSlug: string): Promise<{ success: boolean; error?: string; subscription?: any }> {
+export async function deleteProductsBulkFromSupabase(
+  productIds: string[],
+  storeSlug?: string
+): Promise<{ success: boolean; deletedCount?: number; mediaCleanedOnServer?: boolean; error?: string }> {
+  const uniqueIds = Array.from(new Set(productIds.map((id) => (id || '').trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return { success: true, deletedCount: 0, mediaCleanedOnServer: true };
+  }
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+
+  try {
+    const res = await fetchWithAuthRetry('/api/products/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productIds: uniqueIds, storeSlug: cleanSlug }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        deletedCount: Number(json.deletedCount ?? uniqueIds.length),
+        mediaCleanedOnServer: Boolean(json.mediaCleanedOnServer ?? true),
+      };
+    }
+    if (res.status >= 400 && json?.error) {
+      return { success: false, error: json.error };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al eliminar los productos.`,
+    };
+  } catch (apiErr: any) {
+    return {
+      success: false,
+      error: apiErr?.message || 'Error de conexión al eliminar los productos.',
+    };
+  }
+}
+
+export async function cancelAndDowngradeToFreePlan(
+  storeSlug: string
+): Promise<{ success: boolean; error?: string; subscription?: any }> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
-    try {
-      const res = await fetchWithAuthRetry('/api/plans/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeSlug: cleanSlug }),
-      });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.success) {
-        return { success: true, subscription: json.subscription };
-      }
-      if (res.status >= 400 && res.status < 500 && json?.error) {
-        return { success: false, error: json.error };
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return { success: false, error: 'Tienda no encontrada.' };
-
-    const { data, error } = await supabase.rpc('cancel_and_downgrade_to_free_plan', {
-      p_store_id: store.id,
+    const res = await fetchWithAuthRetry('/api/plans/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug: cleanSlug }),
     });
-
-    if (error) {
-      return { success: false, error: error.message };
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return { success: true, subscription: json.subscription };
     }
-
-    return { success: true, subscription: data };
+    return {
+      success: false,
+      error: json?.error || 'No se pudo dar de baja el plan en el servidor.',
+    };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Error inesperado al dar de baja el plan.' };
+    return { success: false, error: err?.message || 'Error inesperado al dar de baja el plan.' };
   }
 }
 
 export async function syncStoreProductLimits(storeSlug: string): Promise<any> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
-    try {
-      const res = await fetchWithAuthRetry('/api/store/sync-limits', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeSlug: cleanSlug }),
-      });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return json.result ?? null;
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return null;
-    const { data } = await supabase.rpc('sync_store_product_limits', { p_store_id: store.id });
-    return data;
+    const res = await fetchWithAuthRetry('/api/store/sync-limits', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug: cleanSlug }),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success) return json.result ?? null;
+    }
+    return null;
   } catch (e) {
     console.warn('Error en syncStoreProductLimits:', e);
     return null;
   }
 }
 
-export async function addCategoryToSupabase(categoryName: string, storeSlug: string): Promise<void> {
-  await createCategoryWithMetaToSupabase({ storeSlug, name: categoryName });
+export async function addCategoryToSupabase(
+  categoryName: string,
+  storeSlug: string
+): Promise<CategoryUpdateResult> {
+  return createCategoryWithMetaToSupabase({ storeSlug, name: categoryName });
 }
 
 export async function createCategoryWithMetaToSupabase(params: {
@@ -3759,30 +3768,39 @@ async function cleanupEmptyCategoriesInSupabase(_storeId: string): Promise<void>
   // No-op: las categorías padre y subcategorías explícitas se conservan aunque queden vacías.
 }
 
-export async function syncCategoryRenameToSupabase(oldName: string, newName: string, storeSlug: string): Promise<void> {
+export async function syncCategoryRenameToSupabase(
+  oldName: string,
+  newName: string,
+  storeSlug: string
+): Promise<{ success: boolean; error?: string }> {
   const cleanOld = oldName.trim();
   const cleanNew = newName.trim();
   const cleanSlug = storeSlug.toLowerCase().trim();
-  if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
+  if (!cleanOld || !cleanNew || cleanOld === cleanNew) {
+    return { success: true };
+  }
 
   try {
-    try {
-      const res = await fetchWithAuthRetry('/api/categories/rename', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeSlug: cleanSlug, oldName: cleanOld, newName: cleanNew }),
-      });
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json?.success) return;
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return;
-    await supabase.from('categories').update({ name: cleanNew }).eq('storeId', store.id).eq('name', cleanOld);
-  } catch (err) {
-    console.warn('Error renombrando categoría en Supabase:', err);
+    const res = await fetchWithAuthRetry('/api/categories/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug: cleanSlug, oldName: cleanOld, newName: cleanNew }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return { success: true };
+    }
+    return {
+      success: false,
+      error: json?.error || `Error ${res.status} al renombrar la categoría.`,
+    };
+  } catch (err: any) {
+    console.warn('Error renombrando categoría en el servidor:', err);
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al renombrar la categoría.',
+    };
   }
 }
 
@@ -4087,74 +4105,14 @@ export async function syncCatalogOrderToSupabase(
         products: prodPayload,
       }),
     });
-    if (res.ok) {
-      const json = await res.json().catch(() => null);
-      if (json?.success) return true;
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return true;
     }
+    return false;
   } catch (apiErr) {
-    console.warn('API /api/catalog/reorder fallback a Supabase:', apiErr);
-  }
-
-  try {
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return false;
-
-    const { data: existingCats } = await supabase
-      .from('categories')
-      .select('id, name')
-      .eq('storeId', store.id);
-
-    const catByLower = new Map<string, { id: string; name: string }>();
-    for (const c of existingCats || []) {
-      catByLower.set(String(c.name || '').trim().toLowerCase(), { id: c.id, name: c.name });
-    }
-
-    const catOps: Promise<any>[] = [];
-    for (let i = 0; i < orderedCategories.length; i++) {
-      const catName = orderedCategories[i].trim();
-      if (!catName) continue;
-      const existing = catByLower.get(catName.toLowerCase());
-      if (existing) {
-        catOps.push(supabase.from('categories').update({ sortOrder: i }).eq('id', existing.id) as unknown as Promise<any>);
-      } else {
-        const newId = `cat_${Date.now()}_${i}`;
-        catOps.push(
-          (async () => {
-            const { data: created } = await supabase
-              .from('categories')
-              .insert({ id: newId, storeId: store.id, name: catName, sortOrder: i })
-              .select('id, name')
-              .single();
-            if (created?.id) {
-              catByLower.set(catName.toLowerCase(), { id: created.id, name: created.name });
-            }
-          })()
-        );
-      }
-    }
-    if (catOps.length > 0) await Promise.all(catOps);
-
-    if (prodPayload.length > 0) {
-      await Promise.all(
-        prodPayload.map((p) => {
-          const matched = catByLower.get(p.category.toLowerCase());
-          return supabase
-            .from('products')
-            .update({
-              categoryId: matched?.id || null,
-              sortOrder: p.sortOrder,
-              updatedAt: new Date().toISOString(),
-            })
-            .eq('id', p.id)
-            .eq('storeId', store.id);
-        })
-      );
-    }
-
-    await cleanupEmptyCategoriesInSupabase(store.id);
-    return true;
-  } catch (err) {
-    console.warn('Error sincronizando orden del catálogo en Supabase:', err);
+    console.warn('Error en API /api/catalog/reorder:', apiErr);
     return false;
   }
 }
@@ -4244,10 +4202,6 @@ export async function updateOrderStatusInBackend(
     }
     return { success: false, error: json?.error || 'No se pudo actualizar el estado del pedido' };
   } catch (err: any) {
-    if (payload.status) {
-      const ok = await updateOrderStatusInSupabase(orderId, payload.status);
-      if (ok) return { success: true };
-    }
     return { success: false, error: err?.message || 'Error de conexión' };
   }
 }
@@ -4305,7 +4259,6 @@ export async function deleteOrderFromSupabase(
   orderId: string,
   _storeSlug?: string
 ): Promise<{ success: boolean; error?: string }> {
-  // 1. Intento vía API AJAX del backend (valida autenticación, propietario e inmutabilidad de finalizados)
   try {
     const res = await fetchWithAuthRetry('/api/orders/delete', {
       method: 'POST',
@@ -4316,24 +4269,12 @@ export async function deleteOrderFromSupabase(
     if (res.ok && json?.success) {
       return { success: true };
     }
-    if (res.status >= 400 && res.status < 500) {
-      return {
-        success: false,
-        error: json?.error || 'No se pudo eliminar el pedido',
-      };
-    }
-  } catch {}
-
-  // 2. Fallback directo a Supabase solo si el backend no respondió o devolvió 5xx
-  try {
-    const { error } = await supabase.from('orders').delete().eq('id', orderId);
-    if (error) {
-      return { success: false, error: error.message || 'No se pudo eliminar el pedido' };
-    }
-    return { success: true };
+    return {
+      success: false,
+      error: json?.error || 'No se pudo eliminar el pedido',
+    };
   } catch (err: any) {
-    console.warn('Error eliminando pedido de Supabase:', err);
-    return { success: false, error: err?.message || 'Error al eliminar el pedido' };
+    return { success: false, error: err?.message || 'Error de conexión al eliminar el pedido' };
   }
 }
 
@@ -4343,113 +4284,67 @@ export async function createOrderInSupabase(
 ): Promise<{ success: boolean; order?: Order; error?: string }> {
   const cleanSlug = storeSlug.toLowerCase().trim();
   try {
-    try {
-      const authHeader = hasBrowserAuthHints() ? await getClientAuthHeader() : '';
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (authHeader) headers.Authorization = authHeader;
+    const authHeader = hasBrowserAuthHints() ? await getClientAuthHeader() : '';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authHeader) headers.Authorization = authHeader;
 
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify({
-          id: order.id,
-          orderNumber: order.orderNumber || undefined,
-          storeSlug: cleanSlug,
-          amount: order.amount,
-          currency: order.currency || 'PEN',
-          status: order.status || 'Pendiente',
-          workflowStage: order.workflowStage || undefined,
-          paymentCondition: order.paymentCondition || undefined,
-          pendingPaymentAmount: order.pendingPaymentAmount ?? undefined,
-          paidAmount: order.paidAmount ?? undefined,
-          salesChannel: order.salesChannel || undefined,
-          orderOrigin: order.orderOrigin || undefined,
-          isTestOrder: Boolean(order.isTestOrder),
-          customerId: order.customerId || undefined,
-          customerName: order.customerName || null,
-          customerPhone: order.customerPhone || null,
-          customerEmail: order.customerEmail || null,
-          customerDocType: order.customerDocType || null,
-          customerDocNumber: order.customerDocNumber || null,
-          paymentMethod: order.paymentMethod || null,
-          deliveryMethod: order.deliveryMethod || null,
-          shippingCarrier: order.shippingCarrier || null,
-          shippingCost: order.shippingCost ?? undefined,
-          shippingAddress: order.shippingAddress || null,
-          shippingDistrict: order.shippingDistrict || null,
-          shippingCity: order.shippingCity || null,
-          shippingRegion: order.shippingRegion || null,
-          deliveryInstructions: order.deliveryInstructions || null,
-          billingType: order.billingType || null,
-          billingCountry: order.billingCountry || null,
-          billingName: order.billingName || null,
-          billingDocType: order.billingDocType || null,
-          billingDocNumber: order.billingDocNumber || null,
-          promotionId: order.promotionId || null,
-          promotionName: order.promotionName || null,
-          discountAmount: order.discountAmount ?? undefined,
-          notes: order.notes || null,
-          additionalFieldValues: order.additionalFieldValues || null,
-          items: order.items || [],
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.success) {
-        return {
-          success: true,
-          order: json.order ? mapRawOrder(json.order) : order,
-        };
-      }
-      if (res.status >= 400 && res.status < 500) {
-        return { success: false, error: json?.error || 'Error validando el pedido' };
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return { success: false, error: 'Tienda no encontrada' };
-
-    await supabase.from('orders').insert({
-      id: order.id,
-      storeId: store.id,
-      amount: order.amount,
-      currency: order.currency || 'PEN',
-      status: orderStatusToDb(order.status || 'Pendiente'),
-      workflowStage: order.workflowStage || mapStatusToFallbackWorkflowStage(order.status || 'Pendiente'),
-      paymentCondition: order.paymentCondition || undefined,
-      pendingPaymentAmount: order.pendingPaymentAmount ?? undefined,
-      paidAmount: order.paidAmount ?? undefined,
-      salesChannel: order.salesChannel || null,
-      orderOrigin: order.orderOrigin || null,
-      customerId: order.customerId || null,
-      customerName: order.customerName || null,
-      customerPhone: order.customerPhone || null,
-      customerEmail: order.customerEmail || null,
-      paymentMethod: order.paymentMethod || null,
-      deliveryMethod: order.deliveryMethod || null,
-      shippingAddress: order.shippingAddress || null,
-      notes: order.notes || null,
-      additionalFieldValues: order.additionalFieldValues || null,
+    const res = await fetch('/api/orders', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({
+        id: order.id,
+        orderNumber: order.orderNumber || undefined,
+        storeSlug: cleanSlug,
+        amount: order.amount,
+        currency: order.currency || 'PEN',
+        status: order.status || 'Pendiente',
+        workflowStage: order.workflowStage || undefined,
+        paymentCondition: order.paymentCondition || undefined,
+        pendingPaymentAmount: order.pendingPaymentAmount ?? undefined,
+        paidAmount: order.paidAmount ?? undefined,
+        salesChannel: order.salesChannel || undefined,
+        orderOrigin: order.orderOrigin || undefined,
+        isTestOrder: Boolean(order.isTestOrder),
+        customerId: order.customerId || undefined,
+        customerName: order.customerName || null,
+        customerPhone: order.customerPhone || null,
+        customerEmail: order.customerEmail || null,
+        customerDocType: order.customerDocType || null,
+        customerDocNumber: order.customerDocNumber || null,
+        paymentMethod: order.paymentMethod || null,
+        deliveryMethod: order.deliveryMethod || null,
+        shippingCarrier: order.shippingCarrier || null,
+        shippingCost: order.shippingCost ?? undefined,
+        shippingAddress: order.shippingAddress || null,
+        shippingDistrict: order.shippingDistrict || null,
+        shippingCity: order.shippingCity || null,
+        shippingRegion: order.shippingRegion || null,
+        deliveryInstructions: order.deliveryInstructions || null,
+        billingType: order.billingType || null,
+        billingCountry: order.billingCountry || null,
+        billingName: order.billingName || null,
+        billingDocType: order.billingDocType || null,
+        billingDocNumber: order.billingDocNumber || null,
+        promotionId: order.promotionId || null,
+        promotionName: order.promotionName || null,
+        discountAmount: order.discountAmount ?? undefined,
+        notes: order.notes || null,
+        additionalFieldValues: order.additionalFieldValues || null,
+        items: order.items || [],
+      }),
     });
-
-    if (order.items && order.items.length > 0) {
-      await supabase.from('order_items').insert(
-        order.items.map((it) => ({
-          id: it.id,
-          orderId: order.id,
-          productId: it.productId || null,
-          skuId: it.skuId || null,
-          name: it.name,
-          price: it.price,
-          quantity: it.quantity || 1,
-          variantOptionIds: it.variantOptionIds || [],
-        }))
-      );
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        order: json.order ? mapRawOrder(json.order) : order,
+      };
     }
-    return { success: true, order };
+    return { success: false, error: json?.error || 'Error validando o guardando el pedido' };
   } catch (err: any) {
-    console.warn('Error creando pedido en Supabase:', err);
-    return { success: false, error: err?.message || 'Error creando pedido' };
+    console.warn('Error creando pedido en el servidor:', err);
+    return { success: false, error: err?.message || 'Error de conexión creando pedido' };
   }
 }
 
@@ -4521,67 +4416,36 @@ export async function atomicPayPlanWithBalance(
   }
 
   try {
-    try {
-      const res = await fetchWithAuthRetry('/api/plans/pay-balance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storeSlug: cleanSlug,
-          amountPEN,
-          planName,
-          billingCycle,
-          expiryDateIso: calculatedExpiryIso,
-          txId,
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.success) {
-        return {
-          success: true,
-          newBalance: Number(json.newBalance),
-          txId: json.txId || txId,
-          expiryDate: json.expiryDate || calculatedExpiryIso,
-        };
-      }
-      if (res.status >= 400 && res.status < 500 && json?.error) {
-        return { success: false, error: json.error };
-      }
-    } catch {}
-
-    const { data: rpcRes, error: rpcErr } = await supabase.rpc('pay_plan_with_balance', {
-      p_username: cleanSlug,
-      p_amount: amountPEN,
-      p_tx_id: txId,
-      p_tx_title: `Pago ${planName} (Saldo)`,
-      p_plan_name: planName,
-      p_billing_cycle: billingCycle,
-      p_expiry_date: calculatedExpiryIso
+    const res = await fetchWithAuthRetry('/api/plans/pay-balance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        amountPEN,
+        planName,
+        billingCycle,
+        expiryDateIso: calculatedExpiryIso,
+        txId,
+      }),
     });
-
-    if (rpcErr) {
-      return { 
-        success: false, 
-        error: rpcErr.message || 'Error al procesar el pago del plan en el servidor.' 
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        newBalance: Number(json.newBalance),
+        txId: json.txId || txId,
+        expiryDate: json.expiryDate || calculatedExpiryIso,
       };
     }
-
-    if (!rpcRes?.success) {
-      return { 
-        success: false, 
-        error: rpcRes?.error || 'Saldo insuficiente o tienda no encontrada.' 
-      };
-    }
-
-    return { 
-      success: true, 
-      newBalance: Number(rpcRes.newBalance), 
-      txId: rpcRes.txId || txId,
-      expiryDate: rpcRes.expiryDate || calculatedExpiryIso
+    return {
+      success: false,
+      error: json?.error || 'Error al procesar el pago del plan en el servidor.',
     };
   } catch (err: any) {
     return {
       success: false,
-      error: err?.message || 'Error de conexión al procesar el cobro.'
+      error: err?.message || 'Error de conexión al procesar el cobro.',
     };
   }
 }

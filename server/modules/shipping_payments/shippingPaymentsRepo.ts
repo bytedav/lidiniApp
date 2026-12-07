@@ -118,28 +118,29 @@ export async function replaceStoreShippingZonesInTx(
   candidateDtIds: string[],
   buildZones: (badZoneIds: Set<string>, badDtIds: Set<string>) => NormalizedShippingZoneRecord[]
 ): Promise<NormalizedShippingZoneRecord[]> {
-  return enqueueShippingPaymentWrite(storeId, () =>
-    prisma.$transaction(async (tx) => {
-    const collidingZones = candidateZoneIds.length
-      ? await tx.shippingZone.findMany({
-          where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
-          select: { id: true },
-        })
-      : [];
+  return enqueueShippingPaymentWrite(storeId, async () => {
+    const [collidingZones, collidingDts] = await Promise.all([
+      candidateZoneIds.length
+        ? prisma.shippingZone.findMany({
+            where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+      candidateDtIds.length
+        ? prisma.shippingDeliveryType.findMany({
+            where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+    ]);
     const badZoneIds = new Set(collidingZones.map((z) => z.id));
-
-    const collidingDts = candidateDtIds.length
-      ? await tx.shippingDeliveryType.findMany({
-          where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
-          select: { id: true },
-        })
-      : [];
     const badDtIds = new Set(collidingDts.map((dt) => dt.id));
 
-    await tx.shippingZone.deleteMany({ where: { storeId } });
+    return prisma.$transaction(async (tx) => {
+      await tx.shippingZone.deleteMany({ where: { storeId } });
 
-    const zones = buildZones(badZoneIds, badDtIds);
-    if (zones.length === 0) return zones;
+      const zones = buildZones(badZoneIds, badDtIds);
+      if (zones.length === 0) return zones;
 
     const zoneRows = zones.map((z) => ({
       id: z.id,
@@ -248,8 +249,8 @@ export async function replaceStoreShippingZonesInTx(
     }
 
     return zones;
-    })
-  );
+    });
+  });
 }
 
 export async function findStorePaymentQrImages(prisma: PrismaClient, storeId: string) {

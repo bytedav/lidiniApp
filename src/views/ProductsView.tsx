@@ -259,6 +259,7 @@ interface ProductsViewProps {
   onAddProduct: (product: Product) => Promise<any> | void;
   onUpdateProduct?: (product: Product) => Promise<any> | void;
   onDeleteProduct: (id: string) => void | Promise<any>;
+  onDeleteProducts?: (ids: string[]) => Promise<{ success?: boolean; error?: string } | void> | void;
   onUpdateProducts?: (products: Product[]) => Promise<any> | void;
   onUpdateCategory?: (params: {
     categoryId?: string | null;
@@ -322,6 +323,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
+  onDeleteProducts,
   onUpdateProducts,
   onUpdateCategory,
   onCreateCategory,
@@ -1738,8 +1740,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     const ids = Array.from(selectedIds);
     setIsBulkProcessing(true);
     try {
-      for (const id of ids) {
-        await Promise.resolve(onDeleteProduct(id));
+      if (onDeleteProducts) {
+        const res = await Promise.resolve(onDeleteProducts(ids));
+        if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+          throw new Error(res.error || 'Error eliminando productos');
+        }
+      } else {
+        await Promise.all(ids.map((id) => Promise.resolve(onDeleteProduct(id))));
       }
       setSelectedIds(new Set());
       setShowBulkDeleteModal(false);
@@ -7552,12 +7559,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 if (!productToDelete) return;
                 try {
                   setIsDeletingProduct(true);
-                  await onDeleteProduct(productToDelete.id);
+                  const res = (await Promise.resolve(onDeleteProduct(productToDelete.id))) as any;
+                  if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+                    return;
+                  }
+                  setProductToDelete(null);
+                  notifyAction('Producto eliminado');
                 } catch (err) {
                   console.error('Error al eliminar producto:', err);
+                  notifyAction('No se pudo eliminar el producto', 'error');
                 } finally {
                   setIsDeletingProduct(false);
-                  setProductToDelete(null);
                 }
               }}
               className="px-4 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold"

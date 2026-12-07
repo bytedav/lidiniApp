@@ -11,9 +11,11 @@ import {
 import {
   findPaginatedCatalogProductsInRepo,
   findProductForDeleteInRepo,
+  findProductsForBulkDeleteInRepo,
   findStoreAndExistingProductForSyncInRepo,
 } from './catalogRepo';
 import {
+  bulkDeleteProductsRequestSchema,
   bulkSyncProductsRequestSchema,
   createBrandRequestSchema,
   createCategoryRequestSchema,
@@ -32,6 +34,7 @@ import {
   createCategory,
   deleteBrand,
   deleteCatalogProduct,
+  deleteCatalogProductsBulk,
   deleteCategory,
   deletedProductIds,
   renameCategory,
@@ -278,6 +281,95 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       return res
         .status(500)
         .json({ success: false, error: err?.message || 'Error al eliminar producto' });
+    }
+  });
+
+  // Database API: Eliminación masiva de productos en 1 sola consulta SQL CTE
+  router.post('/api/products/bulk-delete', async (req, res) => {
+    try {
+      const parsed = bulkDeleteProductsRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Faltan productIds válidos' });
+      }
+      const uniqueIds = Array.from(new Set(parsed.data.productIds));
+      const cleanSlug = parsed.data.storeSlug ? String(parsed.data.storeSlug).toLowerCase().trim() : '';
+
+      const [auth, prods, targetStore] = await Promise.all([
+        getVerifiedAuth(req, res),
+        findProductsForBulkDeleteInRepo(prisma, uniqueIds),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
+
+      const storeIds = new Set(prods.map((p) => p.storeId).filter(Boolean));
+      const firstStore = prods[0]?.store ? { id: prods[0].storeId, ...prods[0].store } : targetStore;
+      const resolvedStoreId = targetStore?.id || prods[0]?.storeId || '';
+
+      if (!auth.isAdmin) {
+        if (!firstStore) {
+          return res.status(404).json({ success: false, error: 'Producto o tienda no encontrado' });
+        }
+        if (storeIds.size > 1 || (targetStore && storeIds.size === 1 && !storeIds.has(targetStore.id))) {
+          return res.status(403).json({
+            success: false,
+            error: 'Acceso denegado: uno o más productos no pertenecen a esta tienda',
+          });
+        }
+        if (!requireCatalogManager(auth, firstStore.userId, firstStore.id)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar productos',
+          });
+        }
+        if (isStoreAdminSuspended(firstStore)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Cuenta suspendida por el administrador.',
+          });
+        }
+      }
+
+      const allProductMedia: string[] = [];
+      for (const prod of prods as any[]) {
+        if (Array.isArray(prod?.images)) {
+          for (const u of prod.images) if (typeof u === 'string' && u.trim()) allProductMedia.push(u.trim());
+        }
+        if (Array.isArray(prod?.variants)) {
+          for (const v of prod.variants) {
+            for (const o of v?.options || []) {
+              if (Array.isArray(o?.images)) {
+                for (const u of o.images) if (typeof u === 'string' && u.trim()) allProductMedia.push(u.trim());
+              }
+              if (typeof o?.imageUrl === 'string' && o.imageUrl.trim()) allProductMedia.push(o.imageUrl.trim());
+            }
+          }
+        }
+        if (Array.isArray(prod?.skus)) {
+          for (const s of prod.skus) {
+            if (Array.isArray(s?.images)) {
+              for (const u of s.images) if (typeof u === 'string' && u.trim()) allProductMedia.push(u.trim());
+            }
+            if (typeof s?.imageUrl === 'string' && s.imageUrl.trim()) allProductMedia.push(s.imageUrl.trim());
+          }
+        }
+      }
+
+      const result = await deleteCatalogProductsBulk(serviceDeps, {
+        productIds: uniqueIds,
+        resolvedStoreId,
+        existingImages: allProductMedia,
+        cleanSlug,
+      });
+      if (resolvedStoreId) bumpStoreEtagVersion(`catalog:${resolvedStoreId}`);
+
+      return res.json(result);
+    } catch (err: any) {
+      console.error('Error in /api/products/bulk-delete:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al eliminar productos' });
     }
   });
 

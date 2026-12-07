@@ -102,23 +102,78 @@ export async function listStoreConversationMetrics(prisma: PrismaClient, storeId
   };
 }
 
-function resolvePeriodStart(period: ReportPeriod, days?: number): Date | null {
+function getStartOfDayInTimezone(date: Date, timeZone: string): Date {
+  const safeTz = (timeZone || 'America/Lima').trim() || 'America/Lima';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: safeTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const map: Record<string, number> = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = Number(p.value);
+    }
+    const localAsUtcMs = Date.UTC(
+      map.year,
+      (map.month || 1) - 1,
+      map.day || 1,
+      (map.hour || 0) % 24,
+      map.minute || 0,
+      map.second || 0
+    );
+    const offsetMs = localAsUtcMs - date.getTime();
+    const midnightUtcMs = Date.UTC(map.year, (map.month || 1) - 1, map.day || 1, 0, 0, 0) - offsetMs;
+    return new Date(midnightUtcMs);
+  } catch {
+    const d = new Date(date);
+    d.setUTCHours(5, 0, 0, 0); // America/Lima fallback (UTC-5)
+    return d;
+  }
+}
+
+function getStartOfMonthInTimezone(date: Date, timeZone: string): Date {
+  const safeTz = (timeZone || 'America/Lima').trim() || 'America/Lima';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: safeTz,
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(date);
+    const map: Record<string, number> = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = Number(p.value);
+    }
+    const approxFirst = new Date(Date.UTC(map.year, (map.month || 1) - 1, 1, 12, 0, 0));
+    return getStartOfDayInTimezone(approxFirst, safeTz);
+  } catch {
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1, 5, 0, 0));
+  }
+}
+
+function resolvePeriodStart(
+  period: ReportPeriod,
+  days?: number,
+  timeZone = 'America/Lima'
+): Date | null {
+  const now = new Date();
   if (typeof days === 'number' && Number.isFinite(days) && days > 0) {
     const safeDays = Math.min(365, Math.max(1, Math.floor(days)));
-    const d = new Date();
     if (safeDays === 1) {
-      d.setHours(0, 0, 0, 0);
-    } else {
-      d.setDate(d.getDate() - safeDays);
+      return getStartOfDayInTimezone(now, timeZone);
     }
+    const d = new Date(now);
+    d.setDate(d.getDate() - safeDays);
     return d;
   }
 
-  const now = new Date();
   if (period === 'today') {
-    const d = new Date(now);
-    d.setHours(0, 0, 0, 0);
-    return d;
+    return getStartOfDayInTimezone(now, timeZone);
   }
   if (period === '7d') {
     const d = new Date(now);
@@ -131,7 +186,7 @@ function resolvePeriodStart(period: ReportPeriod, days?: number): Date | null {
     return d;
   }
   if (period === 'month') {
-    return new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    return getStartOfMonthInTimezone(now, timeZone);
   }
   return null;
 }
@@ -146,7 +201,12 @@ export async function getStoreSalesAndVisitsReport(
   opts: { period?: ReportPeriod; days?: number } = {}
 ) {
   const period: ReportPeriod = opts.period || 'today';
-  const since = resolvePeriodStart(period, opts.days);
+  const storeMeta = await prisma.store.findUnique({
+    where: { id: storeId },
+    select: { businessHoursTimezone: true },
+  });
+  const storeTimezone = storeMeta?.businessHoursTimezone || 'America/Lima';
+  const since = resolvePeriodStart(period, opts.days, storeTimezone);
 
   const [store, allOrders, visitsCount] = await fetchStoreSalesAndVisitsSnapshot(
     prisma,

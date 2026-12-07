@@ -144,6 +144,77 @@ export async function findPromotionsAndHistoryByStore(prisma: PrismaClient, stor
   };
 }
 
+export async function findPromotionByIdOrNameInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  params: { promoId?: string; promoName?: string }
+) {
+  const { promoId, promoName } = params;
+  if (!hasDatabaseUrl()) {
+    const list = memoryPromotionsByStore.get(storeId) || [];
+    if (promoId) {
+      return list.find((item) => item && item.id === promoId) || null;
+    }
+    if (promoName) {
+      const targetLower = promoName.trim().toLowerCase();
+      return (
+        list.find((item) => item && String(item.name || '').trim().toLowerCase() === targetLower) ||
+        list.find((item) => item && String(item.name || '').trim().toLowerCase().includes(targetLower)) ||
+        null
+      );
+    }
+    return null;
+  }
+
+  const includeOpts = {
+    promotionProducts: { select: { productId: true, isExcluded: true } },
+    promotionCategories: {
+      include: { category: { select: { id: true, name: true } } },
+    },
+  };
+
+  if (promoId) {
+    const row = await prisma.promotion.findFirst({
+      where: { storeId, id: promoId },
+      include: includeOpts,
+    });
+    return mapDbPromotionRow(row);
+  }
+
+  if (promoName) {
+    const cleanName = promoName.trim();
+    const exact = await prisma.promotion.findFirst({
+      where: { storeId, name: { equals: cleanName, mode: 'insensitive' } },
+      include: includeOpts,
+    });
+    if (exact) return mapDbPromotionRow(exact);
+
+    const partial = await prisma.promotion.findFirst({
+      where: { storeId, name: { contains: cleanName, mode: 'insensitive' } },
+      orderBy: { createdAt: 'desc' },
+      include: includeOpts,
+    });
+    return mapDbPromotionRow(partial);
+  }
+
+  return null;
+}
+
+export async function findPromotionHistoryByIdInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  historyId: string
+) {
+  if (!hasDatabaseUrl()) {
+    const hist = memoryPromotionHistoryByStore.get(storeId) || [];
+    return hist.find((h) => h && h.id === historyId) || null;
+  }
+  const row = await prisma.promotionHistory.findFirst({
+    where: { storeId, id: historyId },
+  });
+  return mapDbHistoryRow(row);
+}
+
 export async function findActivePromotionByCodeOrId(
   prisma: PrismaClient,
   storeId: string,
@@ -242,7 +313,7 @@ export async function countPromotionOrderUses(
 }
 
 export async function upsertPromotionInStoreRepo(
-  prisma: PrismaClient,
+  prisma: any,
   storeId: string,
   normalized: any
 ) {
@@ -322,43 +393,115 @@ export async function upsertPromotionInStoreRepo(
   }
 
   const syncedCategoryNames = matchedCatRows.length > 0 ? matchedCatRows.map((c) => c.name) : [];
-  const createdDate = new Date(normalized.createdAt);
+  const parsedCreatedDate = new Date(normalized.createdAt);
+  const safeCreatedAt = Number.isNaN(parsedCreatedDate.getTime()) ? new Date() : parsedCreatedDate;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.promotion.upsert({
-      where: { id: normalized.id },
-      create: {
-        id: normalized.id,
-        storeId,
-        ...updateFields,
-        createdAt: Number.isNaN(createdDate.getTime()) ? new Date() : createdDate,
-      },
-      update: updateFields,
-    });
-    await tx.promotionProduct.deleteMany({ where: { promotionId: normalized.id } });
-    await tx.promotionCategory.deleteMany({ where: { promotionId: normalized.id } });
-    const ppRows = [
-      ...syncedProductIds.map((productId) => ({
-        promotionId: normalized.id,
-        productId,
-        isExcluded: false,
-      })),
-      ...syncedExcludedIds.map((productId) => ({
-        promotionId: normalized.id,
-        productId,
-        isExcluded: true,
-      })),
-    ];
-    if (ppRows.length > 0) {
-      await tx.promotionProduct.createMany({ data: ppRows, skipDuplicates: true });
-    }
-    if (matchedCatRows.length > 0) {
-      await tx.promotionCategory.createMany({
-        data: matchedCatRows.map((c) => ({ promotionId: normalized.id, categoryId: c.id })),
-        skipDuplicates: true,
-      });
-    }
-  });
+  const ppEntries = [
+    ...syncedProductIds.map((productId) => ({
+      id: `pp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      productId,
+      isExcluded: false,
+    })),
+    ...syncedExcludedIds.map((productId) => ({
+      id: `pp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      productId,
+      isExcluded: true,
+    })),
+  ];
+  const pcEntries = matchedCatRows.map((c) => ({
+    id: `pc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    categoryId: c.id,
+  }));
+
+  await prisma.$executeRawUnsafe(
+    `WITH up_promo AS (
+       INSERT INTO "promotions" (
+         "id", "storeId", "name", "type", "discountMode", "discountValue", "minPurchase",
+         "maxDiscountCap", "buyQuantity", "payQuantity", "giftDescription", "scope",
+         "tagFilterMode", "firstPurchaseOnly", "code", "startDate", "endDate",
+         "maxTotalUses", "maxUsesPerCustomer", "isActive", "createdAt", "updatedAt"
+       )
+       VALUES (
+         $1, $2, $3, $4, $5, $6::numeric(10,2), $7::numeric(10,2),
+         $8::numeric(10,2), $9::int4, $10::int4, $11, $12,
+         $13, $14::boolean, $15, $16::date, $17::date,
+         $18::int4, $19::int4, $20::boolean, $21::timestamptz, NOW()
+       )
+       ON CONFLICT ("id") DO UPDATE SET
+         "name" = EXCLUDED."name",
+         "type" = EXCLUDED."type",
+         "discountMode" = EXCLUDED."discountMode",
+         "discountValue" = EXCLUDED."discountValue",
+         "minPurchase" = EXCLUDED."minPurchase",
+         "maxDiscountCap" = EXCLUDED."maxDiscountCap",
+         "buyQuantity" = EXCLUDED."buyQuantity",
+         "payQuantity" = EXCLUDED."payQuantity",
+         "giftDescription" = EXCLUDED."giftDescription",
+         "scope" = EXCLUDED."scope",
+         "tagFilterMode" = EXCLUDED."tagFilterMode",
+         "firstPurchaseOnly" = EXCLUDED."firstPurchaseOnly",
+         "code" = EXCLUDED."code",
+         "startDate" = EXCLUDED."startDate",
+         "endDate" = EXCLUDED."endDate",
+         "maxTotalUses" = EXCLUDED."maxTotalUses",
+         "maxUsesPerCustomer" = EXCLUDED."maxUsesPerCustomer",
+         "isActive" = EXCLUDED."isActive",
+         "updatedAt" = NOW()
+       WHERE "promotions"."storeId" = $2
+       RETURNING "id"
+     ),
+     del_pp AS (
+       DELETE FROM "promotion_products"
+       WHERE "promotionId" = $1
+         AND EXISTS (SELECT 1 FROM up_promo)
+         AND (cardinality($23::text[]) = 0 OR "productId" <> ALL($23::text[]))
+     ),
+     ins_pp AS (
+       INSERT INTO "promotion_products" ("id", "promotionId", "productId", "isExcluded", "createdAt")
+       SELECT v.id, up_promo.id, v.prod_id, v.is_excl, NOW()
+       FROM up_promo
+       CROSS JOIN unnest($22::text[], $23::text[], $24::boolean[]) AS v(id, prod_id, is_excl)
+       ON CONFLICT ("promotionId", "productId") DO UPDATE SET
+         "isExcluded" = EXCLUDED."isExcluded"
+     ),
+     del_pc AS (
+       DELETE FROM "promotion_categories"
+       WHERE "promotionId" = $1
+         AND EXISTS (SELECT 1 FROM up_promo)
+         AND (cardinality($26::text[]) = 0 OR "categoryId" <> ALL($26::text[]))
+     )
+     INSERT INTO "promotion_categories" ("id", "promotionId", "categoryId", "createdAt")
+     SELECT v.id, up_promo.id, v.cat_id, NOW()
+     FROM up_promo
+     CROSS JOIN unnest($25::text[], $26::text[]) AS v(id, cat_id)
+     ON CONFLICT ("promotionId", "categoryId") DO NOTHING`,
+    normalized.id,
+    storeId,
+    updateFields.name,
+    updateFields.type,
+    updateFields.discountMode,
+    updateFields.discountValue,
+    updateFields.minPurchase,
+    updateFields.maxDiscountCap,
+    updateFields.buyQuantity,
+    updateFields.payQuantity,
+    updateFields.giftDescription,
+    updateFields.scope,
+    updateFields.tagFilterMode,
+    updateFields.firstPurchaseOnly,
+    updateFields.code,
+    updateFields.startDate,
+    updateFields.endDate,
+    updateFields.maxTotalUses,
+    updateFields.maxUsesPerCustomer,
+    updateFields.isActive,
+    safeCreatedAt,
+    ppEntries.map((e) => e.id),
+    ppEntries.map((e) => e.productId),
+    ppEntries.map((e) => e.isExcluded),
+    pcEntries.map((e) => e.id),
+    pcEntries.map((e) => e.categoryId)
+  );
 
   return {
     ...normalized,
@@ -369,7 +512,7 @@ export async function upsertPromotionInStoreRepo(
 }
 
 export async function createPromotionHistoryInRepo(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, 'promotionHistory'>,
   storeId: string,
   histEntry: {
     id: string;
@@ -403,25 +546,24 @@ export async function createPromotionHistoryInRepo(
 }
 
 export async function deletePromotionFromRepo(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, 'promotion'>,
   storeId: string,
   promoId: string
-) {
+): Promise<{ count: number }> {
   if (!hasDatabaseUrl()) {
     const list = memoryPromotionsByStore.get(storeId) || [];
-    memoryPromotionsByStore.set(
-      storeId,
-      list.filter((item) => item.id !== promoId)
-    );
-    return;
+    const filtered = list.filter((item) => item.id !== promoId);
+    memoryPromotionsByStore.set(storeId, filtered);
+    return { count: list.length - filtered.length };
   }
-  await prisma.promotion.deleteMany({
+  const deleted = await prisma.promotion.deleteMany({
     where: { storeId, id: promoId },
   });
+  return { count: deleted.count };
 }
 
 export async function deletePromotionHistoryFromRepo(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, 'promotionHistory'>,
   storeId: string,
   historyId: string
 ) {

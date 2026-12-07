@@ -814,11 +814,30 @@ export async function fetchFullStoreEnvelopeBySlug(
           mercadoPagoConnectedAt: hasActiveMpCred && mpCred.connectedAt ? mpCred.connectedAt : null,
         }
       : null;
+    const storeTz =
+      String((safeFallbackStore as any).businessHoursTimezone || '').trim() || 'America/Lima';
+    const formatVisitDay = (dt: Date) => {
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: storeTz,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(dt);
+      } catch {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Lima',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(dt);
+      }
+    };
     const visitDayCounts = new Map<string, number>();
     for (const v of fallbackStore.visits || []) {
       const dt = v.visitedAt instanceof Date ? v.visitedAt : new Date(String(v.visitedAt));
       if (!Number.isNaN(dt.getTime())) {
-        const dayStr = dt.toISOString().slice(0, 10);
+        const dayStr = formatVisitDay(dt);
         visitDayCounts.set(dayStr, (visitDayCounts.get(dayStr) || 0) + 1);
       }
     }
@@ -1071,11 +1090,30 @@ export async function fetchStoreSectionsEnvelopeBySlug(
         partial.orders = fb.orders || [];
       }
       if (sectionSet.has('visits')) {
+        const storeTz =
+          String((safeFb as any).businessHoursTimezone || '').trim() || 'America/Lima';
+        const formatVisitDay = (dt: Date) => {
+          try {
+            return new Intl.DateTimeFormat('en-CA', {
+              timeZone: storeTz,
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+            }).format(dt);
+          } catch {
+            return new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'America/Lima',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+            }).format(dt);
+          }
+        };
         const visitDayCounts = new Map<string, number>();
         for (const v of fb.visits || []) {
           const dt = v.visitedAt instanceof Date ? v.visitedAt : new Date(String(v.visitedAt));
           if (!Number.isNaN(dt.getTime())) {
-            const dayStr = dt.toISOString().slice(0, 10);
+            const dayStr = formatVisitDay(dt);
             visitDayCounts.set(dayStr, (visitDayCounts.get(dayStr) || 0) + 1);
           }
         }

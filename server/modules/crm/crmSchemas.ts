@@ -31,7 +31,11 @@ export const importContactsRequestSchema = z
 export const patchContactRequestSchema = z
   .object({
     name: z.any().optional(),
+    phone: z.any().optional(),
+    countryCode: z.any().optional(),
     email: z.any().optional(),
+    docType: z.any().optional(),
+    docNumber: z.any().optional(),
     country: z.any().optional(),
     language: z.any().optional(),
     notes: z.any().optional(),

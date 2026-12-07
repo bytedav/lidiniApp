@@ -171,11 +171,58 @@ export async function findStoreAndExistingProductForSyncInRepo(
   };
 }
 
+export async function findProductsForBulkDeleteInRepo(prisma: PrismaClient, productIds: string[]) {
+  if (productIds.length === 0) return [];
+  return prisma.product.findMany({
+    where: { id: { in: productIds } },
+    select: {
+      id: true,
+      storeId: true,
+      images: true,
+      variants: {
+        select: {
+          options: {
+            select: { imageUrl: true, images: true },
+          },
+        },
+      },
+      skus: {
+        select: { imageUrl: true, images: true },
+      },
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
+      },
+    },
+  });
+}
+
 export async function deleteProductAndCleanupCategoriesInRepo(
   prisma: PrismaClient,
   productId: string,
   resolvedStoreId: string
 ) {
+  if (hasDatabaseUrl()) {
+    await prisma
+      .$executeRawUnsafe(
+        `WITH unlinked AS (
+           UPDATE "order_items"
+           SET "productId" = NULL
+           WHERE "productId" = $1
+         )
+         DELETE FROM "products"
+         WHERE "id" = $1`,
+        productId
+      )
+      .catch((e: any) => {
+        console.warn(
+          `[API] El producto ${productId} no se encontró en DB o ya fue eliminado:`,
+          e?.message
+        );
+      });
+
+    return [] as string[];
+  }
+
   await prisma.orderItem
     .updateMany({
       where: { productId },
@@ -195,11 +242,47 @@ export async function deleteProductAndCleanupCategoriesInRepo(
       return null;
     });
 
-  if (resolvedStoreId && hasDatabaseUrl()) {
-    await prisma
-      .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, resolvedStoreId)
-      .catch(() => {});
+  return [] as string[];
+}
+
+export async function deleteProductsBulkAndCleanupInRepo(
+  prisma: PrismaClient,
+  productIds: string[],
+  resolvedStoreId: string
+) {
+  const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return [] as string[];
+
+  if (hasDatabaseUrl()) {
+    await prisma.$executeRawUnsafe(
+      `WITH unlinked AS (
+         UPDATE "order_items"
+         SET "productId" = NULL
+         WHERE "productId" = ANY($1::text[])
+       )
+       DELETE FROM "products"
+       WHERE "id" = ANY($1::text[])
+         ${resolvedStoreId ? 'AND "storeId" = $2' : ''}`,
+      ...(resolvedStoreId ? [uniqueIds, resolvedStoreId] : [uniqueIds])
+    );
+
+    return [] as string[];
   }
+
+  await prisma.orderItem
+    .updateMany({
+      where: { productId: { in: uniqueIds } },
+      data: { productId: null },
+    })
+    .catch(() => {});
+
+  await prisma.product.deleteMany({
+    where: {
+      id: { in: uniqueIds },
+      ...(resolvedStoreId ? { storeId: resolvedStoreId } : {}),
+    },
+  });
+
   return [] as string[];
 }
 
@@ -466,11 +549,7 @@ export async function syncProductPostOpsInRepo(
   }
 ) {
   const deletedCategoryImages: string[] = [];
-  const postSaveOps: Promise<any>[] = [
-    prisma
-      .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, params.storeId)
-      .catch(() => {}),
-  ];
+  const postSaveOps: Promise<any>[] = [];
 
   if (
     hasDatabaseUrl() &&
@@ -497,106 +576,102 @@ export async function syncProductPostOpsInRepo(
           ? v.vCombinable
           : v.vIds.map(() => false);
       postSaveOps.push(
-        (async () => {
-          if (params.pruneMissingVariants) {
-            await prisma.$executeRawUnsafe(
-              `DELETE FROM "product_variant_options" pvo
-               USING "product_variants" pv
-               WHERE pvo."variantId" = pv.id
-                 AND pv."productId" = $1
-                 AND (cardinality($2::text[]) = 0 OR pvo.id <> ALL($2::text[]))`,
-              params.productId,
-              v.oIds
-            );
-            await prisma.$executeRawUnsafe(
-              `DELETE FROM "product_variants"
-               WHERE "productId" = $1
-                 AND id <> ALL($2::text[])`,
-              params.productId,
-              v.vIds
-            );
-          }
-
-          await prisma.$executeRawUnsafe(
-            `WITH v_up AS (
-               INSERT INTO "product_variants" (
-                 "id", "productId", "title", "isRequired", "isCombinable", "selectionType", "minSelections", "maxSelections", "sortOrder"
-               )
-               SELECT
-                 v.id, $1, v.title, v.is_req, v.is_comb, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
-               FROM unnest(
-                 $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[], $22::boolean[]
-               ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord, is_comb)
-               ON CONFLICT ("id") DO UPDATE SET
-                 "title" = EXCLUDED."title",
-                 "isRequired" = EXCLUDED."isRequired",
-                 "isCombinable" = EXCLUDED."isCombinable",
-                 "selectionType" = EXCLUDED."selectionType",
-                 "minSelections" = EXCLUDED."minSelections",
-                 "maxSelections" = EXCLUDED."maxSelections",
-                 "sortOrder" = EXCLUDED."sortOrder"
-               RETURNING "id"
-             )
-             INSERT INTO "product_variant_options" (
-               "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode", "imageUrl", "images"
+        prisma.$executeRawUnsafe(
+          `WITH del_opt AS (
+             DELETE FROM "product_variant_options" pvo
+             USING "product_variants" pv
+             WHERE $23::boolean
+               AND pvo."variantId" = pv.id
+               AND pv."productId" = $1
+               AND pv.id = ANY($2::text[])
+               AND (cardinality($9::text[]) = 0 OR pvo.id <> ALL($9::text[]))
+           ),
+           del_var AS (
+             DELETE FROM "product_variants"
+             WHERE $23::boolean
+               AND "productId" = $1
+               AND id <> ALL($2::text[])
+           ),
+           v_up AS (
+             INSERT INTO "product_variants" (
+               "id", "productId", "title", "isRequired", "isCombinable", "selectionType", "minSelections", "maxSelections", "sortOrder"
              )
              SELECT
-               o.id,
-               v_up.id,
-               o.name,
-               o.price::numeric(10,2),
-               o.has_stk,
-               o.mgr_stk,
-               o.stk_qty,
-               o.vis,
-               o.sort_ord,
-               o.sku,
-               o.barcode,
-               o.image_url,
-               COALESCE(
-                 ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(o.images_json, ''), '[]')::jsonb)),
-                 ARRAY[]::text[]
-               )
+               v.id, $1, v.title, v.is_req, v.is_comb, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
              FROM unnest(
-               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[], $20::text[], $21::text[]
-             ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode, image_url, images_json)
-             JOIN v_up ON v_up.id = o.var_id
+               $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[], $22::boolean[]
+             ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord, is_comb)
              ON CONFLICT ("id") DO UPDATE SET
-               "name" = EXCLUDED."name",
-               "price" = EXCLUDED."price",
-               "hasStock" = EXCLUDED."hasStock",
-               "manageStock" = EXCLUDED."manageStock",
-               "stockQuantity" = EXCLUDED."stockQuantity",
-               "visible" = EXCLUDED."visible",
-               "sortOrder" = EXCLUDED."sortOrder",
-               "sku" = EXCLUDED."sku",
-               "barcode" = EXCLUDED."barcode",
-               "imageUrl" = EXCLUDED."imageUrl",
-               "images" = EXCLUDED."images"`,
-            params.productId,
-            v.vIds,
-            v.vTitles,
-            v.vReq,
-            v.vSelType,
-            v.vMinSel,
-            v.vMaxSel,
-            v.vSort,
-            v.oIds,
-            v.oVarIds,
-            v.oNames,
-            v.oPrices,
-            v.oHasStk,
-            v.oMgrStk,
-            v.oStkQty,
-            v.oVis,
-            v.oSort,
-            v.oSkus,
-            v.oBarcodes,
-            v.oImageUrls,
-            v.oImagesJson,
-            vCombFlags
-          );
-        })()
+               "title" = EXCLUDED."title",
+               "isRequired" = EXCLUDED."isRequired",
+               "isCombinable" = EXCLUDED."isCombinable",
+               "selectionType" = EXCLUDED."selectionType",
+               "minSelections" = EXCLUDED."minSelections",
+               "maxSelections" = EXCLUDED."maxSelections",
+               "sortOrder" = EXCLUDED."sortOrder"
+             RETURNING "id"
+           )
+           INSERT INTO "product_variant_options" (
+             "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode", "imageUrl", "images"
+           )
+           SELECT
+             o.id,
+             v_up.id,
+             o.name,
+             o.price::numeric(10,2),
+             o.has_stk,
+             o.mgr_stk,
+             o.stk_qty,
+             o.vis,
+             o.sort_ord,
+             o.sku,
+             o.barcode,
+             o.image_url,
+             COALESCE(
+               ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(o.images_json, ''), '[]')::jsonb)),
+               ARRAY[]::text[]
+             )
+           FROM unnest(
+             $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[], $20::text[], $21::text[]
+           ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode, image_url, images_json)
+           JOIN v_up ON v_up.id = o.var_id
+           ON CONFLICT ("id") DO UPDATE SET
+             "variantId" = EXCLUDED."variantId",
+             "name" = EXCLUDED."name",
+             "price" = EXCLUDED."price",
+             "hasStock" = EXCLUDED."hasStock",
+             "manageStock" = EXCLUDED."manageStock",
+             "stockQuantity" = EXCLUDED."stockQuantity",
+             "visible" = EXCLUDED."visible",
+             "sortOrder" = EXCLUDED."sortOrder",
+             "sku" = EXCLUDED."sku",
+             "barcode" = EXCLUDED."barcode",
+             "imageUrl" = EXCLUDED."imageUrl",
+             "images" = EXCLUDED."images"`,
+          params.productId,
+          v.vIds,
+          v.vTitles,
+          v.vReq,
+          v.vSelType,
+          v.vMinSel,
+          v.vMaxSel,
+          v.vSort,
+          v.oIds,
+          v.oVarIds,
+          v.oNames,
+          v.oPrices,
+          v.oHasStk,
+          v.oMgrStk,
+          v.oStkQty,
+          v.oVis,
+          v.oSort,
+          v.oSkus,
+          v.oBarcodes,
+          v.oImageUrls,
+          v.oImagesJson,
+          vCombFlags,
+          Boolean(params.pruneMissingVariants)
+        )
       );
     } else if (params.pruneMissingVariants) {
       postSaveOps.push(
@@ -609,17 +684,123 @@ export async function syncProductPostOpsInRepo(
 
     const sk = params.skusPayload;
     if (sk && sk.sIds.length > 0) {
-      postSaveOps.push(
-        (async () => {
-          await prisma.$executeRawUnsafe(
-            `DELETE FROM "product_skus"
-             WHERE "productId" = $1
-               AND id <> ALL($2::text[])`,
+      const st = params.skuWholesaleTiersPayload;
+      if (st && st.syncSkuIds.length > 0) {
+        postSaveOps.push(
+          prisma.$executeRawUnsafe(
+            `WITH del_sku AS (
+               DELETE FROM "product_skus"
+               WHERE "productId" = $1
+                 AND id <> ALL($2::text[])
+             ),
+             sku_up AS (
+               INSERT INTO "product_skus" (
+                 "id", "productId", "combinationKey", "optionIds", "label", "price",
+                 "hasStock", "manageStock", "stockQuantity", "visible",
+                 "sku", "barcode", "imageUrl", "images", "sortOrder", "updatedAt"
+               )
+               SELECT
+                 s.id,
+                 $1,
+                 s.comb_key,
+                 COALESCE(
+                   ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(s.opt_ids_json, ''), '[]')::jsonb)),
+                   ARRAY[]::text[]
+                 ),
+                 s.label,
+                 s.price::numeric(10,2),
+                 s.has_stk,
+                 s.mgr_stk,
+                 s.stk_qty,
+                 s.vis,
+                 s.sku,
+                 s.barcode,
+                 s.image_url,
+                 COALESCE(
+                   ARRAY(SELECT jsonb_array_elements_text(COALESCE(NULLIF(s.images_json, ''), '[]')::jsonb)),
+                   ARRAY[]::text[]
+                 ),
+                 s.sort_ord,
+                 NOW()
+               FROM unnest(
+                 $2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[],
+                 $7::boolean[], $8::boolean[], $9::int4[], $10::boolean[],
+                 $11::text[], $12::text[], $13::text[], $14::text[], $15::int4[]
+               ) AS s(id, comb_key, opt_ids_json, label, price, has_stk, mgr_stk, stk_qty, vis, sku, barcode, image_url, images_json, sort_ord)
+               ON CONFLICT ("id") DO UPDATE SET
+                 "combinationKey" = EXCLUDED."combinationKey",
+                 "optionIds" = EXCLUDED."optionIds",
+                 "label" = EXCLUDED."label",
+                 "price" = EXCLUDED."price",
+                 "hasStock" = EXCLUDED."hasStock",
+                 "manageStock" = EXCLUDED."manageStock",
+                 "stockQuantity" = EXCLUDED."stockQuantity",
+                 "visible" = EXCLUDED."visible",
+                 "sku" = EXCLUDED."sku",
+                 "barcode" = EXCLUDED."barcode",
+                 "imageUrl" = EXCLUDED."imageUrl",
+                 "images" = EXCLUDED."images",
+                 "sortOrder" = EXCLUDED."sortOrder",
+                 "updatedAt" = NOW()
+               RETURNING "id"
+             ),
+             del_st AS (
+               DELETE FROM "product_sku_wholesale_tiers" st
+               WHERE st."productSkuId" = ANY($16::text[])
+                 AND NOT EXISTS (
+                   SELECT 1
+                   FROM unnest($18::text[], $19::int4[]) AS keep(sku_id, min_qty)
+                   WHERE keep.sku_id = st."productSkuId" AND keep.min_qty = st."minQuantity"
+                 )
+             )
+             INSERT INTO "product_sku_wholesale_tiers" (
+               "id", "productSkuId", "minQuantity", "discountType", "unitPrice", "discountPercent", "sortOrder", "updatedAt"
+             )
+             SELECT
+               t.id, sku_up.id, t.min_qty, t.disc_type::"WholesaleDiscountType", t.unit_price::numeric(10,2), t.disc_pct::numeric(5,2), t.sort_ord, NOW()
+             FROM unnest($17::text[], $18::text[], $19::int4[], $20::text[], $21::numeric[], $22::numeric[], $23::int4[])
+               AS t(id, sku_id, min_qty, disc_type, unit_price, disc_pct, sort_ord)
+             JOIN sku_up ON sku_up.id = t.sku_id
+             ON CONFLICT ("productSkuId", "minQuantity") DO UPDATE SET
+               "discountType" = EXCLUDED."discountType",
+               "unitPrice" = EXCLUDED."unitPrice",
+               "discountPercent" = EXCLUDED."discountPercent",
+               "sortOrder" = EXCLUDED."sortOrder",
+               "updatedAt" = NOW()`,
             params.productId,
-            sk.sIds
-          );
-          await prisma.$executeRawUnsafe(
-            `INSERT INTO "product_skus" (
+            sk.sIds,
+            sk.sCombKeys,
+            sk.sOptIdsJson,
+            sk.sLabels,
+            sk.sPrices,
+            sk.sHasStk,
+            sk.sMgrStk,
+            sk.sStkQty,
+            sk.sVis,
+            sk.sSkus,
+            sk.sBarcodes,
+            sk.sImageUrls,
+            sk.sImagesJson,
+            sk.sSorts,
+            st.syncSkuIds,
+            st.stIds,
+            st.stSkuIds,
+            st.stMinQtys,
+            st.stDiscountTypes,
+            st.stUnitPrices,
+            st.stDiscountPercents,
+            st.stSorts
+          )
+        );
+      } else {
+        postSaveOps.push(
+          prisma.$executeRawUnsafe(
+            `WITH del_sku AS (
+               DELETE FROM "product_skus"
+               WHERE "productId" = $1
+                 AND id <> ALL($2::text[])
+             )
+             INSERT INTO "product_skus" (
                "id", "productId", "combinationKey", "optionIds", "label", "price",
                "hasStock", "manageStock", "stockQuantity", "visible",
                "sku", "barcode", "imageUrl", "images", "sortOrder", "updatedAt"
@@ -682,42 +863,9 @@ export async function syncProductPostOpsInRepo(
             sk.sImageUrls,
             sk.sImagesJson,
             sk.sSorts
-          );
-
-          const st = params.skuWholesaleTiersPayload;
-          if (st && st.syncSkuIds.length > 0) {
-            await prisma.$executeRawUnsafe(
-              `DELETE FROM "product_sku_wholesale_tiers"
-               WHERE "productSkuId" = ANY($1::text[])`,
-              st.syncSkuIds
-            );
-            if (st.stIds.length > 0) {
-              await prisma.$executeRawUnsafe(
-                `INSERT INTO "product_sku_wholesale_tiers" (
-                   "id", "productSkuId", "minQuantity", "discountType", "unitPrice", "discountPercent", "sortOrder", "updatedAt"
-                 )
-                 SELECT
-                   t.id, t.sku_id, t.min_qty, t.disc_type::"WholesaleDiscountType", t.unit_price::numeric(10,2), t.disc_pct::numeric(5,2), t.sort_ord, NOW()
-                 FROM unnest($1::text[], $2::text[], $3::int4[], $4::text[], $5::numeric[], $6::numeric[], $7::int4[])
-                   AS t(id, sku_id, min_qty, disc_type, unit_price, disc_pct, sort_ord)
-                 ON CONFLICT ("productSkuId", "minQuantity") DO UPDATE SET
-                   "discountType" = EXCLUDED."discountType",
-                   "unitPrice" = EXCLUDED."unitPrice",
-                   "discountPercent" = EXCLUDED."discountPercent",
-                   "sortOrder" = EXCLUDED."sortOrder",
-                   "updatedAt" = NOW()`,
-                st.stIds,
-                st.stSkuIds,
-                st.stMinQtys,
-                st.stDiscountTypes,
-                st.stUnitPrices,
-                st.stDiscountPercents,
-                st.stSorts
-              );
-            }
-          }
-        })()
-      );
+          )
+        );
+      }
     } else if (params.pruneMissingSkus || (params.pruneMissingVariants && (!v || v.vIds.length === 0))) {
       postSaveOps.push(
         prisma.$executeRawUnsafe(
@@ -729,24 +877,22 @@ export async function syncProductPostOpsInRepo(
 
     if (params.wholesaleTiersPayload !== undefined) {
       const wt = params.wholesaleTiersPayload;
-      postSaveOps.push(
-        (async () => {
-          if (!wt || wt.tIds.length === 0) {
-            await prisma.$executeRawUnsafe(
-              `DELETE FROM "product_wholesale_tiers" WHERE "productId" = $1`,
-              params.productId
-            );
-            return;
-          }
-          await prisma.$executeRawUnsafe(
-            `DELETE FROM "product_wholesale_tiers"
-             WHERE "productId" = $1
-               AND "minQuantity" <> ALL($2::int4[])`,
-            params.productId,
-            wt.tMinQtys
-          );
-          await prisma.$executeRawUnsafe(
-            `INSERT INTO "product_wholesale_tiers" (
+      if (!wt || wt.tIds.length === 0) {
+        postSaveOps.push(
+          prisma.$executeRawUnsafe(
+            `DELETE FROM "product_wholesale_tiers" WHERE "productId" = $1`,
+            params.productId
+          )
+        );
+      } else {
+        postSaveOps.push(
+          prisma.$executeRawUnsafe(
+            `WITH del_wt AS (
+               DELETE FROM "product_wholesale_tiers"
+               WHERE "productId" = $1
+                 AND "minQuantity" <> ALL($3::int4[])
+             )
+             INSERT INTO "product_wholesale_tiers" (
                "id", "productId", "minQuantity", "discountType", "unitPrice", "discountPercent", "sortOrder", "updatedAt"
              )
              SELECT
@@ -766,13 +912,15 @@ export async function syncProductPostOpsInRepo(
             wt.tUnitPrices,
             wt.tDiscountPercents,
             wt.tSorts
-          );
-        })()
-      );
+          )
+        );
+      }
     }
   }
 
-  await Promise.all(postSaveOps);
+  if (postSaveOps.length > 0) {
+    await Promise.all(postSaveOps);
+  }
   return deletedCategoryImages;
 }
 
@@ -797,16 +945,44 @@ export async function upsertBulkCategoriesInRepo(
   catSeedIds: string[],
   uniqueCatNames: string[]
 ) {
-  return prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(
-    `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-     SELECT v.id, $1, v.name, 0
-     FROM unnest($2::text[], $3::text[]) AS v(id, name)
-     ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
-     RETURNING "id", "name"`,
-    storeId,
-    catSeedIds,
-    uniqueCatNames
-  );
+  const existingCats = await prisma.category.findMany({
+    where: { storeId },
+    select: { id: true, name: true },
+  });
+  const existingByLower = new Map(existingCats.map((c) => [c.name.trim().toLowerCase(), c]));
+  const missingIds: string[] = [];
+  const missingNames: string[] = [];
+  const seenMissingLower = new Set<string>();
+
+  for (let i = 0; i < uniqueCatNames.length; i++) {
+    const clean = String(uniqueCatNames[i] || '').trim();
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    if (!existingByLower.has(low) && !seenMissingLower.has(low)) {
+      seenMissingLower.add(low);
+      missingIds.push(catSeedIds[i] || `cat_${Date.now()}_${i}`);
+      missingNames.push(clean);
+    }
+  }
+
+  let inserted: Array<{ id: string; name: string }> = [];
+  if (missingNames.length > 0) {
+    inserted = await prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(
+      `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
+       SELECT v.id, $1, v.name, 0
+       FROM unnest($2::text[], $3::text[]) AS v(id, name)
+       ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
+       RETURNING "id", "name"`,
+      storeId,
+      missingIds,
+      missingNames
+    );
+  }
+
+  const merged = new Map<string, { id: string; name: string }>();
+  for (const c of existingCats) merged.set(c.id, c);
+  for (const c of inserted || []) merged.set(c.id, c);
+  return Array.from(merged.values());
 }
 
 export async function resolveOrCreateBrandsInRepo(
@@ -854,24 +1030,29 @@ export async function resolveOrCreateBrandsInRepo(
       (_, idx) => `brand_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
     );
     const sortOrders = missingNames.map((_, idx) => maxSort + 1 + idx);
-    await prisma.$queryRawUnsafe<Array<{ id: string; name: string }>>(
+    const inserted = await prisma.$queryRawUnsafe<
+      Array<{ id: string; storeId: string; name: string; sortOrder: number; isVisible: boolean; imageUrl: string | null }>
+    >(
       `INSERT INTO "brands" ("id", "storeId", "name", "sortOrder")
        SELECT v.id, $1, v.name, v.sort_ord
        FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, name, sort_ord)
        ON CONFLICT ("storeId", "name") DO UPDATE SET "name" = EXCLUDED."name"
-       RETURNING "id", "name"`,
+       RETURNING "id", "storeId", "name", "sortOrder", "isVisible", "imageUrl"`,
       storeId,
       seedIds,
       missingNames,
       sortOrders
     );
-    const reloaded = await prisma.brand.findMany({
-      where: { storeId },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    });
+    const mergedById = new Map(existingBrands.map((b) => [b.id, b]));
+    for (const row of inserted || []) {
+      mergedById.set(row.id, row);
+    }
+    const merged = Array.from(mergedById.values()).sort(
+      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
+    );
     return {
-      brands: reloaded,
-      brandIdByLower: new Map(reloaded.map((b) => [b.name.trim().toLowerCase(), b.id])),
+      brands: merged,
+      brandIdByLower: new Map(merged.map((b) => [b.name.trim().toLowerCase(), b.id])),
     };
   }
 
@@ -1045,11 +1226,6 @@ export async function executeBulkProductSyncSqlInRepo(
     await Promise.all(dbOps);
   }
 
-  if (hasDatabaseUrl()) {
-    await prisma
-      .$executeRawUnsafe(`SELECT public.sync_store_product_limits($1::text)`, storeId)
-      .catch(() => {});
-  }
   return [] as string[];
 }
 
@@ -1082,59 +1258,62 @@ export async function syncSingleProductCategoriesInRepo(
   const cleanExtraIds = Array.from(
     new Set(params.extraCategoryIds.map((id) => String(id || '').trim()).filter(Boolean))
   );
-  if (cleanExtraIds.length > 0) {
-    const validExtraCats = await prisma.category.findMany({
-      where: { storeId: params.storeId, id: { in: cleanExtraIds } },
-      select: { id: true },
-    });
-    const validIdSet = new Set(validExtraCats.map((c) => c.id));
-    for (const id of cleanExtraIds) {
-      if (validIdSet.has(id)) pushCatId(id);
-    }
-  }
-
   const cleanExtraNames = Array.from(
     new Set(params.extraCategoryNames.map((n) => String(n || '').trim()).filter(Boolean))
   );
-  if (cleanExtraNames.length > 0) {
-    const nowTs = Date.now();
-    const seedIds = cleanExtraNames.map(
-      (_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 6)}`
-    );
-    const catRows = await upsertBulkCategoriesInRepo(prisma, params.storeId, seedIds, cleanExtraNames);
-    const idByLower = new Map(catRows.map((c) => [c.name.trim().toLowerCase(), c.id]));
-    for (const name of cleanExtraNames) {
-      pushCatId(idByLower.get(name.toLowerCase()));
-    }
+
+  const [validExtraCats, upsertedExtraCats] = await Promise.all([
+    cleanExtraIds.length > 0
+      ? prisma.category.findMany({
+          where: { storeId: params.storeId, id: { in: cleanExtraIds } },
+          select: { id: true },
+        })
+      : Promise.resolve([] as Array<{ id: string }>),
+    cleanExtraNames.length > 0
+      ? (() => {
+          const nowTs = Date.now();
+          const seedIds = cleanExtraNames.map(
+            (_, idx) => `cat_${nowTs}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+          );
+          return upsertBulkCategoriesInRepo(prisma, params.storeId, seedIds, cleanExtraNames);
+        })()
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+  ]);
+
+  const validIdSet = new Set(validExtraCats.map((c) => c.id));
+  for (const id of cleanExtraIds) {
+    if (validIdSet.has(id)) pushCatId(id);
+  }
+  const idByLower = new Map(upsertedExtraCats.map((c) => [c.name.trim().toLowerCase(), c.id]));
+  for (const name of cleanExtraNames) {
+    pushCatId(idByLower.get(name.toLowerCase()));
   }
 
-  await prisma.$transaction(async (tx) => {
-    if (orderedCatIds.length === 0) {
-      await tx.productCategory.deleteMany({ where: { productId: params.productId } });
-      return;
-    }
-    await tx.productCategory.deleteMany({
-      where: {
-        productId: params.productId,
-        categoryId: { notIn: orderedCatIds },
-      },
-    });
-    const linkIds = orderedCatIds.map(
-      (_, idx) => `pc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
-    );
-    const sortOrders = orderedCatIds.map((_, idx) => idx);
-    await tx.$executeRawUnsafe(
-      `INSERT INTO "product_categories" ("id", "productId", "categoryId", "sortOrder")
-       SELECT v.id, $1, v.cat_id, v.sort_ord
-       FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, cat_id, sort_ord)
-       ON CONFLICT ("productId", "categoryId") DO UPDATE SET
-         "sortOrder" = EXCLUDED."sortOrder"`,
-      params.productId,
-      linkIds,
-      orderedCatIds,
-      sortOrders
-    );
-  });
+  if (orderedCatIds.length === 0) {
+    await prisma.productCategory.deleteMany({ where: { productId: params.productId } });
+    return orderedCatIds;
+  }
+
+  const linkIds = orderedCatIds.map(
+    (_, idx) => `pc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  const sortOrders = orderedCatIds.map((_, idx) => idx);
+  await prisma.$executeRawUnsafe(
+    `WITH del_pc AS (
+       DELETE FROM "product_categories"
+       WHERE "productId" = $1
+         AND "categoryId" <> ALL($3::text[])
+     )
+     INSERT INTO "product_categories" ("id", "productId", "categoryId", "sortOrder")
+     SELECT v.id, $1, v.cat_id, v.sort_ord
+     FROM unnest($2::text[], $3::text[], $4::int4[]) AS v(id, cat_id, sort_ord)
+     ON CONFLICT ("productId", "categoryId") DO UPDATE SET
+       "sortOrder" = EXCLUDED."sortOrder"`,
+    params.productId,
+    linkIds,
+    orderedCatIds,
+    sortOrders
+  );
 
   return orderedCatIds;
 }

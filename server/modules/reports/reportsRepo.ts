@@ -47,11 +47,13 @@ export async function insertUniqueStoreVisit(
   storeId: string,
   sessionKey: string
 ): Promise<string | null> {
+  const visitId = globalThis.crypto.randomUUID();
   const inserted = await prisma.$queryRawUnsafe<{ id: string }[]>(
-    `INSERT INTO public.store_visits ("storeId", "sessionKey", "visitedAt")
-     VALUES ($1, $2, NOW())
+    `INSERT INTO public.store_visits ("id", "storeId", "sessionKey", "visitedAt")
+     VALUES ($1, $2, $3, NOW())
      ON CONFLICT ("storeId", "sessionKey") WHERE "sessionKey" IS NOT NULL DO NOTHING
      RETURNING id`,
+    visitId,
     storeId,
     sessionKey
   );
@@ -60,9 +62,13 @@ export async function insertUniqueStoreVisit(
 
 export async function findStoreVisitsByStoreId(prisma: PrismaClient, storeId: string) {
   return prisma.$queryRawUnsafe<Array<{ day_str: string; visit_count: number }>>(
-    `SELECT to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_str,
+    `SELECT to_char(
+              sv."visitedAt" AT TIME ZONE COALESCE(NULLIF(s."businessHoursTimezone", ''), 'America/Lima'),
+              'YYYY-MM-DD'
+            ) AS day_str,
             COUNT(*)::int AS visit_count
      FROM public.store_visits sv
+     JOIN public.stores s ON s.id = sv."storeId"
      WHERE sv."storeId" = $1
        AND sv."visitedAt" >= NOW() - INTERVAL '90 days'
      GROUP BY 1
@@ -79,7 +85,13 @@ export async function fetchStoreSalesAndVisitsSnapshot(
   return Promise.all([
     prisma.store.findUnique({
       where: { id: storeId },
-      select: { id: true, username: true, businessName: true, currency: true },
+      select: {
+        id: true,
+        username: true,
+        businessName: true,
+        currency: true,
+        businessHoursTimezone: true,
+      },
     }),
     prisma.order.findMany({
       where: {

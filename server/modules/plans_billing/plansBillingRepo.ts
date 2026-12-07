@@ -90,11 +90,79 @@ export async function findActivePlanConfigByKey(prisma: PrismaClient, planKey: s
   });
 }
 
+export async function syncStoreProductLimitsInTx(
+  tx: Pick<PrismaClient, 'subscription' | 'planConfig' | 'product'>,
+  storeId: string
+) {
+  const [sub, freePlan, allProducts] = await Promise.all([
+    tx.subscription.findUnique({
+      where: { storeId },
+      include: { planConfig: true },
+    }),
+    tx.planConfig.findFirst({
+      where: { planKey: { equals: 'gratuito', mode: 'insensitive' } },
+      select: { id: true, productLimit: true },
+    }),
+    tx.product.findMany({
+      where: { storeId },
+      orderBy: [{ isArchived: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, isArchived: true },
+    }),
+  ]);
+
+  const limit = sub?.planConfig
+    ? sub.planConfig.productLimit
+    : freePlan?.productLimit ?? 25;
+
+  if (limit === null || limit === undefined) {
+    const toUnarchive = allProducts.filter((p) => p.isArchived).map((p) => p.id);
+    if (toUnarchive.length > 0) {
+      await tx.product.updateMany({
+        where: { storeId, id: { in: toUnarchive } },
+        data: { isArchived: false },
+      });
+    }
+    return {
+      productLimit: null,
+      activeCount: allProducts.length,
+      archivedCount: 0,
+    };
+  }
+
+  const safeLimit = Math.max(0, Math.trunc(Number(limit)));
+  const shouldBeActive = allProducts.slice(0, safeLimit);
+  const shouldBeArchived = allProducts.slice(safeLimit);
+
+  const toUnarchiveIds = shouldBeActive.filter((p) => p.isArchived).map((p) => p.id);
+  const toArchiveIds = shouldBeArchived.filter((p) => !p.isArchived).map((p) => p.id);
+
+  await Promise.all([
+    toUnarchiveIds.length > 0
+      ? tx.product.updateMany({
+          where: { storeId, id: { in: toUnarchiveIds } },
+          data: { isArchived: false },
+        })
+      : Promise.resolve(),
+    toArchiveIds.length > 0
+      ? tx.product.updateMany({
+          where: { storeId, id: { in: toArchiveIds } },
+          data: { isArchived: true },
+        })
+      : Promise.resolve(),
+  ]);
+
+  return {
+    productLimit: safeLimit,
+    activeCount: shouldBeActive.length,
+    archivedCount: shouldBeArchived.length,
+  };
+}
+
 export async function executePayPlanWithBalanceRpc(
   prisma: PrismaClient,
   params: {
-    verifiedCallerId: string;
-    storeSlugOrUsername: string;
+    storeId: string;
+    planConfigId: string;
     amount: number;
     txId: string;
     txTitle: string;
@@ -102,50 +170,139 @@ export async function executePayPlanWithBalanceRpc(
     billingCycle: string;
     resolvedExpiry: string | null;
   }
-) {
-  const rows = await prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(
-      `SELECT set_config('request.jwt.claim.sub', $1, true)`,
-      params.verifiedCallerId
+): Promise<{
+  success: boolean;
+  error?: string;
+  newBalance?: number;
+  txId?: string;
+  expiryDate?: string | null;
+}> {
+  const safeAmount = Math.max(0, Number(params.amount) || 0);
+  return prisma.$transaction(async (tx) => {
+    const lockedRows = await tx.$queryRawUnsafe<Array<{ id: string; balance: string }>>(
+      `SELECT id, balance::text AS balance FROM "stores" WHERE id = $1 FOR UPDATE`,
+      params.storeId
     );
-    return tx.$queryRawUnsafe<Array<{ result: any }>>(
-      `SELECT public.pay_plan_with_balance($1::text, $2::numeric, $3::text, $4::text, $5::text, $6::text, $7::timestamptz) AS result`,
-      params.storeSlugOrUsername,
-      params.amount,
-      params.txId,
-      params.txTitle,
-      params.planName,
-      params.billingCycle,
-      params.resolvedExpiry
-    );
+    const storeRow = lockedRows?.[0];
+    if (!storeRow) {
+      return { success: false, error: 'Tienda no encontrada.' };
+    }
+
+    const currentBalance = Number(storeRow.balance) || 0;
+    if (currentBalance + 1e-6 < safeAmount) {
+      return { success: false, error: 'Saldo insuficiente para completar el pago.' };
+    }
+
+    let nextBalance = currentBalance;
+    if (safeAmount > 0) {
+      const updatedRows = await tx.$queryRawUnsafe<Array<{ balance: string }>>(
+        `UPDATE "stores"
+         SET "balance" = ("balance" - $2::numeric(10,2)),
+             "updatedAt" = NOW()
+         WHERE id = $1 AND "balance" >= $2::numeric(10,2)
+         RETURNING "balance"::text AS balance`,
+        params.storeId,
+        safeAmount
+      );
+      if (!updatedRows?.[0]) {
+        return { success: false, error: 'Saldo insuficiente para completar el pago.' };
+      }
+      nextBalance = Number(updatedRows[0].balance) || 0;
+    }
+
+    const now = new Date();
+    const expiryDateObj =
+      params.resolvedExpiry && !Number.isNaN(Date.parse(params.resolvedExpiry))
+        ? new Date(params.resolvedExpiry)
+        : null;
+
+    await tx.balanceTransaction.create({
+      data: {
+        id: params.txId,
+        storeId: params.storeId,
+        type: 'pago_plan',
+        title: params.txTitle,
+        amount: -Math.abs(safeAmount),
+        bonusAmount: null,
+        status: 'completado',
+        planConfigId: params.planConfigId,
+        approvedAt: now,
+      },
+    });
+
+    await tx.subscription.upsert({
+      where: { storeId: params.storeId },
+      update: {
+        planConfigId: params.planConfigId,
+        billingCycle: params.billingCycle as any,
+        planExpiryDate: expiryDateObj,
+        planIsActive: true,
+        isCancelled: false,
+      },
+      create: {
+        storeId: params.storeId,
+        planConfigId: params.planConfigId,
+        billingCycle: params.billingCycle as any,
+        planExpiryDate: expiryDateObj,
+        planIsActive: true,
+        isCancelled: false,
+      },
+    });
+
+    await syncStoreProductLimitsInTx(tx, params.storeId);
+
+    return {
+      success: true,
+      newBalance: Number(nextBalance.toFixed(2)),
+      txId: params.txId,
+      expiryDate: expiryDateObj ? expiryDateObj.toISOString() : null,
+    };
   });
-  return rows?.[0]?.result ?? null;
 }
 
 export async function executeCancelAndDowngradeRpc(
   prisma: PrismaClient,
-  storeId: string,
-  verifiedCallerId: string
+  storeId: string
 ) {
-  const rows = await prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(
-      `SELECT set_config('request.jwt.claim.sub', $1, true)`,
-      verifiedCallerId
-    );
-    return tx.$queryRawUnsafe<Array<{ result: any }>>(
-      `SELECT public.cancel_and_downgrade_to_free_plan($1::text) AS result`,
-      storeId
-    );
+  return prisma.$transaction(async (tx) => {
+    const freePlan = await tx.planConfig.findFirst({
+      where: { planKey: { equals: 'gratuito', mode: 'insensitive' } },
+      select: { id: true, name: true, productLimit: true },
+    });
+    const freePlanId = freePlan?.id || 'plan_gratuito';
+
+    const subscription = await tx.subscription.upsert({
+      where: { storeId },
+      update: {
+        planConfigId: freePlanId,
+        billingCycle: 'mensual',
+        planExpiryDate: null,
+        planIsActive: true,
+        isCancelled: true,
+      },
+      create: {
+        storeId,
+        planConfigId: freePlanId,
+        billingCycle: 'mensual',
+        planExpiryDate: null,
+        planIsActive: true,
+        isCancelled: true,
+      },
+    });
+
+    await syncStoreProductLimitsInTx(tx, storeId);
+
+    return {
+      ...subscription,
+      productLimit: freePlan?.productLimit ?? 25,
+      planName: 'PLAN_GRATUITO',
+      planConfigName: freePlan?.name || 'Plan Gratuito',
+    };
   });
-  return rows?.[0]?.result || null;
 }
 
 export async function executeSyncStoreProductLimitsRpc(prisma: PrismaClient, storeId: string) {
-  const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
-    `SELECT public.sync_store_product_limits($1::text) AS result`,
-    storeId
-  );
-  return rows?.[0]?.result ?? null;
+  return prisma.$transaction((tx) => syncStoreProductLimitsInTx(tx, storeId));
 }
 
 export async function fetchStorePlanAndBalanceSnapshot(prisma: PrismaClient, storeId: string) {

@@ -37,6 +37,7 @@ export interface ReportsRouterDeps {
     message: string
   ) => boolean;
   publicVisitRateLimiter: any;
+  invalidateStoreLookupCache?: (storeIdOrSlug?: string) => void;
 }
 
 export function createReportsRouter(deps: ReportsRouterDeps) {
@@ -47,6 +48,7 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
     isStoreOwnerOrAdmin,
     enforceIpRateLimit,
     publicVisitRateLimiter,
+    invalidateStoreLookupCache,
   } = deps;
 
   const router = express.Router();
@@ -154,6 +156,7 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
           sessionKey
         );
         if (recorded) {
+          invalidateStoreLookupCache?.(targetStore.id);
           publishStoreInvalidate(targetStore.id, ['visits']);
         }
         return res.status(visitId ? 201 : 200).json({

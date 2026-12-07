@@ -12,6 +12,7 @@ import {
   deleteBrandInRepo,
   deleteCategoryInRepo,
   deleteProductAndCleanupCategoriesInRepo,
+  deleteProductsBulkAndCleanupInRepo,
   executeBulkProductSyncSqlInRepo,
   type ExistingProductOwnerInfo,
   findCatalogProductsInRepo,
@@ -97,6 +98,51 @@ export async function deleteCatalogProduct(
   }
 
   return { success: true, deleted: true, productId };
+}
+
+/**
+ * Elimina múltiples productos de una tienda en una sola consulta SQL CTE,
+ * desvincula order_items y programa limpieza de medios/límites post-respuesta.
+ */
+export async function deleteCatalogProductsBulk(
+  deps: CatalogServiceDeps,
+  params: {
+    productIds: string[];
+    resolvedStoreId: string;
+    existingImages?: string[];
+    cleanSlug?: string;
+  }
+) {
+  const { prisma, invalidateStoreLookupCache, deleteUnreferencedMediaUrls } = deps;
+  const uniqueIds = Array.from(new Set(params.productIds.filter(Boolean)));
+  for (const id of uniqueIds) {
+    deletedProductIds.add(id);
+  }
+
+  const deletedCatImgs = await deleteProductsBulkAndCleanupInRepo(
+    prisma,
+    uniqueIds,
+    params.resolvedStoreId
+  );
+
+  const mediaToCleanup = [
+    ...(Array.isArray(params.existingImages) ? params.existingImages : []),
+    ...deletedCatImgs,
+  ].filter(Boolean);
+  if (mediaToCleanup.length > 0) {
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(mediaToCleanup).catch(() => {});
+    });
+  }
+
+  if (params.resolvedStoreId || params.cleanSlug) {
+    invalidateStoreLookupCache(params.resolvedStoreId || params.cleanSlug);
+  }
+  if (params.resolvedStoreId) {
+    publishStoreInvalidate(params.resolvedStoreId, ['catalog']);
+  }
+
+  return { success: true, deletedCount: uniqueIds.length, productIds: uniqueIds };
 }
 
 /**
@@ -780,6 +826,11 @@ function buildBulkProductArrays(
   const barcodes: Array<string | null> = [];
   const sorts: Array<number | null> = [];
 
+  const catIdByLower = new Map<string, string>();
+  for (const [name, id] of catIdByName.entries()) {
+    catIdByLower.set(name.trim().toLowerCase(), id);
+  }
+
   for (const p of list) {
     const catName = String(p.category || 'General').trim() || 'General';
     let resolvedBulkBrandId: string | null = null;
@@ -816,7 +867,7 @@ function buildBulkProductArrays(
     const bulkQty = tracksStock ? (p.stockQuantity ?? null) : null;
 
     ids.push(String(p.id));
-    catIds.push(catIdByName.get(catName) || null);
+    catIds.push(catIdByName.get(catName) || catIdByLower.get(catName.toLowerCase()) || null);
     brandIds.push(resolvedBulkBrandId);
     names.push(String(p.name || 'Producto'));
     prices.push(Number(p.price) || 0);
@@ -922,18 +973,22 @@ export async function bulkSyncCatalogProducts(
     existingProds.map((ep) => [ep.id, Array.isArray(ep.images) ? ep.images : []])
   );
 
-  const uniqueCatNamesSet = new Set<string>();
+  const uniqueCatNamesByLower = new Map<string, string>();
   for (const p of filtered) {
     const primaryName = String(p.category || 'General').trim() || 'General';
-    uniqueCatNamesSet.add(primaryName);
+    if (!uniqueCatNamesByLower.has(primaryName.toLowerCase())) {
+      uniqueCatNamesByLower.set(primaryName.toLowerCase(), primaryName);
+    }
     if (Array.isArray(p.categories)) {
       for (const extraName of p.categories) {
         const cleanExtra = String(extraName || '').trim();
-        if (cleanExtra) uniqueCatNamesSet.add(cleanExtra);
+        if (cleanExtra && !uniqueCatNamesByLower.has(cleanExtra.toLowerCase())) {
+          uniqueCatNamesByLower.set(cleanExtra.toLowerCase(), cleanExtra);
+        }
       }
     }
   }
-  const uniqueCatNames = Array.from(uniqueCatNamesSet);
+  const uniqueCatNames = Array.from(uniqueCatNamesByLower.values());
 
   if (hasDatabaseUrl()) {
     const catSeedIds = uniqueCatNames.map(

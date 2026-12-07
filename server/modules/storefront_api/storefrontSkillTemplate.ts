@@ -337,6 +337,34 @@ export function createLidiniClient(opts: LidiniClientOptions) {
         return json;
       },
     },
+    visits: {
+      track: async (customSessionKey?: string) => {
+        try {
+          let sessionKey = typeof customSessionKey === 'string' ? customSessionKey.trim() : '';
+          if (!sessionKey && typeof window !== 'undefined') {
+            const storageKey = \`lidini_visit_sid_\${publishableKey.slice(-10)}\`;
+            const existing = window.sessionStorage?.getItem(storageKey);
+            if (existing) {
+              sessionKey = existing;
+            } else {
+              const generated =
+                typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                  ? \`sid_\${crypto.randomUUID()}\`
+                  : \`sid_\${Date.now().toString(36)}_\${Math.random().toString(36).slice(2, 10)}\`;
+              window.sessionStorage?.setItem(storageKey, generated);
+              sessionKey = generated;
+            }
+          }
+          return await request<{ success: boolean; recorded: boolean; id?: string | null }>('/visits', {
+            method: 'POST',
+            keepalive: true,
+            body: JSON.stringify(sessionKey ? { sessionKey } : {}),
+          });
+        } catch {
+          return { success: false, recorded: false, id: null };
+        }
+      },
+    },
   };
 }
 `;
@@ -408,6 +436,7 @@ Header obligatorio: \`x-lidini-key: ${pk}\`
 - \`GET /api/storefront/v1/my-orders?limit=20&offset=0\` · \`GET /api/storefront/v1/my-orders/:orderId\`
 - \`POST /api/storefront/v1/checkout/preview\` *(cotiza precios exactos, escalas mayoristas, stock, cupón y costo de envío sin crear pedido)*
 - \`POST /api/storefront/v1/orders\` *(acepta modo invitado si incluye \`customerName\`, o \`Bearer <accessToken>\`; devuelve \`{ success: true, order }\` incluyendo \`order.onlinePaymentUrl\` si corresponde a pago online)*.
+- \`POST /api/storefront/v1/visits\` *(registra 1 visita única por sesión de navegador para alimentar el panel de Métricas y Visitas Web; acepta \`{ sessionKey?: string }\` y evita duplicados por recargas dentro de la misma sesión)*.
 
 ## 4. Rutas Públicas Complementarias (sin \`x-lidini-key\`)
 - \`GET ${baseUrl}/api/store/:slug\` → resumen público por slug (útil para diagnósticos o SSR).

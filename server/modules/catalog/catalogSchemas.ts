@@ -5,6 +5,11 @@ export const deleteProductRequestSchema = z.object({
   storeSlug: z.string().optional().nullable(),
 });
 
+export const bulkDeleteProductsRequestSchema = z.object({
+  productIds: z.array(z.string().trim().min(1)).min(1),
+  storeSlug: z.string().optional().nullable(),
+});
+
 export const syncProductRequestSchema = z.object({
   product: z
     .object({

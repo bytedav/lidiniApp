@@ -1085,9 +1085,61 @@ export async function patchCrmContact(
     data.name = String(body.name || '').trim().slice(0, 120);
     convPatch.customerName = data.name || null;
   }
+  if ('phone' in body) {
+    const rawPhone = String(body.phone || '').trim();
+    const rawDial =
+      typeof body.countryCode === 'string' && body.countryCode.trim().startsWith('+')
+        ? body.countryCode.trim()
+        : cust.countryCode || '+51';
+    if (!rawPhone) {
+      data.phone = null;
+      if ('countryCode' in body) {
+        data.countryCode = rawDial;
+      }
+    } else {
+      const rawDigits = rawPhone.replace(/\D/g, '');
+      let candidatePhone = rawPhone;
+      if (!rawPhone.startsWith('+')) {
+        const dialDigits = rawDial.replace(/\D/g, '');
+        if (dialDigits && rawDigits.startsWith(dialDigits) && rawDigits.length >= dialDigits.length + 7) {
+          candidatePhone = `+${rawDigits}`;
+        } else {
+          candidatePhone = `${rawDial}${rawDigits}`;
+        }
+      }
+      const parsedPhone = parseInternationalPhone(candidatePhone);
+      if (!parsedPhone.valid) {
+        return { ok: false, httpStatus: 400, error: parsedPhone.error || 'Teléfono inválido' };
+      }
+      const conflict = await findCustomerByPhonePairInRepo(
+        prisma,
+        storeId,
+        parsedPhone.digits,
+        parsedPhone.e164
+      );
+      if (conflict && conflict.id !== cust.id) {
+        return {
+          ok: false,
+          httpStatus: 409,
+          error: 'Ya existe otro contacto registrado con este número de teléfono.',
+        };
+      }
+      data.phone = parsedPhone.digits;
+      data.countryCode = parsedPhone.countryCode;
+      convPatch.contactPhone = parsedPhone.digits;
+    }
+  } else if ('countryCode' in body && typeof body.countryCode === 'string' && body.countryCode.trim().startsWith('+')) {
+    data.countryCode = body.countryCode.trim().slice(0, 10);
+  }
   if ('email' in body) {
     data.email = body.email ? String(body.email).trim().slice(0, 160) : null;
     convPatch.contactEmail = data.email;
+  }
+  if ('docType' in body) {
+    data.docType = body.docType ? String(body.docType).trim().slice(0, 40) : null;
+  }
+  if ('docNumber' in body) {
+    data.docNumber = body.docNumber ? String(body.docNumber).trim().slice(0, 40) : null;
   }
   if ('country' in body) {
     data.country = body.country ? String(body.country).trim().slice(0, 100) : null;
@@ -1231,11 +1283,10 @@ export async function deleteCrmContact(
   storeId: string,
   customerId: string
 ): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
-  const cust = await findCustomerByIdInStoreRepo(prisma, storeId, customerId);
-  if (!cust) {
+  const deleted = await deleteStoreCustomersManyInRepo(prisma, storeId, [customerId]);
+  if (!deleted.count) {
     return { ok: false, httpStatus: 404, error: 'Contacto no encontrado' };
   }
-  await deleteStoreCustomerByIdInRepo(prisma, cust.id);
   return { ok: true };
 }
 
@@ -1258,6 +1309,14 @@ export async function bulkCrmContactAction(
     return { ok: false, httpStatus: 400, error: 'Selecciona al menos un contacto.' };
   }
 
+  if (action === 'delete') {
+    const deleted = await deleteStoreCustomersManyInRepo(prisma, storeId, ids);
+    if (!deleted.count) {
+      return { ok: false, httpStatus: 404, error: 'No se encontraron contactos válidos.' };
+    }
+    return { ok: true, affected: deleted.count };
+  }
+
   const owned = await findOwnedCustomerIdsInRepo(prisma, storeId, ids);
   const validIds = owned.map((c) => c.id);
   if (validIds.length === 0) {
@@ -1265,9 +1324,7 @@ export async function bulkCrmContactAction(
   }
 
   const now = new Date();
-  if (action === 'delete') {
-    await deleteStoreCustomersManyInRepo(prisma, storeId, validIds);
-  } else if (action === 'grant_optin') {
+  if (action === 'grant_optin') {
     await Promise.all([
       updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
         optInStatus: 'confirmado',

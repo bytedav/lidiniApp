@@ -927,6 +927,7 @@ export interface Order {
 
 export interface StoreVisit {
   id: string;
+  day?: string;
   visitedAt: string | Date;
   count?: number;
 }

@@ -198,6 +198,7 @@ export async function payPlanWithBalance(
     billingCycle === 'anual' ? 'anual' : billingCycle === 'trimestral' ? 'trimestral' : 'mensual';
 
   let authoritativeAmount = Number(amountPEN) || 0;
+  let resolvedPlanConfigId = `plan_${planKey}`;
   if (process.env.DATABASE_URL) {
     const dbPlan = await findActivePlanConfigByKey(prisma, planKey);
     if (!dbPlan) {
@@ -207,6 +208,7 @@ export async function payPlanWithBalance(
         error: 'El plan seleccionado no existe o no está activo.',
       };
     }
+    resolvedPlanConfigId = dbPlan.id;
     authoritativeAmount =
       planKey === 'gratuito'
         ? 0
@@ -227,8 +229,8 @@ export async function payPlanWithBalance(
       : `TX-${Date.now()}`;
 
   const rpcRes = await executePayPlanWithBalanceRpc(prisma, {
-    verifiedCallerId,
-    storeSlugOrUsername: storeUsername || cleanSlug,
+    storeId,
+    planConfigId: resolvedPlanConfigId,
     amount: authoritativeAmount,
     txId: resolvedTxId,
     txTitle: `Pago ${planName} (Saldo)`,
@@ -264,9 +266,9 @@ export async function payPlanWithBalance(
 export async function cancelSubscriptionToFreePlan(
   prisma: PrismaClient,
   storeId: string,
-  verifiedCallerId: string
+  _verifiedCallerId: string
 ) {
-  const result = await executeCancelAndDowngradeRpc(prisma, storeId, verifiedCallerId);
+  const result = await executeCancelAndDowngradeRpc(prisma, storeId);
   await enforceCustomDomainPlanEntitlementForStore(prisma, storeId).catch((err) => {
     console.warn('[PlansBilling] Error enforcing custom domain entitlement after cancel:', err?.message || err);
   });

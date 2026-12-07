@@ -451,11 +451,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     [prevFilteredOrders]
   );
 
+  const getVisitYmd = (v: StoreVisit): string | null => {
+    if (typeof v.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.day)) {
+      return v.day;
+    }
+    const dt = parseVisitDate(v);
+    return dt ? toYMD(dt) : null;
+  };
+
   const filteredVisits = useMemo(() => {
     return visits.filter((v) => {
-      const dt = parseVisitDate(v);
-      if (!dt) return false;
-      const ymd = toYMD(dt);
+      const ymd = getVisitYmd(v);
+      if (!ymd) return false;
       return ymd >= dateBounds.from && ymd <= dateBounds.to;
     });
   }, [visits, dateBounds]);
@@ -471,9 +478,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const prevVisitsCount = useMemo(() => {
     return visits.reduce((sum, v) => {
-      const dt = parseVisitDate(v);
-      if (!dt) return sum;
-      const ymd = toYMD(dt);
+      const ymd = getVisitYmd(v);
+      if (!ymd) return sum;
       return ymd >= prevDateBounds.from && ymd <= prevDateBounds.to
         ? sum + (v.count != null ? Number(v.count) || 0 : 1)
         : sum;

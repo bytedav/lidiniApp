@@ -5,6 +5,9 @@ import {
   normalizePublicIntegrationOrigin,
 } from '../../../lib/publicOrigin';
 import { bumpStoreEtagVersion } from '../../core';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
+import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
+import { recordPublicStoreVisit } from '../reports';
 import { normalizeAllowedOriginUrl } from '../store_settings';
 import {
   oauthCustomerLoginSchema,
@@ -26,6 +29,7 @@ import {
   storefrontRefreshSchema,
   storefrontRegisterSendOtpSchema,
   storefrontRegisterVerifySchema,
+  storefrontVisitSchema,
 } from './storefrontApiSchemas';
 import {
   createCustomerAddressInRepo,
@@ -60,6 +64,15 @@ import { buildStorefrontSkillMarkdown } from './storefrontSkillTemplate';
 
 export interface StorefrontApiRouterDeps {
   prisma: PrismaClient;
+  invalidateStoreLookupCache?: (storeIdOrSlug?: string) => void;
+  enforceIpRateLimit?: (
+    limiter: any,
+    req: express.Request,
+    res: express.Response,
+    bucket: string,
+    message: string
+  ) => boolean;
+  publicVisitRateLimiter?: any;
 }
 
 function resolveRequestBaseUrl(req: express.Request): string {
@@ -116,7 +129,14 @@ function applyOAuthCors(res: express.Response, origin: string) {
 }
 
 export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): express.Router {
-  const { prisma } = deps;
+  const {
+    prisma,
+    invalidateStoreLookupCache,
+    enforceIpRateLimit,
+    publicVisitRateLimiter,
+  } = deps;
+  const fallbackVisitLimiter =
+    publicVisitRateLimiter || new SlidingWindowRateLimiter({ windowMs: 60_000, maxHits: 60 });
   const router = express.Router();
 
   // 1) Skill oficial pública (para descargar o copiar en proyectos externos / IA builders)
@@ -944,6 +964,96 @@ export function createStorefrontApiRouter(deps: StorefrontApiRouterDeps): expres
     } catch (err) {
       console.error('Error en POST /storefront/v1/orders:', err);
       return res.status(500).json({ success: false, error: 'Error creando pedido.' });
+    }
+  });
+
+  v1.post('/visits', async (req: StorefrontRequest, res) => {
+    try {
+      if (enforceIpRateLimit) {
+        if (
+          !enforceIpRateLimit(
+            fallbackVisitLimiter,
+            req,
+            res,
+            'storefront_visits',
+            'Demasiadas solicitudes de visita.'
+          )
+        ) {
+          return;
+        }
+      } else {
+        const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+        const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
+        const check = fallbackVisitLimiter.check(`storefront_visits:${clientIp}`);
+        if (!check.allowed) {
+          res.setHeader('Retry-After', String(check.retryAfterSeconds));
+          return res.status(429).json({
+            success: false,
+            error: 'Demasiadas solicitudes de visita.',
+          });
+        }
+      }
+
+      if (!req.storefrontStore) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
+      }
+
+      let rawBody: any = req.body;
+      if (typeof rawBody === 'string') {
+        try {
+          rawBody = JSON.parse(rawBody);
+        } catch {
+          rawBody = {};
+        }
+      }
+
+      const parsed = storefrontVisitSchema.safeParse(rawBody || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Datos de visita inválidos.',
+        });
+      }
+
+      let sessionKey = parsed.data.sessionKey ? parsed.data.sessionKey.trim().slice(0, 128) : '';
+      if (!sessionKey) {
+        const existingCookie =
+          typeof req.cookies?.lidini_visit_sid === 'string'
+            ? req.cookies.lidini_visit_sid.trim()
+            : '';
+        if (existingCookie) {
+          sessionKey = existingCookie.slice(0, 128);
+        } else {
+          sessionKey = `sid_${globalThis.crypto.randomUUID()}`;
+          const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+          res.cookie('lidini_visit_sid', sessionKey, {
+            httpOnly: true,
+            sameSite: isHttps ? 'none' : 'lax',
+            secure: isHttps,
+            path: '/',
+          });
+        }
+      }
+
+      const { recorded, id: visitId } = await recordPublicStoreVisit(
+        prisma,
+        req.storefrontStore.id,
+        sessionKey
+      );
+      if (recorded) {
+        invalidateStoreLookupCache?.(req.storefrontStore.id);
+        publishStoreInvalidate(req.storefrontStore.id, ['visits']);
+      }
+
+      return res.status(visitId ? 201 : 200).json({
+        success: true,
+        recorded,
+        id: visitId,
+        sessionKey,
+      });
+    } catch (err) {
+      console.error('Error en POST /storefront/v1/visits:', err);
+      return res.status(500).json({ success: false, error: 'Error registrando visita.' });
     }
   });
 

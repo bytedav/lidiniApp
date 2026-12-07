@@ -41,6 +41,7 @@ import {
   syncProductToSupabase, 
   syncProductsBulkToSupabase,
   deleteProductFromSupabase,
+  deleteProductsBulkFromSupabase,
   syncCategoryRenameToSupabase,
   syncCategoryUpdateToSupabase,
   createCategoryWithMetaToSupabase,
@@ -1792,11 +1793,25 @@ export default function App() {
   const trackWrite = async <T,>(
     job: () => Promise<T> | T,
     scopes: StoreInvalidateScope[] = ['all'],
-    opts?: { skipPostWriteRefetch?: boolean }
+    opts?: { skipPostWriteRefetch?: boolean; entityId?: string }
   ): Promise<T> => {
     pendingWritesRef.current += 1;
     if (!opts?.skipPostWriteRefetch) {
       scopes.forEach((s) => pendingWriteScopesRef.current.add(s));
+      if (scopes.includes('catalog') || scopes.includes('all')) {
+        if (
+          opts?.entityId &&
+          !scopes.includes('all') &&
+          !scopes.includes('promotions') &&
+          !catalogNeedsFullReloadRef.current &&
+          pendingCatalogEntityIdsRef.current.size < 4
+        ) {
+          pendingCatalogEntityIdsRef.current.add(opts.entityId);
+        } else {
+          catalogNeedsFullReloadRef.current = true;
+          pendingCatalogEntityIdsRef.current.clear();
+        }
+      }
     }
     try {
       return await job();
@@ -3364,7 +3379,9 @@ export default function App() {
     syncLocalBrandsFromProducts([...products, finalProd]);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
-      return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug), ['catalog']);
+      return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug), ['catalog'], {
+        entityId: finalProd.id,
+      });
     } catch (err) {
       setProducts((prev) => prev.filter((p) => p.id !== finalProd.id));
       setCategories(prevCategories);
@@ -3480,7 +3497,9 @@ export default function App() {
     syncLocalBrandsFromProducts(nextProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
-      return await trackWrite(() => syncProductToSupabase(updatedProd, targetSlug), ['catalog']);
+      return await trackWrite(() => syncProductToSupabase(updatedProd, targetSlug), ['catalog'], {
+        entityId: updatedProd.id,
+      });
     } catch (err) {
       setProducts(prevProducts);
       setCategories(prevCategories);
@@ -3540,7 +3559,8 @@ export default function App() {
             parentId: params.parentId,
             imageUrl: params.imageUrl,
           }),
-        ['catalog']
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
       if (!res?.success) {
         return { success: false, error: res?.error || 'No se pudo crear la categoría.' };
@@ -3688,7 +3708,8 @@ export default function App() {
             imageUrl: params.imageUrl,
             parentId: params.parentId,
           }),
-        ['catalog']
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
       if (!res?.success) {
         setProducts(prevProducts);
@@ -3728,7 +3749,8 @@ export default function App() {
             categoryId: params.categoryId,
             name: cleanName,
           }),
-        ['catalog']
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
       if (!res?.success) {
         return { success: false, error: res?.error || 'No se pudo eliminar la categoría.' };
@@ -3797,7 +3819,8 @@ export default function App() {
             name: cleanName,
             imageUrl: params.imageUrl,
           }),
-        ['catalog']
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
       if (!res?.success) {
         return { success: false, error: res?.error || 'No se pudo crear la marca.' };
@@ -3907,7 +3930,8 @@ export default function App() {
             newName: cleanNew,
             imageUrl: params.imageUrl,
           }),
-        ['catalog']
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
       if (!res?.success) {
         setProducts(prevProducts);
@@ -3944,7 +3968,8 @@ export default function App() {
             brandId: params.brandId,
             name: cleanName,
           }),
-        ['catalog']
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
       if (!res?.success) {
         return { success: false, error: res?.error || 'No se pudo eliminar la marca.' };
@@ -3975,11 +4000,13 @@ export default function App() {
     }
   };
 
-  const handleRenameCategory = (oldName: string, newName: string) => {
+  const handleRenameCategory = async (oldName: string, newName: string) => {
     if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
       notifyAction('Tu rol Usuario no puede renombrar categorías.', 'error');
       return;
     }
+    const prevCategories = categories;
+    const prevCategoriesFull = settingsRef.current.categoriesFull;
     setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
     setSettings((prev) =>
       Array.isArray(prev.categoriesFull)
@@ -3993,16 +4020,33 @@ export default function App() {
           }
         : prev
     );
-    void trackWrite(() => syncCategoryRenameToSupabase(oldName, newName, settings.username), ['catalog']);
+    try {
+      const res = await trackWrite(
+        () => syncCategoryRenameToSupabase(oldName, newName, settings.username),
+        ['catalog'],
+        { skipPostWriteRefetch: true }
+      );
+      if (res && !res.success) {
+        setCategories(prevCategories);
+        setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+        notifyAction(res.error || 'No se pudo renombrar la categoría.', 'error');
+      }
+    } catch (err: any) {
+      setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+      notifyAction(err?.message || 'No se pudo renombrar la categoría.', 'error');
+    }
   };
 
-  const handleAddCategory = (catName: string) => {
+  const handleAddCategory = async (catName: string) => {
     if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
       notifyAction('Tu rol Usuario no puede crear categorías.', 'error');
       return;
     }
     const clean = catName.trim();
     if (!clean || categories.includes(clean)) return;
+    const prevCategories = categories;
+    const prevCategoriesFull = settingsRef.current.categoriesFull;
     setCategories((prev) => [...prev, clean]);
     setSettings((prev) => {
       const currentFull = Array.isArray(prev.categoriesFull) ? prev.categoriesFull : [];
@@ -4023,7 +4067,27 @@ export default function App() {
         ],
       };
     });
-    void trackWrite(() => addCategoryToSupabase(clean, settings.username), ['catalog']);
+    try {
+      const res = await trackWrite(
+        () => addCategoryToSupabase(clean, settings.username),
+        ['catalog'],
+        { skipPostWriteRefetch: true }
+      );
+      if (!res?.success) {
+        setCategories(prevCategories);
+        setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+        notifyAction(res?.error || 'No se pudo crear la categoría.', 'error');
+        return;
+      }
+      if (Array.isArray(res.categories) && res.categories.length > 0) {
+        setCategories(res.categories.map((c) => c.name));
+        setSettings((prev) => ({ ...prev, categoriesFull: res.categories }));
+      }
+    } catch (err: any) {
+      setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+      notifyAction(err?.message || 'No se pudo crear la categoría.', 'error');
+    }
   };
 
   const handleSaveCatalogOrder = async (orderedCategories: string[], orderedProducts: Product[]) => {
@@ -4031,6 +4095,9 @@ export default function App() {
       notifyAction('Tu rol Usuario no puede reordenar el catálogo.', 'error');
       return;
     }
+    const prevProducts = products;
+    const prevCategories = categories;
+    const prevCategoriesFull = settingsRef.current.categoriesFull;
     const knownLower = new Set<string>();
     const mergedCats: string[] = [];
     for (const c of [
@@ -4069,32 +4136,113 @@ export default function App() {
       return { ...prev, categoriesFull: reorderedFull };
     });
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    await trackWrite(() => syncCatalogOrderToSupabase(mergedCats, orderedProducts, targetSlug), ['catalog']);
+    try {
+      const ok = await trackWrite(
+        () => syncCatalogOrderToSupabase(mergedCats, orderedProducts, targetSlug),
+        ['catalog'],
+        { skipPostWriteRefetch: true }
+      );
+      if (!ok) {
+        setProducts(prevProducts);
+        setCategories(prevCategories);
+        setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+        notifyAction('No se pudo guardar el orden del catálogo.', 'error');
+      }
+    } catch (err: any) {
+      setProducts(prevProducts);
+      setCategories(prevCategories);
+      setSettings((prev) => ({ ...prev, categoriesFull: prevCategoriesFull }));
+      notifyAction(err?.message || 'No se pudo guardar el orden del catálogo.', 'error');
+    }
   };
 
-  const handleDeleteProduct = async (id: string) => {
+  const handleDeleteProduct = async (
+    id: string
+  ): Promise<{ success: boolean; error?: string }> => {
     if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
       notifyAction('Tu rol Usuario no puede eliminar productos del catálogo.', 'error');
-      return;
+      return { success: false, error: 'Permisos insuficientes' };
     }
-    const prodToDelete = products.find((p) => p.id === id);
-    const nextProducts = products.filter((p) => p.id !== id);
+    const prevProducts = products;
+    const prevCategories = categories;
+    const prodToDelete = prevProducts.find((p) => p.id === id);
+    const nextProducts = prevProducts.filter((p) => p.id !== id);
     setProducts(nextProducts);
     syncLocalCategoriesFromProducts(nextProducts);
-    const delResult = await trackWrite(() => deleteProductFromSupabase(id, settings.username), ['catalog']);
-    if (delResult?.success && !delResult.mediaCleanedOnServer && prodToDelete) {
-      const optionImgs = (prodToDelete.variants || []).flatMap((v) =>
-        (v.options || []).flatMap((o) => resolveVariantOptionImages(o))
+    try {
+      const delResult = await trackWrite(
+        () => deleteProductFromSupabase(id, settings.username),
+        ['catalog'],
+        { skipPostWriteRefetch: true }
       );
-      const allImgs = [
-        ...(prodToDelete.images || []),
-        prodToDelete.imageUrl,
-        ...optionImgs,
-      ].filter(Boolean) as string[];
-      allImgs.forEach((imgUrl) => {
-        deleteImageFromR2(imgUrl);
-      });
+      if (!delResult?.success) {
+        setProducts(prevProducts);
+        setCategories(prevCategories);
+        notifyAction(delResult?.error || 'No se pudo eliminar el producto.', 'error');
+        return { success: false, error: delResult?.error || 'No se pudo eliminar el producto.' };
+      }
+      if (!delResult.mediaCleanedOnServer && prodToDelete) {
+        const optionImgs = (prodToDelete.variants || []).flatMap((v) =>
+          (v.options || []).flatMap((o) => resolveVariantOptionImages(o))
+        );
+        const allImgs = [
+          ...(prodToDelete.images || []),
+          prodToDelete.imageUrl,
+          ...optionImgs,
+        ].filter(Boolean) as string[];
+        allImgs.forEach((imgUrl) => {
+          deleteImageFromR2(imgUrl);
+        });
+      }
+      return { success: true };
+    } catch (err: any) {
+      setProducts(prevProducts);
+      setCategories(prevCategories);
+      notifyAction(err?.message || 'Error al eliminar el producto.', 'error');
+      return { success: false, error: err?.message || 'Error al eliminar el producto.' };
     }
+  };
+
+  const handleDeleteProducts = async (
+    ids: string[]
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede eliminar productos del catálogo.', 'error');
+      return { success: false, error: 'Permisos insuficientes' };
+    }
+    const idSet = new Set(ids.filter(Boolean));
+    if (idSet.size === 0) return { success: true };
+    const prevProducts = products;
+    const prodsToDelete = prevProducts.filter((p) => idSet.has(p.id));
+    const nextProducts = prevProducts.filter((p) => !idSet.has(p.id));
+    setProducts(nextProducts);
+    syncLocalCategoriesFromProducts(nextProducts);
+    const delResult = await trackWrite(
+      () => deleteProductsBulkFromSupabase(Array.from(idSet), settings.username),
+      ['catalog'],
+      { skipPostWriteRefetch: true }
+    );
+    if (!delResult?.success) {
+      setProducts(prevProducts);
+      syncLocalCategoriesFromProducts(prevProducts);
+      return { success: false, error: delResult?.error || 'No se pudieron eliminar los productos.' };
+    }
+    if (!delResult.mediaCleanedOnServer && prodsToDelete.length > 0) {
+      for (const prodToDelete of prodsToDelete) {
+        const optionImgs = (prodToDelete.variants || []).flatMap((v) =>
+          (v.options || []).flatMap((o) => resolveVariantOptionImages(o))
+        );
+        const allImgs = [
+          ...(prodToDelete.images || []),
+          prodToDelete.imageUrl,
+          ...optionImgs,
+        ].filter(Boolean) as string[];
+        allImgs.forEach((imgUrl) => {
+          deleteImageFromR2(imgUrl);
+        });
+      }
+    }
+    return { success: true };
   };
 
   // Salir de una pestaña con cambios sin guardar muestra el modal único de "Cambios sin guardar".
@@ -4278,12 +4426,13 @@ export default function App() {
 
   const handleCreateOrder = async (
     newOrder: Order,
-    opts?: { silentToast?: boolean }
+    opts?: { silentToast?: boolean; skipLocalStockDeduct?: boolean }
   ): Promise<{ success: boolean; order?: Order; error?: string }> => {
     setOrders((prev) => [newOrder, ...prev]);
     const res = await trackWrite(
       () => createOrderInSupabase(newOrder, settings.username),
-      ['orders', 'catalog', 'contacts']
+      ['orders', 'catalog', 'contacts'],
+      { skipPostWriteRefetch: true }
     );
     if (!res.success) {
       setOrders((prev) => prev.filter((o) => o.id !== newOrder.id));
@@ -4292,17 +4441,22 @@ export default function App() {
     }
     const savedOrder = res.order || newOrder;
     setOrders((prev) => prev.map((o) => (o.id === newOrder.id ? savedOrder : o)));
-    if (settings.username) {
-      void fetchStoreSections(settings.username, ['orders', 'catalog'])
-        .then((partial) => {
-          if (partial?.orders) setOrders(partial.orders);
-          if (partial?.products) setProducts(partial.products);
-          setContactsSyncTick((t) => t + 1);
-          if (customersLoadedRef.current) {
-            void loadCustomersOnDemand(settings.username, true);
-          }
-        })
-        .catch(() => {});
+    if (!opts?.skipLocalStockDeduct && Array.isArray(savedOrder.items) && savedOrder.items.length > 0) {
+      handleLocalStockDeduct(
+        savedOrder.items.map((it) => ({
+          productId: it.productId,
+          quantity: it.quantity,
+          variantOptionIds: it.variantOptionIds,
+          skuId: it.skuId,
+        }))
+      );
+    }
+    const now = Date.now();
+    sectionLoadedAtRef.current.orders = now;
+    sectionLoadedAtRef.current.catalog = now;
+    setContactsSyncTick((t) => t + 1);
+    if (settings.username && customersLoadedRef.current) {
+      void loadCustomersOnDemand(settings.username, true);
     }
     if (!opts?.silentToast) {
       notifyAction(`Pedido #${savedOrder.orderNumber || savedOrder.id} registrado`);
@@ -4588,7 +4742,9 @@ export default function App() {
                 'push'
               );
             }}
-            onCreateOrder={(newOrder) => handleCreateOrder(newOrder, { silentToast: true })}
+            onCreateOrder={(newOrder) =>
+              handleCreateOrder(newOrder, { silentToast: true, skipLocalStockDeduct: true })
+            }
             onLocalStockDeduct={handleLocalStockDeduct}
             onCustomerSaved={(savedCust) => {
               customersLoadedRef.current = true;
@@ -4927,7 +5083,8 @@ export default function App() {
                         ...payload,
                         actor: settings.businessName || settings.email || 'Admin',
                       }),
-                    ['orders']
+                    ['orders'],
+                    { skipPostWriteRefetch: true }
                   );
                   if (!res.success) {
                     if (prevOrder) {
@@ -4949,7 +5106,8 @@ export default function App() {
                         ...payload,
                         actor: settings.businessName || settings.email || 'Admin',
                       }),
-                    ['orders']
+                    ['orders'],
+                    { skipPostWriteRefetch: true }
                   );
                   if (!res.success) {
                     if (prevOrder) {
@@ -4971,7 +5129,8 @@ export default function App() {
                         ...payload,
                         actor: settings.businessName || settings.email || 'Admin',
                       }),
-                    ['orders']
+                    ['orders'],
+                    { skipPostWriteRefetch: true }
                   );
                   if (!res.success) {
                     setOrders(prevOrders);
@@ -4998,7 +5157,8 @@ export default function App() {
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
                   const res = await trackWrite(
                     () => deleteOrderFromSupabase(orderId, settings.username),
-                    ['orders']
+                    ['orders'],
+                    { skipPostWriteRefetch: true }
                   );
                   if (!res.success) {
                     if (prevOrder) {
@@ -5126,6 +5286,7 @@ export default function App() {
                   onAddProduct={handleAddProduct}
                   onUpdateProduct={handleUpdateProduct}
                   onDeleteProduct={handleDeleteProduct}
+                  onDeleteProducts={handleDeleteProducts}
                   onUpdateProducts={handleUpdateProducts}
                   onUpdateCategory={handleUpdateCategory}
                   onCreateCategory={handleCreateCategory}

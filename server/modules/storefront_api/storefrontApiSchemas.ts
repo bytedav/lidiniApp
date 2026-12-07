@@ -161,3 +161,8 @@ export const oauthTokenExchangeSchema = z.object({
   client_id: z.string().trim().min(10).max(160),
   redirect_uri: z.string().trim().url('redirect_uri debe ser una URL válida.'),
 });
+
+export const storefrontVisitSchema = z.object({
+  sessionKey: z.string().trim().min(4).max(128).optional(),
+});
+

@@ -46,6 +46,7 @@ let pubClient: Redis | null = null;
 let subClient: Redis | null = null;
 let redisInitAttempted = false;
 let redisErrorLogged = false;
+let redisDisabled = false;
 
 const localPubSubListeners = new Map<string, Set<PubSubHandler>>();
 const subscribedRedisChannels = new Set<string>();
@@ -55,21 +56,53 @@ function getRedisUrl(): string {
   return String(process.env.REDIS_URL || '').trim();
 }
 
+function disableRedisClients() {
+  if (redisDisabled) return;
+  redisDisabled = true;
+  const oldPub = pubClient;
+  const oldSub = subClient;
+  pubClient = null;
+  subClient = null;
+  if (oldPub) {
+    try {
+      oldPub.disconnect(false);
+    } catch {}
+  }
+  if (oldSub) {
+    try {
+      oldSub.disconnect(false);
+    } catch {}
+  }
+}
+
 function attachRedisErrorHandler(client: Redis, role: string) {
-  client.on('error', (err) => {
+  client.on('error', (err: any) => {
+    const code = String(err?.code || '');
+    const msg = String(err?.message || err || '');
     if (!redisErrorLogged) {
       redisErrorLogged = true;
       console.warn(
-        `[DistributedStore] Redis (${role}) no disponible temporalmente (${err?.message || err}); usando respaldo en memoria.`
+        `[DistributedStore] Redis (${role}) no disponible temporalmente (${msg}); usando respaldo en memoria.`
       );
+    }
+    if (
+      code === 'ENOTFOUND' ||
+      code === 'EAI_AGAIN' ||
+      /ENOTFOUND|EAI_AGAIN/i.test(msg)
+    ) {
+      disableRedisClients();
     }
   });
   client.on('ready', () => {
     redisErrorLogged = false;
+    if (role === 'sub' && subscribedRedisChannels.size > 0) {
+      void client.subscribe(...Array.from(subscribedRedisChannels)).catch(() => {});
+    }
   });
 }
 
 function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
+  if (redisDisabled) return { pub: null, sub: null };
   const url = getRedisUrl();
   if (!url) return { pub: null, sub: null };
   if (redisInitAttempted) {
@@ -77,17 +110,26 @@ function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
   }
   redisInitAttempted = true;
   try {
+    const boundedRetry = (times: number) => {
+      if (redisDisabled || times > 2) {
+        disableRedisClients();
+        return null;
+      }
+      return Math.min(times * 400, 1200);
+    };
     pubClient = new Redis(url, {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
+      connectTimeout: 2500,
       enableOfflineQueue: false,
-      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
+      retryStrategy: boundedRetry,
     });
     subClient = new Redis(url, {
       lazyConnect: true,
-      maxRetriesPerRequest: null,
-      enableOfflineQueue: true,
-      retryStrategy: (times: number) => Math.min(times * 500, 10_000),
+      maxRetriesPerRequest: 1,
+      connectTimeout: 2500,
+      enableOfflineQueue: false,
+      retryStrategy: boundedRetry,
     });
     attachRedisErrorHandler(pubClient, 'pub');
     attachRedisErrorHandler(subClient, 'sub');
@@ -109,8 +151,7 @@ function ensureRedisClients(): { pub: Redis | null; sub: Redis | null } {
     void subClient.connect().catch(() => {});
   } catch (err: any) {
     console.warn('[DistributedStore] No se pudo inicializar Redis; usando memoria local:', err?.message || err);
-    pubClient = null;
-    subClient = null;
+    disableRedisClients();
   }
   return { pub: pubClient, sub: subClient };
 }
@@ -129,7 +170,7 @@ function dispatchLocalPubSub(channel: string, payload: any): void {
 
 export const distributedPubSub: PubSubBroker = {
   isRedisEnabled(): boolean {
-    return Boolean(getRedisUrl());
+    return Boolean(getRedisUrl()) && !redisDisabled && pubClient?.status === 'ready';
   },
 
   async publish(channel: string, payload: unknown): Promise<void> {
@@ -155,9 +196,11 @@ export const distributedPubSub: PubSubBroker = {
     set.add(handler);
 
     const { sub } = ensureRedisClients();
-    if (sub && !subscribedRedisChannels.has(channel)) {
+    if (!subscribedRedisChannels.has(channel)) {
       subscribedRedisChannels.add(channel);
-      void sub.subscribe(channel).catch(() => {});
+      if (sub && sub.status === 'ready') {
+        void sub.subscribe(channel).catch(() => {});
+      }
     }
 
     return () => {

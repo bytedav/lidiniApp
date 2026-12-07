@@ -196,22 +196,55 @@ function deriveSupabaseDirectUrl(rawUrl: string): string | null {
   }
 }
 
+function isTransactionPoolerUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.port === '6543' ||
+      parsed.searchParams.get('pgbouncer') === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function resolveReachableDatabaseUrl(
   rawUrl: string,
   rawDirectUrl?: string
 ): Promise<string> {
   const primary = normalizeDatabaseUrlForPool(rawUrl);
+  const trimmedDirect = String(rawDirectUrl || '').trim();
+  const normalizedDirect = trimmedDirect ? normalizeDatabaseUrlForPool(trimmedDirect) : '';
+
   try {
     const parsedPrimary = new URL(primary);
     const primaryPort = Number(parsedPrimary.port || '5432');
+
+    // En conexiones Supabase, el session pooler (:5432 sin pgbouncer=true) evita la latencia extra
+    // del transaction pooler (:6543) manteniendo pooling seguro con connection_limit acotado.
+    if (
+      normalizedDirect &&
+      isTransactionPoolerUrl(primary) &&
+      !isTransactionPoolerUrl(normalizedDirect)
+    ) {
+      try {
+        const parsedDirect = new URL(normalizedDirect);
+        const directPort = Number(parsedDirect.port || '5432');
+        if (await probeTcpReachable(parsedDirect.hostname, directPort, 1500)) {
+          return normalizedDirect;
+        }
+      } catch {
+        // Ignorar DIRECT_URL malformado y continuar con primary
+      }
+    }
+
     if (await probeTcpReachable(parsedPrimary.hostname, primaryPort, 1500)) {
       return primary;
     }
 
     const candidates: string[] = [];
-    const trimmedDirect = String(rawDirectUrl || '').trim();
-    if (trimmedDirect) {
-      candidates.push(normalizeDatabaseUrlForPool(trimmedDirect));
+    if (normalizedDirect) {
+      candidates.push(normalizedDirect);
     }
     const derivedDirect = deriveSupabaseDirectUrl(primary);
     if (derivedDirect && !candidates.includes(derivedDirect)) {
@@ -267,9 +300,10 @@ if (!normalizedDatabaseUrl) {
         timeout: 25_000,
       },
     });
-    if (!isProductionEnv) {
-      void prisma.$connect().catch(() => {});
-    }
+    void prisma
+      .$connect()
+      .then(() => prisma.$queryRawUnsafe('SELECT 1'))
+      .catch(() => {});
   } catch (err) {
     if (isProductionEnv) {
       console.error('[FATAL] No se pudo inicializar PrismaClient en producción:', err);
@@ -367,6 +401,10 @@ app.post(
 // Body & Cookie parsers (1mb por defecto para prevenir payloads excesivos)
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(
+  ['/api/visits', '/api/storefront/v1/visits'],
+  express.text({ type: ['text/plain', 'text/*'], limit: '16kb' })
+);
 app.use(cookieParser());
 app.use(createHostResolutionMiddleware({ prisma }));
 app.use('/api', (req, _res, next) => {
@@ -647,6 +685,7 @@ app.use(
     isStoreOwnerOrAdmin,
     enforceIpRateLimit,
     publicVisitRateLimiter,
+    invalidateStoreLookupCache,
   })
 );
 
@@ -785,7 +824,14 @@ app.use(
     fetchPublicStorefrontBySlug,
   })
 );
-app.use(createStorefrontApiRouter({ prisma }));
+app.use(
+  createStorefrontApiRouter({
+    prisma,
+    invalidateStoreLookupCache,
+    enforceIpRateLimit,
+    publicVisitRateLimiter,
+  })
+);
 app.use(
   createMcpRouter({
     prisma,
@@ -845,12 +891,37 @@ async function ensureWholesaleSchema(db: PrismaClient): Promise<void> {
   }
 }
 
+async function ensureStoreVisitsSchema(db: PrismaClient): Promise<void> {
+  if (!normalizedDatabaseUrl) return;
+  try {
+    const checkRows = await db.$queryRawUnsafe<Array<{ has_idx: boolean }>>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND tablename = 'store_visits'
+           AND indexname = 'store_visits_storeId_sessionKey_key'
+       ) AS has_idx`
+    );
+    if (checkRows?.[0]?.has_idx) return;
+    await db.$executeRawUnsafe(
+      `CREATE UNIQUE INDEX IF NOT EXISTS "store_visits_storeId_sessionKey_key"
+       ON "public"."store_visits" ("storeId", "sessionKey")
+       WHERE "sessionKey" IS NOT NULL;`
+    );
+    console.log('[DB] Índice único parcial de store_visits verificado/creado.');
+  } catch (err: any) {
+    console.warn('[DB] No se pudo verificar índice único de store_visits en arranque:', err?.message || err);
+  }
+}
+
 // Vite Middleware & SPA serving
 async function startServer() {
   if (isProductionEnv) {
     await prisma.$connect();
   }
   await ensureWholesaleSchema(prisma);
+  await ensureStoreVisitsSchema(prisma);
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {});
