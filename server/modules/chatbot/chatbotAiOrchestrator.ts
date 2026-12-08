@@ -12,12 +12,6 @@ import {
   type OutgoingWhatsappMediaType,
 } from '../../chatbot/evolutionClient';
 import {
-  markMetaMessageReadAndTyping,
-  resolveWhatsappTransportForStore,
-  sendMetaMediaMessage,
-  sendMetaTextMessage,
-} from '../../chatbot/metaCloudClient';
-import {
   buildStoreContextFromFullStore,
   evaluateOfflineSchedule,
   formatMoney,
@@ -576,100 +570,54 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         });
       }
 
-      if (!isSimulated && cfg.connectionStatus === 'connected') {
-        const transport = await resolveWhatsappTransportForStore(
-          prisma,
-          storeId,
-          cfg.evolutionInstanceName
-        );
+      if (
+        !isSimulated &&
+        cfg.evolutionInstanceName &&
+        cfg.connectionStatus === 'connected' &&
+        getEvolutionConfig().isConfigured
+      ) {
+        const instanceName = cfg.evolutionInstanceName;
         try {
-          if (transport.provider === 'meta_cloud') {
-            if (!sendOpts?.skipMarkRead && incomingIdForRead) {
-              void markMetaMessageReadAndTyping(transport.metaConfig, incomingIdForRead, false);
-            }
-            const sent = await sendMetaTextMessage(
-              transport.metaConfig,
-              replyTarget,
-              replyText,
-              { realPhone: fallbackRealPhone }
-            );
-            if (savedBot) {
-              if (sent.ok) {
-                if (sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
-                  await updateConversationFields(prisma, conv.id, {
-                    customerPhone: sent.resolvedTarget,
-                  }).catch(() => {});
-                  publishStoreEvent({
-                    type: 'conversation:updated',
-                    storeId,
-                    conversationId: conv.id,
-                    patch: { customerPhone: sent.resolvedTarget },
-                  });
-                }
-                if (sent.externalMessageId) {
-                  await updateMessageById(prisma, savedBot.id, {
-                    externalMessageId: sent.externalMessageId,
-                  });
-                }
-              } else {
-                console.error('[Chatbot] Error enviando respuesta por Meta Cloud API:', sent.error);
-                await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
+          const sent = await sendHumanLikeReply(
+            instanceName,
+            replyTarget,
+            replyText,
+            incomingIdForRead,
+            fallbackRealPhone,
+            sendOpts
+          );
+          if (savedBot) {
+            if (sent.ok) {
+              if (sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
+                await updateConversationFields(prisma, conv.id, {
+                  customerPhone: sent.resolvedTarget,
+                }).catch(() => {});
                 publishStoreEvent({
-                  type: 'message:status',
+                  type: 'conversation:updated',
                   storeId,
                   conversationId: conv.id,
-                  messageId: savedBot.id,
-                  deliveryStatus: 'failed',
+                  patch: { customerPhone: sent.resolvedTarget },
                 });
               }
-            }
-          } else if (
-            transport.provider === 'evolution' &&
-            cfg.evolutionInstanceName &&
-            getEvolutionConfig().isConfigured
-          ) {
-            const instanceName = cfg.evolutionInstanceName;
-            const sent = await sendHumanLikeReply(
-              instanceName,
-              replyTarget,
-              replyText,
-              incomingIdForRead,
-              fallbackRealPhone,
-              sendOpts
-            );
-            if (savedBot) {
-              if (sent.ok) {
-                if (sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
-                  await updateConversationFields(prisma, conv.id, {
-                    customerPhone: sent.resolvedTarget,
-                  }).catch(() => {});
-                  publishStoreEvent({
-                    type: 'conversation:updated',
-                    storeId,
-                    conversationId: conv.id,
-                    patch: { customerPhone: sent.resolvedTarget },
-                  });
-                }
-                if (sent.externalMessageId) {
-                  await updateMessageById(prisma, savedBot.id, {
-                    externalMessageId: sent.externalMessageId,
-                  });
-                }
-              } else {
-                console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
-                await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
-                publishStoreEvent({
-                  type: 'message:status',
-                  storeId,
-                  conversationId: conv.id,
-                  messageId: savedBot.id,
-                  deliveryStatus: 'failed',
+              if (sent.externalMessageId) {
+                await updateMessageById(prisma, savedBot.id, {
+                  externalMessageId: sent.externalMessageId,
                 });
               }
+            } else {
+              console.error('[Chatbot] Error enviando respuesta por WhatsApp:', sent.error);
+              await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
+              publishStoreEvent({
+                type: 'message:status',
+                storeId,
+                conversationId: conv.id,
+                messageId: savedBot.id,
+                deliveryStatus: 'failed',
+              });
             }
           }
         } catch (err) {
-          console.error('[Chatbot] Error inesperado en envío por WhatsApp:', err);
+          console.error('[Chatbot] Error inesperado en envío humano por WhatsApp:', err);
           if (savedBot) {
             await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
             publishStoreEvent({
@@ -876,32 +824,25 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         });
       }
 
-      if (!isSimulated && cfg.connectionStatus === 'connected') {
-        const transport = await resolveWhatsappTransportForStore(
-          prisma,
-          storeId,
-          cfg.evolutionInstanceName
-        );
-        if (transport.provider === 'meta_cloud') {
-          const resolved = await resolveOutboundMediaBuffer(cleanUrl);
-          const sent = resolved?.buffer
-            ? await sendMetaMediaMessage(transport.metaConfig, replyTarget, {
-                buffer: resolved.buffer,
-                mediaType: outgoingMediaType,
-                mimeType: resolved.mimeType,
-                caption: captionText,
-                filename: fileName,
-                realPhone: fallbackRealPhone,
-              }).catch((err) => ({ ok: false as const, error: String(err) }))
-            : /^https?:\/\//i.test(cleanUrl) && !cleanUrl.includes('/api/media/private')
-              ? await sendMetaMediaMessage(transport.metaConfig, replyTarget, {
-                  url: cleanUrl,
-                  mediaType: outgoingMediaType,
-                  caption: captionText,
-                  filename: fileName,
-                  realPhone: fallbackRealPhone,
-                }).catch((err) => ({ ok: false as const, error: String(err) }))
-              : { ok: false as const, error: 'Archivo multimedia inaccesible' };
+      if (
+        !isSimulated &&
+        cfg.evolutionInstanceName &&
+        cfg.connectionStatus === 'connected' &&
+        getEvolutionConfig().isConfigured
+      ) {
+        const resolved = await resolveOutboundMediaBuffer(cleanUrl);
+        if (resolved?.buffer) {
+          const sent = await sendQueuedEvolutionMedia(
+            cfg.evolutionInstanceName,
+            replyTarget,
+            {
+              buffer: resolved.buffer,
+              mediaType: outgoingMediaType,
+              caption: captionText,
+              filename: fileName,
+            },
+            fallbackRealPhone
+          ).catch((err) => ({ ok: false as const, error: String(err) }));
 
           if (savedMedia) {
             if (sent.ok) {
@@ -917,7 +858,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
               }
             } else {
               console.error(
-                `[Chatbot] Error enviando ${outgoingMediaType} (${fileName}) por Meta Cloud API a ${replyTarget}:`,
+                `[Chatbot] Error enviando ${outgoingMediaType} (${fileName}) en ${cfg.evolutionInstanceName} a ${replyTarget}:`,
                 sent.error
               );
               await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
@@ -930,75 +871,28 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
               });
             }
           }
-        } else if (
-          transport.provider === 'evolution' &&
-          cfg.evolutionInstanceName &&
-          getEvolutionConfig().isConfigured
-        ) {
-          const resolved = await resolveOutboundMediaBuffer(cleanUrl);
-          if (resolved?.buffer) {
-            const sent = await sendQueuedEvolutionMedia(
-              cfg.evolutionInstanceName,
-              replyTarget,
-              {
-                buffer: resolved.buffer,
-                mediaType: outgoingMediaType,
-                caption: captionText,
-                filename: fileName,
-              },
-              fallbackRealPhone
-            ).catch((err) => ({ ok: false as const, error: String(err) }));
-
-            if (savedMedia) {
-              if (sent.ok) {
-                if ('resolvedTarget' in sent && sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
-                  await updateConversationFields(prisma, conv.id, {
-                    customerPhone: sent.resolvedTarget,
-                  }).catch(() => {});
-                }
-                if ('externalMessageId' in sent && sent.externalMessageId) {
-                  await updateMessageById(prisma, savedMedia.id, {
-                    externalMessageId: sent.externalMessageId,
-                  });
-                }
-              } else {
-                console.error(
-                  `[Chatbot] Error enviando ${outgoingMediaType} (${fileName}) en ${cfg.evolutionInstanceName} a ${replyTarget}:`,
-                  sent.error
-                );
-                await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
-                publishStoreEvent({
-                  type: 'message:status',
-                  storeId,
-                  conversationId: conv.id,
-                  messageId: savedMedia.id,
-                  deliveryStatus: 'failed',
-                });
-              }
-            }
-          } else if (/^https?:\/\//i.test(cleanUrl) && !cleanUrl.includes('/api/media/private')) {
-            const mediaFallbackReadId =
-              [...activeItems].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
-            await sendHumanLikeReply(
-              cfg.evolutionInstanceName,
-              replyTarget,
-              captionOverride ? `${captionOverride}\n${cleanUrl}` : `📎 *${cleanTitle}*\n${cleanUrl}`,
-              mediaFallbackReadId,
-              fallbackRealPhone
-            ).catch(() => {});
-          } else if (savedMedia) {
-            console.error(
-              `[Chatbot] No se pudo obtener el archivo multimedia (${redactStorageKeyForLog(cleanUrl)}) para ${replyTarget}.`
-            );
-            await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
-            publishStoreEvent({
-              type: 'message:status',
-              storeId,
-              conversationId: conv.id,
-              messageId: savedMedia.id,
-              deliveryStatus: 'failed',
-            });
-          }
+        } else if (/^https?:\/\//i.test(cleanUrl) && !cleanUrl.includes('/api/media/private')) {
+          const mediaFallbackReadId =
+            [...activeItems].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
+          await sendHumanLikeReply(
+            cfg.evolutionInstanceName,
+            replyTarget,
+            captionOverride ? `${captionOverride}\n${cleanUrl}` : `📎 *${cleanTitle}*\n${cleanUrl}`,
+            mediaFallbackReadId,
+            fallbackRealPhone
+          ).catch(() => {});
+        } else if (savedMedia) {
+          console.error(
+            `[Chatbot] No se pudo obtener el archivo multimedia (${redactStorageKeyForLog(cleanUrl)}) para ${replyTarget}.`
+          );
+          await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
+          publishStoreEvent({
+            type: 'message:status',
+            storeId,
+            conversationId: conv.id,
+            messageId: savedMedia.id,
+            deliveryStatus: 'failed',
+          });
         }
       }
     };

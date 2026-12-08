@@ -8,11 +8,6 @@ import {
   normalizeWhatsappTarget,
   sendQueuedEvolutionAlert,
 } from '../../chatbot/evolutionClient';
-import {
-  META_CLOUD_PROVIDER_KEY,
-  resolveWhatsappTransportForStore,
-  sendMetaTextMessage,
-} from '../../chatbot/metaCloudClient';
 import type { ChatbotConversationRecord } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import {
@@ -185,14 +180,6 @@ export function registerChatbotAdminAndMonitor(
           .findUnique({ where: { id: storeId }, select: { username: true } })
           .catch(() => null);
         if (store?.username) targetName = store.username;
-        if (typeof (prisma as any)?.storeIntegration?.updateMany === 'function') {
-          await prisma.storeIntegration
-            .updateMany({
-              where: { storeId, providerKey: META_CLOUD_PROVIDER_KEY },
-              data: { isConnected: false },
-            })
-            .catch(() => {});
-        }
         await clearDisconnectedInstanceConfig(storeId);
         publishStoreEvent({
           type: 'config:updated',
@@ -331,34 +318,7 @@ export function registerChatbotAdminAndMonitor(
       });
       let externalMessageId: string | null = null;
       let deliveryStatus: 'sent' | 'failed' = 'sent';
-      const transport = await resolveWhatsappTransportForStore(
-        prisma,
-        order.store.id,
-        cfg.evolutionInstanceName
-      );
-      if (transport.provider === 'meta_cloud') {
-        const sent = await sendMetaTextMessage(
-          transport.metaConfig,
-          conv.customerPhone,
-          messageText,
-          { realPhone: conv.realPhone }
-        );
-        if (sent.ok) {
-          if (sent.resolvedTarget && sent.resolvedTarget !== conv.customerPhone) {
-            await updateConversationFields(prisma, conv.id, {
-              customerPhone: sent.resolvedTarget,
-            }).catch(() => {});
-          }
-          externalMessageId = sent.externalMessageId || null;
-        } else {
-          deliveryStatus = 'failed';
-          console.error('[Chatbot] Error enviando aviso de estado por Meta Cloud API:', sent.error);
-        }
-      } else if (
-        transport.provider === 'evolution' &&
-        cfg.evolutionInstanceName &&
-        getEvolutionConfig().isConfigured
-      ) {
+      if (cfg.evolutionInstanceName && getEvolutionConfig().isConfigured) {
         const sent = await sendQueuedEvolutionAlert(
           cfg.evolutionInstanceName,
           conv.customerPhone,

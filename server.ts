@@ -389,26 +389,6 @@ registerStoreCacheInvalidator((keyOrId) => chatbotModule.invalidateStoreCache?.(
 const webhookJsonParser = express.json({ limit: '30mb' });
 app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
 app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
-
-const metaWebhookJsonParser = express.json({
-  limit: '10mb',
-  verify: (req: any, _res, buf) => {
-    req.rawBody = buf.toString('utf8');
-  },
-});
-app.get('/api/chatbot/meta/webhook', chatbotModule.handleMetaWebhookVerify);
-app.get('/api/chatbot/meta/webhook/:storeId', chatbotModule.handleMetaWebhookVerify);
-app.post(
-  '/api/chatbot/meta/webhook',
-  metaWebhookJsonParser,
-  chatbotModule.handleMetaWebhookEvent
-);
-app.post(
-  '/api/chatbot/meta/webhook/:storeId',
-  metaWebhookJsonParser,
-  chatbotModule.handleMetaWebhookEvent
-);
-
 app.use('/api/r2/upload', express.json({ limit: '25mb' }));
 
 const mpWebhookJsonParser = express.json({ limit: '1mb' });

@@ -2,13 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { SaveBar } from '../../components/ui/save-bar';
-import { ChatBubble } from '../../components/ui/whatsapp/chat-bubble';
-import { FileAttachmentBubble } from '../../components/ui/whatsapp/file-attachment-bubble';
-import { ImageBubble } from '../../components/ui/whatsapp/image-bubble';
-import { MessageInput } from '../../components/ui/whatsapp/message-input';
-import { TypingIndicator } from '../../components/ui/whatsapp/typing-indicator';
-import { VideoBubble } from '../../components/ui/whatsapp/video-bubble';
-import { VoiceMessageBubble } from '../../components/ui/whatsapp/voice-message-bubble';
+import { AudioPlayerBox, VideoPlayerBox } from '../../components/MediaPlayers';
 import {
   Dialog,
   DialogContent,
@@ -4263,174 +4257,191 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-3.5 space-y-2 wa-wallpaper">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-3.5 space-y-2.5 bg-slate-50/40">
               {simMessages.length === 0 && !isSimTyping && (
-                <div className="py-6 text-center space-y-1.5 px-3 bg-wa-panel-bg/85 rounded-xl border border-wa-border/60 shadow-xs">
-                  <p className="text-sm md:text-[0.8125rem] font-semibold text-wa-text-primary">
+                <div className="py-6 text-center space-y-1.5 px-3">
+                  <p className="text-sm md:text-[0.8125rem] font-semibold text-slate-700">
                     Simulador en vivo con tu Agente AI
                   </p>
-                  <p className="text-xs text-wa-text-secondary">
+                  <p className="text-xs text-slate-500">
                     {simTestMode === 'publicado'
                       ? 'Probando la versión Publicada (exactamente igual a WhatsApp).'
                       : 'Probando tu Borrador actual (Personalidad, Mensajes, Flujos y FAQs sin publicar).'}
                   </p>
                 </div>
               )}
-              {simMessages.map((msg) => {
-                const isUser = msg.sender === 'user';
-                const variant = isUser ? 'outgoing' : 'incoming';
-
-                return (
-                  <div key={msg.id} className="space-y-1">
-                    {msg.text && (
-                      <ChatBubble
-                        variant={variant}
-                        timestamp={msg.time}
-                        status={isUser ? 'read' : undefined}
-                        showTail
-                      >
-                        <p className="whitespace-pre-line">{msg.text}</p>
-
-                        {!isUser && msg.suggestedProducts && msg.suggestedProducts.length > 0 && (
-                          <div className="mt-2.5 rounded-xl border border-wa-border bg-wa-bg-wash p-2 space-y-1.5">
-                            <p className="text-xs font-medium text-wa-text-secondary px-0.5">
-                              Productos disponibles
-                            </p>
-                            <div className="space-y-1.5">
-                              {msg.suggestedProducts.map((p) => (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  onClick={() =>
-                                    setSimInput(`Quiero saber más sobre ${p.name}`)
-                                  }
-                                  className="w-full min-h-10 px-2.5 py-1.5 rounded-lg border border-wa-border bg-wa-panel-bg hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-xs font-semibold text-wa-text-primary cursor-pointer transition-colors select-none"
-                                >
-                                  <span className="truncate">{p.name}</span>
-                                  <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {!isUser && ((msg.sources && msg.sources.length > 0) || msg.stepTitle) && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-wa-text-secondary">
-                            {msg.stepTitle && (
-                              <span className="text-[#164e43] font-medium">{msg.stepTitle}</span>
-                            )}
-                            {msg.sources && msg.sources.length > 0 && (
-                              <span>Fuentes: {msg.sources.join(' · ')}</span>
-                            )}
-                          </div>
-                        )}
-                      </ChatBubble>
-                    )}
-
-                    {!isUser &&
+              {simMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm md:text-[0.78125rem] shadow-2xs whitespace-pre-line ${
+                      msg.sender === 'user'
+                        ? 'bg-[#164e43] text-white'
+                        : 'bg-white border border-slate-200/80 text-slate-800'
+                    }`}
+                  >
+                    <p className="leading-snug">{msg.text}</p>
+                    {msg.sender === 'bot' &&
                       msg.mediaAttachments &&
                       msg.mediaAttachments.length > 0 && (
-                        <div className="space-y-1">
+                        <div className="mt-2 space-y-1.5">
                           {msg.mediaAttachments.map((media, mIdx) => {
                             if (media.type === 'image') {
                               return (
-                                <ImageBubble
+                                <a
                                   key={`${media.url}-${mIdx}`}
-                                  variant="incoming"
-                                  src={media.url}
-                                  alt={media.title}
-                                  caption={media.title}
-                                  timestamp={msg.time}
-                                  onMediaClick={() => window.open(media.url, '_blank', 'noopener,noreferrer')}
-                                />
+                                  href={media.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
+                                >
+                                  <img
+                                    src={media.url}
+                                    alt={media.title}
+                                    className="w-full max-h-44 object-cover"
+                                  />
+                                  <div className="px-2.5 py-1 text-xs md:text-[0.6875rem] font-medium text-slate-700 truncate">
+                                    {media.title}
+                                  </div>
+                                </a>
                               );
                             }
                             if (media.type === 'audio') {
                               return (
-                                <VoiceMessageBubble
+                                <div
                                   key={`${media.url}-${mIdx}`}
-                                  variant="incoming"
-                                  audioSrc={media.url}
-                                  duration="0:00"
-                                  timestamp={msg.time}
-                                />
+                                  className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2 space-y-1.5"
+                                >
+                                  <div className="text-xs md:text-[0.6875rem] font-semibold text-[#164e43] truncate">
+                                    {media.title || 'Audio'}
+                                  </div>
+                                  <AudioPlayerBox src={media.url} />
+                                </div>
                               );
                             }
                             if (media.type === 'video') {
                               return (
-                                <VideoBubble
+                                <div
                                   key={`${media.url}-${mIdx}`}
-                                  variant="incoming"
-                                  src={media.url}
-                                  caption={media.title || 'Video'}
-                                  timestamp={msg.time}
-                                />
+                                  className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
+                                >
+                                  <VideoPlayerBox
+                                    src={media.url}
+                                    title={media.title || 'Video'}
+                                    className="rounded-none"
+                                    mediaClassName="max-h-44"
+                                  />
+                                  <div className="px-2.5 py-1 text-xs md:text-[0.6875rem] font-medium text-slate-700 truncate">
+                                    {media.title || 'Video'}
+                                  </div>
+                                </div>
                               );
                             }
                             return (
-                              <FileAttachmentBubble
+                              <a
                                 key={`${media.url}-${mIdx}`}
-                                variant="incoming"
-                                fileName={media.title}
-                                fileType={media.type === 'pdf' ? 'pdf' : 'file'}
-                                downloadUrl={media.url}
-                                timestamp={msg.time}
-                              />
+                                href={media.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-between gap-2 min-h-11 md:min-h-0 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs md:text-[0.71875rem] font-semibold text-[#164e43] hover:bg-emerald-50 transition-colors"
+                              >
+                                <span className="truncate">
+                                  {media.type === 'pdf' ? '📄 ' : '🔗 '}
+                                  {media.title}
+                                </span>
+                                <span className="text-xs md:text-[0.625rem] uppercase tracking-wide shrink-0 opacity-75">
+                                  {media.type === 'pdf' ? 'PDF' : 'Abrir'}
+                                </span>
+                              </a>
                             );
                           })}
                         </div>
                       )}
-
-                    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} px-1`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(msg.text).catch(() => {});
-                          notifyAction('Mensaje copiado');
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] text-wa-text-secondary hover:text-wa-text-primary cursor-pointer"
-                        title="Copiar mensaje"
-                      >
-                        <IoCopyOutline className="w-3 h-3" />
-                        <span>Copiar</span>
-                      </button>
+                    {msg.sender === 'bot' &&
+                      msg.suggestedProducts &&
+                      msg.suggestedProducts.length > 0 && (
+                        <div className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
+                          <p className="text-xs md:text-[0.71875rem] font-medium text-slate-500 px-0.5">
+                            Productos disponibles
+                          </p>
+                          <div className="space-y-1.5">
+                            {msg.suggestedProducts.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() =>
+                                  setSimInput(`Quiero saber más sobre ${p.name}`)
+                                }
+                                className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-sm md:text-[0.78125rem] font-semibold text-slate-900 cursor-pointer transition-colors select-none active:scale-[0.98]"
+                              >
+                                <span className="truncate">{p.name}</span>
+                                <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    {msg.sender === 'bot' && msg.sources && msg.sources.length > 0 && (
+                      <p className="mt-1.5 text-xs md:text-[0.65625rem] text-slate-400">
+                        Fuentes: {msg.sources.join(' · ')}
+                      </p>
+                    )}
+                    <div
+                      className={`mt-1 flex items-center justify-between gap-3 text-xs md:text-[0.65625rem] ${
+                        msg.sender === 'user' ? 'text-emerald-100' : 'text-slate-400'
+                      }`}
+                    >
+                      {msg.stepTitle ? (
+                        <span className="text-xs md:text-[0.65625rem] text-[#164e43] font-medium">
+                          {msg.stepTitle}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(msg.text).catch(() => {});
+                            notifyAction('Mensaje copiado');
+                          }}
+                          className="relative before:absolute before:-inset-2.5 md:before:hidden hover:opacity-80 cursor-pointer"
+                        >
+                          <IoCopyOutline className="w-3 h-3" />
+                        </button>
+                        <span className="tabular-nums">{msg.time}</span>
+                      </div>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              ))}
               {isSimTyping && (
-                <TypingIndicator
-                  variant="incoming"
-                  aria-label="El vendedor está escribiendo"
-                />
+                <div className="flex justify-start">
+                  <TypingDotsBubble variant="pill" ariaLabel="El vendedor está escribiendo" />
+                </div>
               )}
               <div ref={chatEndRef} />
             </div>
 
-            <div className="border-t border-wa-border bg-wa-compose-bg pb-[env(safe-area-inset-bottom)] md:pb-0 shrink-0">
-              <MessageInput
+            <form onSubmit={handleSendSimMessage} className="p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:p-2.5 border-t border-slate-200 bg-white flex gap-2 shrink-0">
+              <Input
+                type="text"
                 value={simInput}
-                onValueChange={setSimInput}
-                onSubmit={() => {
-                  void handleSendSimMessage();
-                }}
+                onChange={(e) => setSimInput(e.target.value)}
                 placeholder="Prueba preguntando por productos, pagos o envíos..."
-                disabled={isSimTyping}
-                className="p-2"
-                rightAction={({ hasMessage, submit }) => (
-                  <Button
-                    type="button"
-                    size="icon"
-                    disabled={!hasMessage || isSimTyping}
-                    onClick={submit}
-                    aria-label="Enviar mensaje de simulación"
-                    className="w-10 h-10 md:w-9 md:h-9 rounded-full bg-wa-primary hover:bg-wa-primary-hover text-white shrink-0 select-none"
-                  >
-                    <IoPaperPlaneOutline className="w-4 h-4" />
-                  </Button>
-                )}
+                className="flex-1 h-11 md:h-auto px-3.5 py-2 md:py-1.5 rounded-full border-slate-200 bg-slate-50 text-base md:text-[0.8125rem] focus-visible:border-[#164e43] focus-visible:bg-white"
               />
-            </div>
+              <Button
+                type="submit"
+                size="icon"
+                aria-label="Enviar mensaje de simulación"
+                className="w-11 h-11 md:w-9 md:h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shrink-0 select-none active:scale-[0.98]"
+              >
+                <IoPaperPlaneOutline className="w-4 h-4" />
+              </Button>
+            </form>
           </div>
         )}
 

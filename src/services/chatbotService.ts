@@ -100,38 +100,11 @@ export interface ChatbotConversationDTO {
 export interface ChatbotStatusResponse {
   success: boolean;
   evolutionConfigured: boolean;
-  metaConfigured?: boolean;
-  whatsappProvider?: 'meta_cloud' | 'evolution' | 'none';
   config: ChatbotConfigDTO;
   conversations: ChatbotConversationDTO[];
   tags?: ChatbotTagDTO[];
   typingConversationIds?: string[];
   error?: string;
-}
-
-export interface MetaCloudStatusDTO {
-  connected: boolean;
-  source: 'store' | 'env' | 'none';
-  isStoreConfigured: boolean;
-  isEnvConfigured: boolean;
-  phoneNumberId: string;
-  businessAcctId: string;
-  appId: string;
-  embeddedSignupConfigId?: string;
-  embeddedSignupReady?: boolean;
-  connectionMode?: 'coexistence' | 'cloud_api' | null;
-  apiVersion: string;
-  hasAccessToken: boolean;
-  accessTokenMasked: string;
-  hasAppSecret: boolean;
-  appSecretMasked: string;
-  hasWebhookVerificationToken: boolean;
-  displayPhone: string | null;
-  verifiedName: string | null;
-  qualityRating: string | null;
-  connectedAt: string | null;
-  webhookUrl: string;
-  globalWebhookUrl: string;
 }
 
 function storeParam(
@@ -265,127 +238,6 @@ export async function disconnectChatbotWhatsapp(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ storeSlug, storeId }),
   });
-  return res.json();
-}
-
-export async function fetchMetaCloudStatusApi(
-  storeSlug?: string,
-  storeId?: string
-): Promise<{ success: boolean; status?: MetaCloudStatusDTO; error?: string }> {
-  try {
-    const res = await fetchWithAuthRetry(
-      `/api/chatbot/meta/status${storeParam(storeSlug, storeId)}`
-    );
-    return await res.json();
-  } catch (err: any) {
-    return {
-      success: false,
-      error: err?.message || 'Error consultando configuración de Meta Cloud API',
-    };
-  }
-}
-
-export async function saveMetaCloudConfigApi(
-  payload: {
-    phoneNumberId: string;
-    accessToken?: string;
-    businessAcctId?: string;
-    appId?: string;
-    appSecret?: string;
-    apiVersion?: string;
-    webhookVerificationToken?: string;
-    verifyBeforeSave?: boolean;
-  },
-  storeSlug?: string,
-  storeId?: string
-): Promise<{
-  success: boolean;
-  config?: ChatbotConfigDTO;
-  meta?: {
-    phoneNumberId: string;
-    displayPhone?: string | null;
-    verifiedName?: string | null;
-    qualityRating?: string | null;
-    apiVersion?: string;
-    webhookUrl?: string;
-  };
-  error?: string;
-}> {
-  const res = await fetchWithAuthRetry(
-    `/api/chatbot/meta/config${storeParam(storeSlug, storeId)}`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, storeSlug, storeId }),
-    }
-  );
-  return res.json();
-}
-
-export async function testMetaCloudConnectionApi(
-  storeSlug?: string,
-  storeId?: string
-): Promise<{
-  ok?: boolean;
-  success: boolean;
-  displayPhoneNumber?: string | null;
-  verifiedName?: string | null;
-  qualityRating?: string | null;
-  error?: string;
-}> {
-  const res = await fetchWithAuthRetry('/api/chatbot/meta/test', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ storeSlug, storeId }),
-  });
-  return res.json();
-}
-
-export async function disconnectMetaCloudConfigApi(
-  storeSlug?: string,
-  storeId?: string
-): Promise<{ success: boolean; config?: ChatbotConfigDTO; error?: string }> {
-  const res = await fetchWithAuthRetry(
-    `/api/chatbot/meta/config${storeParam(storeSlug, storeId)}`,
-    {
-      method: 'DELETE',
-    }
-  );
-  return res.json();
-}
-
-export async function completeMetaEmbeddedSignupApi(
-  payload: {
-    code: string;
-    wabaId?: string;
-    phoneNumberId?: string;
-    connectionMode?: 'coexistence' | 'cloud_api';
-  },
-  storeSlug?: string,
-  storeId?: string
-): Promise<{
-  success: boolean;
-  config?: ChatbotConfigDTO;
-  meta?: {
-    phoneNumberId: string;
-    businessAcctId?: string;
-    connectionMode?: 'coexistence' | 'cloud_api';
-    displayPhone?: string | null;
-    verifiedName?: string | null;
-    qualityRating?: string | null;
-    apiVersion?: string;
-    webhookUrl?: string;
-  };
-  error?: string;
-}> {
-  const res = await fetchWithAuthRetry(
-    `/api/chatbot/meta/embedded-signup${storeParam(storeSlug, storeId)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, storeSlug, storeId }),
-    }
-  );
   return res.json();
 }
 

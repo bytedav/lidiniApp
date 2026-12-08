@@ -194,48 +194,6 @@ const envBaseSchema = z.object({
   EVOLUTION_SYSTEM_INSTANCE: optionalString(),
   CHATBOT_INCOMING_DEBOUNCE_MS: optionalIntNullable('CHATBOT_INCOMING_DEBOUNCE_MS', 0, 60000),
 
-  // WhatsApp Meta Cloud API (oficial)
-  CLOUD_API_ACCESS_TOKEN: optionalString(),
-  WA_PHONE_NUMBER_ID: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .refine((v) => /^\d{5,30}$/.test(v), {
-        message: 'WA_PHONE_NUMBER_ID debe contener solo dígitos numéricos (5-30).',
-      })
-      .optional()
-  ),
-  WA_BUSINESS_ACCOUNT_ID: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .refine((v) => /^\d{5,30}$/.test(v), {
-        message: 'WA_BUSINESS_ACCOUNT_ID debe contener solo dígitos numéricos (5-30).',
-      })
-      .optional()
-  ),
-  CLOUD_API_VERSION: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .refine((v) => /^v\d+\.\d+$/i.test(v), {
-        message: 'CLOUD_API_VERSION debe tener formato vXX.Y (ej. v23.0).',
-      })
-      .optional()
-  ),
-  M4D_APP_ID: optionalString(),
-  M4D_APP_SECRET: optionalString(),
-  M4D_EMBEDDED_SIGNUP_CONFIG_ID: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .refine((v) => /^\d{5,30}$/.test(v), {
-        message: 'M4D_EMBEDDED_SIGNUP_CONFIG_ID debe contener solo dígitos numéricos (5-30).',
-      })
-      .optional()
-  ),
-  WEBHOOK_VERIFICATION_TOKEN: optionalString(),
-
   CHATBOT_HUMAN_READ_DELAY_MIN_MS: optionalInt('CHATBOT_HUMAN_READ_DELAY_MIN_MS', 0, 30000, 1500),
   CHATBOT_HUMAN_READ_DELAY_MAX_MS: optionalInt('CHATBOT_HUMAN_READ_DELAY_MAX_MS', 0, 60000, 4000),
   CHATBOT_HUMAN_MS_PER_CHAR: optionalInt('CHATBOT_HUMAN_MS_PER_CHAR', 1, 500, 50),
@@ -444,29 +402,6 @@ export function validateEnv(
         '[EVOLUTION_SYSTEM_INSTANCE] Parece una URL o dominio; debe ser el nombre exacto de la instancia en Evolution Go (ej. "lidini_system").'
       );
     }
-  }
-
-  if (Boolean(data.CLOUD_API_ACCESS_TOKEN) !== Boolean(data.WA_PHONE_NUMBER_ID)) {
-    warnings.push(
-      '[CLOUD_API_ACCESS_TOKEN/WA_PHONE_NUMBER_ID] Configura ambos juntos si usarás Meta Cloud API global desde variables de entorno.'
-    );
-  }
-  if (data.M4D_APP_SECRET && data.M4D_APP_SECRET.length < 16) {
-    warnings.push('[M4D_APP_SECRET] El App Secret de Meta parece demasiado corto.');
-  }
-  if (Boolean(data.M4D_APP_ID) !== Boolean(data.M4D_APP_SECRET)) {
-    warnings.push(
-      '[M4D_APP_ID/M4D_APP_SECRET] Configura ambos juntos para habilitar Meta Embedded Signup (Coexistence) y validación de webhooks.'
-    );
-  }
-  if (
-    isStrict &&
-    (data.CLOUD_API_ACCESS_TOKEN || data.WEBHOOK_VERIFICATION_TOKEN) &&
-    !data.M4D_APP_SECRET
-  ) {
-    warnings.push(
-      '[M4D_APP_SECRET] Recomendado en producción para validar firmas X-Hub-Signature-256 en webhooks de Meta.'
-    );
   }
 
   if (data.WEBHOOK_BASE_URL && /\/api\/chatbot\/webhook/i.test(data.WEBHOOK_BASE_URL)) {

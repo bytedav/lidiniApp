@@ -2062,15 +2062,9 @@ export async function appendChatMessage(
     externalMessageId?: string | null;
     deliveryStatus?: 'sent' | 'delivered' | 'read' | 'failed';
     incrementUnread?: boolean;
-    createdAt?: Date | string | null;
   }
 ): Promise<ChatbotMessageRecord | null> {
-  const parsedCustomDate = params.createdAt ? new Date(params.createdAt) : null;
-  const msgDate =
-    parsedCustomDate && Number.isFinite(parsedCustomDate.getTime()) ? parsedCustomDate : new Date();
-  const isCustomHistorical = Boolean(
-    parsedCustomDate && Number.isFinite(parsedCustomDate.getTime())
-  );
+  const now = new Date();
   const preview = formatChatbotMessagePreview(params.text, params.mediaType, params.mediaFileName);
   const cleanExternalId = params.externalMessageId
     ? String(params.externalMessageId).trim() || null
@@ -2092,21 +2086,15 @@ export async function appendChatMessage(
       mediaFileName: params.mediaFileName ?? null,
       externalMessageId: cleanExternalId,
       deliveryStatus: params.deliveryStatus || 'sent',
-      createdAt: msgDate.toISOString(),
+      createdAt: now.toISOString(),
     };
     arr.push(msg);
-    if (isCustomHistorical && arr.length > 1) {
-      arr.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-    }
     memMessages.set(params.conversationId, arr);
 
     const conv = memConversations.get(params.conversationId);
     if (conv) {
-      const existingLastMs = conv.lastMessageAt ? new Date(conv.lastMessageAt).getTime() : 0;
-      if (!isCustomHistorical || !Number.isFinite(existingLastMs) || msgDate.getTime() >= existingLastMs) {
-        conv.lastMessageAt = msgDate.toISOString();
-        conv.lastMessagePreview = preview;
-      }
+      conv.lastMessageAt = now.toISOString();
+      conv.lastMessagePreview = preview;
       if (params.incrementUnread) conv.unreadCount = (conv.unreadCount || 0) + 1;
       memConversations.set(params.conversationId, conv);
     }
@@ -2126,7 +2114,6 @@ export async function appendChatMessage(
         mediaFileName: params.mediaFileName ?? null,
         externalMessageId: cleanExternalId,
         deliveryStatus: params.deliveryStatus || 'sent',
-        ...(isCustomHistorical ? { createdAt: msgDate } : {}),
       },
     });
   } catch (err: any) {
@@ -2136,36 +2123,14 @@ export async function appendChatMessage(
     throw err;
   }
 
-  if (isCustomHistorical) {
-    const existingConv = await prisma.chatbotConversation
-      .findUnique({
-        where: { id: params.conversationId },
-        select: { lastMessageAt: true },
-      })
-      .catch(() => null);
-    const existingLastMs = existingConv?.lastMessageAt
-      ? new Date(existingConv.lastMessageAt).getTime()
-      : 0;
-    const isLatest = !Number.isFinite(existingLastMs) || msgDate.getTime() >= existingLastMs;
-    if (isLatest || params.incrementUnread) {
-      await prisma.chatbotConversation.update({
-        where: { id: params.conversationId },
-        data: {
-          ...(isLatest ? { lastMessageAt: msgDate, lastMessagePreview: preview } : {}),
-          ...(params.incrementUnread ? { unreadCount: { increment: 1 } } : {}),
-        },
-      });
-    }
-  } else {
-    await prisma.chatbotConversation.update({
-      where: { id: params.conversationId },
-      data: {
-        lastMessageAt: msgDate,
-        lastMessagePreview: preview,
-        ...(params.incrementUnread ? { unreadCount: { increment: 1 } } : {}),
-      },
-    });
-  }
+  await prisma.chatbotConversation.update({
+    where: { id: params.conversationId },
+    data: {
+      lastMessageAt: now,
+      lastMessagePreview: preview,
+      ...(params.incrementUnread ? { unreadCount: { increment: 1 } } : {}),
+    },
+  });
 
   return {
     id: created.id,
