@@ -23,6 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +35,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/src/components/ui/alert-dialog';
+import {
+  fetchMetaCloudStatusApi,
+  saveMetaCloudConfigApi,
+  type MetaCloudStatusDTO,
+} from '../../services/chatbotService';
 
 interface WhatsAppChannelViewProps {
   connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
@@ -50,6 +57,8 @@ interface WhatsAppChannelViewProps {
   onOpenTerms?: () => void;
   canManageWhatsappChannel?: boolean;
   canConfigureSellerAgent?: boolean;
+  storeSlug?: string;
+  storeId?: string;
 }
 
 const ChannelReadyIllustration: React.FC = () => (
@@ -197,8 +206,21 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
   onOpenTerms,
   canManageWhatsappChannel = true,
   canConfigureSellerAgent = true,
+  storeSlug,
+  storeId,
 }) => {
   const [isSoonModalOpen, setIsSoonModalOpen] = useState(false);
+  const [isMetaApiModalOpen, setIsMetaApiModalOpen] = useState(false);
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaSaving, setMetaSaving] = useState(false);
+  const [metaError, setMetaError] = useState('');
+  const [metaStatus, setMetaStatus] = useState<MetaCloudStatusDTO | null>(null);
+  const [metaPhoneNumberId, setMetaPhoneNumberId] = useState('');
+  const [metaAccessToken, setMetaAccessToken] = useState('');
+  const [metaWabaId, setMetaWabaId] = useState('');
+  const [metaAppSecret, setMetaAppSecret] = useState('');
+  const [metaVerifyToken, setMetaVerifyToken] = useState('');
+  const [metaCopiedWebhook, setMetaCopiedWebhook] = useState(false);
   const [isDisconnectConfirmOpen, setIsDisconnectConfirmOpen] = useState(false);
   const [disconnectingNow, setDisconnectingNow] = useState(false);
 
@@ -207,6 +229,76 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
   const testWhatsAppHref = phoneDigits
     ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent('Hola, estoy probando mi vendedor automático')}`
     : null;
+
+  const handleOpenMetaApiModal = async () => {
+    setMetaError('');
+    setIsMetaApiModalOpen(true);
+    setMetaLoading(true);
+    try {
+      const res = await fetchMetaCloudStatusApi(storeSlug, storeId);
+      if (res.success && res.status) {
+        setMetaStatus(res.status);
+        setMetaPhoneNumberId(res.status.phoneNumberId || '');
+        setMetaWabaId(res.status.businessAcctId || '');
+      }
+    } finally {
+      setMetaLoading(false);
+    }
+  };
+
+  const handleCopyWebhookUrl = async () => {
+    const url = metaStatus?.webhookUrl;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setMetaCopiedWebhook(true);
+      setTimeout(() => setMetaCopiedWebhook(false), 1800);
+    } catch {
+      /* ignore clipboard error */
+    }
+  };
+
+  const handleSaveMetaApi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (metaSaving) return;
+    setMetaError('');
+    const cleanPhoneId = metaPhoneNumberId.trim();
+    if (!/^\d{5,30}$/.test(cleanPhoneId)) {
+      setMetaError('Ingresa un Phone Number ID numérico válido.');
+      return;
+    }
+    if (!metaAccessToken.trim() && !metaStatus?.hasAccessToken) {
+      setMetaError('Ingresa el Access Token permanente de Meta Cloud API.');
+      return;
+    }
+    setMetaSaving(true);
+    try {
+      const res = await saveMetaCloudConfigApi(
+        {
+          phoneNumberId: cleanPhoneId,
+          ...(metaAccessToken.trim() ? { accessToken: metaAccessToken.trim() } : {}),
+          ...(metaWabaId.trim() ? { businessAcctId: metaWabaId.trim() } : {}),
+          ...(metaAppSecret.trim() ? { appSecret: metaAppSecret.trim() } : {}),
+          ...(metaVerifyToken.trim()
+            ? { webhookVerificationToken: metaVerifyToken.trim() }
+            : {}),
+        },
+        storeSlug,
+        storeId
+      );
+      if (!res.success) {
+        setMetaError(res.error || 'No se pudo conectar con Meta Cloud API.');
+        return;
+      }
+      setMetaAccessToken('');
+      setMetaAppSecret('');
+      setIsMetaApiModalOpen(false);
+    } catch (err: any) {
+      setMetaError(err?.message || 'Error conectando WhatsApp Cloud API.');
+    } finally {
+      setMetaSaving(false);
+    }
+  };
 
   const handleConfirmDisconnect = async () => {
     if (!canManageWhatsappChannel || disconnectingNow) return;
@@ -548,10 +640,10 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </span>
               </button>
 
-              {/* Opción 2: Activar WhatsApp con un nuevo número (Conexión API) */}
+              {/* Opción 2: Activar WhatsApp con un nuevo número (Conexión API oficial Meta) */}
               <button
                 type="button"
-                onClick={() => setIsSoonModalOpen(true)}
+                onClick={() => void handleOpenMetaApiModal()}
                 className="w-full text-left rounded-xl border border-slate-200/90 bg-white px-4 py-3 md:px-3.5 md:py-2.5 flex items-center gap-3 hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.98] transition-all cursor-pointer select-none"
               >
                 <span className="w-10 h-10 md:w-9 md:h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
@@ -559,10 +651,10 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-bold text-slate-900 leading-snug">
-                    Activar WhatsApp con un nuevo número (Conexión API)
+                    Conectar API oficial de Meta (WhatsApp Cloud API)
                   </span>
                   <span className="block text-xs text-slate-500 mt-0.5 leading-snug">
-                    Para un número tuyo que aún no tiene WhatsApp activado.
+                    Conecta tu Phone Number ID y Access Token oficial de Meta for Developers.
                   </span>
                 </span>
                 <span className="shrink-0 ml-1 flex items-center justify-center">
@@ -611,6 +703,141 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Modal Configuración WhatsApp Cloud API (Meta) */}
+      <Dialog
+        open={isMetaApiModalOpen}
+        onOpenChange={(open) => {
+          if (!metaSaving) setIsMetaApiModalOpen(open);
+        }}
+      >
+        <DialogContent className="md:max-w-[30rem]">
+          <DialogHeader>
+            <DialogTitle>WhatsApp Cloud API (Meta oficial)</DialogTitle>
+            <DialogDescription className="text-xs pt-1">
+              Ingresa las credenciales de tu aplicación en Meta for Developers para recibir y responder mensajes oficialmente sin código QR.
+            </DialogDescription>
+          </DialogHeader>
+
+          {metaLoading ? (
+            <div className="py-8 flex items-center justify-center">
+              <Spinner className="size-6 text-[#164e43]" />
+            </div>
+          ) : (
+            <form onSubmit={handleSaveMetaApi} className="space-y-3">
+              {metaStatus?.webhookUrl && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.6875rem] font-semibold text-slate-600 uppercase tracking-wide">
+                      URL de Webhook para Meta
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyWebhookUrl()}
+                      className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    >
+                      {metaCopiedWebhook ? 'Copiado' : 'Copiar URL'}
+                    </button>
+                  </div>
+                  <p className="text-xs font-mono text-slate-700 break-all select-all">
+                    {metaStatus.webhookUrl}
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label htmlFor="meta-phone-number-id">Phone Number ID *</Label>
+                <Input
+                  id="meta-phone-number-id"
+                  value={metaPhoneNumberId}
+                  onChange={(e) => setMetaPhoneNumberId(e.target.value)}
+                  placeholder="Ej. 104592837162534"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="meta-access-token">
+                  Access Token permanente {metaStatus?.hasAccessToken ? '(guardado)' : '*'}
+                </Label>
+                <Input
+                  id="meta-access-token"
+                  type="password"
+                  value={metaAccessToken}
+                  onChange={(e) => setMetaAccessToken(e.target.value)}
+                  placeholder={
+                    metaStatus?.accessTokenMasked
+                      ? `Actual: ${metaStatus.accessTokenMasked} (deja vacío para conservar)`
+                      : 'EAAG...'
+                  }
+                  required={!metaStatus?.hasAccessToken}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <Label htmlFor="meta-waba-id">WABA ID (opcional)</Label>
+                  <Input
+                    id="meta-waba-id"
+                    value={metaWabaId}
+                    onChange={(e) => setMetaWabaId(e.target.value)}
+                    placeholder="WhatsApp Business Account ID"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="meta-verify-token">Webhook Verify Token</Label>
+                  <Input
+                    id="meta-verify-token"
+                    type="password"
+                    value={metaVerifyToken}
+                    onChange={(e) => setMetaVerifyToken(e.target.value)}
+                    placeholder={
+                      metaStatus?.hasWebhookVerificationToken
+                        ? 'Guardado (opcional cambiar)'
+                        : 'Token secreto webhook'
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="meta-app-secret">App Secret de Meta (opcional)</Label>
+                <Input
+                  id="meta-app-secret"
+                  type="password"
+                  value={metaAppSecret}
+                  onChange={(e) => setMetaAppSecret(e.target.value)}
+                  placeholder={
+                    metaStatus?.appSecretMasked
+                      ? `Actual: ${metaStatus.appSecretMasked} (opcional cambiar)`
+                      : 'Para validar firma X-Hub-Signature-256'
+                  }
+                />
+              </div>
+
+              {metaError && (
+                <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-2">
+                  {metaError}
+                </p>
+              )}
+
+              <DialogFooter className="pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsMetaApiModalOpen(false)}
+                  disabled={metaSaving}
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={metaSaving}>
+                  {metaSaving ? 'Verificando y conectando...' : 'Verificar y conectar'}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal "¡Pronto disponible!" */}
       <Dialog open={isSoonModalOpen} onOpenChange={setIsSoonModalOpen}>

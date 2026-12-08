@@ -2888,6 +2888,51 @@ export function collectAllowedContextUrls(
   return urls;
 }
 
+function normalizeMatchedProductDedupKey(
+  productId: string,
+  optionNames?: string[]
+): string {
+  const optsKey = (optionNames || [])
+    .map((o) => normStr(o))
+    .filter(Boolean)
+    .sort()
+    .join('|');
+  return `${productId}::${optsKey}`;
+}
+
+export function hasExplicitPurchaseOrOrderIntent(rawText: string): boolean {
+  const n = normStr(rawText);
+  if (!n) return false;
+
+  if (
+    /\b(hacer\s+(?:un\s+)?pedido|pedir(?:la|lo|las|los|me)?|pido|comprar(?:la|lo|las|los)?|compro|comprame|llevar(?:la|lo|las|los|me)?|llevo|me\s+(?:la\s+|lo\s+|las\s+|los\s+)?llevo|dame|deme|mandame|manda(?:me|r)|enviame|envia(?:me|r)\s+(?:el\s+pedido|eso|[1-9]\d*|una?|dos|tres)|ponme|agrega(?:me|r|la|lo)?|anade(?:me|r|la|lo)?|sumame|encargar|encargo|ordenar|ordeno|reservar|reservo|separar|separo|adquirir|confirmar\s+(?:el\s+)?pedido|add\s+to\s+cart|buy|order)\b/i.test(
+      n
+    )
+  ) {
+    return true;
+  }
+
+  if (/\b(la|lo|las|los)\s+quiero\b/i.test(n)) {
+    return true;
+  }
+  if (
+    /\b(?:quiero|quisiera)\s+(?!(?:saber|ver|conocer|consultar|preguntar|cotizar|info(?:rmacion)?|detalles?|precios?|fotos?|mas\s+info)\b)(?:pedir|comprar|llevar|ordenar|encargar|agregar|anadir|separar|reservar|esa?|este?|esta?|el\s+|la\s+|los\s+|las\s+|un[ao]?\b|dos\b|tres\b|cuatro\b|cinco\b|seis\b|siete\b|ocho\b|nueve\b|diez\b|[1-9]\d*\b)/i.test(
+      n
+    )
+  ) {
+    return true;
+  }
+
+  if (/(?:^|\s)[1-9]\d?\s*(?:x|×|unidades?|unid\.?|pzas?|piezas?|cajas?|docenas?)\b/i.test(n)) {
+    return true;
+  }
+  if (/^\s*[1-9]\d?\s+[a-z]{3,}/i.test(n)) {
+    return true;
+  }
+
+  return false;
+}
+
 export function parseAndValidateAiResponse(
   rawText: string,
   ctx: Pick<ChatbotStoreContext, 'products' | 'storeUrl'> &
@@ -2917,6 +2962,7 @@ export function parseAndValidateAiResponse(
   let matchedProducts: ParsedUserIntent['matchedProducts'];
   if (Array.isArray(obj.matchedProducts)) {
     const validItems: Array<{ productId: string; quantity: number; optionNames?: string[] }> = [];
+    const indexByDedupKey = new Map<string, number>();
     for (const entry of obj.matchedProducts) {
       if (!entry || typeof entry !== 'object') continue;
       const item = entry as Record<string, unknown>;
@@ -2935,11 +2981,22 @@ export function parseAndValidateAiResponse(
         if (cleanedOpts.length > 0) optionNames = cleanedOpts;
       }
 
-      validItems.push({
-        productId: productId.slice(0, MAX_SHORT_STRING_LEN),
-        quantity,
-        ...(optionNames ? { optionNames } : {}),
-      });
+      const cleanPid = productId.slice(0, MAX_SHORT_STRING_LEN);
+      const dedupKey = normalizeMatchedProductDedupKey(cleanPid, optionNames);
+      const existingIdx = indexByDedupKey.get(dedupKey);
+      if (existingIdx !== undefined) {
+        validItems[existingIdx] = {
+          ...validItems[existingIdx],
+          quantity: Math.max(validItems[existingIdx].quantity, quantity),
+        };
+      } else {
+        indexByDedupKey.set(dedupKey, validItems.length);
+        validItems.push({
+          productId: cleanPid,
+          quantity,
+          ...(optionNames ? { optionNames } : {}),
+        });
+      }
     }
     if (validItems.length > 0) {
       matchedProducts = validItems;
@@ -4005,8 +4062,8 @@ async function classifyWithAi(
     `4. INFORMACIÓN DE LA TIENDA (intent="store_info"): Si pide horarios, dirección, teléfono, correo, sitio web, redes sociales (Instagram, Facebook, TikTok, X), qué vende (description), a quién vende (targetAudience) o info general usando ÚNICAMENTE los datos exactos de storeInfo, shippingZones, faqs y paymentMethods activos. Si una red social o enlace no aparece en storeInfo.socialLinks/websiteUrl, NO la inventes ni deduzcas usuarios.`,
     `5. CATÁLOGO VISUAL Y RECOMENDACIÓN (intent="view_catalog"): Cuando el cliente pide ver catálogo/menú/qué productos venden. Si tu flujo tiene un nodo previo de Asesoría pendiente, enruta a "${advisoryIdHint}" con attachCatalogMedia=false. CRÍTICO: Si existe contenido en DATOS.visualCatalog (PDF, imágenes o enlaces con su description en orden): (a) Si alreadySentInSession=false en DATOS.visualCatalog y no hay un nodo previo obligatorio pendiente, pon SIEMPRE attachCatalogMedia=true y activeNodeId="${catalogIdHint}" (el sistema adjuntará todos los elementos de visualCatalog en su orden y con su descripción configurada). (b) Si alreadySentInSession=true, pon attachCatalogMedia=false y resendCatalogMedia=false para NO repetirlo en preguntas de seguimiento, EXCEPTO cuando el cliente pida explícitamente el catálogo/menú de nuevo o diga que no lo recibió (ej. "envíame tu catálogo", "menú", "pásame el catálogo", "otra vez"): en ese caso pon resendCatalogMedia=true y attachCatalogMedia=true. Nunca afirmes "Aquí tienes nuestro catálogo" prometiendo un enlace o archivo si no estás activando attachCatalogMedia=true.`,
     `6. INICIAR PEDIDO (intent="start_order"): Si dice "quiero comprar" / "quiero pedir" sin elegir producto aún -> responde conversacionalmente según el flujo/personalidad preguntando qué busca o guiándolo brevemente; NUNCA arrojes catálogo ni múltiples productos si no preguntó por ellos.`,
-    `7. CONSULTAS, FAQS Y ASESORÍA PUNTUAL (intent="ask_product_detail"): Si pregunta por FAQs, detalles/medidas/stock/precio/foto de productos específicos o variantes, promociones/cupones, envíos o métodos de pago activos. Solo adjunta producto en attachProductIds/productPresentations si la pregunta trata de productos puntuales; si trata de una variante o color específico, indica sus optionNames en productPresentations.`,
-    `8. COMPRA Y CARRITO: Si pide productos concretos -> intent="add_items" con matchedProducts. Quitar -> intent="remove_item". Cupón -> intent="apply_coupon". Pagar/cerrar carrito -> intent="checkout_start".`,
+    `7. CONSULTAS, FAQS, INTERÉS INICIAL Y ASESORÍA PUNTUAL (intent="ask_product_detail"): Si pregunta por FAQs, detalles/medidas/stock/precio/foto de productos específicos o variantes, promociones/cupones, envíos o métodos de pago activos. CRÍTICO: si el cliente solo menciona el nombre de un producto o dice "me interesa X", "busco X", "info de X" o responde qué producto está buscando SIN pedir explícitamente comprarlo o agregarlo al carrito todavía (mientras state.step="menu"), usa SIEMPRE intent="ask_product_detail" (presenta su precio/características/foto si aplica y pregunta si desea más info o pedirlo, SIN agregarlo al carrito ni armar resumen de pedido).`,
+    `8. COMPRA Y CARRITO: SOLO usa intent="add_items" con matchedProducts cuando el cliente exprese claramente intención de comprar, pedir o agregar productos al carrito (ej. "quiero pedir...", "dame 2...", "me llevo...", "agrega...", "la quiero") o cuando ya esté en state.step="browsing" tras iniciar un pedido y elija el producto. En matchedProducts extrae ÚNICAMENTE lo que pide agregar AHORA en customerMessage (jamás dupliques el mismo productId con las mismas opciones ni sumes menciones repetidas de recentHistory). Quitar -> intent="remove_item". Cupón -> intent="apply_coupon". Pagar/cerrar carrito -> intent="checkout_start".`,
     `9. CHECKOUT POR PASOS: En state.step="configuring_product" extrae selectedOptionTexts. En state.step="checkout_field" extrae fieldAnswer (y cualquier otro dato dado en extractedCheckout). En state.step="confirming_order" solo pon intent="confirm_order" + explicitConfirm=true si confirma explícitamente; si pregunta algo pon intent="ask_during_summary" + explicitConfirm=false.`,
     `10. PEDIDOS EXISTENTES Y COMPROBANTES: Consulta de pedido -> intent="query_order_status" (extrae requestedOrderCode). Cancelar/modificar -> intent="modify_order_existing". Comprobante de pago -> intent="send_payment_receipt".`,
     `11. AGRADECIMIENTO / DESPEDIDA (intent="thanks"): Si agradece o se despide.`,
@@ -5926,7 +5983,7 @@ async function runChatbotAiTurnCore(params: {
   }
 
   const parsed: ParsedUserIntent = aiOutcome.parsed;
-  const aiReply = parsed.answerToCustomerQuestion
+  let aiReply = parsed.answerToCustomerQuestion
     ? interpolateAgentTemplateVars(parsed.answerToCustomerQuestion, ctx, customerName)
     : '';
 
@@ -6299,11 +6356,113 @@ async function runChatbotAiTurnCore(params: {
     state.step === 'checkout_field' && Boolean(state.checkout.currentFieldId);
 
   const entryGreetingNode = findFlowNodeByRole(activeFlowNodes, 'greeting');
+  const lastBotTextPreCheck =
+    [...recentHistory].reverse().find((m) => m.sender === 'bot' || m.sender === 'ai')?.text || '';
+  const botOfferedToOrderProduct =
+    hasBotInHistory &&
+    /\b(pedirl[ao]|agregarl[ao]|hacer\s+(?:el\s+)?pedido|deseas?\s+(?:pedir|comprar|llevar|agregar|ordenar)|quieres?\s+(?:pedir|comprar|llevar|agregar|ordenar)|procedemos)\b/i.test(
+      normStr(lastBotTextPreCheck)
+    ) &&
+    /^(si|sí|claro|dale|ok|vale|perfecto|por favor|de una|va|listo)[!.\s]*$/i.test(nClean);
+
+  const shouldDowngradeAddItemsToDetail =
+    parsed.intent === 'add_items' &&
+    Boolean(parsed.matchedProducts && parsed.matchedProducts.length > 0) &&
+    state.step === 'menu' &&
+    state.items.length === 0 &&
+    !state.pendingProduct &&
+    !botOfferedToOrderProduct &&
+    !hasExplicitPurchaseOrOrderIntent(text);
+
+  if (shouldDowngradeAddItemsToDetail) {
+    const inquiredItems = parsed.matchedProducts || [];
+    const inquiredIds = Array.from(new Set(inquiredItems.map((m) => m.productId)));
+    const inquiredProds = inquiredIds
+      .map((pid) => ctx.products.find((p) => p.id === pid))
+      .filter((p): p is ChatbotStoreProduct => Boolean(p));
+
+    parsed.intent = 'ask_product_detail';
+    parsed.matchedProducts = undefined;
+    parsed.attachProductIds = Array.from(
+      new Set([...(parsed.attachProductIds || []), ...inquiredIds])
+    );
+
+    const productFacts = inquiredProds.map((p) => ({
+      id: p.id,
+      name: p.name,
+      price: formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals),
+      ...(p.description ? { description: p.description.slice(0, 260) } : {}),
+      ...(p.variants.length > 0
+        ? {
+            variants: p.variants.slice(0, 6).map((v) => ({
+              title: v.title,
+              options: v.options
+                .filter((o) => o.visible !== false && o.hasStock !== false)
+                .slice(0, 10)
+                .map((o) => o.name),
+            })),
+          }
+        : {}),
+      ...(p.manageStock && typeof p.stockQuantity === 'number'
+        ? { stockRemaining: p.stockQuantity }
+        : {}),
+    }));
+
+    const fallbackInfoLines = inquiredProds.map((p) => {
+      const priceTxt = formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals);
+      return `${p.name} — ${priceTxt}`;
+    });
+    const fallbackDetail =
+      fallbackInfoLines.length > 0
+        ? `Tenemos ${fallbackInfoLines.join(', ')}. ¿Te gustaría conocer más detalles o hacer un pedido?`
+        : '¿Sobre qué producto te gustaría consultar?';
+
+    const detailNodeForPrompt =
+      activeFlowNodes.find((nd) => nd.id === (effectiveParsedActiveNodeId || currentFlowId)) ||
+      findFlowNodeByRole(activeFlowNodes, 'catalog') ||
+      findFlowNodeByRole(activeFlowNodes, 'advisory') ||
+      null;
+    const composedDetail = await composeContextualReplyWithAi({
+      task: 'El cliente acaba de mostrar interés o preguntar por este producto (todavía NO ha confirmado comprarlo). Preséntale brevemente el producto usando ÚNICAMENTE los datos reales de DATOS.facts.products (nombre, precio y características/opciones disponibles si existen) según tu Personalidad, sin decir que lo agregaste al carrito ni mostrar resumen de pedido, y pregúntale amablemente si desea más información o si quiere pedirlo.',
+      facts: {
+        customerMessage: text,
+        products: productFacts,
+      },
+      ctx,
+      state,
+      recentHistory,
+      customerName,
+      activeNode: detailNodeForPrompt,
+      fallbackMessages: [fallbackDetail],
+      maxMessages: 1,
+    });
+    const freshDetailText = composedDetail[0] || fallbackDetail;
+    aiReply = freshDetailText;
+    parsed.answerToCustomerQuestion = freshDetailText;
+    parsed.replyMessages = [freshDetailText];
+    parsed.productPresentations = inquiredProds.map((p) => {
+      const mp = inquiredItems.find((m) => m.productId === p.id);
+      return {
+        productId: p.id,
+        text: `${p.name} — ${formatMoney(p.price, ctx.currencySymbol, ctx.hideDecimals)}`,
+        includePhoto: true,
+        ...(mp?.optionNames?.length ? { optionNames: mp.optionNames } : {}),
+      };
+    });
+  }
+
+  const hasSubstantiveFirstTurnIntent =
+    parsed.intent !== 'greeting' &&
+    parsed.intent !== 'unknown' &&
+    parsed.intent !== 'off_topic' &&
+    parsed.intent !== 'thanks';
+
   const shouldTriggerExactFirstGreeting =
-    isFirstMessageEver &&
-    entryGreetingNode &&
-    (entryGreetingNode.greetingSendMode === 'exact_no_reply' ||
-      entryGreetingNode.greetingSendMode === 'exact_and_reply');
+    Boolean(isFirstMessageEver && entryGreetingNode) &&
+    (entryGreetingNode?.greetingSendMode === 'exact_no_reply' ||
+      entryGreetingNode?.greetingSendMode === 'exact_and_reply') &&
+    !hasSubstantiveFirstTurnIntent &&
+    parsed.intent === 'greeting';
 
   // 1. Greeting (never reset an active ongoing checkout_field conversation back to greeting/menu)
   if (
@@ -7338,7 +7497,16 @@ async function runChatbotAiTurnCore(params: {
 
   // 10. Adding items
   if (parsed.intent === 'add_items' && parsed.matchedProducts && parsed.matchedProducts.length > 0) {
-    state.pendingQueue = [...(state.pendingQueue || []), ...parsed.matchedProducts];
+    const existingQueueKeys = new Set(
+      (state.pendingQueue || []).map((q) => normalizeMatchedProductDedupKey(q.productId, q.optionNames))
+    );
+    const dedupedNew = parsed.matchedProducts.filter((mp) => {
+      const k = normalizeMatchedProductDedupKey(mp.productId, mp.optionNames);
+      if (existingQueueKeys.has(k)) return false;
+      existingQueueKeys.add(k);
+      return true;
+    });
+    state.pendingQueue = [...(state.pendingQueue || []), ...dedupedNew];
     return processPendingProductsQueue(state, ctx, [], aiReply, recentHistory, customerName);
   }
 
@@ -8167,6 +8335,43 @@ export async function runChatbotAiTurn(params: {
 }): Promise<AiTurnResult> {
   const result = await runChatbotAiTurnCore(params);
   if (result.aiError) return result;
+
+  if (params.isFirstMessageEver && result.replyText.trim() && !result.escalateToPersonal) {
+    const activeNodesForGreeting = (params.ctx.agentConfig?.flows?.nodes || []).filter(isFlowNodeActive);
+    const entryGreeting = findFlowNodeByRole(activeNodesForGreeting, 'greeting');
+    if (entryGreeting?.greetingSendMode === 'exact_and_reply') {
+      const greetingBlocks =
+        Array.isArray(entryGreeting.greetingItems) && entryGreeting.greetingItems.length > 0
+          ? entryGreeting.greetingItems
+              .map((gi) =>
+                gi.kind === 'text'
+                  ? String(gi.text || '').trim()
+                  : gi.kind === 'link'
+                    ? String(gi.url || '').trim()
+                    : ''
+              )
+              .filter(Boolean)
+          : (entryGreeting.messages || []).map((m) => String(m || '').trim()).filter(Boolean);
+      const exactText = greetingBlocks
+        .map((blk) => interpolateAgentTemplateVars(blk, params.ctx, params.customerName))
+        .filter(Boolean)
+        .join('\n\n');
+      if (exactText && !normStr(result.replyText).includes(normStr(exactText).slice(0, 24))) {
+        const prevMsgs =
+          result.replyMessages && result.replyMessages.length > 0
+            ? result.replyMessages
+            : [result.replyText.trim()];
+        result.replyMessages = [exactText, ...prevMsgs];
+        result.replyText = result.replyMessages.join('\n\n');
+        result.outboundMessages = [
+          { text: exactText },
+          ...(result.outboundMessages && result.outboundMessages.length > 0
+            ? result.outboundMessages
+            : prevMsgs.map((t) => ({ text: t }))),
+        ];
+      }
+    }
+  }
 
   if ((!result.outboundMessages || result.outboundMessages.length === 0) && (result.replyText.trim() || result.outboundMedia?.length)) {
     const synthesized = buildMultiBubbleTurnOutput({

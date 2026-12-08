@@ -9,6 +9,17 @@ import {
 import type { IntegrationProviderDefinition } from './types';
 import { webhookAutomationConfigSchema } from './integrationsSchemas';
 import { sendSignedWebhookPayload } from './webhookDispatcher';
+import {
+  DEFAULT_META_CLOUD_API_VERSION,
+  META_CLOUD_PROVIDER_KEY,
+  buildStoredMetaIntegrationConfigJson,
+  extractMetaConfigFromIntegrationJson,
+  getGlobalMetaCloudConfig,
+  normalizeMetaPhoneNumber,
+  verifyMetaCredentials,
+} from '../../chatbot/metaCloudClient';
+import { updateChatbotConfig } from '../chatbot/chatbotRepo';
+import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 
 export class IntegrationProviderRegistry {
   private readonly providers = new Map<string, IntegrationProviderDefinition>();
@@ -33,6 +44,41 @@ export class IntegrationProviderRegistry {
 export const integrationRegistry = new IntegrationProviderRegistry();
 
 const passthroughConfigSchema = z.record(z.string(), z.unknown());
+
+const metaCloudIntegrationConfigSchema = z.object({
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/, 'Ingresa un Phone Number ID numérico válido de Meta.'),
+  accessToken: z
+    .string()
+    .trim()
+    .min(10, 'El Access Token debe tener al menos 10 caracteres.')
+    .max(2048)
+    .optional()
+    .or(z.literal('')),
+  businessAcctId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/, 'El WhatsApp Business Account ID debe ser numérico.')
+    .optional()
+    .or(z.literal('')),
+  appId: z.string().trim().max(64).optional().or(z.literal('')),
+  appSecret: z
+    .string()
+    .trim()
+    .min(8, 'El App Secret debe tener al menos 8 caracteres.')
+    .max(512)
+    .optional()
+    .or(z.literal('')),
+  webhookVerificationToken: z.string().trim().max(256).optional().or(z.literal('')),
+  apiVersion: z
+    .string()
+    .trim()
+    .regex(/^v\d+\.\d+$/i, 'Formato de versión API inválido (ej. v23.0).')
+    .optional()
+    .or(z.literal('')),
+});
 
 let builtInRegistered = false;
 
@@ -224,6 +270,200 @@ export function registerBuiltInIntegrationProviders(): IntegrationProviderDefini
           },
           timeoutMs: 6000,
         });
+      },
+      toPublicConfig: (configJson) => sanitizeIntegrationConfigForClient(configJson),
+    });
+
+    integrationRegistry.register({
+      key: META_CLOUD_PROVIDER_KEY,
+      name: 'WhatsApp Cloud API (Meta)',
+      category: 'messaging',
+      description:
+        'Conexión directa oficial con Meta for Developers (WhatsApp Business Platform) usando Graph API y webhooks firmados.',
+      authType: 'api_key',
+      iconKey: 'whatsapp',
+      accentColor: '#059669',
+      badgeLabel: 'API Oficial Meta',
+      requiresPlan: null,
+      supportsDisconnect: true,
+      supportsTest: true,
+      details: [
+        'Envío y recepción oficial mediante Meta Cloud API sin depender de sesión QR.',
+        'Verificación criptográfica HMAC-SHA256 (X-Hub-Signature-256) y estados en tiempo real.',
+        'Compatible con el Vendedor IA, Inbox en vivo y avisos automáticos de pedidos.',
+      ],
+      configFields: [
+        {
+          key: 'phoneNumberId',
+          label: 'Phone Number ID',
+          type: 'text',
+          required: true,
+          placeholder: 'Ej. 104592837162534',
+          description: 'ID numérico del número registrado en Meta for Developers > WhatsApp > API Setup.',
+        },
+        {
+          key: 'accessToken',
+          label: 'Access Token permanente',
+          type: 'password',
+          secret: true,
+          required: true,
+          placeholder: 'EAAG... (se guarda cifrado)',
+          description: 'Token de usuario del sistema en Business Manager con permisos whatsapp_business_messaging.',
+        },
+        {
+          key: 'businessAcctId',
+          label: 'WhatsApp Business Account ID (WABA ID)',
+          type: 'text',
+          required: false,
+          placeholder: 'Ej. 109283746512345',
+        },
+        {
+          key: 'appId',
+          label: 'Meta App ID',
+          type: 'text',
+          required: false,
+          placeholder: 'Opcional (hereda M4D_APP_ID del servidor)',
+        },
+        {
+          key: 'appSecret',
+          label: 'Meta App Secret',
+          type: 'password',
+          secret: true,
+          required: false,
+          placeholder: 'Para validar X-Hub-Signature-256 (hereda M4D_APP_SECRET)',
+        },
+        {
+          key: 'webhookVerificationToken',
+          label: 'Webhook Verify Token',
+          type: 'password',
+          secret: true,
+          required: false,
+          placeholder: 'Token secreto configurado en Meta Webhooks',
+        },
+        {
+          key: 'apiVersion',
+          label: 'Versión Graph API',
+          type: 'text',
+          required: false,
+          defaultValue: DEFAULT_META_CLOUD_API_VERSION,
+          placeholder: DEFAULT_META_CLOUD_API_VERSION,
+        },
+      ],
+      configSchema: metaCloudIntegrationConfigSchema,
+      onConnect: async ({ prisma, storeId, rawConfig, existingConfig }) => {
+        const parsed = metaCloudIntegrationConfigSchema.parse(rawConfig);
+        const existingCfg = extractMetaConfigFromIntegrationJson(existingConfig, {
+          allowEnvAppFallback: false,
+        });
+        const accessToken =
+          String(parsed.accessToken || '').trim() || existingCfg?.accessToken || '';
+        if (!accessToken) {
+          throw new Error('Ingresa el Access Token permanente de Meta Cloud API.');
+        }
+
+        const globalMeta = getGlobalMetaCloudConfig();
+        const phoneNumberId = parsed.phoneNumberId;
+        const businessAcctId =
+          String(parsed.businessAcctId || '').trim() || existingCfg?.businessAcctId || '';
+        const appId = String(parsed.appId || '').trim() || existingCfg?.appId || '';
+        const appSecret =
+          String(parsed.appSecret || '').trim() || existingCfg?.appSecret || '';
+        const webhookVerificationToken =
+          String(parsed.webhookVerificationToken || '').trim() ||
+          existingCfg?.webhookVerificationToken ||
+          '';
+        const apiVersion =
+          String(parsed.apiVersion || '').trim() ||
+          existingCfg?.apiVersion ||
+          globalMeta.apiVersion ||
+          DEFAULT_META_CLOUD_API_VERSION;
+
+        const phoneNumberIdNum = Number(phoneNumberId);
+        const verification = await verifyMetaCredentials({
+          source: 'store',
+          isConfigured: Number.isSafeInteger(phoneNumberIdNum) && Boolean(accessToken),
+          accessToken,
+          phoneNumberId,
+          phoneNumberIdNum: Number.isSafeInteger(phoneNumberIdNum) ? phoneNumberIdNum : undefined,
+          businessAcctId: businessAcctId || globalMeta.businessAcctId,
+          appId: appId || globalMeta.appId,
+          appSecret: appSecret || globalMeta.appSecret,
+          apiVersion,
+          webhookVerificationToken:
+            webhookVerificationToken || globalMeta.webhookVerificationToken,
+          displayPhone: null,
+          verifiedName: null,
+          qualityRating: null,
+        });
+
+        if (!verification.ok) {
+          throw new Error(
+            verification.error || 'No se pudo validar las credenciales con Meta Graph API.'
+          );
+        }
+
+        const normalizedPhone = verification.displayPhoneNumber
+          ? normalizeMetaPhoneNumber(verification.displayPhoneNumber)
+          : null;
+        const nextCfg = await updateChatbotConfig(prisma, storeId, {
+          connectionStatus: 'connected',
+          hasConnectedBefore: true,
+          evolutionInstanceName: null,
+          lastQrCode: null,
+          disconnectNotifiedAt: null,
+          ...(normalizedPhone ? { connectedPhone: normalizedPhone } : {}),
+        });
+        publishStoreEvent({ type: 'config:updated', storeId, config: nextCfg });
+
+        const externalLabel =
+          verification.displayPhoneNumber || verification.verifiedName || phoneNumberId;
+        return {
+          externalLabel,
+          configJson: buildStoredMetaIntegrationConfigJson({
+            accessToken,
+            phoneNumberId,
+            businessAcctId,
+            appId,
+            appSecret,
+            apiVersion,
+            webhookVerificationToken,
+            displayPhone: verification.displayPhoneNumber || null,
+            verifiedName: verification.verifiedName || null,
+            qualityRating: verification.qualityRating || null,
+          }),
+        };
+      },
+      onTest: async ({ configJson }) => {
+        const extracted = extractMetaConfigFromIntegrationJson(configJson, {
+          allowEnvAppFallback: true,
+        });
+        if (!extracted || !extracted.isConfigured) {
+          return {
+            ok: false,
+            message: 'Guarda un Phone Number ID y Access Token válidos antes de probar.',
+          };
+        }
+        const started = Date.now();
+        const verification = await verifyMetaCredentials(extracted);
+        const latencyMs = Date.now() - started;
+        if (!verification.ok) {
+          return {
+            ok: false,
+            latencyMs,
+            message: verification.error || 'Error validando número en Meta Graph API.',
+          };
+        }
+        const label = [verification.verifiedName, verification.displayPhoneNumber]
+          .filter(Boolean)
+          .join(' · ');
+        return {
+          ok: true,
+          status: 200,
+          latencyMs,
+          message: label
+            ? `Conexión oficial verificada (${label})`
+            : 'Conexión oficial verificada con Meta Cloud API.',
+        };
       },
       toPublicConfig: (configJson) => sanitizeIntegrationConfigForClient(configJson),
     });

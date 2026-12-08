@@ -10,6 +10,17 @@ import {
   hasAllRequiredEvolutionEvents,
   setEvolutionWebhook,
 } from '../../chatbot/evolutionClient';
+import {
+  DEFAULT_META_CLOUD_API_VERSION,
+  META_CLOUD_PROVIDER_KEY,
+  buildStoredMetaIntegrationConfigJson,
+  extractMetaConfigFromIntegrationJson,
+  getGlobalMetaCloudConfig,
+  normalizeMetaPhoneNumber,
+  resolveStoreMetaCloudConfig,
+  resolveWhatsappTransportForStore,
+  verifyMetaCredentials,
+} from '../../chatbot/metaCloudClient';
 import type { ChatbotConfigRecord } from '../../chatbot/chatbotStoreRepo';
 import {
   getActiveTypingConversationIds,
@@ -19,6 +30,7 @@ import {
 import {
   domainEventBus,
   invalidateStoreFeatureFlagsCache,
+  maskSecretValue,
   sendWithConditionalEtag,
 } from '../../core';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
@@ -40,6 +52,7 @@ import {
   updateSellerConfig,
 } from './chatbotRepo';
 import {
+  metaCloudConfigRequestSchema,
   updateExcludedPhonesRequestSchema,
   updateSellerConfigRequestSchema,
 } from './chatbotSchemas';
@@ -51,6 +64,7 @@ import {
   cancelAllChatbotDebounceForStore,
   invalidateAllChatbotRuntimeCaches,
   isSameQrPayload,
+  resolveWebhookBaseUrl,
   type ChatbotRuntime,
 } from './chatbotRuntime';
 
@@ -239,9 +253,21 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         }
       }
 
+      const transport = await resolveWhatsappTransportForStore(
+        prisma,
+        store.id,
+        cfg.evolutionInstanceName
+      );
+      const resolvedMeta =
+        transport.provider === 'meta_cloud'
+          ? transport.metaConfig
+          : await resolveStoreMetaCloudConfig(prisma, store.id);
+
       return sendWithConditionalEtag(req, res, {
         success: true,
         evolutionConfigured: evoCfg.isConfigured,
+        metaConfigured: resolvedMeta.isConfigured,
+        whatsappProvider: transport.provider,
         config: cfg,
         conversations,
         tags,
@@ -481,6 +507,14 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       const { store } = authCtx;
 
       const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+      if (typeof (prisma as any)?.storeIntegration?.updateMany === 'function') {
+        await prisma.storeIntegration
+          .updateMany({
+            where: { storeId: store.id, providerKey: META_CLOUD_PROVIDER_KEY },
+            data: { isConnected: false },
+          })
+          .catch(() => {});
+      }
       const updated = await unlinkAndDeleteInstance(store.id, cfg.evolutionInstanceName);
 
       return res.json({ success: true, config: updated });
@@ -488,6 +522,311 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       return res
         .status(500)
         .json({ success: false, error: err?.message || 'Error al desvincular WhatsApp' });
+    }
+  });
+
+  router.get('/meta/status', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      const { baseUrl } = resolveWebhookBaseUrl(req);
+      const webhookUrl = `${baseUrl}/api/chatbot/meta/webhook/${encodeURIComponent(store.id)}`;
+      const globalWebhookUrl = `${baseUrl}/api/chatbot/meta/webhook`;
+
+      const row =
+        typeof (prisma as any)?.storeIntegration?.findUnique === 'function'
+          ? await prisma.storeIntegration
+              .findUnique({
+                where: {
+                  storeId_providerKey: { storeId: store.id, providerKey: META_CLOUD_PROVIDER_KEY },
+                },
+                select: { isConnected: true, externalLabel: true, configJson: true, connectedAt: true },
+              })
+              .catch(() => null)
+          : null;
+
+      const storedRaw =
+        row?.configJson && typeof row.configJson === 'object'
+          ? (row.configJson as Record<string, any>)
+          : null;
+      const storeMeta = extractMetaConfigFromIntegrationJson(storedRaw, {
+        allowEnvAppFallback: false,
+      });
+      const globalMeta = getGlobalMetaCloudConfig();
+      const activeMeta = await resolveStoreMetaCloudConfig(prisma, store.id);
+
+      return res.json({
+        success: true,
+        status: {
+          connected: Boolean(row?.isConnected && storeMeta?.isConfigured) || globalMeta.isConfigured,
+          source: row?.isConnected && storeMeta?.isConfigured ? 'store' : globalMeta.isConfigured ? 'env' : 'none',
+          isStoreConfigured: Boolean(row?.isConnected && storeMeta?.isConfigured),
+          isEnvConfigured: globalMeta.isConfigured,
+          phoneNumberId: activeMeta.phoneNumberId || '',
+          businessAcctId: activeMeta.businessAcctId || '',
+          appId: activeMeta.appId || '',
+          apiVersion: activeMeta.apiVersion || DEFAULT_META_CLOUD_API_VERSION,
+          hasAccessToken: Boolean(activeMeta.accessToken),
+          accessTokenMasked: activeMeta.accessToken ? maskSecretValue(activeMeta.accessToken) : '',
+          hasAppSecret: Boolean(activeMeta.appSecret),
+          appSecretMasked: activeMeta.appSecret ? maskSecretValue(activeMeta.appSecret) : '',
+          hasWebhookVerificationToken: Boolean(activeMeta.webhookVerificationToken),
+          displayPhone: activeMeta.displayPhone || row?.externalLabel || null,
+          verifiedName: activeMeta.verifiedName || null,
+          qualityRating: activeMeta.qualityRating || null,
+          connectedAt: row?.connectedAt ? new Date(row.connectedAt).toISOString() : null,
+          webhookUrl,
+          globalWebhookUrl,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error consultando estado de Meta Cloud API',
+      });
+    }
+  });
+
+  router.put('/meta/config', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
+      if (!authCtx) return;
+      const { store, auth } = authCtx;
+
+      const parsed = metaCloudConfigRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Configuración de Meta Cloud API inválida',
+        });
+      }
+
+      if (typeof (prisma as any)?.storeIntegration?.upsert !== 'function') {
+        return res.status(503).json({
+          success: false,
+          error: 'Base de datos no disponible para guardar credenciales de Meta Cloud API',
+        });
+      }
+
+      const existingRow = await prisma.storeIntegration
+        .findUnique({
+          where: {
+            storeId_providerKey: { storeId: store.id, providerKey: META_CLOUD_PROVIDER_KEY },
+          },
+          select: { configJson: true },
+        })
+        .catch(() => null);
+      const existingRaw =
+        existingRow?.configJson && typeof existingRow.configJson === 'object'
+          ? (existingRow.configJson as Record<string, any>)
+          : null;
+      const existingCfg = extractMetaConfigFromIntegrationJson(existingRaw, {
+        allowEnvAppFallback: false,
+      });
+
+      const accessToken =
+        String(parsed.data.accessToken || '').trim() || existingCfg?.accessToken || '';
+      if (!accessToken) {
+        return res.status(400).json({
+          success: false,
+          error: 'Ingresa el Access Token permanente de tu app de WhatsApp Cloud API.',
+        });
+      }
+
+      const globalMeta = getGlobalMetaCloudConfig();
+      const phoneNumberId = parsed.data.phoneNumberId;
+      const businessAcctId =
+        String(parsed.data.businessAcctId || '').trim() || existingCfg?.businessAcctId || '';
+      const appId = String(parsed.data.appId || '').trim() || existingCfg?.appId || '';
+      const appSecret =
+        String(parsed.data.appSecret || '').trim() || existingCfg?.appSecret || '';
+      const apiVersion =
+        String(parsed.data.apiVersion || '').trim() ||
+        existingCfg?.apiVersion ||
+        globalMeta.apiVersion ||
+        DEFAULT_META_CLOUD_API_VERSION;
+      const webhookVerificationToken =
+        String(parsed.data.webhookVerificationToken || '').trim() ||
+        existingCfg?.webhookVerificationToken ||
+        '';
+
+      const phoneNumberIdNum = Number(phoneNumberId);
+      const verifyCfg = {
+        source: 'store' as const,
+        isConfigured: Number.isSafeInteger(phoneNumberIdNum) && Boolean(accessToken),
+        accessToken,
+        phoneNumberId,
+        phoneNumberIdNum: Number.isSafeInteger(phoneNumberIdNum) ? phoneNumberIdNum : undefined,
+        businessAcctId: businessAcctId || globalMeta.businessAcctId,
+        appId: appId || globalMeta.appId,
+        appSecret: appSecret || globalMeta.appSecret,
+        apiVersion,
+        webhookVerificationToken:
+          webhookVerificationToken || globalMeta.webhookVerificationToken,
+        displayPhone: null,
+        verifiedName: null,
+        qualityRating: null,
+      };
+
+      let displayPhone: string | null = null;
+      let verifiedName: string | null = null;
+      let qualityRating: string | null = null;
+
+      if (parsed.data.verifyBeforeSave !== false) {
+        const verification = await verifyMetaCredentials(verifyCfg);
+        if (!verification.ok) {
+          return res.status(400).json({
+            success: false,
+            error: verification.error || 'No se pudo validar las credenciales con Meta Graph API.',
+          });
+        }
+        displayPhone = verification.displayPhoneNumber || null;
+        verifiedName = verification.verifiedName || null;
+        qualityRating = verification.qualityRating || null;
+      }
+
+      const configJson = buildStoredMetaIntegrationConfigJson({
+        accessToken,
+        phoneNumberId,
+        businessAcctId,
+        appId,
+        appSecret,
+        apiVersion,
+        webhookVerificationToken,
+        displayPhone,
+        verifiedName,
+        qualityRating,
+      });
+
+      const externalLabel = displayPhone || verifiedName || phoneNumberId;
+      await prisma.storeIntegration.upsert({
+        where: {
+          storeId_providerKey: { storeId: store.id, providerKey: META_CLOUD_PROVIDER_KEY },
+        },
+        create: {
+          storeId: store.id,
+          providerKey: META_CLOUD_PROVIDER_KEY,
+          isConnected: true,
+          externalLabel: externalLabel.slice(0, 120),
+          configJson,
+          connectedAt: new Date(),
+        },
+        update: {
+          isConnected: true,
+          externalLabel: externalLabel.slice(0, 120),
+          configJson,
+          connectedAt: new Date(),
+        },
+      });
+
+      const normalizedPhone = displayPhone ? normalizeMetaPhoneNumber(displayPhone) : null;
+      markStoreConnected(store.id);
+      const nextCfg = await updateChatbotConfig(prisma, store.id, {
+        connectionStatus: 'connected',
+        hasConnectedBefore: true,
+        evolutionInstanceName: null,
+        lastQrCode: null,
+        disconnectNotifiedAt: null,
+        ...(normalizedPhone ? { connectedPhone: normalizedPhone } : {}),
+      });
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+
+      void domainEventBus.emit(
+        'agent.config_changed',
+        {
+          storeId: store.id,
+          scope: 'channel',
+          actor: auth.user?.email || 'owner',
+          changedAt: new Date().toISOString(),
+        },
+        'chatbot'
+      );
+
+      const { baseUrl } = resolveWebhookBaseUrl(req);
+      return res.json({
+        success: true,
+        config: nextCfg,
+        meta: {
+          phoneNumberId,
+          displayPhone,
+          verifiedName,
+          qualityRating,
+          apiVersion,
+          webhookUrl: `${baseUrl}/api/chatbot/meta/webhook/${encodeURIComponent(store.id)}`,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error guardando configuración de Meta Cloud API',
+      });
+    }
+  });
+
+  router.post('/meta/test', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
+      if (!authCtx) return;
+      const resolved = await resolveStoreMetaCloudConfig(prisma, authCtx.store.id);
+      if (!resolved.isConfigured) {
+        return res.status(400).json({
+          success: false,
+          error: 'Meta Cloud API aún no está configurado para esta tienda ni en el servidor.',
+        });
+      }
+      const verification = await verifyMetaCredentials(resolved);
+      if (!verification.ok) {
+        return res.status(400).json({
+          success: false,
+          error: verification.error || 'No se pudo verificar la conexión con Meta Cloud API.',
+        });
+      }
+      return res.json({
+        success: true,
+        ...verification,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error verificando Meta Cloud API',
+      });
+    }
+  });
+
+  router.delete('/meta/config', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
+      if (!authCtx) return;
+      const { store } = authCtx;
+
+      if (typeof (prisma as any)?.storeIntegration?.updateMany === 'function') {
+        await prisma.storeIntegration
+          .updateMany({
+            where: { storeId: store.id, providerKey: META_CLOUD_PROVIDER_KEY },
+            data: { isConnected: false, externalLabel: null },
+          })
+          .catch(() => {});
+      }
+
+      const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+      let nextCfg = cfg;
+      if (!cfg.evolutionInstanceName) {
+        nextCfg = await updateChatbotConfig(prisma, store.id, {
+          connectionStatus: 'disconnected',
+          connectedPhone: null,
+          lastQrCode: null,
+        });
+        publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+      }
+
+      return res.json({ success: true, config: nextCfg });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error desconectando Meta Cloud API',
+      });
     }
   });
 

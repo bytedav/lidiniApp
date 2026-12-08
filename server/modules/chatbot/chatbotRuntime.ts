@@ -556,7 +556,7 @@ export function computeAdaptiveDebounceMs(
       normalized
     );
 
-  if (endsWithQuestion || isShortGreeting || isPriceOrStockQuery) {
+  if (!isShortGreeting && (endsWithQuestion || isPriceOrStockQuery)) {
     return Math.min(baseDebounceMs, ADAPTIVE_DEBOUNCE_MS);
   }
 

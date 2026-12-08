@@ -2984,6 +2984,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           }}
           canManageWhatsappChannel={canManageWhatsappChannel}
           canConfigureSellerAgent={canConfigureSellerAgent}
+          storeSlug={settings?.username}
+          storeId={settings?.id}
         />
       ) : (
       /* =================================================================

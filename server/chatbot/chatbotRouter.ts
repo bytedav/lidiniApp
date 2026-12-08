@@ -15,6 +15,7 @@ import {
   extractWebhookMessageTimestampMs,
   unwrapEvolutionMessage,
 } from '../modules/chatbot/webhookHandler';
+import { createMetaWebhookHandlers } from '../modules/chatbot/metaWebhookHandler';
 import { registerChatbotAdminAndMonitor } from '../modules/chatbot/adminAndMonitorRoutes';
 
 export {
@@ -40,6 +41,10 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
   registerChatbotAgentConfigRoutes(router, runtime);
 
   const handleWebhook = createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage);
+  const {
+    handleVerifyGet: handleMetaWebhookVerify,
+    handleEventPost: handleMetaWebhookEvent,
+  } = createMetaWebhookHandlers(runtime, processIncomingCustomerMessage);
   const { notifyOrderStatusChangeToWhatsapp, startChatbotHealthMonitor } =
     registerChatbotAdminAndMonitor(adminRouter, runtime);
 
@@ -47,6 +52,8 @@ export function createChatbotModule(deps: ChatbotRouterDeps) {
     router,
     adminRouter,
     handleWebhook,
+    handleMetaWebhookVerify,
+    handleMetaWebhookEvent,
     notifyOrderStatusChangeToWhatsapp,
     startChatbotHealthMonitor,
     cleanupStoreState: runtime.cleanupStoreState,

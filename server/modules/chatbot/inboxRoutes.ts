@@ -6,6 +6,11 @@ import {
   sendQueuedEvolutionMedia,
   type OutgoingWhatsappMediaType,
 } from '../../chatbot/evolutionClient';
+import {
+  resolveWhatsappTransportForStore,
+  sendMetaMediaMessage,
+  sendMetaTextMessage,
+} from '../../chatbot/metaCloudClient';
 import { getAiProvider } from '../../chatbot/aiProvider';
 import type {
   ChatbotConfigRecord,
@@ -886,35 +891,63 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         });
       }
 
-      if (
-        savedMsg &&
-        cfg.evolutionInstanceName &&
-        cfg.connectionStatus === 'connected' &&
-        getEvolutionConfig().isConfigured
-      ) {
-        const instanceName = cfg.evolutionInstanceName;
+      if (savedMsg && cfg.connectionStatus === 'connected') {
+        const transport = await resolveWhatsappTransportForStore(
+          prisma,
+          store.id,
+          cfg.evolutionInstanceName
+        );
         const targetPhone = conv.customerPhone;
-        void sendQueuedEvolutionAlert(instanceName, targetPhone, text, conv.realPhone)
-          .then(async (sent) => {
-            if (sent.ok) {
-              if (sent.resolvedTarget && sent.resolvedTarget !== targetPhone) {
-                await updateConversationFields(prisma, conv.id, {
-                  customerPhone: sent.resolvedTarget,
-                }).catch(() => {});
+        const sendPromise =
+          transport.provider === 'meta_cloud'
+            ? sendMetaTextMessage(transport.metaConfig, targetPhone, text, {
+                realPhone: conv.realPhone,
+              })
+            : transport.provider === 'evolution' &&
+                cfg.evolutionInstanceName &&
+                getEvolutionConfig().isConfigured
+              ? sendQueuedEvolutionAlert(
+                  cfg.evolutionInstanceName,
+                  targetPhone,
+                  text,
+                  conv.realPhone
+                )
+              : null;
+
+        if (sendPromise) {
+          void sendPromise
+            .then(async (sent) => {
+              if (sent.ok) {
+                if (sent.resolvedTarget && sent.resolvedTarget !== targetPhone) {
+                  await updateConversationFields(prisma, conv.id, {
+                    customerPhone: sent.resolvedTarget,
+                  }).catch(() => {});
+                  publishStoreEvent({
+                    type: 'conversation:updated',
+                    storeId: store.id,
+                    conversationId: conv.id,
+                    patch: { customerPhone: sent.resolvedTarget },
+                  });
+                }
+                if (sent.externalMessageId) {
+                  await updateMessageById(prisma, savedMsg.id, {
+                    externalMessageId: sent.externalMessageId,
+                  });
+                }
+              } else {
+                console.error('[Chatbot /reply] Error enviando a WhatsApp:', sent.error);
+                await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
                 publishStoreEvent({
-                  type: 'conversation:updated',
+                  type: 'message:status',
                   storeId: store.id,
                   conversationId: conv.id,
-                  patch: { customerPhone: sent.resolvedTarget },
+                  messageId: savedMsg.id,
+                  deliveryStatus: 'failed',
                 });
               }
-              if (sent.externalMessageId) {
-                await updateMessageById(prisma, savedMsg.id, {
-                  externalMessageId: sent.externalMessageId,
-                });
-              }
-            } else {
-              console.error('[Chatbot /reply] Error enviando a WhatsApp:', sent.error);
+            })
+            .catch(async (err) => {
+              console.error('[Chatbot /reply] Error inesperado enviando a WhatsApp:', err);
               await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
               publishStoreEvent({
                 type: 'message:status',
@@ -923,19 +956,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
                 messageId: savedMsg.id,
                 deliveryStatus: 'failed',
               });
-            }
-          })
-          .catch(async (err) => {
-            console.error('[Chatbot /reply] Error inesperado enviando a WhatsApp:', err);
-            await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
-            publishStoreEvent({
-              type: 'message:status',
-              storeId: store.id,
-              conversationId: conv.id,
-              messageId: savedMsg.id,
-              deliveryStatus: 'failed',
             });
-          });
+        }
       }
 
       return res.json({
@@ -1120,45 +1142,76 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           });
         }
 
-        if (
-          savedMsg &&
-          cfg.evolutionInstanceName &&
-          cfg.connectionStatus === 'connected' &&
-          getEvolutionConfig().isConfigured
-        ) {
-          const instanceName = cfg.evolutionInstanceName;
+        if (savedMsg && cfg.connectionStatus === 'connected') {
+          const transport = await resolveWhatsappTransportForStore(
+            prisma,
+            store.id,
+            cfg.evolutionInstanceName
+          );
           const targetPhone = conv.customerPhone;
-          void sendQueuedEvolutionMedia(
-            instanceName,
-            targetPhone,
-            {
-              buffer: file.buffer,
-              mediaType: outgoingMediaType,
-              caption: caption || undefined,
-              filename: cleanFileName,
-            },
-            conv.realPhone
-          )
-            .then(async (sent) => {
-              if (sent.ok) {
-                if (sent.resolvedTarget && sent.resolvedTarget !== targetPhone) {
-                  await updateConversationFields(prisma, conv.id, {
-                    customerPhone: sent.resolvedTarget,
-                  }).catch(() => {});
+          const sendMediaPromise =
+            transport.provider === 'meta_cloud'
+              ? sendMetaMediaMessage(transport.metaConfig, targetPhone, {
+                  buffer: file.buffer,
+                  mediaType: outgoingMediaType,
+                  mimeType: mime,
+                  caption: caption || undefined,
+                  filename: cleanFileName,
+                  realPhone: conv.realPhone,
+                })
+              : transport.provider === 'evolution' &&
+                  cfg.evolutionInstanceName &&
+                  getEvolutionConfig().isConfigured
+                ? sendQueuedEvolutionMedia(
+                    cfg.evolutionInstanceName,
+                    targetPhone,
+                    {
+                      buffer: file.buffer,
+                      mediaType: outgoingMediaType,
+                      caption: caption || undefined,
+                      filename: cleanFileName,
+                    },
+                    conv.realPhone
+                  )
+                : null;
+
+          if (sendMediaPromise) {
+            void sendMediaPromise
+              .then(async (sent) => {
+                if (sent.ok) {
+                  if (sent.resolvedTarget && sent.resolvedTarget !== targetPhone) {
+                    await updateConversationFields(prisma, conv.id, {
+                      customerPhone: sent.resolvedTarget,
+                    }).catch(() => {});
+                    publishStoreEvent({
+                      type: 'conversation:updated',
+                      storeId: store.id,
+                      conversationId: conv.id,
+                      patch: { customerPhone: sent.resolvedTarget },
+                    });
+                  }
+                  if (sent.externalMessageId) {
+                    await updateMessageById(prisma, savedMsg.id, {
+                      externalMessageId: sent.externalMessageId,
+                    });
+                  }
+                } else {
+                  console.error('[Chatbot /reply-media] Error enviando a WhatsApp:', sent.error);
+                  await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
                   publishStoreEvent({
-                    type: 'conversation:updated',
+                    type: 'message:status',
                     storeId: store.id,
                     conversationId: conv.id,
-                    patch: { customerPhone: sent.resolvedTarget },
+                    messageId: savedMsg.id,
+                    deliveryStatus: 'failed',
                   });
                 }
-                if (sent.externalMessageId) {
-                  await updateMessageById(prisma, savedMsg.id, {
-                    externalMessageId: sent.externalMessageId,
-                  });
-                }
-              } else {
-                console.error('[Chatbot /reply-media] Error enviando a WhatsApp:', sent.error);
+              })
+              .catch(async (err) => {
+                console.error(
+                  '[Chatbot /reply-media] Error inesperado enviando a WhatsApp:',
+                  err
+                );
                 await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
                 publishStoreEvent({
                   type: 'message:status',
@@ -1167,19 +1220,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
                   messageId: savedMsg.id,
                   deliveryStatus: 'failed',
                 });
-              }
-            })
-            .catch(async (err) => {
-              console.error('[Chatbot /reply-media] Error inesperado enviando a WhatsApp:', err);
-              await updateMessageById(prisma, savedMsg.id, { deliveryStatus: 'failed' });
-              publishStoreEvent({
-                type: 'message:status',
-                storeId: store.id,
-                conversationId: conv.id,
-                messageId: savedMsg.id,
-                deliveryStatus: 'failed',
               });
-            });
+          }
         }
 
         return res.json({

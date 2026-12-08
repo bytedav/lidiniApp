@@ -97,3 +97,38 @@ export const generateReminderRequestSchema = z.object({
   draftOverride: z.record(z.string(), z.unknown()).optional(),
 });
 
+export const metaCloudConfigRequestSchema = z.object({
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/, 'El Phone Number ID debe contener solo dígitos (5 a 30 caracteres).'),
+  accessToken: z
+    .string()
+    .trim()
+    .min(10, 'El Access Token debe tener al menos 10 caracteres.')
+    .max(2048)
+    .optional()
+    .or(z.literal('')),
+  businessAcctId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/, 'El WhatsApp Business Account ID debe contener solo dígitos.')
+    .optional()
+    .or(z.literal('')),
+  appId: z.string().trim().max(64).optional().or(z.literal('')),
+  appSecret: z
+    .string()
+    .trim()
+    .min(8, 'El App Secret debe tener al menos 8 caracteres.')
+    .max(512)
+    .optional()
+    .or(z.literal('')),
+  apiVersion: z
+    .string()
+    .trim()
+    .regex(/^v\d+\.\d+$/i, 'La versión de Cloud API debe tener formato vXX.Y (ej. v23.0).')
+    .optional()
+    .or(z.literal('')),
+  webhookVerificationToken: z.string().trim().max(256).optional().or(z.literal('')),
+  verifyBeforeSave: z.boolean().optional(),
+});
