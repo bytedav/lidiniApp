@@ -36,10 +36,13 @@ import {
   AlertDialogTitle,
 } from '@/src/components/ui/alert-dialog';
 import {
+  completeMetaEmbeddedSignupApi,
   fetchMetaCloudStatusApi,
   saveMetaCloudConfigApi,
+  type ChatbotConfigDTO,
   type MetaCloudStatusDTO,
 } from '../../services/chatbotService';
+import { runMetaEmbeddedSignupFlow } from '../../utils/metaEmbeddedSignup';
 
 interface WhatsAppChannelViewProps {
   connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
@@ -47,7 +50,11 @@ interface WhatsAppChannelViewProps {
   sellerActive: boolean;
   connectingNow: boolean;
   qrImageUrl: string;
+  metaEmbeddedReady?: boolean;
+  evolutionConfigured?: boolean;
   onStartCoexistence: () => void;
+  onStartEvolutionQr?: () => void;
+  onMetaConnected?: (config?: ChatbotConfigDTO) => void;
   onCancelQr?: () => void;
   onOpenConversations: () => void;
   onToggleSellerActive: () => void;
@@ -196,7 +203,11 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
   sellerActive,
   connectingNow,
   qrImageUrl,
+  metaEmbeddedReady = false,
+  evolutionConfigured = false,
   onStartCoexistence,
+  onStartEvolutionQr,
+  onMetaConnected,
   onCancelQr,
   onOpenConversations,
   onToggleSellerActive,
@@ -293,8 +304,56 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
       setMetaAccessToken('');
       setMetaAppSecret('');
       setIsMetaApiModalOpen(false);
+      onMetaConnected?.(res.config);
     } catch (err: any) {
       setMetaError(err?.message || 'Error conectando WhatsApp Cloud API.');
+    } finally {
+      setMetaSaving(false);
+    }
+  };
+
+  const handleQuickMetaCloudSignup = async () => {
+    if (
+      metaSaving ||
+      !metaStatus?.embeddedSignupReady ||
+      !metaStatus.appId ||
+      !metaStatus.embeddedSignupConfigId
+    ) {
+      return;
+    }
+    setMetaError('');
+    setMetaSaving(true);
+    try {
+      const flowRes = await runMetaEmbeddedSignupFlow({
+        appId: metaStatus.appId,
+        configId: metaStatus.embeddedSignupConfigId,
+        apiVersion: metaStatus.apiVersion || 'v25.0',
+        connectionMode: 'cloud_api',
+      });
+      if (!flowRes.ok || !flowRes.code) {
+        if (!flowRes.cancelled) {
+          setMetaError(flowRes.error || 'No se pudo completar el registro insertado con Meta.');
+        }
+        return;
+      }
+      const apiRes = await completeMetaEmbeddedSignupApi(
+        {
+          code: flowRes.code,
+          wabaId: flowRes.wabaId,
+          phoneNumberId: flowRes.phoneNumberId,
+          connectionMode: 'cloud_api',
+        },
+        storeSlug,
+        storeId
+      );
+      if (!apiRes.success) {
+        setMetaError(apiRes.error || 'No se pudo conectar WhatsApp Cloud API con Meta.');
+        return;
+      }
+      setIsMetaApiModalOpen(false);
+      onMetaConnected?.(apiRes.config);
+    } catch (err: any) {
+      setMetaError(err?.message || 'Error conectando con Meta.');
     } finally {
       setMetaSaving(false);
     }
@@ -628,7 +687,9 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   <span className="block text-xs text-slate-500 mt-0.5 leading-snug">
                     {connectingNow
                       ? 'Abriendo conexión...'
-                      : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
+                      : metaEmbeddedReady
+                        ? 'Conecta tu número actual vía Meta oficial sin perder la app en tu celular.'
+                        : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
                   </span>
                 </span>
                 <span className="shrink-0 ml-1 flex items-center justify-center">
@@ -661,6 +722,21 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
                 </span>
               </button>
+
+              {metaEmbeddedReady && evolutionConfigured && onStartEvolutionQr && (
+                <div className="pt-0.5 flex justify-center">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={connectingNow}
+                    onClick={onStartEvolutionQr}
+                    className="text-xs text-slate-500 hover:text-slate-800"
+                  >
+                    O vincular escaneando código QR clásico (Evolution)
+                  </Button>
+                </div>
+              )}
 
               {/* Card informativa de guía de desconexión */}
               <Card className="p-3.5 text-left space-y-1.5 shadow-none">
@@ -725,6 +801,23 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
             </div>
           ) : (
             <form onSubmit={handleSaveMetaApi} className="space-y-3">
+              {metaStatus?.embeddedSignupReady && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+                  <p className="text-xs text-slate-700 leading-snug">
+                    Conecta o crea un número oficial de WhatsApp Cloud API directamente con tu cuenta de Meta en un solo paso.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={metaSaving}
+                    onClick={() => void handleQuickMetaCloudSignup()}
+                    className="w-full"
+                  >
+                    {metaSaving ? 'Conectando con Meta...' : 'Conectar con asistente oficial de Meta'}
+                  </Button>
+                </div>
+              )}
+
               {metaStatus?.webhookUrl && (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1">
                   <div className="flex items-center justify-between gap-2">

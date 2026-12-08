@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useVirtualizer } from '@tanstack/react-virtual';
 import QRCode from 'qrcode';
 import { playNotificationSound } from '../utils/notificationSound';
+import { runMetaEmbeddedSignupFlow } from '../utils/metaEmbeddedSignup';
 import {
   IoLogoWhatsapp,
   IoChatbubbleEllipsesOutline,
@@ -78,14 +79,17 @@ import {
   ChatbotTagDTO,
   changeConversationMode,
   completeConversation,
+  completeMetaEmbeddedSignupApi,
   connectChatbotWhatsapp,
   createChatbotTagApi,
   deleteChatbotTagApi,
   disconnectChatbotWhatsapp,
   fetchChatbotStatus,
   fetchConversationMessages,
+  fetchMetaCloudStatusApi,
   markConversationRead,
   markConversationUnread,
+  type MetaCloudStatusDTO,
   pollChatbotQr,
   reactivatePausedConversationsApi,
   reopenConversation,
@@ -660,6 +664,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [appliedDateRange, setAppliedDateRange] = useState<DateRangeFilter>({ start: null, end: null });
   const [selectedPriorities, setSelectedPriorities] = useState<PriorityFilterOption[]>(['todos']);
   const [showConnectionFlow, setShowConnectionFlow] = useState(false);
+  const [metaCloudStatus, setMetaCloudStatus] = useState<MetaCloudStatusDTO | null>(null);
+  const pendingConnectModeRef = useRef<'auto' | 'evolution'>('auto');
   const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>(
     () => cachedChatbot?.storeTags ?? []
   );
@@ -1266,6 +1272,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   }, [loadStatus, chatbotCacheKey]);
 
   useEffect(() => {
+    if (viewMode !== 'canal-whatsapp' && !showConnectionFlow) return;
+    let active = true;
+    void fetchMetaCloudStatusApi(storeSlug, storeId).then((res) => {
+      if (active && res.success && res.status) {
+        setMetaCloudStatus(res.status);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [viewMode, showConnectionFlow, storeSlug, storeId]);
+
+  useEffect(() => {
     if (!loading && (config !== null || conversations.length > 0)) {
       const snapshot = { evolutionConfigured, config, conversations, storeTags };
       chatbotViewSwrCache.set(chatbotCacheKey, snapshot);
@@ -1805,8 +1824,86 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   };
 
-  const handleRequestLinkWhatsapp = () => {
+  const handleConnectMetaCoexistence = async () => {
     if (!canManageWhatsappChannel) return;
+    let status = metaCloudStatus;
+    if (!status) {
+      const fetched = await fetchMetaCloudStatusApi(storeSlug, storeId);
+      if (fetched.success && fetched.status) {
+        status = fetched.status;
+        setMetaCloudStatus(status);
+      }
+    }
+    if (!status?.embeddedSignupReady || !status.appId || !status.embeddedSignupConfigId) {
+      await handleConnectWhatsapp();
+      return;
+    }
+
+    setConnectingNow(true);
+    try {
+      const flowRes = await runMetaEmbeddedSignupFlow({
+        appId: status.appId,
+        configId: status.embeddedSignupConfigId,
+        apiVersion: status.apiVersion || 'v25.0',
+        connectionMode: 'coexistence',
+      });
+
+      if (!flowRes.ok || !flowRes.code) {
+        if (!flowRes.cancelled) {
+          showToast(
+            flowRes.error || 'No se pudo completar el registro insertado con Meta.',
+            'error'
+          );
+        }
+        return;
+      }
+
+      const apiRes = await completeMetaEmbeddedSignupApi(
+        {
+          code: flowRes.code,
+          wabaId: flowRes.wabaId,
+          phoneNumberId: flowRes.phoneNumberId,
+          connectionMode: 'coexistence',
+        },
+        storeSlug,
+        storeId
+      );
+
+      if (apiRes.success && apiRes.config) {
+        statusSyncSeqRef.current += 1;
+        setConfig(apiRes.config);
+        setShowConnectionFlow(false);
+        if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.(null, 'replace');
+        showToast('WhatsApp Business oficial (Coexistence) conectado');
+      } else {
+        showToast(
+          apiRes.error || 'No se pudo finalizar la conexión oficial de WhatsApp Business.',
+          'error'
+        );
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Error conectando WhatsApp Business oficial.', 'error');
+    } finally {
+      setConnectingNow(false);
+    }
+  };
+
+  const executePendingConnect = (mode: 'auto' | 'evolution') => {
+    if (
+      mode === 'auto' &&
+      metaCloudStatus?.embeddedSignupReady &&
+      metaCloudStatus.appId &&
+      metaCloudStatus.embeddedSignupConfigId
+    ) {
+      void handleConnectMetaCoexistence();
+      return;
+    }
+    void handleConnectWhatsapp();
+  };
+
+  const handleRequestLinkWhatsapp = (mode: 'auto' | 'evolution' = 'auto') => {
+    if (!canManageWhatsappChannel) return;
+    pendingConnectModeRef.current = mode;
     if (!hasAcceptedTermsInBrowser()) {
       setTermsReadOnly(false);
       setTermsCheckbox(false);
@@ -1814,7 +1911,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.('terminos', 'push');
       return;
     }
-    void handleConnectWhatsapp();
+    executePendingConnect(mode);
   };
 
   const handleAcceptTermsAndConnect = () => {
@@ -1826,7 +1923,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
     setIsTermsOpen(false);
     if (viewMode === 'canal-whatsapp') onChannelSectionChangeRef.current?.(null, 'replace');
-    void handleConnectWhatsapp();
+    executePendingConnect(pendingConnectModeRef.current);
   };
 
   const handleDisconnectWhatsapp = async (): Promise<boolean> => {
@@ -2959,7 +3056,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           sellerActive={sellerConfigState.sellerActive}
           connectingNow={connectingNow}
           qrImageUrl={qrImageUrl}
-          onStartCoexistence={handleRequestLinkWhatsapp}
+          metaEmbeddedReady={Boolean(metaCloudStatus?.embeddedSignupReady)}
+          evolutionConfigured={evolutionConfigured}
+          onStartCoexistence={() => handleRequestLinkWhatsapp('auto')}
+          onStartEvolutionQr={() => handleRequestLinkWhatsapp('evolution')}
+          onMetaConnected={(nextCfg) => {
+            if (nextCfg) {
+              statusSyncSeqRef.current += 1;
+              setConfig(nextCfg);
+            }
+            setShowConnectionFlow(false);
+            onChannelSectionChangeRef.current?.(null, 'replace');
+            showToast('WhatsApp Cloud API conectado');
+          }}
           onCancelQr={handleCancelQrFlow}
           onOpenConversations={() => onViewModeChange?.('inbox')}
           onToggleSellerActive={() =>
@@ -4149,7 +4258,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     <button
                       type="button"
                       disabled={connectingNow}
-                      onClick={handleRequestLinkWhatsapp}
+                      onClick={() => handleRequestLinkWhatsapp('auto')}
                       className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-3.5 py-3 flex items-center gap-3 transition-all cursor-pointer disabled:cursor-wait select-none ${
                         connectingNow
                           ? 'opacity-75'
@@ -4167,7 +4276,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         <span className="block text-xs text-slate-500 mt-0.5 leading-snug">
                           {connectingNow
                             ? 'Abriendo conexión...'
-                            : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
+                            : metaCloudStatus?.embeddedSignupReady
+                              ? 'Conecta tu número actual vía Meta oficial sin perder la app en tu celular.'
+                              : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
                         </span>
                       </span>
 

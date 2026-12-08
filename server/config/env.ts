@@ -225,6 +225,15 @@ const envBaseSchema = z.object({
   ),
   M4D_APP_ID: optionalString(),
   M4D_APP_SECRET: optionalString(),
+  M4D_EMBEDDED_SIGNUP_CONFIG_ID: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine((v) => /^\d{5,30}$/.test(v), {
+        message: 'M4D_EMBEDDED_SIGNUP_CONFIG_ID debe contener solo dígitos numéricos (5-30).',
+      })
+      .optional()
+  ),
   WEBHOOK_VERIFICATION_TOKEN: optionalString(),
 
   CHATBOT_HUMAN_READ_DELAY_MIN_MS: optionalInt('CHATBOT_HUMAN_READ_DELAY_MIN_MS', 0, 30000, 1500),
@@ -444,6 +453,11 @@ export function validateEnv(
   }
   if (data.M4D_APP_SECRET && data.M4D_APP_SECRET.length < 16) {
     warnings.push('[M4D_APP_SECRET] El App Secret de Meta parece demasiado corto.');
+  }
+  if (Boolean(data.M4D_APP_ID) !== Boolean(data.M4D_APP_SECRET)) {
+    warnings.push(
+      '[M4D_APP_ID/M4D_APP_SECRET] Configura ambos juntos para habilitar Meta Embedded Signup (Coexistence) y validación de webhooks.'
+    );
   }
   if (
     isStrict &&

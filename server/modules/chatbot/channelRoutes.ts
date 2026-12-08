@@ -14,11 +14,15 @@ import {
   DEFAULT_META_CLOUD_API_VERSION,
   META_CLOUD_PROVIDER_KEY,
   buildStoredMetaIntegrationConfigJson,
+  exchangeMetaEmbeddedSignupCode,
   extractMetaConfigFromIntegrationJson,
   getGlobalMetaCloudConfig,
+  listMetaWabaPhoneNumbers,
   normalizeMetaPhoneNumber,
   resolveStoreMetaCloudConfig,
   resolveWhatsappTransportForStore,
+  subscribeMetaAppToWaba,
+  triggerMetaCoexistenceInitialSync,
   verifyMetaCredentials,
 } from '../../chatbot/metaCloudClient';
 import type { ChatbotConfigRecord } from '../../chatbot/chatbotStoreRepo';
@@ -53,6 +57,7 @@ import {
 } from './chatbotRepo';
 import {
   metaCloudConfigRequestSchema,
+  metaEmbeddedSignupRequestSchema,
   updateExcludedPhonesRequestSchema,
   updateSellerConfigRequestSchema,
 } from './chatbotSchemas';
@@ -566,7 +571,12 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
           isEnvConfigured: globalMeta.isConfigured,
           phoneNumberId: activeMeta.phoneNumberId || '',
           businessAcctId: activeMeta.businessAcctId || '',
-          appId: activeMeta.appId || '',
+          appId: activeMeta.appId || globalMeta.appId || '',
+          embeddedSignupConfigId: globalMeta.embeddedSignupConfigId || '',
+          embeddedSignupReady: Boolean(
+            globalMeta.appId && globalMeta.appSecret && globalMeta.embeddedSignupConfigId
+          ),
+          connectionMode: activeMeta.connectionMode || null,
           apiVersion: activeMeta.apiVersion || DEFAULT_META_CLOUD_API_VERSION,
           hasAccessToken: Boolean(activeMeta.accessToken),
           accessTokenMasked: activeMeta.accessToken ? maskSecretValue(activeMeta.accessToken) : '',
@@ -585,6 +595,219 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       return res.status(500).json({
         success: false,
         error: err?.message || 'Error consultando estado de Meta Cloud API',
+      });
+    }
+  });
+
+  router.post('/meta/embedded-signup', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
+      if (!authCtx) return;
+      const { store, auth } = authCtx;
+
+      const parsed = metaEmbeddedSignupRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Solicitud de registro insertado inválida.',
+        });
+      }
+
+      if (typeof (prisma as any)?.storeIntegration?.upsert !== 'function') {
+        return res.status(503).json({
+          success: false,
+          error: 'Base de datos no disponible para guardar la conexión de WhatsApp Business.',
+        });
+      }
+
+      const globalMeta = getGlobalMetaCloudConfig();
+      if (!globalMeta.appId || !globalMeta.appSecret) {
+        return res.status(503).json({
+          success: false,
+          error:
+            'Falta configurar M4D_APP_ID o M4D_APP_SECRET en el servidor para completar Embedded Signup.',
+        });
+      }
+
+      const apiVersion = globalMeta.apiVersion || DEFAULT_META_CLOUD_API_VERSION;
+      const tokenRes = await exchangeMetaEmbeddedSignupCode({
+        code: parsed.data.code,
+        appId: globalMeta.appId,
+        appSecret: globalMeta.appSecret,
+        apiVersion,
+      });
+
+      if (!tokenRes.ok || !tokenRes.accessToken) {
+        return res.status(400).json({
+          success: false,
+          error:
+            tokenRes.error ||
+            'No se pudo intercambiar el código OAuth de Meta por un Access Token.',
+        });
+      }
+
+      const accessToken = tokenRes.accessToken;
+      const wabaId = String(parsed.data.wabaId || '').trim();
+      let phoneNumberId = String(parsed.data.phoneNumberId || '').trim();
+      let listedPhoneMeta: {
+        display_phone_number?: string;
+        verified_name?: string;
+        quality_rating?: string;
+      } | null = null;
+
+      if (wabaId) {
+        const subRes = await subscribeMetaAppToWaba({
+          wabaId,
+          accessToken,
+          apiVersion,
+        });
+        if (!subRes.ok) {
+          console.warn(
+            `[Meta Embedded Signup] Advertencia suscribiendo app al WABA ${wabaId} (tienda ${store.id}): ${subRes.error}`
+          );
+        }
+
+        if (!phoneNumberId) {
+          const phonesRes = await listMetaWabaPhoneNumbers({
+            wabaId,
+            accessToken,
+            apiVersion,
+          });
+          if (phonesRes.ok && phonesRes.phones.length > 0) {
+            const firstPhone = phonesRes.phones[0];
+            phoneNumberId = String(firstPhone.id || '').trim();
+            listedPhoneMeta = firstPhone;
+          }
+        }
+      }
+
+      if (!phoneNumberId) {
+        return res.status(400).json({
+          success: false,
+          error:
+            'Meta no devolvió el Phone Number ID de la cuenta seleccionada. Asegúrate de finalizar todos los pasos en la ventana emergente de Meta.',
+        });
+      }
+
+      const phoneNumberIdNum = Number(phoneNumberId);
+      const verifyCfg = {
+        source: 'store' as const,
+        isConfigured: Number.isSafeInteger(phoneNumberIdNum) && Boolean(accessToken),
+        accessToken,
+        phoneNumberId,
+        phoneNumberIdNum: Number.isSafeInteger(phoneNumberIdNum) ? phoneNumberIdNum : undefined,
+        businessAcctId: wabaId,
+        appId: globalMeta.appId,
+        appSecret: globalMeta.appSecret,
+        embeddedSignupConfigId: globalMeta.embeddedSignupConfigId,
+        connectionMode: parsed.data.connectionMode,
+        apiVersion,
+        webhookVerificationToken: globalMeta.webhookVerificationToken,
+        displayPhone: null,
+        verifiedName: null,
+        qualityRating: null,
+      };
+
+      const verification = await verifyMetaCredentials(verifyCfg);
+      if (!verification.ok && !listedPhoneMeta) {
+        return res.status(400).json({
+          success: false,
+          error:
+            verification.error ||
+            'No se pudo validar el número de WhatsApp Business conectado con Meta.',
+        });
+      }
+
+      const displayPhone =
+        verification.displayPhoneNumber || listedPhoneMeta?.display_phone_number || null;
+      const verifiedName = verification.verifiedName || listedPhoneMeta?.verified_name || null;
+      const qualityRating = verification.qualityRating || listedPhoneMeta?.quality_rating || null;
+
+      const configJson = buildStoredMetaIntegrationConfigJson({
+        accessToken,
+        phoneNumberId,
+        businessAcctId: wabaId,
+        appId: globalMeta.appId,
+        connectionMode: parsed.data.connectionMode,
+        apiVersion,
+        displayPhone,
+        verifiedName,
+        qualityRating,
+      });
+
+      const externalLabel = displayPhone || verifiedName || phoneNumberId;
+      await prisma.storeIntegration.upsert({
+        where: {
+          storeId_providerKey: { storeId: store.id, providerKey: META_CLOUD_PROVIDER_KEY },
+        },
+        create: {
+          storeId: store.id,
+          providerKey: META_CLOUD_PROVIDER_KEY,
+          isConnected: true,
+          externalLabel: externalLabel.slice(0, 120),
+          configJson,
+          connectedAt: new Date(),
+        },
+        update: {
+          isConnected: true,
+          externalLabel: externalLabel.slice(0, 120),
+          configJson,
+          connectedAt: new Date(),
+        },
+      });
+
+      const normalizedPhone = displayPhone ? normalizeMetaPhoneNumber(displayPhone) : null;
+      markStoreConnected(store.id);
+      const nextCfg = await updateChatbotConfig(prisma, store.id, {
+        connectionStatus: 'connected',
+        hasConnectedBefore: true,
+        evolutionInstanceName: null,
+        lastQrCode: null,
+        lastQrAt: null,
+        disconnectNotifiedAt: null,
+        ...(normalizedPhone ? { connectedPhone: normalizedPhone } : {}),
+      });
+      publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+
+      if (parsed.data.connectionMode === 'coexistence') {
+        void triggerMetaCoexistenceInitialSync({
+          phoneNumberId,
+          accessToken,
+          apiVersion,
+        }).catch(() => {});
+      }
+
+      void domainEventBus.emit(
+        'agent.config_changed',
+        {
+          storeId: store.id,
+          scope: 'channel',
+          actor: auth.user?.email || 'owner',
+          changedAt: new Date().toISOString(),
+        },
+        'chatbot'
+      );
+
+      const { baseUrl } = resolveWebhookBaseUrl(req);
+      return res.json({
+        success: true,
+        config: nextCfg,
+        meta: {
+          phoneNumberId,
+          businessAcctId: wabaId,
+          connectionMode: parsed.data.connectionMode,
+          displayPhone,
+          verifiedName,
+          qualityRating,
+          apiVersion,
+          webhookUrl: `${baseUrl}/api/chatbot/meta/webhook/${encodeURIComponent(store.id)}`,
+        },
+      });
+    } catch (err: any) {
+      console.error('[Chatbot /meta/embedded-signup]', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error completando la vinculación oficial de WhatsApp Business.',
       });
     }
   });

@@ -132,3 +132,20 @@ export const metaCloudConfigRequestSchema = z.object({
   webhookVerificationToken: z.string().trim().max(256).optional().or(z.literal('')),
   verifyBeforeSave: z.boolean().optional(),
 });
+
+export const metaEmbeddedSignupRequestSchema = z.object({
+  code: z.string().trim().min(6, 'Código de autorización de Meta inválido o vacío.'),
+  wabaId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/, 'El WABA ID debe contener solo dígitos.')
+    .optional()
+    .or(z.literal('')),
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/, 'El Phone Number ID debe contener solo dígitos.')
+    .optional()
+    .or(z.literal('')),
+  connectionMode: z.enum(['coexistence', 'cloud_api']).default('coexistence'),
+});

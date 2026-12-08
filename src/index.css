@@ -60,6 +60,15 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-wa-panel-bg: #ffffff;
+  --color-wa-outgoing-bg: #d9fdd3;
+  --color-wa-border: #e2e8f0;
+  --color-wa-text-primary: #111b21;
+  --color-wa-text-secondary: #667781;
+  --color-wa-bg-wash: #f0f2f5;
+  --color-wa-compose-bg: #f0f2f5;
+  --color-wa-primary: #164e43;
+  --color-wa-primary-hover: #123f36;
   --radius-sm: calc(var(--radius) - 0.25rem);
   --radius-md: calc(var(--radius) - 0.125rem);
   --radius-lg: var(--radius);
@@ -683,4 +692,10 @@
     top: calc(100% - var(--media-slider-chapter-end) + var(--media-spacing) * var(--media-chapter-inset-end));
     bottom: calc(var(--media-slider-chapter-start) + var(--media-spacing) * var(--media-chapter-inset-start));
     clip-path: inset(-1px);
+}
+
+.wa-wallpaper {
+  background-color: #efeae2;
+  background-image: radial-gradient(rgba(17, 27, 33, 0.04) 1px, transparent 0);
+  background-size: 16px 16px;
 }

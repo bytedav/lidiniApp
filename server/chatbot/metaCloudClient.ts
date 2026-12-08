@@ -38,9 +38,10 @@ export {
 };
 
 export const META_CLOUD_PROVIDER_KEY = 'whatsapp_cloud_api';
-export const DEFAULT_META_CLOUD_API_VERSION = 'v23.0';
+export const DEFAULT_META_CLOUD_API_VERSION = 'v25.0';
 
 export type MetaCloudConfigSource = 'store' | 'env' | 'none';
+export type MetaConnectionMode = 'coexistence' | 'cloud_api';
 
 export interface MetaCloudResolvedConfig {
   source: MetaCloudConfigSource;
@@ -51,6 +52,8 @@ export interface MetaCloudResolvedConfig {
   businessAcctId: string;
   appId: string;
   appSecret: string;
+  embeddedSignupConfigId?: string;
+  connectionMode?: MetaConnectionMode | null;
   apiVersion: string;
   webhookVerificationToken: string;
   displayPhone: string | null;
@@ -81,6 +84,9 @@ export function getGlobalMetaCloudConfig(): MetaCloudResolvedConfig {
   const businessAcctId = String(process.env.WA_BUSINESS_ACCOUNT_ID || '').trim();
   const appId = String(process.env.M4D_APP_ID || '').trim();
   const appSecret = String(process.env.M4D_APP_SECRET || '').trim();
+  const embeddedSignupConfigId = String(
+    process.env.M4D_EMBEDDED_SIGNUP_CONFIG_ID || ''
+  ).trim();
   const apiVersion =
     String(process.env.CLOUD_API_VERSION || '').trim() || DEFAULT_META_CLOUD_API_VERSION;
   const webhookVerificationToken = String(
@@ -98,6 +104,8 @@ export function getGlobalMetaCloudConfig(): MetaCloudResolvedConfig {
     businessAcctId,
     appId,
     appSecret,
+    embeddedSignupConfigId,
+    connectionMode: isConfigured ? 'cloud_api' : null,
     apiVersion,
     webhookVerificationToken,
     displayPhone: null,
@@ -144,6 +152,15 @@ export function extractMetaConfigFromIntegrationJson(
     return null;
   }
 
+  const connectionMode: MetaConnectionMode | null =
+    configJson.connectionMode === 'coexistence'
+      ? 'coexistence'
+      : configJson.connectionMode === 'cloud_api'
+        ? 'cloud_api'
+        : isConfigured
+          ? 'cloud_api'
+          : null;
+
   return {
     source: 'store',
     isConfigured,
@@ -153,6 +170,8 @@ export function extractMetaConfigFromIntegrationJson(
     businessAcctId,
     appId,
     appSecret,
+    embeddedSignupConfigId: envGlobal.embeddedSignupConfigId,
+    connectionMode,
     apiVersion,
     webhookVerificationToken,
     displayPhone:
@@ -176,6 +195,7 @@ export function buildStoredMetaIntegrationConfigJson(input: {
   businessAcctId?: string;
   appId?: string;
   appSecret?: string;
+  connectionMode?: MetaConnectionMode | null;
   apiVersion?: string;
   webhookVerificationToken?: string;
   displayPhone?: string | null;
@@ -195,6 +215,7 @@ export function buildStoredMetaIntegrationConfigJson(input: {
     phoneNumberId: cleanPhoneNumberId,
     businessAcctId: cleanBusinessAcctId || null,
     appId: cleanAppId || null,
+    connectionMode: input.connectionMode || 'cloud_api',
     apiVersion: cleanApiVersion,
     displayPhone: input.displayPhone || null,
     verifiedName: input.verifiedName || null,
@@ -342,6 +363,211 @@ export async function findStoreIdByMetaPhoneNumberId(
   }
 
   return null;
+}
+
+export async function findStoreIdByMetaWabaId(
+  prisma: PrismaClient,
+  wabaId: string
+): Promise<string | null> {
+  const cleanWaba = String(wabaId || '').trim();
+  if (!cleanWaba || !process.env.DATABASE_URL) return null;
+
+  try {
+    if (typeof (prisma as any)?.storeIntegration?.findMany === 'function') {
+      const rows = await prisma.storeIntegration.findMany({
+        where: {
+          providerKey: META_CLOUD_PROVIDER_KEY,
+          isConnected: true,
+        },
+        select: {
+          storeId: true,
+          configJson: true,
+        },
+      });
+      for (const row of rows) {
+        const json =
+          row?.configJson && typeof row.configJson === 'object'
+            ? (row.configJson as Record<string, any>)
+            : null;
+        if (json && String(json.businessAcctId || '').trim() === cleanWaba) {
+          return row.storeId;
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+export async function exchangeMetaEmbeddedSignupCode(params: {
+  code: string;
+  appId: string;
+  appSecret: string;
+  apiVersion?: string;
+}): Promise<{ ok: boolean; accessToken?: string; error?: string }> {
+  const code = String(params.code || '').trim();
+  const appId = String(params.appId || '').trim();
+  const appSecret = String(params.appSecret || '').trim();
+  const apiVersion = String(params.apiVersion || '').trim() || DEFAULT_META_CLOUD_API_VERSION;
+
+  if (!code || !appId || !appSecret) {
+    return {
+      ok: false,
+      error: 'Faltan M4D_APP_ID, M4D_APP_SECRET o el código OAuth de Meta.',
+    };
+  }
+
+  try {
+    const url = new URL(`https://graph.facebook.com/${apiVersion}/oauth/access_token`);
+    url.searchParams.set('client_id', appId);
+    url.searchParams.set('client_secret', appSecret);
+    url.searchParams.set('code', code);
+
+    const res = await fetch(url.toString(), { method: 'GET' });
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok || !data?.access_token) {
+      const msg =
+        data?.error?.message ||
+        `Meta devolvió estado ${res.status} al intercambiar el código de autorización.`;
+      return { ok: false, error: msg };
+    }
+    return { ok: true, accessToken: String(data.access_token).trim() };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Error conectando con Meta Graph API para obtener Access Token.',
+    };
+  }
+}
+
+export async function subscribeMetaAppToWaba(params: {
+  wabaId: string;
+  accessToken: string;
+  apiVersion?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const wabaId = String(params.wabaId || '').trim();
+  const accessToken = String(params.accessToken || '').trim();
+  const apiVersion = String(params.apiVersion || '').trim() || DEFAULT_META_CLOUD_API_VERSION;
+  if (!wabaId || !accessToken) {
+    return { ok: false, error: 'Falta WABA ID o Access Token para suscribir webhooks.' };
+  }
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}/subscribed_apps`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok || data?.success === false) {
+      return {
+        ok: false,
+        error:
+          data?.error?.message ||
+          `No se pudo suscribir la app al WABA ${wabaId} (HTTP ${res.status}).`,
+      };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Error suscribiendo la app al WABA en Meta.',
+    };
+  }
+}
+
+export async function listMetaWabaPhoneNumbers(params: {
+  wabaId: string;
+  accessToken: string;
+  apiVersion?: string;
+}): Promise<{
+  ok: boolean;
+  phones: Array<{
+    id: string;
+    display_phone_number?: string;
+    verified_name?: string;
+    quality_rating?: string;
+    platform_type?: string;
+  }>;
+  error?: string;
+}> {
+  const wabaId = String(params.wabaId || '').trim();
+  const accessToken = String(params.accessToken || '').trim();
+  const apiVersion = String(params.apiVersion || '').trim() || DEFAULT_META_CLOUD_API_VERSION;
+  if (!wabaId || !accessToken) {
+    return { ok: false, phones: [], error: 'Falta WABA ID o Access Token.' };
+  }
+
+  try {
+    const url = new URL(
+      `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}/phone_numbers`
+    );
+    url.searchParams.set(
+      'fields',
+      'id,display_phone_number,verified_name,quality_rating,platform_type'
+    );
+    const res = await fetch(url.toString(), {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok) {
+      return {
+        ok: false,
+        phones: [],
+        error: data?.error?.message || `Error consultando números del WABA (${res.status}).`,
+      };
+    }
+    const phones = Array.isArray(data?.data) ? data.data : [];
+    return { ok: true, phones };
+  } catch (err: any) {
+    return { ok: false, phones: [], error: err?.message || 'Error consultando números de Meta.' };
+  }
+}
+
+export async function triggerMetaCoexistenceInitialSync(params: {
+  phoneNumberId: string;
+  accessToken: string;
+  apiVersion?: string;
+}): Promise<{ contactsTriggered: boolean; historyTriggered: boolean }> {
+  const phoneNumberId = String(params.phoneNumberId || '').trim();
+  const accessToken = String(params.accessToken || '').trim();
+  const apiVersion = String(params.apiVersion || '').trim() || DEFAULT_META_CLOUD_API_VERSION;
+  if (!phoneNumberId || !accessToken) {
+    return { contactsTriggered: false, historyTriggered: false };
+  }
+
+  const endpoint = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(phoneNumberId)}/smb_app_data`;
+  const triggerSync = async (syncType: 'smb_app_state_sync' | 'history'): Promise<boolean> => {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          sync_type: syncType,
+        }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const [contactsTriggered, historyTriggered] = await Promise.all([
+    triggerSync('smb_app_state_sync'),
+    triggerSync('history'),
+  ]);
+  return { contactsTriggered, historyTriggered };
 }
 
 export function createMetaWhatsAppClient(config: MetaCloudResolvedConfig): WhatsApp {

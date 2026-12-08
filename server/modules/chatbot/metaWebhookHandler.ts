@@ -7,6 +7,7 @@ import {
   extractMessageText,
   extractMetaConfigFromIntegrationJson,
   findStoreIdByMetaPhoneNumberId,
+  findStoreIdByMetaWabaId,
   getGlobalMetaCloudConfig,
   getInteractiveReply,
   getLocationInfo,
@@ -25,14 +26,22 @@ import type { ChatbotMediaType } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { MAX_AV_MEDIA_BYTES, detectFileSignature } from '../../privateMediaCrypto';
 import {
+  appendChatMessage,
+  computeAutoResumeAt,
+  findMessageByExternalId,
+  formatChatbotMessagePreview,
   getOrCreateChatbotConfig,
+  getOrCreateConversation,
   isPhoneExcludedFromBot,
+  resolveResumeModeForPauseReason,
   updateChatbotConfig,
+  updateConversationFields,
   updateMessageDeliveryStatusByExternalId,
 } from './chatbotRepo';
 import {
   TEN_MINUTES_MS,
   checkAndMarkTimedKey,
+  getFallbackMediaText,
   getPublicBaseUrl,
   inferChatbotMediaExtension,
   type ChatbotRuntime,
@@ -75,6 +84,19 @@ function extractMetaPhoneNumberIdFromBody(body: any): string {
   return '';
 }
 
+function extractMetaWabaIdFromBody(body: any): string {
+  try {
+    const entries = Array.isArray(body?.entry) ? body.entry : [];
+    for (const entry of entries) {
+      const wabaId = String(entry?.id || '').trim();
+      if (wabaId) return wabaId;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
 function parseMetaTimestampMs(rawTs: unknown): number | null {
   const clean = String(rawTs || '').trim();
   if (!clean) return null;
@@ -93,6 +115,7 @@ function mapMetaMediaType(rawType: string | undefined): ChatbotMediaType | null 
     case 'image':
       return 'image';
     case 'audio':
+    case 'voice':
       return 'audio';
     case 'video':
       return 'video';
@@ -133,6 +156,76 @@ function extractIncomingMetaText(msg: WhatsAppMessage): string {
   }
 
   return '';
+}
+
+function extractGenericMetaPayloadTextAndMedia(item: any): {
+  text: string;
+  mediaType: ChatbotMediaType | null;
+  mediaId: string | null;
+  mediaMimeType: string | null;
+  mediaFileName: string | null;
+  captionText: string;
+} {
+  if (!item || typeof item !== 'object') {
+    return {
+      text: '',
+      mediaType: null,
+      mediaId: null,
+      mediaMimeType: null,
+      mediaFileName: null,
+      captionText: '',
+    };
+  }
+
+  let text = '';
+  if (typeof item?.text?.body === 'string' && item.text.body.trim()) {
+    text = item.text.body.trim();
+  } else if (item?.interactive?.button_reply?.title) {
+    text = String(item.interactive.button_reply.title).trim();
+  } else if (item?.interactive?.list_reply?.title) {
+    text = String(item.interactive.list_reply.title).trim();
+  } else if (item?.button?.text) {
+    text = String(item.button.text).trim();
+  } else if (item?.location && (item.location.latitude !== undefined || item.location.name)) {
+    const label = [item.location.name, item.location.address].filter(Boolean).join(' - ');
+    text = label
+      ? `[Ubicación: ${label} (${item.location.latitude}, ${item.location.longitude})]`
+      : `[Ubicación: ${item.location.latitude}, ${item.location.longitude}]`;
+  } else if (item?.reaction?.emoji) {
+    text = `[Reacción: ${item.reaction.emoji}]`;
+  }
+
+  const mediaCandidates: Array<{ key: string; type: ChatbotMediaType }> = [
+    { key: 'image', type: 'image' },
+    { key: 'video', type: 'video' },
+    { key: 'audio', type: 'audio' },
+    { key: 'voice', type: 'audio' },
+    { key: 'document', type: 'document' },
+    { key: 'sticker', type: 'sticker' },
+  ];
+
+  for (const cand of mediaCandidates) {
+    const payload = item?.[cand.key];
+    if (payload && typeof payload === 'object') {
+      return {
+        text,
+        mediaType: cand.type,
+        mediaId: payload.id ? String(payload.id).trim() : null,
+        mediaMimeType: payload.mime_type ? String(payload.mime_type).trim() : null,
+        mediaFileName: payload.filename ? String(payload.filename).trim() : null,
+        captionText: payload.caption ? String(payload.caption).trim() : '',
+      };
+    }
+  }
+
+  return {
+    text,
+    mediaType: null,
+    mediaId: null,
+    mediaMimeType: null,
+    mediaFileName: null,
+    captionText: '',
+  };
 }
 
 export function createMetaWebhookHandlers(
@@ -234,6 +327,15 @@ export function createMetaWebhookHandlers(
         const matchedStoreId = await findStoreIdByMetaPhoneNumberId(prisma, payloadPhoneNumberId);
         if (matchedStoreId) {
           store = await getStoreLiteBySlugOrId(matchedStoreId);
+        }
+      }
+      if (!store) {
+        const payloadWabaId = extractMetaWabaIdFromBody(body);
+        if (payloadWabaId) {
+          const matchedStoreId = await findStoreIdByMetaWabaId(prisma, payloadWabaId);
+          if (matchedStoreId) {
+            store = await getStoreLiteBySlugOrId(matchedStoreId);
+          }
         }
       }
 
@@ -472,6 +574,518 @@ export function createMetaWebhookHandlers(
           });
         } catch (err: any) {
           console.error('[Meta Webhook message]', err?.message || err);
+        }
+      });
+
+      processor.onSmbMessageEchoes(async (_wa, processed) => {
+        try {
+          const echoes = Array.isArray(processed.value?.message_echoes)
+            ? processed.value.message_echoes
+            : [];
+          const ownDigits = normalizeMetaPhoneNumber(
+            processed.value?.metadata?.display_phone_number || ''
+          );
+          const cfg = await getOrCreateChatbotConfig(prisma, activeStore.id);
+
+          for (const echo of echoes) {
+            const extMsgId = String(echo?.id || '').trim() || null;
+            if (extMsgId) {
+              const seenLocal = checkAndMarkTimedKey(
+                seenWebhookExtIds,
+                `${activeStore.id}:meta_echo:${extMsgId}`,
+                TEN_MINUTES_MS
+              );
+              const seenDist = await isDuplicateWebhookDeliveryAsync(
+                activeStore.id,
+                extMsgId,
+                `${activeStore.id}:meta_echo:${extMsgId}`
+              );
+              if (seenLocal || seenDist) continue;
+            }
+
+            const customerPhone = normalizeMetaPhoneNumber(echo?.to || '');
+            const echoFromDigits = normalizeMetaPhoneNumber(echo?.from || '');
+            const resolvedOwnDigits = ownDigits || echoFromDigits;
+            if (!customerPhone || (resolvedOwnDigits && customerPhone === resolvedOwnDigits)) {
+              continue;
+            }
+
+            const canonicalKey = `${activeStore.id}:${customerPhone}`;
+            const msgTimestampMs = parseMetaTimestampMs(echo?.timestamp);
+            const extracted = extractGenericMetaPayloadTextAndMedia(echo);
+
+            enqueueCustomerMessage(canonicalKey, async () => {
+              if (extMsgId) {
+                const existingRecheck = await findMessageByExternalId(
+                  prisma,
+                  extMsgId,
+                  activeStore.id
+                );
+                if (existingRecheck) return;
+              }
+
+              const convRes = await getOrCreateConversation(
+                prisma,
+                activeStore.id,
+                customerPhone,
+                null,
+                customerPhone
+              );
+              const conv = convRes.conversation;
+
+              const cleanText = extracted.text || extracted.captionText;
+              if (cleanText && !extracted.mediaType) {
+                const nowMs = Date.now();
+                const normClean = cleanText.replace(/\s+/g, ' ').trim();
+                const recentBotMatch = conv.messages.some((prevMsg) => {
+                  if (prevMsg.sender !== 'bot') return false;
+                  if (nowMs - new Date(prevMsg.createdAt).getTime() >= 60_000) return false;
+                  const normPrev = prevMsg.text.replace(/\s+/g, ' ').trim();
+                  return (
+                    normPrev === normClean ||
+                    (normClean.length >= 20 && normPrev.includes(normClean))
+                  );
+                });
+                if (recentBotMatch) return;
+              }
+
+              let mediaUrl: string | null = null;
+              let effectiveMimeType: string | null = extracted.mediaMimeType;
+              let mediaFileName: string | null = extracted.mediaFileName;
+
+              if (extracted.mediaType && extracted.mediaId && metaConfig.isConfigured) {
+                const downloaded = await downloadMetaMediaById(metaConfig, extracted.mediaId);
+                if (
+                  downloaded.ok &&
+                  downloaded.buffer &&
+                  downloaded.buffer.length > 0 &&
+                  downloaded.buffer.length <= MAX_AV_MEDIA_BYTES
+                ) {
+                  const sig = detectFileSignature(
+                    downloaded.buffer,
+                    downloaded.mimeType || extracted.mediaMimeType || undefined
+                  );
+                  effectiveMimeType =
+                    sig?.mimeType || downloaded.mimeType || extracted.mediaMimeType || null;
+                  const ext = inferChatbotMediaExtension(effectiveMimeType, extracted.mediaType);
+                  const resolvedName =
+                    mediaFileName || `meta-echo-${extracted.mediaType}-${Date.now()}${ext || ''}`;
+                  mediaFileName = resolvedName;
+
+                  if (deps.uploadMediaBuffer && effectiveMimeType) {
+                    try {
+                      const uploaded = await deps.uploadMediaBuffer(
+                        downloaded.buffer,
+                        resolvedName,
+                        effectiveMimeType
+                      );
+                      mediaUrl = uploaded?.url || null;
+                    } catch (uploadErr: any) {
+                      console.warn(
+                        '[Meta Coexistence echo media upload]',
+                        uploadErr?.message || uploadErr
+                      );
+                    }
+                  }
+                }
+              }
+
+              const ownerMsgText =
+                extracted.mediaType && !mediaUrl && !cleanText
+                  ? getFallbackMediaText(extracted.mediaType, true, mediaFileName)
+                  : cleanText;
+
+              if (!ownerMsgText && !mediaUrl) return;
+
+              const savedStoreMsg = await appendChatMessage(prisma, {
+                conversationId: conv.id,
+                sender: 'store',
+                text: ownerMsgText,
+                mediaUrl,
+                mediaType: extracted.mediaType,
+                mediaMimeType: effectiveMimeType,
+                mediaFileName,
+                externalMessageId: extMsgId,
+                deliveryStatus: 'sent',
+                incrementUnread: false,
+              });
+              if (!savedStoreMsg) return;
+
+              const isStaleFromMe = Boolean(
+                msgTimestampMs && Date.now() - msgTimestampMs > TEN_MINUTES_MS
+              );
+              const isExcluded = isPhoneExcludedFromBot(
+                cfg.excludedPhones,
+                conv.customerPhone,
+                conv.realPhone,
+                customerPhone,
+                customerPhone
+              );
+
+              let nextCellMode: 'IA' | 'PERSONAL' = conv.mode;
+              let nextCompleted = conv.completed;
+              let nextUnreadCount = conv.unreadCount || 0;
+              let nextPauseReason = conv.pauseReason;
+              let nextCellAutoResumeAt: Date | null = conv.autoResumeAt
+                ? new Date(conv.autoResumeAt)
+                : null;
+              let stateChanged = false;
+
+              const parsedSavedDate = new Date(savedStoreMsg.createdAt);
+              const savedMsgAnchor = Number.isFinite(parsedSavedDate.getTime())
+                ? parsedSavedDate
+                : new Date();
+
+              if (isExcluded) {
+                nextCellMode = 'PERSONAL';
+                nextCompleted = false;
+                nextUnreadCount = 0;
+                nextCellAutoResumeAt = null;
+                stateChanged =
+                  conv.mode !== 'PERSONAL' ||
+                  conv.completed ||
+                  (conv.unreadCount || 0) > 0 ||
+                  conv.autoResumeAt !== null;
+              } else if (isStaleFromMe) {
+                if (
+                  convRes.isNew &&
+                  cfg.rules.historyWhenOccurs !== 'No se pausa por este motivo'
+                ) {
+                  nextCellMode = 'PERSONAL';
+                  nextCompleted = false;
+                  nextUnreadCount = 0;
+                  nextPauseReason = 'history';
+                  nextCellAutoResumeAt = computeAutoResumeAt(
+                    cfg.rules.historyResumeMode,
+                    savedMsgAnchor
+                  );
+                  stateChanged = true;
+                }
+              } else {
+                const shouldPauseOnCellReply =
+                  cfg.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo';
+                const hasStricterExistingPause =
+                  conv.mode === 'PERSONAL' &&
+                  conv.autoResumeAt === null &&
+                  (conv.pauseReason === 'manual' ||
+                    (conv.pauseReason === 'sale' &&
+                      cfg.rules.saleWhenOccurs === 'El vendedor se pausa'));
+                const applyCellPause = shouldPauseOnCellReply && !hasStricterExistingPause;
+                nextCompleted = false;
+                nextUnreadCount = 0;
+                if (applyCellPause) {
+                  nextCellMode = 'PERSONAL';
+                  nextPauseReason = 'cell_reply';
+                  nextCellAutoResumeAt = computeAutoResumeAt(
+                    cfg.rules.cellReplyResumeMode,
+                    savedMsgAnchor
+                  );
+                  stateChanged = true;
+                } else {
+                  let timerChanged = false;
+                  if (conv.mode === 'PERSONAL' && conv.pauseReason !== 'sale') {
+                    const activeResumeMode = resolveResumeModeForPauseReason(
+                      cfg.rules,
+                      conv.pauseReason
+                    );
+                    const refreshedResumeAt = activeResumeMode
+                      ? computeAutoResumeAt(activeResumeMode, savedMsgAnchor)
+                      : null;
+                    const prevIso = conv.autoResumeAt
+                      ? new Date(conv.autoResumeAt).toISOString()
+                      : null;
+                    const nextIso = refreshedResumeAt ? refreshedResumeAt.toISOString() : null;
+                    if (nextIso !== prevIso) {
+                      nextCellAutoResumeAt = refreshedResumeAt;
+                      timerChanged = true;
+                    }
+                  }
+                  stateChanged =
+                    timerChanged ||
+                    conv.mode !== nextCellMode ||
+                    conv.completed ||
+                    (conv.unreadCount || 0) > 0;
+                }
+              }
+
+              if (stateChanged) {
+                await updateConversationFields(prisma, conv.id, {
+                  mode: nextCellMode,
+                  completed: nextCompleted,
+                  unreadCount: nextUnreadCount,
+                  autoResumeAt: nextCellAutoResumeAt,
+                  pauseReason: nextPauseReason,
+                });
+              }
+
+              publishStoreEvent({
+                type: 'message:created',
+                storeId: activeStore.id,
+                conversationId: conv.id,
+                message: savedStoreMsg,
+                conversationPatch: {
+                  customerPhone: conv.customerPhone,
+                  realPhone: conv.realPhone,
+                  customerName: conv.customerName,
+                  mode: nextCellMode,
+                  completed: nextCompleted,
+                  unreadCount: nextUnreadCount,
+                  autoResumeAt: nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null,
+                  pauseReason: nextPauseReason,
+                  lastMessageAt: savedStoreMsg.createdAt,
+                  lastMessagePreview: formatChatbotMessagePreview(
+                    savedStoreMsg.text,
+                    savedStoreMsg.mediaType,
+                    savedStoreMsg.mediaFileName
+                  ),
+                },
+              });
+            });
+          }
+        } catch (err: any) {
+          console.error('[Meta Webhook smb_message_echoes]', err?.message || err);
+        }
+      });
+
+      processor.onHistory(async (_wa, processed) => {
+        try {
+          const cfg = await getOrCreateChatbotConfig(prisma, activeStore.id);
+          const ownDigits = normalizeMetaPhoneNumber(cfg.connectedPhone || '');
+          const value = processed.value;
+
+          const importHistoryItem = (params: {
+            customerPhone: string;
+            sender: 'client' | 'store';
+            item: any;
+          }) => {
+            const customerPhone = normalizeMetaPhoneNumber(params.customerPhone);
+            if (!customerPhone || (ownDigits && customerPhone === ownDigits)) return;
+            const extMsgId = String(params.item?.id || '').trim() || null;
+            if (extMsgId) {
+              const seenLocal = checkAndMarkTimedKey(
+                seenWebhookExtIds,
+                `${activeStore.id}:meta_hist:${extMsgId}`,
+                TEN_MINUTES_MS
+              );
+              if (seenLocal) return;
+            }
+
+            const extracted = extractGenericMetaPayloadTextAndMedia(params.item);
+            const text =
+              extracted.text ||
+              extracted.captionText ||
+              (extracted.mediaType
+                ? getFallbackMediaText(
+                    extracted.mediaType,
+                    params.sender === 'store',
+                    extracted.mediaFileName
+                  )
+                : '');
+            if (!text) return;
+
+            const msgTimestampMs = parseMetaTimestampMs(params.item?.timestamp);
+            const customCreatedAt = msgTimestampMs ? new Date(msgTimestampMs) : undefined;
+            const canonicalKey = `${activeStore.id}:${customerPhone}`;
+
+            enqueueCustomerMessage(canonicalKey, async () => {
+              if (extMsgId) {
+                const existingRecheck = await findMessageByExternalId(
+                  prisma,
+                  extMsgId,
+                  activeStore.id
+                );
+                if (existingRecheck) return;
+              }
+              const convRes = await getOrCreateConversation(
+                prisma,
+                activeStore.id,
+                customerPhone,
+                null,
+                customerPhone
+              );
+              const conv = convRes.conversation;
+              const prevLastMs = conv.lastMessageAt
+                ? new Date(conv.lastMessageAt).getTime()
+                : 0;
+              const savedMsg = await appendChatMessage(prisma, {
+                conversationId: conv.id,
+                sender: params.sender,
+                text,
+                mediaType: extracted.mediaType,
+                mediaMimeType: extracted.mediaMimeType,
+                mediaFileName: extracted.mediaFileName,
+                externalMessageId: extMsgId,
+                deliveryStatus: 'sent',
+                incrementUnread: false,
+                ...(customCreatedAt ? { createdAt: customCreatedAt } : {}),
+              });
+              if (!savedMsg) return;
+
+              const isExcluded = isPhoneExcludedFromBot(
+                cfg.excludedPhones,
+                conv.customerPhone,
+                conv.realPhone,
+                customerPhone,
+                customerPhone
+              );
+              let nextMode = conv.mode;
+              let nextPauseReason = conv.pauseReason;
+              let nextAutoResumeAt: Date | null = conv.autoResumeAt
+                ? new Date(conv.autoResumeAt)
+                : null;
+              let stateChanged = false;
+
+              if (isExcluded && conv.mode !== 'PERSONAL') {
+                nextMode = 'PERSONAL';
+                nextAutoResumeAt = null;
+                stateChanged = true;
+              } else if (
+                convRes.isNew &&
+                cfg.rules.historyWhenOccurs !== 'No se pausa por este motivo'
+              ) {
+                const parsedDate = new Date(savedMsg.createdAt);
+                const anchor = Number.isFinite(parsedDate.getTime()) ? parsedDate : new Date();
+                nextMode = 'PERSONAL';
+                nextPauseReason = 'history';
+                nextAutoResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode, anchor);
+                stateChanged = true;
+              }
+
+              if (stateChanged) {
+                await updateConversationFields(prisma, conv.id, {
+                  mode: nextMode,
+                  pauseReason: nextPauseReason,
+                  autoResumeAt: nextAutoResumeAt,
+                });
+              }
+
+              const savedMs = new Date(savedMsg.createdAt).getTime();
+              const isLatestMsg =
+                convRes.isNew || !Number.isFinite(prevLastMs) || savedMs >= prevLastMs;
+
+              publishStoreEvent({
+                type: 'message:created',
+                storeId: activeStore.id,
+                conversationId: conv.id,
+                message: savedMsg,
+                conversationPatch: {
+                  customerPhone: conv.customerPhone,
+                  realPhone: conv.realPhone,
+                  customerName: conv.customerName,
+                  mode: nextMode,
+                  pauseReason: nextPauseReason,
+                  autoResumeAt: nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null,
+                  ...(isLatestMsg
+                    ? {
+                        lastMessageAt: savedMsg.createdAt,
+                        lastMessagePreview: formatChatbotMessagePreview(
+                          savedMsg.text,
+                          savedMsg.mediaType,
+                          savedMsg.mediaFileName
+                        ),
+                      }
+                    : {}),
+                },
+              });
+            });
+          };
+
+          const chunks = Array.isArray(value?.history) ? value.history : [];
+          for (const chunk of chunks) {
+            const threads = Array.isArray(chunk?.threads) ? chunk.threads : [];
+            for (const thread of threads) {
+              const threadPhone = normalizeMetaPhoneNumber(thread?.id || '');
+              const msgs = Array.isArray(thread?.messages) ? thread.messages : [];
+              for (const msg of msgs) {
+                const fromPhone = normalizeMetaPhoneNumber((msg as any)?.from || '');
+                const toPhone = normalizeMetaPhoneNumber((msg as any)?.to || '');
+                const isFromStore =
+                  Boolean(ownDigits && fromPhone === ownDigits) ||
+                  Boolean(threadPhone && fromPhone && fromPhone !== threadPhone);
+                const targetPhone = threadPhone || (isFromStore ? toPhone : fromPhone);
+                importHistoryItem({
+                  customerPhone: targetPhone,
+                  sender: isFromStore ? 'store' : 'client',
+                  item: msg,
+                });
+              }
+            }
+          }
+
+          if (Array.isArray(value?.messages)) {
+            for (const msg of value.messages) {
+              const fromPhone = normalizeMetaPhoneNumber((msg as any)?.from || '');
+              const toPhone = normalizeMetaPhoneNumber((msg as any)?.to || '');
+              const isFromStore = Boolean(ownDigits && fromPhone === ownDigits);
+              importHistoryItem({
+                customerPhone: isFromStore ? toPhone : fromPhone,
+                sender: isFromStore ? 'store' : 'client',
+                item: msg,
+              });
+            }
+          }
+
+          if (Array.isArray(value?.message_echoes)) {
+            for (const echo of value.message_echoes) {
+              importHistoryItem({
+                customerPhone: String(echo?.to || ''),
+                sender: 'store',
+                item: echo,
+              });
+            }
+          }
+        } catch (err: any) {
+          console.error('[Meta Webhook history]', err?.message || err);
+        }
+      });
+
+      processor.onSmbAppStateSync(async (_wa, processed) => {
+        try {
+          const items = Array.isArray(processed.value?.state_sync)
+            ? processed.value.state_sync
+            : [];
+          if (
+            items.length === 0 ||
+            !process.env.DATABASE_URL ||
+            typeof (prisma as any)?.chatbotConversation?.findFirst !== 'function'
+          ) {
+            return;
+          }
+
+          for (const item of items) {
+            if (item?.type !== 'contact' || !item?.contact?.phone_number) continue;
+            const phone = normalizeMetaPhoneNumber(item.contact.phone_number);
+            const contactName = String(
+              item.contact.full_name || item.contact.first_name || ''
+            ).trim();
+            if (!phone || !contactName) continue;
+
+            const existingConv = await prisma.chatbotConversation
+              .findFirst({
+                where: {
+                  storeId: activeStore.id,
+                  OR: [{ customerPhone: phone }, { realPhone: phone }],
+                },
+                select: { id: true, customerName: true },
+              })
+              .catch(() => null);
+            if (!existingConv) continue;
+
+            const currentDigits = normalizeMetaPhoneNumber(existingConv.customerName || '');
+            if (!existingConv.customerName || currentDigits === phone) {
+              await updateConversationFields(prisma, existingConv.id, {
+                customerName: contactName,
+              });
+              publishStoreEvent({
+                type: 'conversation:updated',
+                storeId: activeStore.id,
+                conversationId: existingConv.id,
+                patch: { customerName: contactName },
+              });
+            }
+          }
+        } catch (err: any) {
+          console.warn('[Meta Webhook smb_app_state_sync]', err?.message || err);
         }
       });
 
