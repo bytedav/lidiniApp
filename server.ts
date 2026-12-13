@@ -958,18 +958,47 @@ async function ensureAdminContentSchema(db: PrismaClient): Promise<void> {
       Array<{
         has_news_ver: boolean;
         has_ann_tbl: boolean;
-        has_blog_tbl: boolean;
-        has_tut_tbl: boolean;
+        has_ann_recip_tbl: boolean;
+        has_ann_is_global: boolean;
+        has_blog_cat_tbl: boolean;
+        has_blog_cat_id: boolean;
+        has_tut_cat_tbl: boolean;
+        has_tut_cat_id: boolean;
+        has_redundant_cols: boolean;
       }>
     >(
       `SELECT
          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'news' AND column_name = 'version') AS has_news_ver,
          EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'admin_announcements') AS has_ann_tbl,
-         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'blog_posts') AS has_blog_tbl,
-         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'tutorials') AS has_tut_tbl`
+         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'admin_announcement_recipients') AS has_ann_recip_tbl,
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'admin_announcements' AND column_name = 'isGlobal') AS has_ann_is_global,
+         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'blog_categories') AS has_blog_cat_tbl,
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'blog_posts' AND column_name = 'categoryId') AS has_blog_cat_id,
+         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'tutorial_categories') AS has_tut_cat_tbl,
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tutorials' AND column_name = 'categoryId') AS has_tut_cat_id,
+         EXISTS (
+           SELECT 1 FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND (
+               (table_name = 'news' AND column_name IN ('category', 'targetAudience', 'storeId')) OR
+               (table_name = 'admin_announcements' AND column_name IN ('targetAudience', 'storeId', 'ctaLabel', 'expiresAt')) OR
+               (table_name = 'blog_posts' AND column_name IN ('category', 'excerpt', 'tags', 'authorName', 'publishedAt')) OR
+               (table_name = 'tutorials' AND column_name IN ('category', 'thumbnailUrl', 'durationLabel', 'level', 'sortOrder'))
+             )
+         ) AS has_redundant_cols`
     );
     const status = checkRows?.[0];
-    if (status?.has_news_ver && status?.has_ann_tbl && status?.has_blog_tbl && status?.has_tut_tbl) {
+    if (
+      status?.has_news_ver &&
+      status?.has_ann_tbl &&
+      status?.has_ann_recip_tbl &&
+      status?.has_ann_is_global &&
+      status?.has_blog_cat_tbl &&
+      status?.has_blog_cat_id &&
+      status?.has_tut_cat_tbl &&
+      status?.has_tut_cat_id &&
+      !status?.has_redundant_cols
+    ) {
       return;
     }
 
@@ -993,95 +1022,269 @@ async function ensureAdminContentSchema(db: PrismaClient): Promise<void> {
 
     await db.$transaction(async (tx: any) => {
       const lockRows = await tx.$queryRawUnsafe(
-        `SELECT pg_try_advisory_xact_lock(hashtext('lidini:ddl:admin_content_v1')) AS locked`
+        `SELECT pg_try_advisory_xact_lock(hashtext('lidini:ddl:admin_content_v3')) AS locked`
       );
       if (!lockRows?.[0]?.locked) return;
 
       const statements = [
-        `ALTER TABLE public.news ADD COLUMN IF NOT EXISTS "version" TEXT, ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT 'SOFTWARE';`,
+        // 1. Normalized lookup tables
+        `CREATE TABLE IF NOT EXISTS public.blog_categories (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "slug" TEXT NOT NULL,
+          "name" TEXT NOT NULL,
+          "sortOrder" INTEGER NOT NULL DEFAULT 0,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "blog_categories_pkey" PRIMARY KEY ("id")
+        );`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "blog_categories_slug_key" ON public.blog_categories ("slug");`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "blog_categories_name_key" ON public.blog_categories ("name");`,
+        `INSERT INTO public.blog_categories ("id", "slug", "name", "sortOrder") VALUES
+          ('general', 'general', 'General', 0),
+          ('guias', 'guias', 'Guías', 1),
+          ('estrategia', 'estrategia', 'Estrategia', 2),
+          ('operaciones', 'operaciones', 'Operaciones', 3),
+          ('casos-de-exito', 'casos-de-exito', 'Casos de éxito', 4),
+          ('novedades', 'novedades', 'Novedades', 5),
+          ('comunidad', 'comunidad', 'Comunidad', 6)
+        ON CONFLICT ("slug") DO NOTHING;`,
+
+        `CREATE TABLE IF NOT EXISTS public.tutorial_categories (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "slug" TEXT NOT NULL,
+          "name" TEXT NOT NULL,
+          "sortOrder" INTEGER NOT NULL DEFAULT 0,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "tutorial_categories_pkey" PRIMARY KEY ("id")
+        );`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "tutorial_categories_slug_key" ON public.tutorial_categories ("slug");`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "tutorial_categories_name_key" ON public.tutorial_categories ("name");`,
+        `INSERT INTO public.tutorial_categories ("id", "slug", "name", "sortOrder") VALUES
+          ('primeros-pasos', 'primeros-pasos', 'Primeros pasos', 0),
+          ('catalogo-y-productos', 'catalogo-y-productos', 'Catálogo y Productos', 1),
+          ('ventas-y-caja', 'ventas-y-caja', 'Ventas y Caja', 2),
+          ('vendedor-ai', 'vendedor-ai', 'Vendedor AI', 3),
+          ('mi-web', 'mi-web', 'Mi Web', 4),
+          ('pagos-y-envios', 'pagos-y-envios', 'Pagos y Envíos', 5),
+          ('otros', 'otros', 'Otros', 6)
+        ON CONFLICT ("slug") DO NOTHING;`,
+
+        // 2. Announcements & N:M recipient junction table
         `CREATE TABLE IF NOT EXISTS public.admin_announcements (
           "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
           "badge" "NewsBadge" NOT NULL DEFAULT 'AVISO',
           "title" TEXT NOT NULL,
           "description" TEXT NOT NULL,
-          "targetAudience" TEXT NOT NULL DEFAULT 'todos',
-          "ctaLabel" TEXT,
           "ctaUrl" TEXT,
-          "expiresAt" TIMESTAMPTZ(6),
+          "isGlobal" BOOLEAN NOT NULL DEFAULT true,
           "isPublished" BOOLEAN NOT NULL DEFAULT true,
           "authorId" TEXT,
-          "storeId" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT "admin_announcements_pkey" PRIMARY KEY ("id"),
-          CONSTRAINT "admin_announcements_storeId_fkey" FOREIGN KEY ("storeId") REFERENCES public.stores("id") ON DELETE CASCADE ON UPDATE CASCADE,
           CONSTRAINT "admin_announcements_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES public.users("id") ON DELETE SET NULL ON UPDATE CASCADE
         );`,
+        `ALTER TABLE public.admin_announcements ADD COLUMN IF NOT EXISTS "isGlobal" BOOLEAN NOT NULL DEFAULT true;`,
         `CREATE INDEX IF NOT EXISTS "admin_announcements_authorId_idx" ON public.admin_announcements ("authorId");`,
-        `CREATE INDEX IF NOT EXISTS "admin_announcements_storeId_idx" ON public.admin_announcements ("storeId");`,
-        `CREATE INDEX IF NOT EXISTS "admin_announcements_isPublished_createdAt_idx" ON public.admin_announcements ("isPublished", "createdAt");`,
+
+        `CREATE TABLE IF NOT EXISTS public.admin_announcement_recipients (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "announcementId" TEXT NOT NULL,
+          "storeId" TEXT NOT NULL,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "admin_announcement_recipients_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "admin_announcement_recipients_announcementId_fkey" FOREIGN KEY ("announcementId") REFERENCES public.admin_announcements("id") ON DELETE CASCADE ON UPDATE CASCADE,
+          CONSTRAINT "admin_announcement_recipients_storeId_fkey" FOREIGN KEY ("storeId") REFERENCES public.stores("id") ON DELETE CASCADE ON UPDATE CASCADE
+        );`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "admin_announcement_recipients_announcementId_storeId_key" ON public.admin_announcement_recipients ("announcementId", "storeId");`,
+        `CREATE INDEX IF NOT EXISTS "admin_announcement_recipients_storeId_idx" ON public.admin_announcement_recipients ("storeId");`,
+
+        // Migrate legacy admin_announcements."storeId" and legacy news rows before dropping columns
+        `DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'admin_announcements' AND column_name = 'storeId'
+          ) THEN
+            INSERT INTO public.admin_announcement_recipients ("id", "announcementId", "storeId", "createdAt")
+            SELECT (gen_random_uuid())::text, aa."id", aa."storeId", aa."createdAt"
+            FROM public.admin_announcements aa
+            WHERE aa."storeId" IS NOT NULL
+              AND EXISTS (SELECT 1 FROM public.stores s WHERE s."id" = aa."storeId")
+            ON CONFLICT ("announcementId", "storeId") DO NOTHING;
+
+            UPDATE public.admin_announcements SET "isGlobal" = false WHERE "storeId" IS NOT NULL;
+          END IF;
+
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'news' AND column_name = 'storeId'
+          ) THEN
+            INSERT INTO public.admin_announcements ("id", "badge", "title", "description", "isGlobal", "isPublished", "authorId", "createdAt", "updatedAt")
+            SELECT n."id", n."badge", n."title", n."description", (n."storeId" IS NULL), n."isPublished", n."authorId", n."createdAt", n."updatedAt"
+            FROM public.news n
+            WHERE n."storeId" IS NOT NULL OR n."badge"::text IN ('PROMO', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO')
+            ON CONFLICT ("id") DO NOTHING;
+
+            INSERT INTO public.admin_announcement_recipients ("id", "announcementId", "storeId", "createdAt")
+            SELECT (gen_random_uuid())::text, n."id", n."storeId", n."createdAt"
+            FROM public.news n
+            WHERE n."storeId" IS NOT NULL
+              AND EXISTS (SELECT 1 FROM public.stores s WHERE s."id" = n."storeId")
+              AND EXISTS (SELECT 1 FROM public.admin_announcements aa WHERE aa."id" = n."id")
+            ON CONFLICT ("announcementId", "storeId") DO NOTHING;
+
+            DELETE FROM public.news
+            WHERE "storeId" IS NOT NULL OR "badge"::text IN ('PROMO', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO');
+          END IF;
+        END $$;`,
+
+        // Clean redundant columns on news and admin_announcements
+        `ALTER TABLE public.news ADD COLUMN IF NOT EXISTS "version" TEXT;`,
+        `DROP INDEX IF EXISTS "news_storeId_idx";`,
+        `ALTER TABLE public.news DROP COLUMN IF EXISTS "category", DROP COLUMN IF EXISTS "targetAudience", DROP COLUMN IF EXISTS "storeId";`,
+
+        `DROP INDEX IF EXISTS "admin_announcements_storeId_idx";`,
+        `DROP INDEX IF EXISTS "admin_announcements_isPublished_createdAt_idx";`,
+        `ALTER TABLE public.admin_announcements DROP COLUMN IF EXISTS "targetAudience", DROP COLUMN IF EXISTS "storeId", DROP COLUMN IF EXISTS "ctaLabel", DROP COLUMN IF EXISTS "expiresAt";`,
+        `CREATE INDEX IF NOT EXISTS "admin_announcements_isPublished_isGlobal_createdAt_idx" ON public.admin_announcements ("isPublished", "isGlobal", "createdAt");`,
+
+        // 3. Blog posts with categoryId FK
         `CREATE TABLE IF NOT EXISTS public.blog_posts (
           "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
           "title" TEXT NOT NULL,
           "slug" TEXT NOT NULL,
-          "excerpt" TEXT NOT NULL DEFAULT '',
           "content" TEXT NOT NULL,
           "coverImageUrl" TEXT,
-          "category" TEXT NOT NULL DEFAULT 'General',
-          "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-          "authorName" TEXT NOT NULL DEFAULT 'Equipo Lidini',
+          "categoryId" TEXT NOT NULL DEFAULT 'general',
           "authorId" TEXT,
           "isPublished" BOOLEAN NOT NULL DEFAULT false,
-          "publishedAt" TIMESTAMPTZ(6),
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT "blog_posts_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "blog_posts_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES public.blog_categories("id") ON DELETE RESTRICT ON UPDATE CASCADE,
           CONSTRAINT "blog_posts_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES public.users("id") ON DELETE SET NULL ON UPDATE CASCADE
         );`,
+        `ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS "categoryId" TEXT;`,
+        `DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'blog_posts' AND column_name = 'category'
+          ) THEN
+            INSERT INTO public.blog_categories ("id", "slug", "name")
+            SELECT DISTINCT
+              COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(trim(bp."category")), '[^a-z0-9]+', '-', 'g')), ''), md5(lower(trim(bp."category")))),
+              COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(trim(bp."category")), '[^a-z0-9]+', '-', 'g')), ''), md5(lower(trim(bp."category")))),
+              trim(bp."category")
+            FROM public.blog_posts bp
+            WHERE bp."category" IS NOT NULL AND trim(bp."category") <> ''
+              AND NOT EXISTS (
+                SELECT 1 FROM public.blog_categories bc
+                WHERE lower(bc."name") = lower(trim(bp."category"))
+                   OR bc."slug" = COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(trim(bp."category")), '[^a-z0-9]+', '-', 'g')), ''), md5(lower(trim(bp."category"))))
+              )
+            ON CONFLICT DO NOTHING;
+
+            UPDATE public.blog_posts bp
+            SET "categoryId" = COALESCE(
+              (SELECT bc."id" FROM public.blog_categories bc WHERE lower(bc."name") = lower(trim(bp."category")) LIMIT 1),
+              (SELECT bc."id" FROM public.blog_categories bc WHERE bc."slug" = trim(both '-' from regexp_replace(lower(trim(bp."category")), '[^a-z0-9]+', '-', 'g')) LIMIT 1),
+              'general'
+            )
+            WHERE bp."categoryId" IS NULL;
+          END IF;
+
+          UPDATE public.blog_posts
+          SET "categoryId" = COALESCE((SELECT "id" FROM public.blog_categories WHERE "slug" = 'general' LIMIT 1), 'general')
+          WHERE "categoryId" IS NULL;
+
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint WHERE conname = 'blog_posts_categoryId_fkey'
+          ) THEN
+            ALTER TABLE public.blog_posts
+              ADD CONSTRAINT "blog_posts_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES public.blog_categories("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+          END IF;
+        END $$;`,
+        `ALTER TABLE public.blog_posts ALTER COLUMN "categoryId" SET NOT NULL;`,
+        `DROP INDEX IF EXISTS "blog_posts_isPublished_publishedAt_idx";`,
+        `DROP INDEX IF EXISTS "blog_posts_category_idx";`,
+        `ALTER TABLE public.blog_posts DROP COLUMN IF EXISTS "category", DROP COLUMN IF EXISTS "excerpt", DROP COLUMN IF EXISTS "tags", DROP COLUMN IF EXISTS "authorName", DROP COLUMN IF EXISTS "publishedAt";`,
         `CREATE UNIQUE INDEX IF NOT EXISTS "blog_posts_slug_key" ON public.blog_posts ("slug");`,
+        `CREATE INDEX IF NOT EXISTS "blog_posts_categoryId_idx" ON public.blog_posts ("categoryId");`,
         `CREATE INDEX IF NOT EXISTS "blog_posts_authorId_idx" ON public.blog_posts ("authorId");`,
-        `CREATE INDEX IF NOT EXISTS "blog_posts_isPublished_publishedAt_idx" ON public.blog_posts ("isPublished", "publishedAt");`,
-        `CREATE INDEX IF NOT EXISTS "blog_posts_category_idx" ON public.blog_posts ("category");`,
+        `CREATE INDEX IF NOT EXISTS "blog_posts_isPublished_createdAt_idx" ON public.blog_posts ("isPublished", "createdAt");`,
+
+        // 4. Tutorials with categoryId FK
         `CREATE TABLE IF NOT EXISTS public.tutorials (
           "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
           "title" TEXT NOT NULL,
           "description" TEXT NOT NULL DEFAULT '',
-          "category" TEXT NOT NULL DEFAULT 'Primeros pasos',
+          "categoryId" TEXT NOT NULL DEFAULT 'primeros-pasos',
           "videoUrl" TEXT NOT NULL,
-          "thumbnailUrl" TEXT,
-          "durationLabel" TEXT,
-          "level" TEXT NOT NULL DEFAULT 'Básico',
-          "sortOrder" INTEGER NOT NULL DEFAULT 0,
           "isPublished" BOOLEAN NOT NULL DEFAULT true,
           "authorId" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT "tutorials_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "tutorials_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES public.tutorial_categories("id") ON DELETE RESTRICT ON UPDATE CASCADE,
           CONSTRAINT "tutorials_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES public.users("id") ON DELETE SET NULL ON UPDATE CASCADE
         );`,
+        `ALTER TABLE public.tutorials ADD COLUMN IF NOT EXISTS "categoryId" TEXT;`,
+        `DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'tutorials' AND column_name = 'category'
+          ) THEN
+            INSERT INTO public.tutorial_categories ("id", "slug", "name")
+            SELECT DISTINCT
+              COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(trim(t."category")), '[^a-z0-9]+', '-', 'g')), ''), md5(lower(trim(t."category")))),
+              COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(trim(t."category")), '[^a-z0-9]+', '-', 'g')), ''), md5(lower(trim(t."category")))),
+              trim(t."category")
+            FROM public.tutorials t
+            WHERE t."category" IS NOT NULL AND trim(t."category") <> ''
+              AND NOT EXISTS (
+                SELECT 1 FROM public.tutorial_categories tc
+                WHERE lower(tc."name") = lower(trim(t."category"))
+                   OR tc."slug" = COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(trim(t."category")), '[^a-z0-9]+', '-', 'g')), ''), md5(lower(trim(t."category"))))
+              )
+            ON CONFLICT DO NOTHING;
+
+            UPDATE public.tutorials t
+            SET "categoryId" = COALESCE(
+              (SELECT tc."id" FROM public.tutorial_categories tc WHERE lower(tc."name") = lower(trim(t."category")) LIMIT 1),
+              (SELECT tc."id" FROM public.tutorial_categories tc WHERE tc."slug" = trim(both '-' from regexp_replace(lower(trim(t."category")), '[^a-z0-9]+', '-', 'g')) LIMIT 1),
+              'primeros-pasos'
+            )
+            WHERE t."categoryId" IS NULL;
+          END IF;
+
+          UPDATE public.tutorials
+          SET "categoryId" = COALESCE((SELECT "id" FROM public.tutorial_categories WHERE "slug" = 'primeros-pasos' LIMIT 1), 'primeros-pasos')
+          WHERE "categoryId" IS NULL;
+
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint WHERE conname = 'tutorials_categoryId_fkey'
+          ) THEN
+            ALTER TABLE public.tutorials
+              ADD CONSTRAINT "tutorials_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES public.tutorial_categories("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+          END IF;
+        END $$;`,
+        `ALTER TABLE public.tutorials ALTER COLUMN "categoryId" SET NOT NULL;`,
+        `DROP INDEX IF EXISTS "tutorials_isPublished_sortOrder_createdAt_idx";`,
+        `DROP INDEX IF EXISTS "tutorials_category_idx";`,
+        `ALTER TABLE public.tutorials DROP COLUMN IF EXISTS "category", DROP COLUMN IF EXISTS "thumbnailUrl", DROP COLUMN IF EXISTS "durationLabel", DROP COLUMN IF EXISTS "level", DROP COLUMN IF EXISTS "sortOrder";`,
+        `CREATE INDEX IF NOT EXISTS "tutorials_categoryId_idx" ON public.tutorials ("categoryId");`,
         `CREATE INDEX IF NOT EXISTS "tutorials_authorId_idx" ON public.tutorials ("authorId");`,
-        `CREATE INDEX IF NOT EXISTS "tutorials_isPublished_sortOrder_createdAt_idx" ON public.tutorials ("isPublished", "sortOrder", "createdAt");`,
-        `CREATE INDEX IF NOT EXISTS "tutorials_category_idx" ON public.tutorials ("category");`,
+        `CREATE INDEX IF NOT EXISTS "tutorials_isPublished_createdAt_idx" ON public.tutorials ("isPublished", "createdAt");`,
       ];
       for (const stmt of statements) {
         await tx.$executeRawUnsafe(stmt);
       }
 
-      // Migrate legacy per-store / PROMO / AVISO items into admin_announcements on first initialization
-      await tx.$executeRawUnsafe(`
-        INSERT INTO public.admin_announcements ("id", "badge", "title", "description", "targetAudience", "isPublished", "authorId", "storeId", "createdAt", "updatedAt")
-        SELECT "id", "badge", "title", "description", "targetAudience", "isPublished", "authorId", "storeId", "createdAt", "updatedAt"
-        FROM public.news
-        WHERE "storeId" IS NOT NULL OR "badge"::text IN ('PROMO', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO')
-        ON CONFLICT ("id") DO NOTHING;
-      `).catch(() => {});
-
-      await tx.$executeRawUnsafe(`
-        DELETE FROM public.news
-        WHERE "storeId" IS NOT NULL OR "badge"::text IN ('PROMO', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO');
-      `).catch(() => {});
-
-      console.log('[DB] Esquema de novedades, anuncios, blog y tutoriales verificado/creado.');
+      console.log('[DB] Esquema normalizado de novedades, anuncios, blog y tutoriales verificado/creado.');
     });
   } catch (err: any) {
     console.warn('[DB] No se pudo verificar/aplicar esquema de contenido admin en arranque:', err?.message || err);

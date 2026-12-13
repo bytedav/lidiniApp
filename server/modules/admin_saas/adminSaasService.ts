@@ -36,6 +36,8 @@ import {
   deleteNewsItemById,
   deleteStoreMemberByAdmin,
   deleteTutorialById,
+  ensureBlogCategoryId,
+  ensureTutorialCategoryId,
   findAdminAnnouncementById,
   findAdminAuditLogs,
   findAdminFeedbacks,
@@ -351,14 +353,11 @@ export async function listAdminNews(prisma: PrismaClient) {
     id: n.id,
     badge: n.badge || 'NUEVO',
     version: n.version || null,
-    category: n.category || 'SOFTWARE',
     dateStr: n.createdAt ? new Date(n.createdAt).toLocaleDateString('es-PE') : '',
     title: n.title,
     description: n.description,
-    targetAudience: n.targetAudience || 'todos',
     isPublished: n.isPublished ?? true,
     authorId: n.authorId,
-    storeId: null,
     createdAt: n.createdAt,
     updatedAt: n.updatedAt,
   }));
@@ -372,24 +371,18 @@ export async function upsertAdminNews(
     id?: string;
     badge?: string;
     version?: string | null;
-    category?: string | null;
     title: string;
     description: string;
-    targetAudience?: string;
     isPublished?: boolean;
-    storeId?: string | null;
   },
   audit?: AdminAuditContext
 ) {
   const payload: any = {
     badge: String(body.badge || 'NUEVO').toUpperCase() as any,
     version: body.version ? String(body.version).trim() : null,
-    category: body.category ? String(body.category).trim() : 'SOFTWARE',
     title: body.title,
     description: body.description,
-    targetAudience: String(body.targetAudience || 'todos'),
     isPublished: body.isPublished !== false,
-    storeId: null,
     authorId: audit?.adminUserId || null,
   };
 
@@ -410,8 +403,6 @@ export async function upsertAdminNews(
     details: {
       badge: saved.badge,
       version: saved.version,
-      category: saved.category,
-      targetAudience: saved.targetAudience,
     },
   });
 
@@ -419,15 +410,12 @@ export async function upsertAdminNews(
     id: saved.id,
     badge: saved.badge,
     version: saved.version || null,
-    category: saved.category || 'SOFTWARE',
     dateStr: saved.createdAt
       ? new Date(saved.createdAt).toLocaleDateString('es-PE')
       : new Date().toLocaleDateString('es-PE'),
     title: saved.title,
     description: saved.description,
-    targetAudience: saved.targetAudience,
     isPublished: saved.isPublished,
-    storeId: null,
     createdAt: saved.createdAt,
   };
 }
@@ -442,7 +430,7 @@ export async function deleteAdminNews(
     await deleteNewsItemById(prisma, newsId);
     newsGlobalCache = null;
     invalidateAdminMetricsCache();
-    broadcastGlobalRealtimeEvent('news', newsItem.storeId || undefined);
+    broadcastGlobalRealtimeEvent('news');
 
     recordAdminAuditLog(prisma, {
       audit,
@@ -461,20 +449,28 @@ export async function deleteAdminNews(
 // ---------------------------------------------------------------------------
 
 function serializeAdminAnnouncementRow(a: any) {
+  const rawRecipients = Array.isArray(a.recipients) ? a.recipients : [];
+  const recipients = rawRecipients.map((r: any) => ({
+    storeId: r.storeId,
+    storeName: r.store?.businessName || (r.store?.username ? `/${r.store.username}` : undefined),
+    storeUsername: r.store?.username || undefined,
+  }));
+  const isGlobal = a.isGlobal !== false && recipients.length === 0;
+  const singleRecipient = !isGlobal && recipients.length === 1 ? recipients[0] : null;
+
   return {
     id: a.id,
     badge: a.badge || 'AVISO',
     title: a.title,
     description: a.description,
-    targetAudience: a.targetAudience || 'todos',
-    ctaLabel: a.ctaLabel || null,
     ctaUrl: a.ctaUrl || null,
-    expiresAt: a.expiresAt ? new Date(a.expiresAt).toISOString() : null,
+    isGlobal,
+    recipients,
     isPublished: a.isPublished ?? true,
     authorId: a.authorId || null,
-    storeId: a.storeId || null,
-    storeName: a.store?.businessName || (a.store?.username ? `/${a.store.username}` : undefined),
-    storeUsername: a.store?.username,
+    storeId: singleRecipient?.storeId || null,
+    storeName: singleRecipient?.storeName,
+    storeUsername: singleRecipient?.storeUsername,
     dateStr: a.createdAt ? new Date(a.createdAt).toLocaleDateString('es-PE') : '',
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,
@@ -535,33 +531,34 @@ export async function upsertAdminAnnouncement(
     badge?: string;
     title: string;
     description: string;
-    targetAudience?: string;
-    ctaLabel?: string | null;
     ctaUrl?: string | null;
-    expiresAt?: string | null;
+    isGlobal?: boolean;
     isPublished?: boolean;
     storeId?: string | null;
+    storeIds?: string[];
   },
   audit?: AdminAuditContext
 ) {
-  let parsedExpiresAt: Date | null = null;
-  if (body.expiresAt && String(body.expiresAt).trim()) {
-    const dt = new Date(String(body.expiresAt).trim());
-    if (!Number.isNaN(dt.getTime())) {
-      parsedExpiresAt = dt;
-    }
-  }
+  const combinedStoreIds = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(body.storeIds) ? body.storeIds : []),
+        ...(body.storeId ? [body.storeId] : []),
+      ]
+        .map((id) => String(id || '').trim())
+        .filter(Boolean)
+    )
+  );
+  const isGlobal = combinedStoreIds.length === 0 && body.isGlobal !== false;
 
   const payload: any = {
     badge: String(body.badge || 'AVISO').toUpperCase() as any,
     title: body.title,
     description: body.description,
-    targetAudience: String(body.targetAudience || 'todos'),
-    ctaLabel: body.ctaLabel ? String(body.ctaLabel).trim() : null,
     ctaUrl: body.ctaUrl ? String(body.ctaUrl).trim() : null,
-    expiresAt: parsedExpiresAt,
+    isGlobal,
     isPublished: body.isPublished !== false,
-    storeId: body.storeId || null,
+    storeIds: isGlobal ? [] : combinedStoreIds,
     authorId: audit?.adminUserId || null,
   };
 
@@ -571,7 +568,17 @@ export async function upsertAdminAnnouncement(
 
   announcementsGlobalCache = null;
   invalidateAdminMetricsCache();
-  broadcastGlobalRealtimeEvent('announcements', saved.storeId || undefined);
+
+  const savedRecipients: Array<{ storeId: string }> = Array.isArray(saved?.recipients)
+    ? saved.recipients
+    : [];
+  if (saved?.isGlobal !== false || savedRecipients.length === 0) {
+    broadcastGlobalRealtimeEvent('announcements');
+  } else {
+    for (const r of savedRecipients) {
+      broadcastGlobalRealtimeEvent('announcements', r.storeId);
+    }
+  }
 
   recordAdminAuditLog(prisma, {
     audit,
@@ -581,8 +588,8 @@ export async function upsertAdminAnnouncement(
     targetName: saved.title,
     details: {
       badge: saved.badge,
-      targetAudience: saved.targetAudience,
-      storeId: saved.storeId || null,
+      isGlobal: saved.isGlobal !== false,
+      recipientCount: savedRecipients.length,
     },
   });
 
@@ -599,7 +606,17 @@ export async function deleteAdminAnnouncement(
     await deleteAdminAnnouncementById(prisma, announcementId);
     announcementsGlobalCache = null;
     invalidateAdminMetricsCache();
-    broadcastGlobalRealtimeEvent('announcements', existing.storeId || undefined);
+
+    const existingRecipients: Array<{ storeId: string }> = Array.isArray((existing as any).recipients)
+      ? (existing as any).recipients
+      : [];
+    if ((existing as any).isGlobal !== false || existingRecipients.length === 0) {
+      broadcastGlobalRealtimeEvent('announcements');
+    } else {
+      for (const r of existingRecipients) {
+        broadcastGlobalRealtimeEvent('announcements', r.storeId);
+      }
+    }
 
     recordAdminAuditLog(prisma, {
       audit,
@@ -632,15 +649,12 @@ function serializeBlogPostRow(p: any) {
     id: p.id,
     slug: p.slug,
     title: p.title,
-    excerpt: p.excerpt || '',
     content: p.content || '',
     coverImageUrl: p.coverImageUrl || null,
-    category: p.category || 'General',
-    tags: Array.isArray(p.tags) ? p.tags : [],
-    authorName: p.authorName || 'Equipo LIDINI',
+    categoryId: p.categoryId || p.categoryRef?.id || 'general',
+    category: p.categoryRef?.name || p.category || 'General',
     authorId: p.authorId || null,
     isPublished: p.isPublished ?? false,
-    publishedAt: p.publishedAt ? new Date(p.publishedAt).toISOString() : null,
     createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : null,
     updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : null,
   };
@@ -681,47 +695,36 @@ export async function upsertAdminBlogPost(
   body: {
     id?: string;
     title: string;
-    slug?: string | null;
-    excerpt?: string | null;
     content: string;
     coverImageUrl?: string | null;
+    categoryId?: string | null;
     category?: string | null;
-    tags?: string[];
-    authorName?: string | null;
     isPublished?: boolean;
   },
   audit?: AdminAuditContext
 ) {
   const existing = body.id ? await findBlogPostById(prisma, String(body.id)) : null;
-  const baseSlug = slugifyBlogTitle(body.slug || body.title) || `articulo-${Date.now()}`;
+  const baseSlug = slugifyBlogTitle(body.title) || `articulo-${Date.now()}`;
   let uniqueSlug = baseSlug;
   const slugConflict = await findBlogPostBySlug(prisma, uniqueSlug);
   if (slugConflict && (!existing || slugConflict.id !== existing.id)) {
     uniqueSlug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
   }
 
+  const categoryRow = await ensureBlogCategoryId(prisma, {
+    categoryId: body.categoryId,
+    category: body.category,
+  });
   const nextPublished = body.isPublished !== false;
-  const publishedAt =
-    nextPublished
-      ? existing?.publishedAt || new Date()
-      : null;
-
-  const cleanTags = Array.isArray(body.tags)
-    ? body.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 15)
-    : [];
 
   const payload: any = {
     slug: uniqueSlug,
     title: body.title.trim(),
-    excerpt: body.excerpt ? String(body.excerpt).trim() : null,
     content: body.content,
     coverImageUrl: body.coverImageUrl ? String(body.coverImageUrl).trim() : null,
-    category: body.category ? String(body.category).trim() : 'General',
-    tags: cleanTags,
-    authorName: body.authorName ? String(body.authorName).trim() : audit?.adminEmail?.split('@')[0] || 'Equipo LIDINI',
+    categoryId: categoryRow.id,
     authorId: existing?.authorId || audit?.adminUserId || null,
     isPublished: nextPublished,
-    publishedAt,
   };
 
   const saved = existing
@@ -731,16 +734,18 @@ export async function upsertAdminBlogPost(
   blogGlobalCache = null;
   broadcastGlobalRealtimeEvent('blog');
 
+  const serialized = serializeBlogPostRow({ ...saved, categoryRef: saved.categoryRef || categoryRow });
+
   recordAdminAuditLog(prisma, {
     audit,
     action: existing ? 'EDITAR_BLOG' : 'CREAR_BLOG',
     targetEntity: 'BlogPost',
     targetId: saved.id,
     targetName: saved.title,
-    details: { slug: saved.slug, category: saved.category, isPublished: saved.isPublished },
+    details: { slug: saved.slug, categoryId: categoryRow.id, category: categoryRow.name, isPublished: saved.isPublished },
   });
 
-  return serializeBlogPostRow(saved);
+  return serialized;
 }
 
 export async function deleteAdminBlogPost(
@@ -775,12 +780,9 @@ function serializeTutorialRow(t: any) {
     id: t.id,
     title: t.title,
     description: t.description || '',
-    category: t.category || 'Primeros pasos',
+    categoryId: t.categoryId || t.categoryRef?.id || 'primeros-pasos',
+    category: t.categoryRef?.name || t.category || 'Primeros pasos',
     videoUrl: t.videoUrl,
-    thumbnailUrl: t.thumbnailUrl || null,
-    durationLabel: t.durationLabel || null,
-    level: t.level || 'Básico',
-    sortOrder: Number(t.sortOrder) || 0,
     authorId: t.authorId || null,
     isPublished: t.isPublished ?? true,
     createdAt: t.createdAt ? new Date(t.createdAt).toISOString() : null,
@@ -819,26 +821,24 @@ export async function upsertAdminTutorial(
     id?: string;
     title: string;
     description?: string | null;
+    categoryId?: string | null;
     category?: string | null;
     videoUrl: string;
-    thumbnailUrl?: string | null;
-    durationLabel?: string | null;
-    level?: string | null;
-    sortOrder?: number;
     isPublished?: boolean;
   },
   audit?: AdminAuditContext
 ) {
   const existing = body.id ? await findTutorialById(prisma, String(body.id)) : null;
+  const categoryRow = await ensureTutorialCategoryId(prisma, {
+    categoryId: body.categoryId,
+    category: body.category,
+  });
+
   const payload: any = {
     title: body.title.trim(),
-    description: body.description ? String(body.description).trim() : null,
-    category: body.category ? String(body.category).trim() : 'Primeros pasos',
+    description: body.description ? String(body.description).trim() : '',
+    categoryId: categoryRow.id,
     videoUrl: body.videoUrl.trim(),
-    thumbnailUrl: body.thumbnailUrl ? String(body.thumbnailUrl).trim() : null,
-    durationLabel: body.durationLabel ? String(body.durationLabel).trim() : null,
-    level: body.level ? String(body.level).trim() : 'Básico',
-    sortOrder: Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 0,
     isPublished: body.isPublished !== false,
     authorId: existing?.authorId || audit?.adminUserId || null,
   };
@@ -850,16 +850,18 @@ export async function upsertAdminTutorial(
   tutorialsGlobalCache = null;
   broadcastGlobalRealtimeEvent('tutorials');
 
+  const serialized = serializeTutorialRow({ ...saved, categoryRef: saved.categoryRef || categoryRow });
+
   recordAdminAuditLog(prisma, {
     audit,
     action: existing ? 'EDITAR_TUTORIAL' : 'CREAR_TUTORIAL',
     targetEntity: 'Tutorial',
     targetId: saved.id,
     targetName: saved.title,
-    details: { category: saved.category, level: saved.level, isPublished: saved.isPublished },
+    details: { categoryId: categoryRow.id, category: categoryRow.name, isPublished: saved.isPublished },
   });
 
-  return serializeTutorialRow(saved);
+  return serialized;
 }
 
 export async function deleteAdminTutorial(

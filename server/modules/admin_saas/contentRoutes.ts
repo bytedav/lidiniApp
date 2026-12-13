@@ -188,13 +188,10 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
         id: body.id,
         badge: body.badge,
         version: body.version,
-        category: body.category,
         title: typeof body.title === 'string' ? body.title : String(body.title || ''),
         description:
           typeof body.description === 'string' ? body.description : String(body.description || ''),
-        targetAudience: body.targetAudience,
         isPublished: body.isPublished,
-        storeId: body.storeId,
       });
       if (!parsed.success) {
         return res
@@ -208,12 +205,9 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
           id: parsed.data.id || undefined,
           badge: parsed.data.badge || undefined,
           version: parsed.data.version || null,
-          category: parsed.data.category || 'SOFTWARE',
           title: parsed.data.title,
           description: parsed.data.description,
-          targetAudience: parsed.data.targetAudience || undefined,
           isPublished: parsed.data.isPublished,
-          storeId: null,
         },
         buildAuditContext(req, adminCheck.user)
       );
@@ -323,12 +317,11 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
         title: typeof body.title === 'string' ? body.title : String(body.title || ''),
         description:
           typeof body.description === 'string' ? body.description : String(body.description || ''),
-        targetAudience: body.targetAudience,
-        ctaLabel: body.ctaLabel,
         ctaUrl: body.ctaUrl,
-        expiresAt: body.expiresAt,
+        isGlobal: body.isGlobal,
         isPublished: body.isPublished,
         storeId: body.storeId,
+        storeIds: Array.isArray(body.storeIds) ? body.storeIds : undefined,
       });
       if (!parsed.success) {
         return res
@@ -343,12 +336,11 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
           badge: parsed.data.badge || undefined,
           title: parsed.data.title,
           description: parsed.data.description,
-          targetAudience: parsed.data.targetAudience || undefined,
-          ctaLabel: parsed.data.ctaLabel || null,
           ctaUrl: parsed.data.ctaUrl || null,
-          expiresAt: parsed.data.expiresAt || null,
+          isGlobal: parsed.data.isGlobal,
           isPublished: parsed.data.isPublished,
           storeId: parsed.data.storeId || null,
+          storeIds: parsed.data.storeIds,
         },
         buildAuditContext(req, adminCheck.user)
       );
@@ -463,13 +455,10 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
       const parsed = upsertAdminBlogRequestSchema.safeParse({
         id: body.id,
         title: typeof body.title === 'string' ? body.title : String(body.title || ''),
-        slug: body.slug,
-        excerpt: body.excerpt,
         content: typeof body.content === 'string' ? body.content : String(body.content || ''),
         coverImageUrl: body.coverImageUrl,
+        categoryId: body.categoryId,
         category: body.category,
-        tags: Array.isArray(body.tags) ? body.tags : undefined,
-        authorName: body.authorName,
         isPublished: body.isPublished,
       });
       if (!parsed.success) {
@@ -484,13 +473,10 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
         {
           id: parsed.data.id || undefined,
           title: parsed.data.title,
-          slug: parsed.data.slug || null,
-          excerpt: parsed.data.excerpt || null,
           content: parsed.data.content,
           coverImageUrl: parsed.data.coverImageUrl || null,
+          categoryId: parsed.data.categoryId || null,
           category: parsed.data.category || null,
-          tags: parsed.data.tags || [],
-          authorName: parsed.data.authorName || null,
           isPublished: parsed.data.isPublished,
         },
         buildAuditContext(req, adminCheck.user)
@@ -583,12 +569,9 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
         id: body.id,
         title: typeof body.title === 'string' ? body.title : String(body.title || ''),
         description: body.description,
+        categoryId: body.categoryId,
         category: body.category,
         videoUrl: typeof body.videoUrl === 'string' ? body.videoUrl : String(body.videoUrl || ''),
-        thumbnailUrl: body.thumbnailUrl,
-        durationLabel: body.durationLabel,
-        level: body.level,
-        sortOrder: body.sortOrder,
         isPublished: body.isPublished,
       });
       if (!parsed.success) {
@@ -604,12 +587,9 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
           id: parsed.data.id || undefined,
           title: parsed.data.title,
           description: parsed.data.description || null,
+          categoryId: parsed.data.categoryId || null,
           category: parsed.data.category || null,
           videoUrl: parsed.data.videoUrl,
-          thumbnailUrl: parsed.data.thumbnailUrl || null,
-          durationLabel: parsed.data.durationLabel || null,
-          level: parsed.data.level || null,
-          sortOrder: parsed.data.sortOrder,
           isPublished: parsed.data.isPublished,
         },
         buildAuditContext(req, adminCheck.user)

@@ -81,12 +81,9 @@ export const upsertAdminNewsRequestSchema = z.object({
   id: z.string().optional().nullable(),
   badge: z.string().optional().nullable(),
   version: z.string().trim().max(40).optional().nullable(),
-  category: z.string().trim().max(60).optional().nullable(),
   title: z.string().trim().min(1, 'El título y la descripción son obligatorios'),
   description: z.string().trim().min(1, 'El título y la descripción son obligatorios'),
-  targetAudience: z.string().optional().nullable(),
   isPublished: z.boolean().optional(),
-  storeId: z.string().optional().nullable(),
 });
 
 export const upsertAdminAnnouncementRequestSchema = z.object({
@@ -94,12 +91,11 @@ export const upsertAdminAnnouncementRequestSchema = z.object({
   badge: z.string().optional().nullable(),
   title: z.string().trim().min(1, 'El título y el mensaje son obligatorios'),
   description: z.string().trim().min(1, 'El título y el mensaje son obligatorios'),
-  targetAudience: z.string().optional().nullable(),
-  ctaLabel: z.string().trim().max(80).optional().nullable(),
   ctaUrl: z.string().trim().max(500).optional().nullable(),
-  expiresAt: z.string().optional().nullable(),
+  isGlobal: z.boolean().optional(),
   isPublished: z.boolean().optional(),
   storeId: z.string().optional().nullable(),
+  storeIds: z.array(z.string().trim().min(1)).optional(),
 });
 
 export const deleteAdminAnnouncementRequestSchema = z.object({
@@ -109,13 +105,10 @@ export const deleteAdminAnnouncementRequestSchema = z.object({
 export const upsertAdminBlogRequestSchema = z.object({
   id: z.string().optional().nullable(),
   title: z.string().trim().min(1, 'El título y contenido del artículo son obligatorios'),
-  slug: z.string().trim().max(160).optional().nullable(),
-  excerpt: z.string().trim().max(400).optional().nullable(),
   content: z.string().trim().min(1, 'El título y contenido del artículo son obligatorios'),
   coverImageUrl: z.string().trim().max(1000).optional().nullable(),
+  categoryId: z.string().trim().max(120).optional().nullable(),
   category: z.string().trim().max(80).optional().nullable(),
-  tags: z.array(z.string().trim().max(40)).max(15).optional(),
-  authorName: z.string().trim().max(120).optional().nullable(),
   isPublished: z.boolean().optional(),
 });
 
@@ -127,12 +120,9 @@ export const upsertAdminTutorialRequestSchema = z.object({
   id: z.string().optional().nullable(),
   title: z.string().trim().min(1, 'El título y el video son obligatorios'),
   description: z.string().trim().max(2000).optional().nullable(),
+  categoryId: z.string().trim().max(120).optional().nullable(),
   category: z.string().trim().max(80).optional().nullable(),
   videoUrl: z.string().trim().min(1, 'Debes subir un video o ingresar una URL válida'),
-  thumbnailUrl: z.string().trim().max(1000).optional().nullable(),
-  durationLabel: z.string().trim().max(40).optional().nullable(),
-  level: z.string().trim().max(40).optional().nullable(),
-  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
   isPublished: z.boolean().optional(),
 });
 

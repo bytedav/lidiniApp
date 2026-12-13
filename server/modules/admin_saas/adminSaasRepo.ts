@@ -39,7 +39,6 @@ export async function findPublicNewsItems(prisma: PrismaClient, _targetStoreId: 
   return prisma.newsItem.findMany({
     where: {
       isPublished: true,
-      storeId: null,
     },
     orderBy: { createdAt: 'desc' },
   });
@@ -47,13 +46,7 @@ export async function findPublicNewsItems(prisma: PrismaClient, _targetStoreId: 
 
 export async function findAllAdminNewsItems(prisma: PrismaClient) {
   return prisma.newsItem.findMany({
-    where: {
-      storeId: null,
-    },
     orderBy: { createdAt: 'desc' },
-    include: {
-      store: { select: { username: true, businessName: true } },
-    },
   });
 }
 
@@ -837,23 +830,23 @@ export async function hardDeleteStoreGraphInTransaction(
         },
       });
 
-      await tx.newsItem.deleteMany({
-        where: {
-          OR: [
-            { storeId: params.storeId },
-            ...(params.targetUserId && !params.isOwnerAdmin
-              ? [{ authorId: params.targetUserId }]
-              : []),
-          ],
-        },
-      });
-
-      await tx.adminAnnouncement
+      await tx.adminAnnouncementRecipient
         .deleteMany({
           where: { storeId: params.storeId },
         })
         .catch(() => {});
+      await tx.adminAnnouncement
+        .deleteMany({
+          where: {
+            isGlobal: false,
+            recipients: { none: {} },
+          },
+        })
+        .catch(() => {});
       if (params.targetUserId && !params.isOwnerAdmin) {
+        await tx.newsItem
+          .updateMany({ where: { authorId: params.targetUserId }, data: { authorId: null } })
+          .catch(() => {});
         await tx.adminAnnouncement
           .updateMany({ where: { authorId: params.targetUserId }, data: { authorId: null } })
           .catch(() => {});
@@ -1015,7 +1008,9 @@ export async function hardDeleteStoreGraphInTransaction(
             for (const ru of residualUsers) {
               if (ru._count.stores === 0) {
                 await tx.feedback.deleteMany({ where: { userId: ru.id } });
-                await tx.newsItem.deleteMany({ where: { authorId: ru.id } });
+                await tx.newsItem
+                  .updateMany({ where: { authorId: ru.id }, data: { authorId: null } })
+                  .catch(() => {});
                 await tx.adminAnnouncement
                   .updateMany({ where: { authorId: ru.id }, data: { authorId: null } })
                   .catch(() => {});
@@ -1152,10 +1147,10 @@ export async function rejectRechargeTransaction(
       badge: params.effectiveBadge as any,
       title: `Recarga Rechazada (S/ ${params.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
       description: params.newsDesc,
-      targetAudience: 'todos',
+      isGlobal: false,
       isPublished: true,
       authorId: params.adminUserId || null,
-      storeId: params.storeId,
+      storeIds: [params.storeId],
     }),
   ]);
   return announcementItem.id;
@@ -1533,26 +1528,19 @@ export async function createTargetedNewsBatch(
     where: { id: { in: params.storeIds }, deletedAt: null },
     select: { id: true, username: true, businessName: true },
   });
-  if (stores.length === 0) return [];
+  if (stores.length === 0) return { announcement: null, stores: [] };
 
-  const created = await Promise.all(
-    stores.map((s) =>
-      createAdminAnnouncementRecord(prisma, {
-        badge: params.badge as any,
-        title: params.title,
-        description: params.description,
-        targetAudience: 'todos',
-        isPublished: true,
-        authorId: params.authorId || null,
-        storeId: s.id,
-      })
-    )
-  );
+  const announcement = await createAdminAnnouncementRecord(prisma, {
+    badge: params.badge as any,
+    title: params.title,
+    description: params.description,
+    isGlobal: false,
+    isPublished: true,
+    authorId: params.authorId || null,
+    storeIds: stores.map((s) => s.id),
+  });
 
-  return created.map((item, idx) => ({
-    newsItem: item,
-    store: stores[idx],
-  }));
+  return { announcement, stores };
 }
 
 // ---------------------------------------------------------------------------
@@ -1580,20 +1568,44 @@ function generateMemId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function slugifyCategoryLabel(value: string): string {
+  const base = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return base || 'general';
+}
+
+const announcementInclude = {
+  recipients: {
+    select: {
+      storeId: true,
+      store: { select: { username: true, businessName: true } },
+    },
+  },
+} as const;
+
 export async function findPublicAnnouncements(
   prisma: PrismaClient,
   targetStoreId: string | null
 ) {
-  const now = new Date();
   try {
     return await prisma.adminAnnouncement.findMany({
       where: {
         isPublished: true,
         ...(targetStoreId
-          ? { OR: [{ storeId: null }, { storeId: targetStoreId }] }
-          : { storeId: null }),
-        AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
+          ? {
+              OR: [
+                { isGlobal: true },
+                { recipients: { some: { storeId: targetStoreId } } },
+              ],
+            }
+          : { isGlobal: true }),
       },
+      include: announcementInclude,
       orderBy: { createdAt: 'desc' },
     });
   } catch (err) {
@@ -1601,9 +1613,9 @@ export async function findPublicAnnouncements(
     return Array.from(memoryAnnouncements.values())
       .filter((a) => {
         if (!a.isPublished) return false;
-        if (a.storeId && a.storeId !== targetStoreId) return false;
-        if (a.expiresAt && new Date(a.expiresAt).getTime() <= now.getTime()) return false;
-        return true;
+        if (a.isGlobal !== false) return true;
+        if (!targetStoreId) return false;
+        return Array.isArray(a.recipients) && a.recipients.some((r: any) => r.storeId === targetStoreId);
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
@@ -1613,9 +1625,7 @@ export async function findAllAdminAnnouncements(prisma: PrismaClient) {
   try {
     return await prisma.adminAnnouncement.findMany({
       orderBy: { createdAt: 'desc' },
-      include: {
-        store: { select: { username: true, businessName: true } },
-      },
+      include: announcementInclude,
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
@@ -1625,26 +1635,107 @@ export async function findAllAdminAnnouncements(prisma: PrismaClient) {
   }
 }
 
+function normalizeAnnouncementStoreIds(data: any): { targetStoreIds: string[]; isGlobal: boolean } {
+  const rawList: string[] = [];
+  if (Array.isArray(data.storeIds)) {
+    for (const id of data.storeIds) {
+      const clean = String(id || '').trim();
+      if (clean) rawList.push(clean);
+    }
+  }
+  if (typeof data.storeId === 'string' && data.storeId.trim()) {
+    rawList.push(data.storeId.trim());
+  }
+  const targetStoreIds = Array.from(new Set(rawList));
+  const isGlobal = targetStoreIds.length === 0 ? data.isGlobal !== false : false;
+  return { targetStoreIds, isGlobal };
+}
+
 export async function createAdminAnnouncementRecord(prisma: PrismaClient, data: any) {
+  const { targetStoreIds, isGlobal } = normalizeAnnouncementStoreIds(data);
+  const scalarData = {
+    badge: data.badge,
+    title: data.title,
+    description: data.description,
+    ctaUrl: data.ctaUrl ?? null,
+    isGlobal,
+    isPublished: data.isPublished !== false,
+    authorId: data.authorId ?? null,
+  };
   try {
-    return await prisma.adminAnnouncement.create({ data });
+    return await prisma.adminAnnouncement.create({
+      data: {
+        ...scalarData,
+        ...(targetStoreIds.length > 0
+          ? {
+              recipients: {
+                createMany: {
+                  data: targetStoreIds.map((storeId) => ({ storeId })),
+                  skipDuplicates: true,
+                },
+              },
+            }
+          : {}),
+      },
+      include: announcementInclude,
+    });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const now = new Date();
-    const record = { id: generateMemId('ann'), ...data, createdAt: now, updatedAt: now };
+    const record = {
+      id: generateMemId('ann'),
+      ...scalarData,
+      recipients: targetStoreIds.map((storeId) => ({ storeId })),
+      createdAt: now,
+      updatedAt: now,
+    };
     memoryAnnouncements.set(record.id, record);
     return record;
   }
 }
 
 export async function updateAdminAnnouncementRecord(prisma: PrismaClient, id: string, data: any) {
+  const hasRecipientPatch =
+    data.storeIds !== undefined || data.storeId !== undefined || data.isGlobal !== undefined;
+  const { targetStoreIds, isGlobal } = normalizeAnnouncementStoreIds(data);
+  const scalarData = {
+    badge: data.badge,
+    title: data.title,
+    description: data.description,
+    ctaUrl: data.ctaUrl ?? null,
+    isPublished: data.isPublished !== false,
+    ...(hasRecipientPatch ? { isGlobal } : {}),
+  };
+
   try {
-    return await prisma.adminAnnouncement.update({ where: { id }, data });
+    return await prisma.$transaction(async (tx) => {
+      if (hasRecipientPatch) {
+        await tx.adminAnnouncementRecipient.deleteMany({ where: { announcementId: id } });
+        if (!isGlobal && targetStoreIds.length > 0) {
+          await tx.adminAnnouncementRecipient.createMany({
+            data: targetStoreIds.map((storeId) => ({ announcementId: id, storeId })),
+            skipDuplicates: true,
+          });
+        }
+      }
+      return tx.adminAnnouncement.update({
+        where: { id },
+        data: scalarData,
+        include: announcementInclude,
+      });
+    });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const existing = memoryAnnouncements.get(id);
     if (!existing) throw err;
-    const updated = { ...existing, ...data, updatedAt: new Date() };
+    const updated = {
+      ...existing,
+      ...scalarData,
+      ...(hasRecipientPatch
+        ? { recipients: !isGlobal ? targetStoreIds.map((storeId) => ({ storeId })) : [] }
+        : {}),
+      updatedAt: new Date(),
+    };
     memoryAnnouncements.set(id, updated);
     return updated;
   }
@@ -1652,7 +1743,10 @@ export async function updateAdminAnnouncementRecord(prisma: PrismaClient, id: st
 
 export async function findAdminAnnouncementById(prisma: PrismaClient, id: string) {
   try {
-    return await prisma.adminAnnouncement.findUnique({ where: { id } });
+    return await prisma.adminAnnouncement.findUnique({
+      where: { id },
+      include: announcementInclude,
+    });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return memoryAnnouncements.get(id) || null;
@@ -1670,21 +1764,78 @@ export async function deleteAdminAnnouncementById(prisma: PrismaClient, id: stri
   }
 }
 
+export async function findAllBlogCategories(prisma: PrismaClient) {
+  try {
+    return await prisma.blogCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return [
+      { id: 'general', slug: 'general', name: 'General', sortOrder: 0 },
+      { id: 'guias', slug: 'guias', name: 'Guías', sortOrder: 1 },
+      { id: 'estrategia', slug: 'estrategia', name: 'Estrategia', sortOrder: 2 },
+      { id: 'operaciones', slug: 'operaciones', name: 'Operaciones', sortOrder: 3 },
+      { id: 'casos-de-exito', slug: 'casos-de-exito', name: 'Casos de éxito', sortOrder: 4 },
+      { id: 'novedades', slug: 'novedades', name: 'Novedades', sortOrder: 5 },
+      { id: 'comunidad', slug: 'comunidad', name: 'Comunidad', sortOrder: 6 },
+    ];
+  }
+}
+
+export async function ensureBlogCategoryId(
+  prisma: PrismaClient,
+  input: { categoryId?: string | null; category?: string | null }
+): Promise<{ id: string; name: string; slug: string }> {
+  const cleanId = typeof input.categoryId === 'string' ? input.categoryId.trim() : '';
+  const cleanName = typeof input.category === 'string' ? input.category.trim() : '';
+  try {
+    if (cleanId) {
+      const byId = await prisma.blogCategory.findUnique({ where: { id: cleanId } });
+      if (byId) return byId;
+    }
+    const targetName = cleanName || 'General';
+    const targetSlug = slugifyCategoryLabel(targetName);
+    const existing = await prisma.blogCategory.findFirst({
+      where: {
+        OR: [
+          { name: { equals: targetName, mode: 'insensitive' } },
+          { slug: targetSlug },
+        ],
+      },
+    });
+    if (existing) return existing;
+    return await prisma.blogCategory.create({
+      data: {
+        id: targetSlug,
+        slug: targetSlug,
+        name: targetName,
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const fallbackName = cleanName || 'General';
+    const fallbackSlug = slugifyCategoryLabel(fallbackName);
+    return { id: cleanId || fallbackSlug, slug: fallbackSlug, name: fallbackName };
+  }
+}
+
+const blogPostInclude = {
+  categoryRef: { select: { id: true, slug: true, name: true } },
+} as const;
+
 export async function findPublicBlogPosts(prisma: PrismaClient) {
   try {
     return await prisma.blogPost.findMany({
       where: { isPublished: true },
-      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+      include: blogPostInclude,
+      orderBy: [{ createdAt: 'desc' }],
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return Array.from(memoryBlogPosts.values())
       .filter((p) => p.isPublished)
-      .sort(
-        (a, b) =>
-          new Date(b.publishedAt || b.createdAt).getTime() -
-          new Date(a.publishedAt || a.createdAt).getTime()
-      );
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 }
 
@@ -1692,6 +1843,7 @@ export async function findPublicBlogPostBySlug(prisma: PrismaClient, slug: strin
   try {
     return await prisma.blogPost.findFirst({
       where: { slug, isPublished: true },
+      include: blogPostInclude,
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
@@ -1702,6 +1854,7 @@ export async function findPublicBlogPostBySlug(prisma: PrismaClient, slug: strin
 export async function findAllAdminBlogPosts(prisma: PrismaClient) {
   try {
     return await prisma.blogPost.findMany({
+      include: blogPostInclude,
       orderBy: [{ createdAt: 'desc' }],
     });
   } catch (err) {
@@ -1714,7 +1867,7 @@ export async function findAllAdminBlogPosts(prisma: PrismaClient) {
 
 export async function createBlogPostRecord(prisma: PrismaClient, data: any) {
   try {
-    return await prisma.blogPost.create({ data });
+    return await prisma.blogPost.create({ data, include: blogPostInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const now = new Date();
@@ -1726,7 +1879,7 @@ export async function createBlogPostRecord(prisma: PrismaClient, data: any) {
 
 export async function updateBlogPostRecord(prisma: PrismaClient, id: string, data: any) {
   try {
-    return await prisma.blogPost.update({ where: { id }, data });
+    return await prisma.blogPost.update({ where: { id }, data, include: blogPostInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const existing = memoryBlogPosts.get(id);
@@ -1739,7 +1892,7 @@ export async function updateBlogPostRecord(prisma: PrismaClient, id: string, dat
 
 export async function findBlogPostById(prisma: PrismaClient, id: string) {
   try {
-    return await prisma.blogPost.findUnique({ where: { id } });
+    return await prisma.blogPost.findUnique({ where: { id }, include: blogPostInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return memoryBlogPosts.get(id) || null;
@@ -1748,7 +1901,7 @@ export async function findBlogPostById(prisma: PrismaClient, id: string) {
 
 export async function findBlogPostBySlug(prisma: PrismaClient, slug: string) {
   try {
-    return await prisma.blogPost.findUnique({ where: { slug } });
+    return await prisma.blogPost.findUnique({ where: { slug }, include: blogPostInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return Array.from(memoryBlogPosts.values()).find((p) => p.slug === slug) || null;
@@ -1766,42 +1919,98 @@ export async function deleteBlogPostById(prisma: PrismaClient, id: string) {
   }
 }
 
+export async function findAllTutorialCategories(prisma: PrismaClient) {
+  try {
+    return await prisma.tutorialCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return [
+      { id: 'primeros-pasos', slug: 'primeros-pasos', name: 'Primeros pasos', sortOrder: 0 },
+      { id: 'catalogo-y-productos', slug: 'catalogo-y-productos', name: 'Catálogo y Productos', sortOrder: 1 },
+      { id: 'ventas-y-caja', slug: 'ventas-y-caja', name: 'Ventas y Caja', sortOrder: 2 },
+      { id: 'vendedor-ai', slug: 'vendedor-ai', name: 'Vendedor AI', sortOrder: 3 },
+      { id: 'mi-web', slug: 'mi-web', name: 'Mi Web', sortOrder: 4 },
+      { id: 'pagos-y-envios', slug: 'pagos-y-envios', name: 'Pagos y Envíos', sortOrder: 5 },
+      { id: 'otros', slug: 'otros', name: 'Otros', sortOrder: 6 },
+    ];
+  }
+}
+
+export async function ensureTutorialCategoryId(
+  prisma: PrismaClient,
+  input: { categoryId?: string | null; category?: string | null }
+): Promise<{ id: string; name: string; slug: string }> {
+  const cleanId = typeof input.categoryId === 'string' ? input.categoryId.trim() : '';
+  const cleanName = typeof input.category === 'string' ? input.category.trim() : '';
+  try {
+    if (cleanId) {
+      const byId = await prisma.tutorialCategory.findUnique({ where: { id: cleanId } });
+      if (byId) return byId;
+    }
+    const targetName = cleanName || 'Primeros pasos';
+    const targetSlug = slugifyCategoryLabel(targetName);
+    const existing = await prisma.tutorialCategory.findFirst({
+      where: {
+        OR: [
+          { name: { equals: targetName, mode: 'insensitive' } },
+          { slug: targetSlug },
+        ],
+      },
+    });
+    if (existing) return existing;
+    return await prisma.tutorialCategory.create({
+      data: {
+        id: targetSlug,
+        slug: targetSlug,
+        name: targetName,
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const fallbackName = cleanName || 'Primeros pasos';
+    const fallbackSlug = slugifyCategoryLabel(fallbackName);
+    return { id: cleanId || fallbackSlug, slug: fallbackSlug, name: fallbackName };
+  }
+}
+
+const tutorialInclude = {
+  categoryRef: { select: { id: true, slug: true, name: true } },
+} as const;
+
 export async function findPublicTutorials(prisma: PrismaClient) {
   try {
     return await prisma.tutorialItem.findMany({
       where: { isPublished: true },
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: tutorialInclude,
+      orderBy: [{ createdAt: 'desc' }],
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return Array.from(memoryTutorials.values())
       .filter((t) => t.isPublished)
-      .sort(
-        (a, b) =>
-          (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) ||
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 }
 
 export async function findAllAdminTutorials(prisma: PrismaClient) {
   try {
     return await prisma.tutorialItem.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: tutorialInclude,
+      orderBy: [{ createdAt: 'desc' }],
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return Array.from(memoryTutorials.values()).sort(
-      (a, b) =>
-        (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) ||
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   }
 }
 
 export async function createTutorialRecord(prisma: PrismaClient, data: any) {
   try {
-    return await prisma.tutorialItem.create({ data });
+    return await prisma.tutorialItem.create({ data, include: tutorialInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const now = new Date();
@@ -1813,7 +2022,7 @@ export async function createTutorialRecord(prisma: PrismaClient, data: any) {
 
 export async function updateTutorialRecord(prisma: PrismaClient, id: string, data: any) {
   try {
-    return await prisma.tutorialItem.update({ where: { id }, data });
+    return await prisma.tutorialItem.update({ where: { id }, data, include: tutorialInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const existing = memoryTutorials.get(id);
@@ -1826,7 +2035,7 @@ export async function updateTutorialRecord(prisma: PrismaClient, id: string, dat
 
 export async function findTutorialById(prisma: PrismaClient, id: string) {
   try {
-    return await prisma.tutorialItem.findUnique({ where: { id } });
+    return await prisma.tutorialItem.findUnique({ where: { id }, include: tutorialInclude });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     return memoryTutorials.get(id) || null;

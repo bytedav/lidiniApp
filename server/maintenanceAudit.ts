@@ -606,7 +606,7 @@ export async function runR2AndMediaAudit(
     typeof (deps.prisma as any)?.tutorialItem?.findMany === 'function'
       ? (deps.prisma as any).tutorialItem
           .findMany({
-            select: { id: true, videoUrl: true, thumbnailUrl: true },
+            select: { id: true, videoUrl: true },
           })
           .catch(() => [])
       : Promise.resolve([]),
@@ -763,13 +763,9 @@ export async function runR2AndMediaAudit(
   for (const tut of tutorialMediaRows as Array<{
     id: string;
     videoUrl?: string | null;
-    thumbnailUrl?: string | null;
   }>) {
     if (tut?.videoUrl) {
       registerUrl('tutorials', tut.id, 'videoUrl', tut.videoUrl);
-    }
-    if (tut?.thumbnailUrl) {
-      registerUrl('tutorials', tut.id, 'thumbnailUrl', tut.thumbnailUrl);
     }
   }
 
@@ -2388,15 +2384,20 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
 
-      // Only delete store-targeted news & announcements (NEVER global storeId IS NULL)
-      rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.news n WHERE n."storeId" IS NOT NULL AND ${remainingStoreCheck('n')}`,
-        ...paramArr
-      );
+      // Delete announcement recipient links for purged stores, then purge orphaned non-global announcements
       rowsDeleted += await tx
         .$executeRawUnsafe(
-          `DELETE FROM public.admin_announcements aa WHERE aa."storeId" IS NOT NULL AND ${remainingStoreCheck('aa')}`,
+          `DELETE FROM public.admin_announcement_recipients aar WHERE ${remainingStoreCheck('aar')}`,
           ...paramArr
+        )
+        .catch(() => 0);
+      rowsDeleted += await tx
+        .$executeRawUnsafe(
+          `DELETE FROM public.admin_announcements aa
+           WHERE aa."isGlobal" = false
+             AND NOT EXISTS (
+               SELECT 1 FROM public.admin_announcement_recipients aar WHERE aar."announcementId" = aa."id"
+             )`
         )
         .catch(() => 0);
 
@@ -2477,12 +2478,12 @@ export async function runDatabaseOrphansAudit(
           orphanUserIds
         );
         await tx.$executeRawUnsafe(
-          `UPDATE public.news SET "authorId" = NULL WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NULL`,
+          `UPDATE public.news SET "authorId" = NULL WHERE "authorId" = ANY($1::text[])`,
           orphanUserIds
         );
         await tx
           .$executeRawUnsafe(
-            `UPDATE public.admin_announcements SET "authorId" = NULL WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NULL`,
+            `UPDATE public.admin_announcements SET "authorId" = NULL WHERE "authorId" = ANY($1::text[])`,
             orphanUserIds
           )
           .catch(() => 0);
@@ -2502,16 +2503,6 @@ export async function runDatabaseOrphansAudit(
           `DELETE FROM public.feedbacks WHERE "userId" = ANY($1::text[])`,
           orphanUserIds
         );
-        rowsDeleted += await tx.$executeRawUnsafe(
-          `DELETE FROM public.news WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NOT NULL`,
-          orphanUserIds
-        );
-        rowsDeleted += await tx
-          .$executeRawUnsafe(
-            `DELETE FROM public.admin_announcements WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NOT NULL`,
-            orphanUserIds
-          )
-          .catch(() => 0);
 
         // Safely remove corresponding auth.users
         await tx.$executeRawUnsafe(
