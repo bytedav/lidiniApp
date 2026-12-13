@@ -1,23 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSessionSwrStore } from '../lib/swrStorage';
-import { fetchNewsFromSupabase, markStoreNewsSeenInBackend } from '../services/storeService';
+import {
+  fetchAnnouncementsFromSupabase,
+  fetchNewsFromSupabase,
+  markStoreNewsSeenInBackend,
+} from '../services/storeService';
 import { useLiveSync } from './useLiveSync';
-
-const announcementsSwrCache = createSessionSwrStore<StoreAnnouncementItem[]>('announcements', {
-  ttlMs: 6 * 60 * 60 * 1000,
-  maxEntries: 6,
-});
 
 export interface StoreAnnouncementItem {
   id?: string;
   badge?: string;
+  version?: string | null;
+  category?: string | null;
   title?: string;
   description?: string;
   desc?: string;
   dateStr?: string;
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
+  expiresAt?: string | null;
   createdAt?: string;
   storeId?: string | null;
+  kind?: 'announcement' | 'software';
 }
+
+interface AnnouncementsDualSnapshot {
+  storeAnnouncements: StoreAnnouncementItem[];
+  softwareUpdates: StoreAnnouncementItem[];
+}
+
+const dualSwrCache = createSessionSwrStore<AnnouncementsDualSnapshot>('announcements-dual', {
+  ttlMs: 6 * 60 * 60 * 1000,
+  maxEntries: 6,
+});
 
 interface UseStoreAnnouncementsOptions {
   storeId?: string;
@@ -40,6 +55,15 @@ function readStoredSeenTime(storeSlug?: string, dbSeenAt?: string | null): strin
   return '';
 }
 
+function isItemUnread(item: StoreAnnouncementItem, lastSeenTime: string): boolean {
+  if (!lastSeenTime) return true;
+  const itemDate = new Date(item.createdAt || item.dateStr || '').getTime();
+  const seenDate = new Date(lastSeenTime).getTime();
+  if (Number.isNaN(itemDate)) return false;
+  if (Number.isNaN(seenDate)) return true;
+  return itemDate > seenDate;
+}
+
 export function useStoreAnnouncements({
   storeId,
   storeSlug,
@@ -49,8 +73,13 @@ export function useStoreAnnouncements({
   onNewsSeen,
 }: UseStoreAnnouncementsOptions) {
   const cacheKey = enabled ? storeId || storeSlug || '' : '';
-  const [announcements, setAnnouncements] = useState<StoreAnnouncementItem[]>(() =>
-    cacheKey ? announcementsSwrCache.get(cacheKey) ?? [] : []
+  const initialSnapshot = cacheKey ? dualSwrCache.get(cacheKey) : undefined;
+
+  const [storeAnnouncements, setStoreAnnouncements] = useState<StoreAnnouncementItem[]>(
+    () => initialSnapshot?.storeAnnouncements ?? []
+  );
+  const [softwareUpdates, setSoftwareUpdates] = useState<StoreAnnouncementItem[]>(
+    () => initialSnapshot?.softwareUpdates ?? []
   );
   const [isLoadingAnnouncements, setIsLoadingAnnouncements] = useState<boolean>(false);
   const [isRefreshingAnnouncements, setIsRefreshingAnnouncements] = useState<boolean>(false);
@@ -92,15 +121,37 @@ export function useStoreAnnouncements({
       }
 
       try {
-        const data = await fetchNewsFromSupabase(storeId, storeSlug, forceFresh, controller.signal);
+        const [rawAnnouncements, rawSoftwareNews] = await Promise.all([
+          fetchAnnouncementsFromSupabase(storeId, storeSlug, forceFresh, controller.signal),
+          fetchNewsFromSupabase(storeId, storeSlug, forceFresh, controller.signal),
+        ]);
         if (seq !== reqSeqRef.current) return;
-        const next = Array.isArray(data) ? data : [];
-        if (cacheKey) announcementsSwrCache.set(cacheKey, next);
-        setAnnouncements((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+
+        const nextAnnouncements: StoreAnnouncementItem[] = (
+          Array.isArray(rawAnnouncements) ? rawAnnouncements : []
+        ).map((item: any) => ({ ...item, kind: 'announcement' as const }));
+
+        const nextSoftware: StoreAnnouncementItem[] = (
+          Array.isArray(rawSoftwareNews) ? rawSoftwareNews : []
+        ).map((item: any) => ({ ...item, kind: 'software' as const }));
+
+        if (cacheKey) {
+          dualSwrCache.set(cacheKey, {
+            storeAnnouncements: nextAnnouncements,
+            softwareUpdates: nextSoftware,
+          });
+        }
+        setStoreAnnouncements((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextAnnouncements) ? prev : nextAnnouncements
+        );
+        setSoftwareUpdates((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextSoftware) ? prev : nextSoftware
+        );
       } catch (err: any) {
         if (err?.name === 'AbortError' || seq !== reqSeqRef.current) return;
-        if (!silent && !(cacheKey && announcementsSwrCache.has(cacheKey))) {
-          setAnnouncements([]);
+        if (!silent && !(cacheKey && dualSwrCache.has(cacheKey))) {
+          setStoreAnnouncements([]);
+          setSoftwareUpdates([]);
         }
       } finally {
         if (seq === reqSeqRef.current) {
@@ -114,12 +165,22 @@ export function useStoreAnnouncements({
 
   useEffect(() => {
     if (!enabled || (!storeId && !storeSlug)) {
-      setAnnouncements([]);
+      setStoreAnnouncements([]);
+      setSoftwareUpdates([]);
       return;
     }
-    const cached = cacheKey ? announcementsSwrCache.get(cacheKey) : undefined;
+    const cached = cacheKey ? dualSwrCache.get(cacheKey) : undefined;
     if (cached) {
-      setAnnouncements((prev) => (JSON.stringify(prev) === JSON.stringify(cached) ? prev : cached));
+      setStoreAnnouncements((prev) =>
+        JSON.stringify(prev) === JSON.stringify(cached.storeAnnouncements)
+          ? prev
+          : cached.storeAnnouncements
+      );
+      setSoftwareUpdates((prev) =>
+        JSON.stringify(prev) === JSON.stringify(cached.softwareUpdates)
+          ? prev
+          : cached.softwareUpdates
+      );
       void loadAnnouncements(true, false);
     } else {
       void loadAnnouncements(false, false);
@@ -145,7 +206,7 @@ export function useStoreAnnouncements({
     };
     const onPlatformInvalidate = (ev: Event) => {
       const detail = (ev as CustomEvent<{ scope?: string }>)?.detail;
-      if (detail?.scope === 'news') {
+      if (detail?.scope === 'news' || detail?.scope === 'announcements') {
         void loadAnnouncements(true, true);
       }
     };
@@ -172,29 +233,40 @@ export function useStoreAnnouncements({
 
   useEffect(() => {
     if (!enabled || !isOpen) return;
-    void loadAnnouncements(announcements.length > 0, true);
+    void loadAnnouncements(storeAnnouncements.length + softwareUpdates.length > 0, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, isOpen, storeId, storeSlug]);
 
-  const unreadAnnouncements = useMemo(() => {
+  const announcements = useMemo(() => {
+    return [...storeAnnouncements, ...softwareUpdates].sort(
+      (a, b) =>
+        new Date(b.createdAt || b.dateStr || 0).getTime() -
+        new Date(a.createdAt || a.dateStr || 0).getTime()
+    );
+  }, [storeAnnouncements, softwareUpdates]);
+
+  const unreadStoreAnnouncements = useMemo(() => {
     if (!enabled) return [];
-    return announcements.filter((item) => {
-      if (!lastSeenTime) return true;
-      const itemDate = new Date(item.createdAt || item.dateStr || '').getTime();
-      const seenDate = new Date(lastSeenTime).getTime();
-      if (Number.isNaN(itemDate)) return false;
-      if (Number.isNaN(seenDate)) return true;
-      return itemDate > seenDate;
-    });
-  }, [enabled, announcements, lastSeenTime]);
+    return storeAnnouncements.filter((item) => isItemUnread(item, lastSeenTime));
+  }, [enabled, storeAnnouncements, lastSeenTime]);
+
+  const unreadSoftwareUpdates = useMemo(() => {
+    if (!enabled) return [];
+    return softwareUpdates.filter((item) => isItemUnread(item, lastSeenTime));
+  }, [enabled, softwareUpdates, lastSeenTime]);
+
+  const unreadAnnouncements = useMemo(
+    () => [...unreadStoreAnnouncements, ...unreadSoftwareUpdates],
+    [unreadStoreAnnouncements, unreadSoftwareUpdates]
+  );
 
   const hasStoreSpecificUnread = useMemo(
-    () => unreadAnnouncements.some((item) => Boolean(item.storeId)),
-    [unreadAnnouncements]
+    () => unreadStoreAnnouncements.some((item) => Boolean(item.storeId)),
+    [unreadStoreAnnouncements]
   );
 
   const markAnnouncementsSeen = useCallback(() => {
-    if (!enabled || announcements.length === 0) return;
+    if (!enabled || (storeAnnouncements.length === 0 && softwareUpdates.length === 0)) return;
     const now = new Date().toISOString();
     setLastSeenTime(now);
     if (storeSlug) {
@@ -206,7 +278,7 @@ export function useStoreAnnouncements({
       void markStoreNewsSeenInBackend(storeSlug, now);
     }
     onNewsSeenRef.current?.(now);
-  }, [enabled, announcements.length, storeSlug]);
+  }, [enabled, storeAnnouncements.length, softwareUpdates.length, storeSlug]);
 
   useEffect(() => {
     if (!enabled || !isOpen || unreadAnnouncements.length === 0) return;
@@ -215,10 +287,14 @@ export function useStoreAnnouncements({
 
   return {
     announcements,
+    storeAnnouncements,
+    softwareUpdates,
     isLoadingAnnouncements,
     isRefreshingAnnouncements,
     unreadAnnouncements,
     unreadAnnouncementsCount: unreadAnnouncements.length,
+    unreadStoreAnnouncementsCount: unreadStoreAnnouncements.length,
+    unreadSoftwareUpdatesCount: unreadSoftwareUpdates.length,
     hasStoreSpecificUnread,
     loadAnnouncements,
     markAnnouncementsSeen,

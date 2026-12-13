@@ -19,6 +19,9 @@ export const platformQueryKeys = {
   publicPlans: ['public-plans'] as const,
   publicRubros: ['public-rubros'] as const,
   publicNews: ['public-news'] as const,
+  publicAnnouncements: ['public-announcements'] as const,
+  publicBlog: ['public-blog'] as const,
+  publicTutorials: ['public-tutorials'] as const,
 };
 
 export function useSaasConfigQuery(enabled = true) {
@@ -66,6 +69,11 @@ export function useInvalidatePlatformQueries() {
     },
     invalidatePublicRubros: () => qc.invalidateQueries({ queryKey: platformQueryKeys.publicRubros }),
     invalidatePublicNews: () => qc.invalidateQueries({ queryKey: platformQueryKeys.publicNews }),
+    invalidatePublicAnnouncements: () =>
+      qc.invalidateQueries({ queryKey: platformQueryKeys.publicAnnouncements }),
+    invalidatePublicBlog: () => qc.invalidateQueries({ queryKey: platformQueryKeys.publicBlog }),
+    invalidatePublicTutorials: () =>
+      qc.invalidateQueries({ queryKey: platformQueryKeys.publicTutorials }),
   };
 }
 
@@ -87,6 +95,12 @@ export function usePlatformRealtimeInvalidator(enabled = true): void {
         void qc.invalidateQueries({ queryKey: platformQueryKeys.publicRubros });
       } else if (scope === 'news') {
         void qc.invalidateQueries({ queryKey: platformQueryKeys.publicNews });
+      } else if (scope === 'announcements') {
+        void qc.invalidateQueries({ queryKey: platformQueryKeys.publicAnnouncements });
+      } else if (scope === 'blog') {
+        void qc.invalidateQueries({ queryKey: platformQueryKeys.publicBlog });
+      } else if (scope === 'tutorials') {
+        void qc.invalidateQueries({ queryKey: platformQueryKeys.publicTutorials });
       }
     };
     window.addEventListener('lidini:platform-invalidate', onPlatformInvalidate);

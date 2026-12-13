@@ -16,6 +16,7 @@ import {
   IoHelpBuoyOutline,
   IoKeyOutline,
   IoLogOutOutline,
+  IoNewspaperOutline,
   IoSchoolOutline,
   IoSearchOutline,
   IoSettingsOutline,
@@ -670,18 +671,33 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               <div className="space-y-0">
                 {perms.canAccessHelpSupport && (
                   <>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => onComingSoon('Tutoriales')}
-                      className="w-full h-auto justify-between gap-2 px-3 py-2 min-h-12 rounded-xl text-[0.9375rem] font-medium text-slate-700 hover:bg-slate-50 text-left select-none"
+                    <a
+                      href={pathFromState({ tab: 'tutoriales' })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        onClose();
+                        onNavigateTo('tutoriales');
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2 min-h-12 rounded-xl text-[0.9375rem] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left select-none"
                     >
-                      <span className="flex items-center gap-3">
-                        <IoSchoolOutline className="size-[1.375rem] text-slate-400 shrink-0" />
-                        <span>Tutoriales</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </Button>
+                      <IoSchoolOutline className="size-[1.375rem] text-slate-500 shrink-0" />
+                      <span>Tutoriales</span>
+                    </a>
+
+                    <a
+                      href={pathFromState({ tab: 'blog' })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        onClose();
+                        onNavigateTo('blog');
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2 min-h-12 rounded-xl text-[0.9375rem] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left select-none"
+                    >
+                      <IoNewspaperOutline className="size-[1.375rem] text-slate-500 shrink-0" />
+                      <span>Blog</span>
+                    </a>
 
                     <Button
                       type="button"

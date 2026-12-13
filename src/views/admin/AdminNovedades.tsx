@@ -1,12 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
-  IoMegaphoneOutline,
+  IoRocketOutline,
   IoAddCircleOutline,
   IoTrashOutline,
   IoRefreshOutline,
-  IoPeopleOutline,
   IoCalendarOutline,
-  IoStorefrontOutline,
   IoChevronForwardOutline,
   IoCreateOutline,
   IoSearchOutline,
@@ -53,6 +51,8 @@ interface AdminNovedadesProps {
   onDeleteNews: (news: AdminNewsItem) => void;
 }
 
+const SOFTWARE_RELEASE_BADGES = ['NUEVO', 'MEJORA', 'ACTUALIZACION'];
+
 export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
   newsList,
   isLoading,
@@ -70,7 +70,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
   const selectedNews = selectedNewsId ? newsList.find((n) => n.id === selectedNewsId) || null : null;
 
   const availableFilterBadges = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(SOFTWARE_RELEASE_BADGES);
     newsList.forEach((n) => {
       if (n.badge) set.add(n.badge);
     });
@@ -88,7 +88,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
       return (
         item.title.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
-        (item.storeName || '').toLowerCase().includes(q) ||
+        (item.version || '').toLowerCase().includes(q) ||
         item.badge.toLowerCase().includes(q)
       );
     });
@@ -108,19 +108,26 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             border: 'border-emerald-200',
           };
           return (
-            <Badge
-              size="xs"
-              className={`uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
-            >
-              {item.badge}
-            </Badge>
+            <div className="flex items-center gap-1.5">
+              <Badge
+                size="xs"
+                className={`uppercase rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+              >
+                {item.badge}
+              </Badge>
+              {item.version ? (
+                <Badge variant="outline" size="xs" className="font-mono text-slate-600">
+                  {item.version}
+                </Badge>
+              ) : null}
+            </div>
           );
         },
       },
       {
         accessorKey: 'title',
-        header: 'Título',
-        meta: { cellClassName: 'max-w-[17.5rem]' },
+        header: 'Actualización',
+        meta: { cellClassName: 'max-w-[19rem]' },
         cell: ({ row }) => (
           <div>
             <div className="font-bold text-slate-900 truncate">{row.original.title}</div>
@@ -130,25 +137,16 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
       },
       {
         id: 'audience',
-        accessorFn: (row) => row.storeName || row.targetAudience || '',
-        header: 'Audiencia',
+        accessorFn: (row) => row.targetAudience || 'todos',
+        header: 'Alcance',
         meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
           const item = row.original;
-          if (item.storeName) {
+          if (!item.targetAudience || item.targetAudience === 'todos') {
             return (
-              <Badge variant="warning" size="xs" className="gap-1">
-                <IoStorefrontOutline className="w-3 h-3 shrink-0" />
-                <span>{item.storeName}</span>
+              <Badge variant="secondary" appearance="light" size="xs">
+                Toda la plataforma
               </Badge>
-            );
-          }
-          if (item.targetAudience === 'todos') {
-            return (
-              <span className="inline-flex items-center gap-1 text-xs text-slate-600 font-medium whitespace-nowrap">
-                <IoPeopleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>Todas las empresas</span>
-              </span>
             );
           }
           const planMeta = getCanonicalPlanMeta(item.targetAudience);
@@ -171,7 +169,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
           const isPub = row.original.isPublished !== false;
           return (
             <Badge variant={isPub ? 'success' : 'secondary'} appearance="light" size="xs">
-              {isPub ? 'Publicado' : 'Borrador'}
+              {isPub ? 'Publicada' : 'Borrador'}
             </Badge>
           );
         },
@@ -212,7 +210,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   e.stopPropagation();
                   onTogglePublish(item);
                 }}
-                title={isPub ? 'Pausar / pasar a borrador' : 'Publicar comunicado'}
+                title={isPub ? 'Ocultar / pasar a borrador' : 'Publicar actualización'}
                 className="size-11 md:size-7 text-slate-500 hover:text-[#164e43]"
               >
                 {isPub ? <IoEyeOutline className="w-4 h-4" /> : <IoEyeOffOutline className="w-4 h-4" />}
@@ -225,7 +223,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                   e.stopPropagation();
                   onEditNews(item);
                 }}
-                title="Editar comunicado"
+                title="Editar actualización"
                 className="size-11 md:size-7 text-slate-500 hover:text-[#164e43]"
               >
                 <IoCreateOutline className="w-4 h-4" />
@@ -253,16 +251,21 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* Barra superior y filtros */}
+      {/* Barra superior */}
       <Card className="p-3 rounded-xl border-slate-200/80 shadow-2xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
-            <IoMegaphoneOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-            <span className="truncate">Novedades y Anuncios</span>
-            <Badge variant="secondary" size="xs" className="font-mono tabular-nums">
-              {newsList.length}
-            </Badge>
-          </h3>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+              <IoRocketOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+              <span className="truncate">Novedades del Software</span>
+              <Badge variant="secondary" size="xs" className="font-mono tabular-nums">
+                {newsList.length}
+              </Badge>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Registro de nuevas funcionalidades, mejoras técnicas y lanzamientos de versión.
+            </p>
+          </div>
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <Button
@@ -279,7 +282,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             <Button type="button" size="sm" onClick={onOpenCreate} className="h-11 md:h-8 whitespace-nowrap">
               <IoAddCircleOutline className="w-4 h-4 shrink-0" />
               <span className="sm:hidden">Nueva</span>
-              <span className="hidden sm:inline">Nueva Novedad</span>
+              <span className="hidden sm:inline">Nueva Actualización</span>
             </Button>
           </div>
         </div>
@@ -291,7 +294,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar comunicado, mensaje o empresa destino..."
+              placeholder="Buscar actualización, versión o descripción..."
               className="h-11 md:h-8 pl-9 text-base md:text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
             />
           </div>
@@ -313,7 +316,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todas etiquetas</SelectItem>
+                <SelectItem value="todos">Todos los tipos</SelectItem>
                 {availableFilterBadges.map((b) => (
                   <SelectItem key={b} value={b}>
                     {b}
@@ -325,7 +328,6 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
         </div>
       </Card>
 
-      {/* Tabla ordenable y paginada */}
       <DataTable
         columns={columns}
         data={filteredNews}
@@ -338,31 +340,30 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
           <Empty className="py-5">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <IoMegaphoneOutline className="size-5 text-slate-400" />
+                <IoRocketOutline className="size-5 text-slate-400" />
               </EmptyMedia>
               <EmptyTitle className="text-sm font-semibold text-slate-700">
-                Sin novedades coincidentes
+                Sin actualizaciones registradas
               </EmptyTitle>
               <EmptyDescription className="text-xs text-slate-500">
-                Publica un comunicado para avisar novedades o mejoras a los comercios.
+                Publica notas de lanzamiento para informar mejoras y nuevas herramientas del sistema.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
         }
       />
 
-      {/* Drawer de Detalle de Novedad */}
       <Sheet open={Boolean(selectedNews)} onOpenChange={(open) => !open && setSelectedNewsId(null)}>
         <SheetContent side="right" className="w-full sm:max-w-lg p-0 overflow-y-auto flex flex-col justify-between">
           {selectedNews && (
             <>
               <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 sticky top-0 bg-white z-20">
                 <div className="flex items-center gap-2 min-w-0">
-                  <IoMegaphoneOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-                  <SheetTitle className="text-lg md:text-xl truncate">Detalle del Comunicado</SheetTitle>
+                  <IoRocketOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+                  <SheetTitle className="text-lg md:text-xl truncate">Nota de Actualización</SheetTitle>
                 </div>
                 <SheetDescription className="sr-only">
-                  Información completa del comunicado {selectedNews.title}
+                  Detalle de la actualización {selectedNews.title}
                 </SheetDescription>
               </SheetHeader>
 
@@ -384,36 +385,18 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                         </Badge>
                       );
                     })()}
+                    {selectedNews.version ? (
+                      <Badge variant="outline" size="sm" className="font-mono text-slate-700">
+                        {selectedNews.version}
+                      </Badge>
+                    ) : null}
                     <Badge
                       variant={selectedNews.isPublished !== false ? 'success' : 'secondary'}
                       appearance="light"
                       size="sm"
                     >
-                      {selectedNews.isPublished !== false ? 'Publicado' : 'Borrador'}
+                      {selectedNews.isPublished !== false ? 'Publicada' : 'Borrador'}
                     </Badge>
-                    {selectedNews.storeName ? (
-                      <Badge variant="warning" size="sm" className="gap-1">
-                        <IoStorefrontOutline className="w-3.5 h-3.5" />
-                        <span>{selectedNews.storeName}</span>
-                      </Badge>
-                    ) : selectedNews.targetAudience === 'todos' ? (
-                      <Badge variant="secondary" size="sm" className="gap-1">
-                        <IoPeopleOutline className="w-3.5 h-3.5" />
-                        <span>Todas las empresas</span>
-                      </Badge>
-                    ) : (
-                      (() => {
-                        const planMeta = getCanonicalPlanMeta(selectedNews.targetAudience);
-                        return (
-                          <Badge
-                            appearance="solid"
-                            className={`px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
-                          >
-                            {planMeta.name}
-                          </Badge>
-                        );
-                      })()
-                    )}
                   </div>
 
                   <div>
@@ -433,7 +416,7 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
 
                 <div className="pt-3">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                    Contenido del mensaje
+                    Cambios incluidos
                   </span>
                   <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
                     {selectedNews.description}

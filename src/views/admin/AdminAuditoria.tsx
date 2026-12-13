@@ -121,6 +121,9 @@ type AuditCategoryFilter =
   | 'empresas'
   | 'planes'
   | 'novedades'
+  | 'anuncios'
+  | 'blog'
+  | 'tutoriales'
   | 'sistema';
 
 function matchesCategoryFilter(action: string, category: AuditCategoryFilter): boolean {
@@ -139,6 +142,9 @@ function matchesCategoryFilter(action: string, category: AuditCategoryFilter): b
   }
   if (category === 'planes') return action.includes('PLAN');
   if (category === 'novedades') return action.includes('NOVEDAD');
+  if (category === 'anuncios') return action.includes('ANUNCIO');
+  if (category === 'blog') return action.includes('BLOG');
+  if (category === 'tutoriales') return action.includes('TUTORIAL');
   if (category === 'sistema') {
     return (
       action.includes('ROL') ||
@@ -217,7 +223,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
   };
 
   const getActionBadgeClass = (action: string) => {
-    if (action.includes('AGREGAR_SALDO') || action.includes('APROBAR')) {
+    if (action.includes('AGREGAR_SALDO') || action.includes('APROBAR') || action.includes('CREAR_')) {
       return 'bg-emerald-100 text-emerald-800';
     }
     if (action.includes('RECHAZAR') || action.includes('DESACTIVAR') || action.includes('ELIMINAR')) {
@@ -488,7 +494,10 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 <SelectItem value="suscripciones">Suscripciones</SelectItem>
                 <SelectItem value="empresas">Empresas</SelectItem>
                 <SelectItem value="planes">Planes y Tarifas</SelectItem>
-                <SelectItem value="novedades">Novedades</SelectItem>
+                <SelectItem value="novedades">Novedades Software</SelectItem>
+                <SelectItem value="anuncios">Anuncios y Avisos</SelectItem>
+                <SelectItem value="blog">Blog</SelectItem>
+                <SelectItem value="tutoriales">Tutoriales</SelectItem>
                 <SelectItem value="sistema">Sistema, Roles y R2</SelectItem>
               </SelectContent>
             </Select>

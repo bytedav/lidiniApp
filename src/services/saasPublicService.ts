@@ -172,3 +172,88 @@ export async function fetchPublicPlans(forceFresh: boolean = false): Promise<any
     if (publicPlansInFlight === run) publicPlansInFlight = null;
   }
 }
+
+export interface PublicBlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImageUrl?: string | null;
+  category: string;
+  tags: string[];
+  authorName: string;
+  isPublished: boolean;
+  publishedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface PublicTutorialItem {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  videoUrl: string;
+  thumbnailUrl?: string | null;
+  durationLabel?: string | null;
+  level: string;
+  sortOrder: number;
+  isPublished: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export async function fetchPublicBlogPosts(forceFresh: boolean = false): Promise<PublicBlogPost[]> {
+  try {
+    const res = await fetch(forceFresh ? '/api/blog?fresh=1' : '/api/blog', {
+      credentials: 'include',
+      ...(forceFresh ? { cache: 'no-store' as const } : {}),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success && Array.isArray(json.posts)) {
+        return json.posts;
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/blog:', err);
+  }
+  return [];
+}
+
+export async function fetchPublicBlogPostBySlug(slug: string): Promise<PublicBlogPost | null> {
+  try {
+    const res = await fetch(`/api/blog/${encodeURIComponent(slug)}`, {
+      credentials: 'include',
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success && json.post) {
+        return json.post;
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/blog/:slug:', err);
+  }
+  return null;
+}
+
+export async function fetchPublicTutorials(forceFresh: boolean = false): Promise<PublicTutorialItem[]> {
+  try {
+    const res = await fetch(forceFresh ? '/api/tutorials?fresh=1' : '/api/tutorials', {
+      credentials: 'include',
+      ...(forceFresh ? { cache: 'no-store' as const } : {}),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success && Array.isArray(json.tutorials)) {
+        return json.tutorials;
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/tutorials:', err);
+  }
+  return [];
+}
+

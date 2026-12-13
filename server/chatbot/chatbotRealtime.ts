@@ -123,7 +123,7 @@ export type ChatbotRealtimeEvent =
   | {
       type: 'platform:invalidate';
       storeId?: string;
-      scope: 'plans' | 'news' | 'saas_config' | 'rubros';
+      scope: 'plans' | 'news' | 'announcements' | 'blog' | 'tutorials' | 'saas_config' | 'rubros';
       emittedAt: string;
     };
 
@@ -333,7 +333,7 @@ export function publishStoreInvalidate(
 }
 
 export function broadcastGlobalRealtimeEvent(
-  scope: 'plans' | 'news' | 'saas_config' | 'rubros',
+  scope: 'plans' | 'news' | 'announcements' | 'blog' | 'tutorials' | 'saas_config' | 'rubros',
   storeId?: string
 ): void {
   publishStoreEvent({

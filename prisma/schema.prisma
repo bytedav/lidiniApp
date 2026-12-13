@@ -24,6 +24,9 @@ model User {
   approvedTransactions    BalanceTransaction[]    @relation("AdminBalanceTransactions")
   feedbacks               Feedback[]
   authoredNews            NewsItem[]
+  authoredAnnouncements   AdminAnnouncement[]
+  authoredBlogPosts       BlogPost[]
+  authoredTutorials       TutorialItem[]
   stores                  Store[]
   pushSubscriptions       PushSubscription[]
   onboardingProfile       UserOnboardingProfile?
@@ -115,6 +118,7 @@ model Store {
   businessCategory           BusinessCategory?           @relation(fields: [businessCategoryId], references: [id], onDelete: SetNull)
   subscription               Subscription?
   news                       NewsItem[]
+  announcements              AdminAnnouncement[]
   chatbotConfig              ChatbotConfig?
   chatbotAgentConfig         ChatbotAgentConfig?
   chatbotAgentConfigVersions ChatbotAgentConfigVersion[]
@@ -745,10 +749,12 @@ model Feedback {
   @@map("feedbacks")
 }
 
-/// GLOBAL: visible para todas las empresas; solo el admin publica (RPC).
+/// GLOBAL: actualizaciones del software (changelog); solo el admin publica.
 model NewsItem {
   id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   badge          NewsBadge @default(NUEVO)
+  version        String?
+  category       String    @default("SOFTWARE")
   title          String
   description    String
   createdAt      DateTime  @default(now())
@@ -764,6 +770,77 @@ model NewsItem {
   @@index([storeId])
   @@index([isPublished, createdAt])
   @@map("news")
+}
+
+/// GLOBAL o POR EMPRESA: anuncios, promociones y notificaciones del superadmin hacia los comercios.
+model AdminAnnouncement {
+  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  badge          NewsBadge @default(AVISO)
+  title          String
+  description    String
+  targetAudience String    @default("todos")
+  ctaLabel       String?
+  ctaUrl         String?
+  expiresAt      DateTime? @db.Timestamptz(6)
+  isPublished    Boolean   @default(true)
+  authorId       String?
+  storeId        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+  store          Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  author         User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([authorId])
+  @@index([storeId])
+  @@index([isPublished, createdAt])
+  @@map("admin_announcements")
+}
+
+/// GLOBAL: artículos del blog oficial gestionado por el superadministrador.
+model BlogPost {
+  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  title         String
+  slug          String    @unique
+  excerpt       String    @default("")
+  content       String
+  coverImageUrl String?
+  category      String    @default("General")
+  tags          String[]  @default([])
+  authorName    String    @default("Equipo Lidini")
+  authorId      String?
+  isPublished   Boolean   @default(false)
+  publishedAt   DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+  author        User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([authorId])
+  @@index([isPublished, publishedAt])
+  @@index([category])
+  @@map("blog_posts")
+}
+
+/// GLOBAL: videotutoriales y guías subidas por el superadministrador.
+model TutorialItem {
+  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  title         String
+  description   String   @default("")
+  category      String   @default("Primeros pasos")
+  videoUrl      String
+  thumbnailUrl  String?
+  durationLabel String?
+  level         String   @default("Básico")
+  sortOrder     Int      @default(0)
+  isPublished   Boolean  @default(true)
+  authorId      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+  author        User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([authorId])
+  @@index([isPublished, sortOrder, createdAt])
+  @@index([category])
+  @@map("tutorials")
 }
 
 /// GLOBAL: planes visibles para todas las empresas; solo el admin edita (RPC).
@@ -885,6 +962,15 @@ enum AdminAuditAction {
   PUBLICAR_NOVEDAD
   EDITAR_NOVEDAD
   ELIMINAR_NOVEDAD
+  CREAR_ANUNCIO
+  EDITAR_ANUNCIO
+  ELIMINAR_ANUNCIO
+  CREAR_BLOG
+  EDITAR_BLOG
+  ELIMINAR_BLOG
+  CREAR_TUTORIAL
+  EDITAR_TUTORIAL
+  ELIMINAR_TUTORIAL
   APROBAR_RECARGA
   RECHAZAR_RECARGA
   GESTIONAR_RUBRO
@@ -897,6 +983,9 @@ enum AdminAuditTargetEntity {
   Store
   Plan
   News
+  Announcement
+  BlogPost
+  Tutorial
   User
   BalanceTransaction
   Subscription

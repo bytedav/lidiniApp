@@ -408,7 +408,9 @@ export interface BrokenDbMediaRef {
     | 'chatbot_messages'
     | 'store_payment_configs'
     | 'store_manual_payment_methods'
-    | 'agent_flow_media_items';
+    | 'agent_flow_media_items'
+    | 'blog_posts'
+    | 'tutorials';
   recordId: string;
   field: string;
   reason: string;
@@ -541,6 +543,8 @@ export async function runR2AndMediaAudit(
     manualPaymentMethods,
     flowMediaItems,
     agentConfigs,
+    blogPostMediaRows,
+    tutorialMediaRows,
   ] = await Promise.all([
     deps.prisma.store.findMany({
       select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
@@ -590,6 +594,21 @@ export async function runR2AndMediaAudit(
       ? (deps.prisma as any).chatbotAgentConfig.findMany({
           select: { id: true, draftJson: true, publishedJson: true },
         })
+      : Promise.resolve([]),
+    typeof (deps.prisma as any)?.blogPost?.findMany === 'function'
+      ? (deps.prisma as any).blogPost
+          .findMany({
+            where: { coverImageUrl: { not: null } },
+            select: { id: true, coverImageUrl: true },
+          })
+          .catch(() => [])
+      : Promise.resolve([]),
+    typeof (deps.prisma as any)?.tutorialItem?.findMany === 'function'
+      ? (deps.prisma as any).tutorialItem
+          .findMany({
+            select: { id: true, videoUrl: true, thumbnailUrl: true },
+          })
+          .catch(() => [])
       : Promise.resolve([]),
   ]);
 
@@ -732,6 +751,25 @@ export async function runR2AndMediaAudit(
       } else if (trimmed.toLowerCase().startsWith('http://') || trimmed.toLowerCase().startsWith('https://')) {
         externalUrls.add(trimmed);
       }
+    }
+  }
+
+  for (const bp of blogPostMediaRows as Array<{ id: string; coverImageUrl?: string | null }>) {
+    if (bp?.coverImageUrl) {
+      registerUrl('blog_posts', bp.id, 'coverImageUrl', bp.coverImageUrl);
+    }
+  }
+
+  for (const tut of tutorialMediaRows as Array<{
+    id: string;
+    videoUrl?: string | null;
+    thumbnailUrl?: string | null;
+  }>) {
+    if (tut?.videoUrl) {
+      registerUrl('tutorials', tut.id, 'videoUrl', tut.videoUrl);
+    }
+    if (tut?.thumbnailUrl) {
+      registerUrl('tutorials', tut.id, 'thumbnailUrl', tut.thumbnailUrl);
     }
   }
 
@@ -2350,11 +2388,17 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
 
-      // Only delete store-targeted news (NEVER global storeId IS NULL)
+      // Only delete store-targeted news & announcements (NEVER global storeId IS NULL)
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.news n WHERE n."storeId" IS NOT NULL AND ${remainingStoreCheck('n')}`,
         ...paramArr
       );
+      rowsDeleted += await tx
+        .$executeRawUnsafe(
+          `DELETE FROM public.admin_announcements aa WHERE aa."storeId" IS NOT NULL AND ${remainingStoreCheck('aa')}`,
+          ...paramArr
+        )
+        .catch(() => 0);
 
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.feedbacks f
@@ -2436,6 +2480,24 @@ export async function runDatabaseOrphansAudit(
           `UPDATE public.news SET "authorId" = NULL WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NULL`,
           orphanUserIds
         );
+        await tx
+          .$executeRawUnsafe(
+            `UPDATE public.admin_announcements SET "authorId" = NULL WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NULL`,
+            orphanUserIds
+          )
+          .catch(() => 0);
+        await tx
+          .$executeRawUnsafe(
+            `UPDATE public.blog_posts SET "authorId" = NULL WHERE "authorId" = ANY($1::text[])`,
+            orphanUserIds
+          )
+          .catch(() => 0);
+        await tx
+          .$executeRawUnsafe(
+            `UPDATE public.tutorials SET "authorId" = NULL WHERE "authorId" = ANY($1::text[])`,
+            orphanUserIds
+          )
+          .catch(() => 0);
         rowsDeleted += await tx.$executeRawUnsafe(
           `DELETE FROM public.feedbacks WHERE "userId" = ANY($1::text[])`,
           orphanUserIds
@@ -2444,6 +2506,12 @@ export async function runDatabaseOrphansAudit(
           `DELETE FROM public.news WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NOT NULL`,
           orphanUserIds
         );
+        rowsDeleted += await tx
+          .$executeRawUnsafe(
+            `DELETE FROM public.admin_announcements WHERE "authorId" = ANY($1::text[]) AND "storeId" IS NOT NULL`,
+            orphanUserIds
+          )
+          .catch(() => 0);
 
         // Safely remove corresponding auth.users
         await tx.$executeRawUnsafe(

@@ -414,7 +414,14 @@ export type StoreInvalidateScope =
   | 'contacts'
   | 'all';
 
-export type PlatformInvalidateScope = 'plans' | 'news' | 'saas_config' | 'rubros';
+export type PlatformInvalidateScope =
+  | 'plans'
+  | 'news'
+  | 'announcements'
+  | 'blog'
+  | 'tutorials'
+  | 'saas_config'
+  | 'rubros';
 
 export type ChatbotRealtimeEvent =
   | {

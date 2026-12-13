@@ -182,6 +182,8 @@ export interface AdminPlanItem {
 export interface AdminNewsItem {
   id: string;
   badge: string;
+  version?: string | null;
+  category?: string | null;
   dateStr: string;
   title: string;
   description: string;
@@ -191,6 +193,58 @@ export interface AdminNewsItem {
   storeId?: string | null;
   storeName?: string;
   storeUsername?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminAnnouncementItem {
+  id: string;
+  badge: string;
+  title: string;
+  description: string;
+  targetAudience: string;
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
+  expiresAt?: string | null;
+  isPublished: boolean;
+  authorId?: string | null;
+  storeId?: string | null;
+  storeName?: string;
+  storeUsername?: string;
+  dateStr: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminBlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImageUrl?: string | null;
+  category: string;
+  tags: string[];
+  authorName: string;
+  authorId?: string | null;
+  isPublished: boolean;
+  publishedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminTutorialItem {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  videoUrl: string;
+  thumbnailUrl?: string | null;
+  durationLabel?: string | null;
+  level: string;
+  sortOrder: number;
+  authorId?: string | null;
+  isPublished: boolean;
   createdAt: string;
   updatedAt?: string;
 }
@@ -1267,6 +1321,8 @@ export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
 export async function createAdminNews(
   newsData: {
     badge: string;
+    version?: string | null;
+    category?: string | null;
     title: string;
     description: string;
     dateStr?: string;
@@ -1284,11 +1340,13 @@ export async function createAdminNews(
         headers,
         body: JSON.stringify({
           badge: newsData.badge || 'NUEVO',
+          version: newsData.version || null,
+          category: newsData.category || 'SOFTWARE',
           title: newsData.title.trim(),
           description: newsData.description.trim(),
           targetAudience: newsData.targetAudience || 'todos',
           isPublished: true,
-          storeId: newsData.storeId || null,
+          storeId: null,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -1310,7 +1368,7 @@ export async function createAdminNews(
       p_target_audience: newsData.targetAudience || 'todos',
       p_is_published: true,
       p_user_agent: userAgent,
-      p_store_id: newsData.storeId || null,
+      p_store_id: null,
     });
 
     if (error || !data?.success) {
@@ -1322,12 +1380,14 @@ export async function createAdminNews(
       news: {
         id: data.id,
         badge: newsData.badge || 'NUEVO',
+        version: newsData.version || null,
+        category: newsData.category || 'SOFTWARE',
         title: newsData.title.trim(),
         description: newsData.description.trim(),
         dateStr: newsData.dateStr || new Date().toLocaleDateString('es-PE'),
         targetAudience: newsData.targetAudience || 'todos',
         isPublished: true,
-        storeId: newsData.storeId || null,
+        storeId: null,
         createdAt: new Date().toISOString(),
       },
     };
@@ -1351,11 +1411,13 @@ export async function updateAdminNews(
         body: JSON.stringify({
           id,
           badge: updated.badge || 'NUEVO',
+          version: updated.version ?? null,
+          category: updated.category ?? 'SOFTWARE',
           title: updated.title?.trim() || '',
           description: updated.description?.trim() || '',
           targetAudience: updated.targetAudience || 'todos',
           isPublished: updated.isPublished ?? true,
-          storeId: updated.storeId ?? null,
+          storeId: null,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -1377,7 +1439,7 @@ export async function updateAdminNews(
       p_target_audience: updated.targetAudience || 'todos',
       p_is_published: updated.isPublished ?? true,
       p_user_agent: userAgent,
-      p_store_id: updated.storeId ?? null,
+      p_store_id: null,
     });
 
     if (error || !data?.success) {
@@ -2188,6 +2250,232 @@ export async function revokeAdminStoreMemberAccess(
     };
   }
 }
+
+// ----------------------------------------------------------------------------
+// ANUNCIOS Y NOTIFICACIONES (tabla separada admin_announcements)
+// ----------------------------------------------------------------------------
+
+export async function fetchAdminAnnouncements(): Promise<AdminAnnouncementItem[]> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/announcements', {
+      credentials: 'include',
+      cache: 'no-cache',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.announcements)) {
+        return json.announcements;
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/admin/announcements:', err);
+  }
+  return [];
+}
+
+export async function saveAdminAnnouncement(payload: {
+  id?: string;
+  badge: string;
+  title: string;
+  description: string;
+  targetAudience?: string;
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
+  expiresAt?: string | null;
+  isPublished?: boolean;
+  storeId?: string | null;
+}): Promise<{ success: boolean; announcement?: AdminAnnouncementItem; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/announcements', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.announcement) {
+      return { success: true, announcement: json.announcement };
+    }
+    return { success: false, error: json?.error || 'Error al guardar anuncio' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar anuncio' };
+  }
+}
+
+export async function deleteAdminAnnouncement(
+  announcementId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/announcements/delete', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ announcementId }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar anuncio' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar anuncio' };
+  }
+}
+
+// ----------------------------------------------------------------------------
+// BLOG DEL SUPERADMINISTRADOR (tabla blog_posts)
+// ----------------------------------------------------------------------------
+
+export async function fetchAdminBlogPosts(): Promise<AdminBlogPost[]> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/blog', {
+      credentials: 'include',
+      cache: 'no-cache',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.posts)) {
+        return json.posts;
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/admin/blog:', err);
+  }
+  return [];
+}
+
+export async function saveAdminBlogPost(payload: {
+  id?: string;
+  title: string;
+  slug?: string | null;
+  excerpt?: string | null;
+  content: string;
+  coverImageUrl?: string | null;
+  category?: string | null;
+  tags?: string[];
+  authorName?: string | null;
+  isPublished?: boolean;
+}): Promise<{ success: boolean; post?: AdminBlogPost; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/blog', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.post) {
+      return { success: true, post: json.post };
+    }
+    return { success: false, error: json?.error || 'Error al guardar artículo' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar artículo' };
+  }
+}
+
+export async function deleteAdminBlogPost(
+  postId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/blog/delete', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ postId }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar artículo' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar artículo' };
+  }
+}
+
+// ----------------------------------------------------------------------------
+// TUTORIALES EN VIDEO DEL SUPERADMINISTRADOR (tabla tutorials)
+// ----------------------------------------------------------------------------
+
+export async function fetchAdminTutorials(): Promise<AdminTutorialItem[]> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/tutorials', {
+      credentials: 'include',
+      cache: 'no-cache',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.tutorials)) {
+        return json.tutorials;
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching /api/admin/tutorials:', err);
+  }
+  return [];
+}
+
+export async function saveAdminTutorial(payload: {
+  id?: string;
+  title: string;
+  description?: string | null;
+  category?: string | null;
+  videoUrl: string;
+  thumbnailUrl?: string | null;
+  durationLabel?: string | null;
+  level?: string | null;
+  sortOrder?: number;
+  isPublished?: boolean;
+}): Promise<{ success: boolean; tutorial?: AdminTutorialItem; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/tutorials', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.tutorial) {
+      return { success: true, tutorial: json.tutorial };
+    }
+    return { success: false, error: json?.error || 'Error al guardar tutorial' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar tutorial' };
+  }
+}
+
+export async function deleteAdminTutorial(
+  tutorialId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/tutorials/delete', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ tutorialId }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar tutorial' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar tutorial' };
+  }
+}
+
 
 
 

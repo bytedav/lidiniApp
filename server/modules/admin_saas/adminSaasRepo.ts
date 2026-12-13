@@ -35,17 +35,11 @@ export async function createFeedbackRecord(
   return prisma.feedback.create({ data });
 }
 
-export async function findPublicNewsItems(prisma: PrismaClient, targetStoreId: string | null) {
+export async function findPublicNewsItems(prisma: PrismaClient, _targetStoreId: string | null) {
   return prisma.newsItem.findMany({
     where: {
       isPublished: true,
-      ...(targetStoreId
-        ? {
-            OR: [{ storeId: null }, { storeId: targetStoreId }],
-          }
-        : {
-            storeId: null,
-          }),
+      storeId: null,
     },
     orderBy: { createdAt: 'desc' },
   });
@@ -53,6 +47,9 @@ export async function findPublicNewsItems(prisma: PrismaClient, targetStoreId: s
 
 export async function findAllAdminNewsItems(prisma: PrismaClient) {
   return prisma.newsItem.findMany({
+    where: {
+      storeId: null,
+    },
     orderBy: { createdAt: 'desc' },
     include: {
       store: { select: { username: true, businessName: true } },
@@ -851,6 +848,23 @@ export async function hardDeleteStoreGraphInTransaction(
         },
       });
 
+      await tx.adminAnnouncement
+        .deleteMany({
+          where: { storeId: params.storeId },
+        })
+        .catch(() => {});
+      if (params.targetUserId && !params.isOwnerAdmin) {
+        await tx.adminAnnouncement
+          .updateMany({ where: { authorId: params.targetUserId }, data: { authorId: null } })
+          .catch(() => {});
+        await tx.blogPost
+          .updateMany({ where: { authorId: params.targetUserId }, data: { authorId: null } })
+          .catch(() => {});
+        await tx.tutorialItem
+          .updateMany({ where: { authorId: params.targetUserId }, data: { authorId: null } })
+          .catch(() => {});
+      }
+
       await tx.$executeRawUnsafe(
         `UPDATE public.order_items
          SET "productId" = NULL
@@ -1002,6 +1016,15 @@ export async function hardDeleteStoreGraphInTransaction(
               if (ru._count.stores === 0) {
                 await tx.feedback.deleteMany({ where: { userId: ru.id } });
                 await tx.newsItem.deleteMany({ where: { authorId: ru.id } });
+                await tx.adminAnnouncement
+                  .updateMany({ where: { authorId: ru.id }, data: { authorId: null } })
+                  .catch(() => {});
+                await tx.blogPost
+                  .updateMany({ where: { authorId: ru.id }, data: { authorId: null } })
+                  .catch(() => {});
+                await tx.tutorialItem
+                  .updateMany({ where: { authorId: ru.id }, data: { authorId: null } })
+                  .catch(() => {});
                 await tx.balanceTransaction.updateMany({
                   where: { adminUserId: ru.id },
                   data: { adminUserId: null },
@@ -1116,7 +1139,7 @@ export async function rejectRechargeTransaction(
     adminUserId?: string;
   }
 ) {
-  const [, newsItem] = await Promise.all([
+  const [, announcementItem] = await Promise.all([
     prisma.balanceTransaction.update({
       where: { id: params.txId },
       data: {
@@ -1125,19 +1148,17 @@ export async function rejectRechargeTransaction(
         adminUserId: params.adminUserId,
       },
     }),
-    prisma.newsItem.create({
-      data: {
-        badge: params.effectiveBadge as any,
-        title: `Recarga Rechazada (S/ ${params.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
-        description: params.newsDesc,
-        targetAudience: 'todos',
-        isPublished: true,
-        authorId: params.adminUserId,
-        storeId: params.storeId,
-      },
+    createAdminAnnouncementRecord(prisma, {
+      badge: params.effectiveBadge as any,
+      title: `Recarga Rechazada (S/ ${params.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
+      description: params.newsDesc,
+      targetAudience: 'todos',
+      isPublished: true,
+      authorId: params.adminUserId || null,
+      storeId: params.storeId,
     }),
   ]);
-  return newsItem.id;
+  return announcementItem.id;
 }
 
 export async function findAllPlanConfigs(prisma: PrismaClient) {
@@ -1514,18 +1535,16 @@ export async function createTargetedNewsBatch(
   });
   if (stores.length === 0) return [];
 
-  const created = await prisma.$transaction(
+  const created = await Promise.all(
     stores.map((s) =>
-      prisma.newsItem.create({
-        data: {
-          badge: params.badge as any,
-          title: params.title,
-          description: params.description,
-          targetAudience: 'todos',
-          isPublished: true,
-          authorId: params.authorId || null,
-          storeId: s.id,
-        },
+      createAdminAnnouncementRecord(prisma, {
+        badge: params.badge as any,
+        title: params.title,
+        description: params.description,
+        targetAudience: 'todos',
+        isPublished: true,
+        authorId: params.authorId || null,
+        storeId: s.id,
       })
     )
   );
@@ -1535,4 +1554,294 @@ export async function createTargetedNewsBatch(
     store: stores[idx],
   }));
 }
+
+// ---------------------------------------------------------------------------
+// Anuncios / Notificaciones, Blog y Tutoriales (con fallback en memoria si DB no disponible)
+// ---------------------------------------------------------------------------
+
+function isTableOrDbUnavailable(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === 'P2021' ||
+    code === 'P2022' ||
+    code === 'P1001' ||
+    msg.includes('does not exist') ||
+    msg.includes("can't reach database") ||
+    msg.includes('connection')
+  );
+}
+
+const memoryAnnouncements = new Map<string, any>();
+const memoryBlogPosts = new Map<string, any>();
+const memoryTutorials = new Map<string, any>();
+
+function generateMemId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function findPublicAnnouncements(
+  prisma: PrismaClient,
+  targetStoreId: string | null
+) {
+  const now = new Date();
+  try {
+    return await prisma.adminAnnouncement.findMany({
+      where: {
+        isPublished: true,
+        ...(targetStoreId
+          ? { OR: [{ storeId: null }, { storeId: targetStoreId }] }
+          : { storeId: null }),
+        AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryAnnouncements.values())
+      .filter((a) => {
+        if (!a.isPublished) return false;
+        if (a.storeId && a.storeId !== targetStoreId) return false;
+        if (a.expiresAt && new Date(a.expiresAt).getTime() <= now.getTime()) return false;
+        return true;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+}
+
+export async function findAllAdminAnnouncements(prisma: PrismaClient) {
+  try {
+    return await prisma.adminAnnouncement.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        store: { select: { username: true, businessName: true } },
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryAnnouncements.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+}
+
+export async function createAdminAnnouncementRecord(prisma: PrismaClient, data: any) {
+  try {
+    return await prisma.adminAnnouncement.create({ data });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const now = new Date();
+    const record = { id: generateMemId('ann'), ...data, createdAt: now, updatedAt: now };
+    memoryAnnouncements.set(record.id, record);
+    return record;
+  }
+}
+
+export async function updateAdminAnnouncementRecord(prisma: PrismaClient, id: string, data: any) {
+  try {
+    return await prisma.adminAnnouncement.update({ where: { id }, data });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryAnnouncements.get(id);
+    if (!existing) throw err;
+    const updated = { ...existing, ...data, updatedAt: new Date() };
+    memoryAnnouncements.set(id, updated);
+    return updated;
+  }
+}
+
+export async function findAdminAnnouncementById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.adminAnnouncement.findUnique({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return memoryAnnouncements.get(id) || null;
+  }
+}
+
+export async function deleteAdminAnnouncementById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.adminAnnouncement.delete({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryAnnouncements.get(id);
+    memoryAnnouncements.delete(id);
+    return existing;
+  }
+}
+
+export async function findPublicBlogPosts(prisma: PrismaClient) {
+  try {
+    return await prisma.blogPost.findMany({
+      where: { isPublished: true },
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryBlogPosts.values())
+      .filter((p) => p.isPublished)
+      .sort(
+        (a, b) =>
+          new Date(b.publishedAt || b.createdAt).getTime() -
+          new Date(a.publishedAt || a.createdAt).getTime()
+      );
+  }
+}
+
+export async function findPublicBlogPostBySlug(prisma: PrismaClient, slug: string) {
+  try {
+    return await prisma.blogPost.findFirst({
+      where: { slug, isPublished: true },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryBlogPosts.values()).find((p) => p.slug === slug && p.isPublished) || null;
+  }
+}
+
+export async function findAllAdminBlogPosts(prisma: PrismaClient) {
+  try {
+    return await prisma.blogPost.findMany({
+      orderBy: [{ createdAt: 'desc' }],
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryBlogPosts.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+}
+
+export async function createBlogPostRecord(prisma: PrismaClient, data: any) {
+  try {
+    return await prisma.blogPost.create({ data });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const now = new Date();
+    const record = { id: generateMemId('blog'), ...data, createdAt: now, updatedAt: now };
+    memoryBlogPosts.set(record.id, record);
+    return record;
+  }
+}
+
+export async function updateBlogPostRecord(prisma: PrismaClient, id: string, data: any) {
+  try {
+    return await prisma.blogPost.update({ where: { id }, data });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryBlogPosts.get(id);
+    if (!existing) throw err;
+    const updated = { ...existing, ...data, updatedAt: new Date() };
+    memoryBlogPosts.set(id, updated);
+    return updated;
+  }
+}
+
+export async function findBlogPostById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.blogPost.findUnique({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return memoryBlogPosts.get(id) || null;
+  }
+}
+
+export async function findBlogPostBySlug(prisma: PrismaClient, slug: string) {
+  try {
+    return await prisma.blogPost.findUnique({ where: { slug } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryBlogPosts.values()).find((p) => p.slug === slug) || null;
+  }
+}
+
+export async function deleteBlogPostById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.blogPost.delete({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryBlogPosts.get(id);
+    memoryBlogPosts.delete(id);
+    return existing;
+  }
+}
+
+export async function findPublicTutorials(prisma: PrismaClient) {
+  try {
+    return await prisma.tutorialItem.findMany({
+      where: { isPublished: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryTutorials.values())
+      .filter((t) => t.isPublished)
+      .sort(
+        (a, b) =>
+          (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) ||
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+  }
+}
+
+export async function findAllAdminTutorials(prisma: PrismaClient) {
+  try {
+    return await prisma.tutorialItem.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryTutorials.values()).sort(
+      (a, b) =>
+        (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0) ||
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+}
+
+export async function createTutorialRecord(prisma: PrismaClient, data: any) {
+  try {
+    return await prisma.tutorialItem.create({ data });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const now = new Date();
+    const record = { id: generateMemId('tut'), ...data, createdAt: now, updatedAt: now };
+    memoryTutorials.set(record.id, record);
+    return record;
+  }
+}
+
+export async function updateTutorialRecord(prisma: PrismaClient, id: string, data: any) {
+  try {
+    return await prisma.tutorialItem.update({ where: { id }, data });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryTutorials.get(id);
+    if (!existing) throw err;
+    const updated = { ...existing, ...data, updatedAt: new Date() };
+    memoryTutorials.set(id, updated);
+    return updated;
+  }
+}
+
+export async function findTutorialById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.tutorialItem.findUnique({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return memoryTutorials.get(id) || null;
+  }
+}
+
+export async function deleteTutorialById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.tutorialItem.delete({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryTutorials.get(id);
+    memoryTutorials.delete(id);
+    return existing;
+  }
+}
+
 

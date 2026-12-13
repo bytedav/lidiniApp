@@ -2,21 +2,40 @@ import express from 'express';
 import { sendWithConditionalEtag } from '../../core';
 import {
   createStoreFeedback,
+  deleteAdminAnnouncement,
+  deleteAdminBlogPost,
   deleteAdminFeedback,
   deleteAdminNews,
   deleteAdminRubro,
+  deleteAdminTutorial,
+  getPublicAnnouncements,
+  getPublicBlogPostBySlug,
   getPublicNews,
+  listAdminAnnouncements,
+  listAdminBlogPosts,
   listAdminFeedbacks,
   listAdminNews,
   listAdminRubros,
+  listAdminTutorials,
+  listPublicBlogPosts,
+  listPublicTutorials,
+  upsertAdminAnnouncement,
+  upsertAdminBlogPost,
   upsertAdminNews,
   upsertAdminRubro,
+  upsertAdminTutorial,
 } from './adminSaasService';
 import {
   createFeedbackRequestSchema,
+  deleteAdminAnnouncementRequestSchema,
+  deleteAdminBlogRequestSchema,
   deleteAdminNewsRequestSchema,
+  deleteAdminTutorialRequestSchema,
+  upsertAdminAnnouncementRequestSchema,
+  upsertAdminBlogRequestSchema,
   upsertAdminNewsRequestSchema,
   upsertAdminRubroRequestSchema,
+  upsertAdminTutorialRequestSchema,
 } from './adminSaasSchemas';
 import type { AdminSubRouterContext } from './adminSaasRouter';
 
@@ -168,6 +187,8 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
       const parsed = upsertAdminNewsRequestSchema.safeParse({
         id: body.id,
         badge: body.badge,
+        version: body.version,
+        category: body.category,
         title: typeof body.title === 'string' ? body.title : String(body.title || ''),
         description:
           typeof body.description === 'string' ? body.description : String(body.description || ''),
@@ -186,11 +207,13 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
         {
           id: parsed.data.id || undefined,
           badge: parsed.data.badge || undefined,
+          version: parsed.data.version || null,
+          category: parsed.data.category || 'SOFTWARE',
           title: parsed.data.title,
           description: parsed.data.description,
           targetAudience: parsed.data.targetAudience || undefined,
           isPublished: parsed.data.isPublished,
-          storeId: parsed.data.storeId,
+          storeId: null,
         },
         buildAuditContext(req, adminCheck.user)
       );
@@ -229,6 +252,401 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
     } catch (err: any) {
       console.error('Error in /api/admin/news/delete:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar novedad' });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Anuncios y Notificaciones
+  // -------------------------------------------------------------------------
+  router.get('/api/announcements', async (req, res) => {
+    try {
+      const { storeId, username } = req.query;
+      let targetStoreId: string | null = null;
+
+      if (typeof storeId === 'string' && storeId.trim()) {
+        targetStoreId = storeId.trim();
+      } else if (typeof username === 'string' && username.trim()) {
+        const store = await getCachedStoreSummary(username.trim().toLowerCase());
+        if (store) targetStoreId = store.id;
+      }
+
+      const forceFresh = req.query.fresh === '1';
+      const announcements = await getPublicAnnouncements(prisma, { targetStoreId, forceFresh });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, announcements },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=45',
+          vary: 'Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/announcements:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al obtener anuncios' });
+    }
+  });
+
+  router.get('/api/admin/announcements', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const data = await listAdminAnnouncements(prisma);
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, ...data },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/admin/announcements:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar anuncios' });
+    }
+  });
+
+  router.post('/api/admin/announcements', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const body = req.body || {};
+      const parsed = upsertAdminAnnouncementRequestSchema.safeParse({
+        id: body.id,
+        badge: body.badge,
+        title: typeof body.title === 'string' ? body.title : String(body.title || ''),
+        description:
+          typeof body.description === 'string' ? body.description : String(body.description || ''),
+        targetAudience: body.targetAudience,
+        ctaLabel: body.ctaLabel,
+        ctaUrl: body.ctaUrl,
+        expiresAt: body.expiresAt,
+        isPublished: body.isPublished,
+        storeId: body.storeId,
+      });
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'El título y el mensaje del anuncio son obligatorios' });
+      }
+
+      const announcement = await upsertAdminAnnouncement(
+        prisma,
+        {
+          id: parsed.data.id || undefined,
+          badge: parsed.data.badge || undefined,
+          title: parsed.data.title,
+          description: parsed.data.description,
+          targetAudience: parsed.data.targetAudience || undefined,
+          ctaLabel: parsed.data.ctaLabel || null,
+          ctaUrl: parsed.data.ctaUrl || null,
+          expiresAt: parsed.data.expiresAt || null,
+          isPublished: parsed.data.isPublished,
+          storeId: parsed.data.storeId || null,
+        },
+        buildAuditContext(req, adminCheck.user)
+      );
+
+      return res.json({ success: true, announcement });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/announcements:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al guardar anuncio' });
+    }
+  });
+
+  router.post('/api/admin/announcements/delete', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = deleteAdminAnnouncementRequestSchema.safeParse({
+        announcementId:
+          typeof req.body?.announcementId === 'string'
+            ? req.body.announcementId
+            : String(req.body?.announcementId || ''),
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Falta announcementId' });
+      }
+
+      const result = await deleteAdminAnnouncement(
+        prisma,
+        parsed.data.announcementId,
+        buildAuditContext(req, adminCheck.user)
+      );
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/announcements/delete:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar anuncio' });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Blog del Superadministrador
+  // -------------------------------------------------------------------------
+  router.get('/api/blog', async (req, res) => {
+    try {
+      const forceFresh = req.query.fresh === '1';
+      const posts = await listPublicBlogPosts(prisma, forceFresh);
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, posts },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=60',
+          vary: 'Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/blog:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar blog' });
+    }
+  });
+
+  router.get('/api/blog/:slug', async (req, res) => {
+    try {
+      const post = await getPublicBlogPostBySlug(prisma, String(req.params.slug || '').trim());
+      if (!post) {
+        return res.status(404).json({ success: false, error: 'Artículo no encontrado' });
+      }
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, post },
+        {
+          cacheControl: 'public, max-age=15, stale-while-revalidate=60',
+          vary: 'Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/blog/:slug:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar artículo' });
+    }
+  });
+
+  router.get('/api/admin/blog', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const posts = await listAdminBlogPosts(prisma);
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, posts },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/admin/blog:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar artículos' });
+    }
+  });
+
+  router.post('/api/admin/blog', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const body = req.body || {};
+      const parsed = upsertAdminBlogRequestSchema.safeParse({
+        id: body.id,
+        title: typeof body.title === 'string' ? body.title : String(body.title || ''),
+        slug: body.slug,
+        excerpt: body.excerpt,
+        content: typeof body.content === 'string' ? body.content : String(body.content || ''),
+        coverImageUrl: body.coverImageUrl,
+        category: body.category,
+        tags: Array.isArray(body.tags) ? body.tags : undefined,
+        authorName: body.authorName,
+        isPublished: body.isPublished,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Título y contenido obligatorios',
+        });
+      }
+
+      const post = await upsertAdminBlogPost(
+        prisma,
+        {
+          id: parsed.data.id || undefined,
+          title: parsed.data.title,
+          slug: parsed.data.slug || null,
+          excerpt: parsed.data.excerpt || null,
+          content: parsed.data.content,
+          coverImageUrl: parsed.data.coverImageUrl || null,
+          category: parsed.data.category || null,
+          tags: parsed.data.tags || [],
+          authorName: parsed.data.authorName || null,
+          isPublished: parsed.data.isPublished,
+        },
+        buildAuditContext(req, adminCheck.user)
+      );
+
+      return res.json({ success: true, post });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/blog:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al guardar artículo' });
+    }
+  });
+
+  router.post('/api/admin/blog/delete', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = deleteAdminBlogRequestSchema.safeParse({
+        postId: typeof req.body?.postId === 'string' ? req.body.postId : String(req.body?.postId || ''),
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Falta postId' });
+      }
+
+      const result = await deleteAdminBlogPost(
+        prisma,
+        parsed.data.postId,
+        buildAuditContext(req, adminCheck.user)
+      );
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/blog/delete:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar artículo' });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Tutoriales en Video del Superadministrador
+  // -------------------------------------------------------------------------
+  router.get('/api/tutorials', async (req, res) => {
+    try {
+      const forceFresh = req.query.fresh === '1';
+      const tutorials = await listPublicTutorials(prisma, forceFresh);
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, tutorials },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=60',
+          vary: 'Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/tutorials:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar tutoriales' });
+    }
+  });
+
+  router.get('/api/admin/tutorials', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const tutorials = await listAdminTutorials(prisma);
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, tutorials },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
+    } catch (err: any) {
+      console.error('Error in GET /api/admin/tutorials:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar tutoriales' });
+    }
+  });
+
+  router.post('/api/admin/tutorials', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const body = req.body || {};
+      const parsed = upsertAdminTutorialRequestSchema.safeParse({
+        id: body.id,
+        title: typeof body.title === 'string' ? body.title : String(body.title || ''),
+        description: body.description,
+        category: body.category,
+        videoUrl: typeof body.videoUrl === 'string' ? body.videoUrl : String(body.videoUrl || ''),
+        thumbnailUrl: body.thumbnailUrl,
+        durationLabel: body.durationLabel,
+        level: body.level,
+        sortOrder: body.sortOrder,
+        isPublished: body.isPublished,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Título y video obligatorios',
+        });
+      }
+
+      const tutorial = await upsertAdminTutorial(
+        prisma,
+        {
+          id: parsed.data.id || undefined,
+          title: parsed.data.title,
+          description: parsed.data.description || null,
+          category: parsed.data.category || null,
+          videoUrl: parsed.data.videoUrl,
+          thumbnailUrl: parsed.data.thumbnailUrl || null,
+          durationLabel: parsed.data.durationLabel || null,
+          level: parsed.data.level || null,
+          sortOrder: parsed.data.sortOrder,
+          isPublished: parsed.data.isPublished,
+        },
+        buildAuditContext(req, adminCheck.user)
+      );
+
+      return res.json({ success: true, tutorial });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/tutorials:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al guardar tutorial' });
+    }
+  });
+
+  router.post('/api/admin/tutorials/delete', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = deleteAdminTutorialRequestSchema.safeParse({
+        tutorialId:
+          typeof req.body?.tutorialId === 'string'
+            ? req.body.tutorialId
+            : String(req.body?.tutorialId || ''),
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Falta tutorialId' });
+      }
+
+      const result = await deleteAdminTutorial(
+        prisma,
+        parsed.data.tutorialId,
+        buildAuditContext(req, adminCheck.user)
+      );
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/tutorials/delete:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar tutorial' });
     }
   });
 

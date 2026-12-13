@@ -4644,6 +4644,72 @@ export async function fetchNewsFromSupabase(
   return task;
 }
 
+const inFlightAnnouncementsFetch = new Map<string, Promise<any[]>>();
+
+export async function fetchAnnouncementsFromSupabase(
+  storeId?: string,
+  username?: string,
+  forceFresh: boolean = false,
+  signal?: AbortSignal
+): Promise<any[]> {
+  const key = `${storeId || ''}|${username || ''}|${forceFresh ? '1' : '0'}`;
+  if (!signal) {
+    const pending = inFlightAnnouncementsFetch.get(key);
+    if (pending) return pending;
+  }
+
+  const task = (async () => {
+    try {
+      const params = new URLSearchParams();
+      if (storeId) params.set('storeId', storeId);
+      if (username) params.set('username', username);
+      if (forceFresh) {
+        params.set('fresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const queryString = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`/api/announcements${queryString}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(forceFresh ? { 'Cache-Control': 'no-cache' } : {}),
+        },
+        ...(forceFresh ? { cache: 'no-store' as const } : {}),
+        signal,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.announcements)) return json.announcements;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') throw err;
+    }
+
+    try {
+      let query = supabase.from('admin_announcements').select('*').eq('isPublished', true);
+      if (storeId) {
+        query = query.or(`storeId.is.null,storeId.eq.${storeId}`);
+      } else {
+        query = query.is('storeId', null);
+      }
+      const { data, error } = await query.order('createdAt', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        const now = Date.now();
+        return data.filter((a: any) => !a.expiresAt || new Date(a.expiresAt).getTime() > now);
+      }
+    } catch {
+      /* fallback empty */
+    }
+    return [];
+  })().finally(() => {
+    if (!signal && inFlightAnnouncementsFetch.get(key) === task) {
+      inFlightAnnouncementsFetch.delete(key);
+    }
+  });
+
+  if (!signal) inFlightAnnouncementsFetch.set(key, task);
+  return task;
+}
+
 // ----------------------------------------------------------------------------
 // REGISTRO DE NUEVO COMERCIO Y CUENTA DE USUARIO
 // ----------------------------------------------------------------------------

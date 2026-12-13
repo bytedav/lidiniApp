@@ -1700,6 +1700,67 @@ function evaluateSinglePromotion(
     if (promo.maxDiscountCap != null && promo.maxDiscountCap > 0) {
       discountAmount = Math.min(discountAmount, promo.maxDiscountCap);
     }
+  } else if (promoType === 'pack' || promoType === 'combo') {
+    if (promo.buyQuantity && promo.payQuantity) {
+      const buyQ = Math.max(2, Number(promo.buyQuantity) || 2);
+      const payQ = Math.max(1, Math.min(buyQ - 1, Number(promo.payQuantity) || 1));
+      const unitPrices: number[] = [];
+      for (const it of eligibleItems) {
+        const { unitPrice } = resolveCartItemHybridPriceAndSku(it, ctx, state.items);
+        const qty = Math.max(1, Number(it.quantity) || 1);
+        for (let q = 0; q < qty; q++) {
+          unitPrices.push(unitPrice);
+        }
+      }
+      if (unitPrices.length >= buyQ) {
+        unitPrices.sort((a, b) => a - b);
+        const groups = Math.floor(unitPrices.length / buyQ);
+        const freeUnits = groups * (buyQ - payQ);
+        for (let i = 0; i < freeUnits; i++) {
+          discountAmount += unitPrices[i] || 0;
+        }
+      }
+    } else {
+      const val = Math.max(0, Number(promo.discountValue) || 0);
+      const requiredIds = Array.isArray(promo.productIds) ? promo.productIds.filter(Boolean) : [];
+      if (val > 0 && requiredIds.length >= 2) {
+        const qtyByProd = new Map<string, number>();
+        const sumByProd = new Map<string, number>();
+        for (const it of eligibleItems) {
+          const { unitPrice } = resolveCartItemHybridPriceAndSku(it, ctx, state.items);
+          const qty = Math.max(1, Number(it.quantity) || 1);
+          qtyByProd.set(it.productId, (qtyByProd.get(it.productId) || 0) + qty);
+          sumByProd.set(it.productId, (sumByProd.get(it.productId) || 0) + unitPrice * qty);
+        }
+        const comboCount = Math.min(...requiredIds.map((pid) => qtyByProd.get(pid) || 0));
+        if (comboCount >= 1) {
+          const comboUnitSum = requiredIds.reduce((acc, pid) => {
+            const q = qtyByProd.get(pid) || 1;
+            const total = sumByProd.get(pid) || 0;
+            return acc + total / q;
+          }, 0);
+          const comboBase = comboUnitSum * comboCount;
+          discountAmount =
+            promo.discountMode === 'monto_fijo'
+              ? Math.min(comboBase, val * comboCount)
+              : (comboBase * Math.min(100, val)) / 100;
+        }
+      } else if (val > 0) {
+        const eligibleUnits = eligibleItems.reduce(
+          (sum, it) => sum + Math.max(1, Number(it.quantity) || 1),
+          0
+        );
+        if (eligibleUnits >= 2) {
+          discountAmount =
+            promo.discountMode === 'monto_fijo'
+              ? Math.min(eligibleSubtotal, val)
+              : (eligibleSubtotal * Math.min(100, val)) / 100;
+        }
+      }
+    }
+    if (promo.maxDiscountCap != null && promo.maxDiscountCap > 0) {
+      discountAmount = Math.min(discountAmount, promo.maxDiscountCap);
+    }
   } else if (promoType === 'regalo_compra' || promoType === 'regalo') {
     giftDescription = (promo.giftDescription || promo.name || 'Regalo incluido').trim();
   } else if (promoType === 'envio_gratis') {

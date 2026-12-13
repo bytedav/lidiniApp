@@ -269,6 +269,51 @@ export async function evaluatePromotionForOrder(
     for (let i = 0; i < totalFreeUnits; i++) {
       discountAmount += expandedUnitPrices[i] || 0;
     }
+  } else if (promo.type === 'pack' || promo.type === 'combo') {
+    const val = Math.max(0, Number(promo.discountValue || 0));
+    if (val <= 0) {
+      return { ...empty, reason: 'PROMOTION_NOT_APPLIED' };
+    }
+    if (isScopedToProducts && targetProdSet.size >= 2) {
+      const qtyByProd = new Map<string, number>();
+      const sumByProd = new Map<string, number>();
+      for (const it of eligibleItems) {
+        if (!it.productId) continue;
+        const q = Math.max(1, Math.floor(Number(it.quantity) || 1));
+        const p = Math.max(0, Number(it.price) || 0);
+        qtyByProd.set(it.productId, (qtyByProd.get(it.productId) || 0) + q);
+        sumByProd.set(it.productId, (sumByProd.get(it.productId) || 0) + p * q);
+      }
+      const requiredIds = Array.from(targetProdSet);
+      const comboCount = Math.min(...requiredIds.map((pid) => qtyByProd.get(pid) || 0));
+      if (comboCount < 1) {
+        return { ...empty, reason: 'PACK_ITEMS_INCOMPLETE' };
+      }
+      const comboUnitSum = requiredIds.reduce((acc, pid) => {
+        const q = qtyByProd.get(pid) || 1;
+        const total = sumByProd.get(pid) || 0;
+        return acc + total / q;
+      }, 0);
+      const comboBase = comboUnitSum * comboCount;
+      let calc = promo.discountMode === 'porcentaje' ? (comboBase * Math.min(100, val)) / 100 : val * comboCount;
+      if (promo.maxDiscountCap != null && Number(promo.maxDiscountCap) > 0) {
+        calc = Math.min(calc, Number(promo.maxDiscountCap));
+      }
+      discountAmount = Math.min(comboBase, Math.max(0, Number(calc.toFixed(2))));
+    } else {
+      const eligibleUnits = eligibleItems.reduce(
+        (sum, it) => sum + Math.max(1, Math.floor(Number(it.quantity) || 1)),
+        0
+      );
+      if (eligibleUnits < 2) {
+        return { ...empty, reason: 'PACK_ITEMS_INCOMPLETE' };
+      }
+      let calc = promo.discountMode === 'porcentaje' ? (eligibleSubtotal * Math.min(100, val)) / 100 : val;
+      if (promo.maxDiscountCap != null && Number(promo.maxDiscountCap) > 0) {
+        calc = Math.min(calc, Number(promo.maxDiscountCap));
+      }
+      discountAmount = Math.min(eligibleSubtotal, Math.max(0, Number(calc.toFixed(2))));
+    }
   } else if (promo.type === 'envio_gratis') {
     freeShipping = true;
   } else if (promo.type === 'regalo' || promo.type === 'regalo_compra') {

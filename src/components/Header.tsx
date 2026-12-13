@@ -67,6 +67,9 @@ import {
   IoGlobeOutline,
   IoCloseOutline,
   IoRefreshOutline,
+  IoNewspaperOutline,
+  IoRocketOutline,
+  IoMegaphoneOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { MobileTopHeader } from './MobileTopHeader';
@@ -505,6 +508,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<'anuncios' | 'novedades'>('anuncios');
   const [notifAnchor, setNotifAnchor] = useState<'sidebar' | 'topbar'>('topbar');
   const notificationsPopoverRef = useRef<HTMLDivElement>(null);
   const notificationsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -535,9 +539,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const {
     announcements,
+    storeAnnouncements,
+    softwareUpdates,
     isLoadingAnnouncements,
     isRefreshingAnnouncements,
     unreadAnnouncementsCount,
+    unreadStoreAnnouncementsCount,
+    unreadSoftwareUpdatesCount,
     hasStoreSpecificUnread,
     loadAnnouncements,
   } = useStoreAnnouncements({
@@ -549,21 +557,40 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     onNewsSeen,
   });
 
+  useEffect(() => {
+    if (!isNotificationsOpen) return;
+    if (unreadStoreAnnouncementsCount > 0 || hasStoreSpecificUnread) {
+      setNotifTab('anuncios');
+    } else if (unreadSoftwareUpdatesCount > 0 && unreadStoreAnnouncementsCount === 0) {
+      setNotifTab('novedades');
+    } else if (storeAnnouncements.length === 0 && softwareUpdates.length > 0) {
+      setNotifTab('novedades');
+    }
+  }, [
+    isNotificationsOpen,
+    unreadStoreAnnouncementsCount,
+    unreadSoftwareUpdatesCount,
+    hasStoreSpecificUnread,
+    storeAnnouncements.length,
+    softwareUpdates.length,
+  ]);
+
+  const activeBellItems = notifTab === 'anuncios' ? storeAnnouncements : softwareUpdates;
   const announcementsScrollRef = useRef<HTMLDivElement>(null);
-  const shouldVirtualizeAnnouncements = isNotificationsOpen && announcements.length > 10;
+  const shouldVirtualizeAnnouncements = isNotificationsOpen && activeBellItems.length > 10;
   const announcementsVirtualizer = useVirtualizer({
-    count: shouldVirtualizeAnnouncements ? announcements.length : 0,
+    count: shouldVirtualizeAnnouncements ? activeBellItems.length : 0,
     getScrollElement: () => announcementsScrollRef.current,
-    estimateSize: () => 88,
+    estimateSize: () => 92,
     overscan: 6,
-    getItemKey: (index) => announcements[index]?.id ?? index,
+    getItemKey: (index) => activeBellItems[index]?.id ?? `${notifTab}-${index}`,
   });
 
   useEffect(() => {
     if (!shouldVirtualizeAnnouncements) return;
     const raf = window.requestAnimationFrame(() => announcementsVirtualizer.measure());
     return () => window.cancelAnimationFrame(raf);
-  }, [shouldVirtualizeAnnouncements, announcements.length, announcementsVirtualizer]);
+  }, [shouldVirtualizeAnnouncements, activeBellItems.length, notifTab, announcementsVirtualizer]);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
@@ -1682,6 +1709,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               onSelect: () => {
                 navigateTo('configuracion', 'cuenta-api-keys');
                 setIsSearchOpen(false);
+              },
+            },
+          ]
+        : []),
+      ...(perms.canAccessHelpSupport
+        ? [
+            {
+              id: 'search-tutoriales',
+              label: 'Tutoriales',
+              href: pathFromState({ tab: 'tutoriales' }),
+              group: 'Más',
+              icon: <IoSchoolOutline className="size-[1.125rem]" />,
+              onSelect: () => {
+                setIsSearchOpen(false);
+                navigateTo('tutoriales');
+              },
+            },
+            {
+              id: 'search-blog',
+              label: 'Blog',
+              href: pathFromState({ tab: 'blog' }),
+              group: 'Más',
+              icon: <IoNewspaperOutline className="size-[1.125rem]" />,
+              onSelect: () => {
+                setIsSearchOpen(false);
+                navigateTo('blog');
               },
             },
           ]
@@ -2975,13 +3028,61 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </div>
           </div>
 
+          {!isAdminMode && (
+            <div className="px-2.5 pt-2 pb-1.5 border-b border-slate-100 bg-slate-50/60 shrink-0 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setNotifTab('anuncios')}
+                className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  notifTab === 'anuncios'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                }`}
+              >
+                <IoMegaphoneOutline className="size-3.5 text-[#164e43]" />
+                <span>Anuncios</span>
+                {unreadStoreAnnouncementsCount > 0 ? (
+                  <span className="px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-700 text-[0.65rem] font-bold tabular-nums">
+                    {unreadStoreAnnouncementsCount}
+                  </span>
+                ) : storeAnnouncements.length > 0 ? (
+                  <span className="text-[0.65rem] text-slate-400 font-mono tabular-nums">
+                    {storeAnnouncements.length}
+                  </span>
+                ) : null}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setNotifTab('novedades')}
+                className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  notifTab === 'novedades'
+                    ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                }`}
+              >
+                <IoRocketOutline className="size-3.5 text-[#164e43]" />
+                <span>Novedades</span>
+                {unreadSoftwareUpdatesCount > 0 ? (
+                  <span className="px-1.5 py-0.2 rounded-full bg-emerald-100 text-[#164e43] text-[0.65rem] font-bold tabular-nums">
+                    {unreadSoftwareUpdatesCount}
+                  </span>
+                ) : softwareUpdates.length > 0 ? (
+                  <span className="text-[0.65rem] text-slate-400 font-mono tabular-nums">
+                    {softwareUpdates.length}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          )}
+
           <div className="p-2 min-h-[5.25rem] max-h-[21.25rem] overflow-y-auto flex-1 flex flex-col">
             {pendingOrdersCount > 0 ||
             effectiveValidationNotifCount > 0 ||
             effectivePendingRechargeCount > 0 ||
-            announcements.length > 0 ? (
+            activeBellItems.length > 0 ? (
               <div className="space-y-1.5">
-                {pendingOrdersCount > 0 && (
+                {notifTab === 'anuncios' && pendingOrdersCount > 0 && (
                   <a
                     href={pathFromState({ tab: 'inicio', subtab: 'pedidos' })}
                     onClick={(e) => {
@@ -2998,7 +3099,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <IoChevronForwardOutline className="size-4 md:size-3.5 text-amber-600 shrink-0" />
                   </a>
                 )}
-                {effectiveValidationNotifCount > 0 && (
+                {notifTab === 'anuncios' && effectiveValidationNotifCount > 0 && (
                   <a
                     href={pathFromState({
                       tab: 'inicio',
@@ -3024,7 +3125,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <IoChevronForwardOutline className="size-4 md:size-3.5 text-sky-600 shrink-0" />
                   </a>
                 )}
-                {effectivePendingRechargeCount > 0 && (
+                {notifTab === 'anuncios' && effectivePendingRechargeCount > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -3040,10 +3141,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   </button>
                 )}
 
-                {announcements.length > 0 && (() => {
-                  const renderAnnouncementCard = (item: (typeof announcements)[number], idx: number) => {
+                {activeBellItems.length > 0 && (() => {
+                  const renderAnnouncementCard = (item: (typeof activeBellItems)[number], idx: number) => {
                     const isStoreSpecific = Boolean(item.storeId);
-                    const bName = item.badge || 'NUEVO';
+                    const bName = item.badge || (notifTab === 'novedades' ? 'NUEVO' : 'AVISO');
                     const cfg = NEWS_BADGE_CONFIG[bName] || {
                       bg: 'bg-emerald-100',
                       text: 'text-emerald-800',
@@ -3065,6 +3166,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                           >
                             {bName}
                           </span>
+                          {item.version && (
+                            <span className="text-[0.6875rem] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                              {item.version}
+                            </span>
+                          )}
                           {isStoreSpecific && (
                             <span className="text-xs md:text-[0.6875rem] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
                               Para tu negocio
@@ -3083,6 +3189,20 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         <p className="text-slate-600 text-xs leading-snug whitespace-pre-line">
                           {item.description || item.desc || ''}
                         </p>
+                        {item.ctaUrl && (
+                          <div className="pt-0.5">
+                            <a
+                              href={item.ctaUrl}
+                              target={item.ctaUrl.startsWith('/') ? undefined : '_blank'}
+                              rel={item.ctaUrl.startsWith('/') ? undefined : 'noreferrer'}
+                              onClick={() => setIsNotificationsOpen(false)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#164e43] hover:underline"
+                            >
+                              <span>{item.ctaLabel || 'Ver más'}</span>
+                              <IoOpenOutline className="size-3" />
+                            </a>
+                          </div>
+                        )}
                       </div>
                     );
                   };
@@ -3090,8 +3210,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   if (!shouldVirtualizeAnnouncements) {
                     return (
                       <div className="space-y-1.5">
-                        {announcements.map((item, idx) => (
-                          <React.Fragment key={item.id || idx}>
+                        {activeBellItems.map((item, idx) => (
+                          <React.Fragment key={item.id || `${notifTab}-${idx}`}>
                             {renderAnnouncementCard(item, idx)}
                           </React.Fragment>
                         ))}
@@ -3111,7 +3231,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                           }}
                         >
                           {virtualRows.map((virtualRow) => {
-                            const item = announcements[virtualRow.index];
+                            const item = activeBellItems[virtualRow.index];
                             if (!item) return null;
                             return (
                               <div
@@ -3134,7 +3254,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-1.5">
-                          {announcements.slice(0, 10).map((item, idx) => (
+                          {activeBellItems.slice(0, 10).map((item, idx) => (
                             <React.Fragment key={item.id || idx}>
                               {renderAnnouncementCard(item, idx)}
                             </React.Fragment>
@@ -3152,7 +3272,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
             ) : (
               <div className="py-4 text-center text-xs text-slate-400 font-medium m-auto">
-                No tienes notificaciones
+                {notifTab === 'novedades'
+                  ? 'No hay actualizaciones de software recientes'
+                  : 'No tienes anuncios ni avisos pendientes'}
               </div>
             )}
           </div>
@@ -3600,17 +3722,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="space-y-0.5">
             {perms.canAccessHelpSupport && (
               <>
-                <button
-                  type="button"
-                  onClick={() => triggerComingSoon('Tutoriales')}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[0.8125rem] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                <a
+                  href={pathFromState({ tab: 'tutoriales' })}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    setMorePopover(null);
+                    navigateTo('tutoriales');
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[0.8125rem] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
                 >
-                  <span className="flex items-center gap-2">
-                    <IoSchoolOutline className="size-4 text-slate-400 shrink-0" />
-                    <span>Tutoriales</span>
-                  </span>
-                  {renderProntoBadge()}
-                </button>
+                  <IoSchoolOutline className="size-4 text-slate-500 shrink-0" />
+                  <span>Tutoriales</span>
+                </a>
+                <a
+                  href={pathFromState({ tab: 'blog' })}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    setMorePopover(null);
+                    navigateTo('blog');
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[0.8125rem] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <IoNewspaperOutline className="size-4 text-slate-500 shrink-0" />
+                  <span>Blog</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => triggerComingSoon('Asesorías con expertos')}

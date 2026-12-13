@@ -58,6 +58,7 @@ export const ALLOWED_STORAGE_FOLDERS = new Set([
 export const MAX_IMAGE_OR_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_FAQ_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_AV_MEDIA_BYTES = 16 * 1024 * 1024; // 16 MB
+export const MAX_FAQ_VIDEO_BYTES = 80 * 1024 * 1024; // 80 MB
 export const MAX_FAQ_PDF_BYTES = 100 * 1024 * 1024; // 100 MB
 export const MAX_PRIVATE_OBJECT_READ_BYTES = 20 * 1024 * 1024; // defensive read cap incl. envelope overhead
 
@@ -720,7 +721,9 @@ export function validateUploadAsset(
         ? MAX_FAQ_IMAGE_BYTES
         : detected.category === 'pdf'
           ? MAX_FAQ_PDF_BYTES
-          : MAX_AV_MEDIA_BYTES
+          : detected.category === 'video'
+            ? MAX_FAQ_VIDEO_BYTES
+            : MAX_AV_MEDIA_BYTES
       : detected.category === 'audio' || detected.category === 'video'
         ? MAX_AV_MEDIA_BYTES
         : MAX_IMAGE_OR_PDF_BYTES;

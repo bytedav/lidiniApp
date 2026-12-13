@@ -16,6 +16,7 @@ import {
   IoChevronBackOutline,
   IoChevronDownOutline,
   IoChevronForwardOutline,
+  IoCloseOutline,
   IoCopyOutline,
   IoCubeOutline,
   IoGiftOutline,
@@ -111,12 +112,16 @@ export async function prefetchPromotionsData(storeSlug: string): Promise<void> {
   promotionsSwrCache.set(storeSlug, { promotions: res.promotions, history: res.history });
 }
 
+type PackPricingMode = 'precio_pack' | 'porcentaje' | 'monto_fijo';
+
 interface PromoDraft {
   id?: string;
   name: string;
   type: PromotionType;
   discountMode: PromotionDiscountMode;
   discountValue: string;
+  packPricingMode: PackPricingMode;
+  packSpecialPrice: string;
   showMinPurchase: boolean;
   minPurchase: string;
   showMaxCap: boolean;
@@ -141,8 +146,10 @@ interface PromoDraft {
 const createEmptyDraft = (type: PromotionType = 'descuento'): PromoDraft => ({
   name: '',
   type,
-  discountMode: 'porcentaje',
-  discountValue: type === 'descuento' ? '15' : '',
+  discountMode: type === 'pack' ? 'monto_fijo' : 'porcentaje',
+  discountValue: type === 'descuento' ? '15' : type === 'pack' ? '15' : '',
+  packPricingMode: 'precio_pack',
+  packSpecialPrice: '',
   showMinPurchase: type === 'regalo_compra',
   minPurchase: type === 'regalo_compra' ? '150' : '',
   showMaxCap: false,
@@ -150,7 +157,7 @@ const createEmptyDraft = (type: PromotionType = 'descuento'): PromoDraft => ({
   buyQuantity: '2',
   payQuantity: '1',
   giftDescription: type === 'regalo_compra' ? 'Regalo sorpresa en tu pedido' : '',
-  scope: 'todo_catalogo',
+  scope: type === 'pack' ? 'productos_especificos' : 'todo_catalogo',
   productIds: [],
   tagFilterMode: 'todos',
   categoryNames: [],
@@ -168,7 +175,7 @@ const TYPE_LABELS: Record<PromotionType, string> = {
   descuento: 'Descuento',
   por_cantidad: 'Por cantidad',
   regalo_compra: 'Regalo con compra',
-  pack: 'Pack',
+  pack: 'Pack / Combo',
   envio_gratis: 'Envío gratis',
 };
 
@@ -311,6 +318,52 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     }
   }, [storeSlug, promotions, history, isLoading]);
 
+  const selectedPackProducts = useMemo(() => {
+    const byId = new Map(activeCatalogProducts.map((p) => [p.id, p]));
+    return draft.productIds
+      .map((id) => byId.get(id))
+      .filter((p): p is Product => Boolean(p));
+  }, [activeCatalogProducts, draft.productIds]);
+
+  const packRegularTotal = useMemo(
+    () =>
+      +selectedPackProducts
+        .reduce((sum, p) => sum + Math.max(0, Number(p.price) || 0), 0)
+        .toFixed(2),
+    [selectedPackProducts]
+  );
+
+  const packComputedPricing = useMemo(() => {
+    const regular = packRegularTotal;
+    if (draft.packPricingMode === 'precio_pack') {
+      const special = Math.max(0, Number(draft.packSpecialPrice) || 0);
+      const discount = regular > 0 && special > 0 ? Math.max(0, +(regular - special).toFixed(2)) : 0;
+      const pct = regular > 0 && discount > 0 ? Math.round((discount / regular) * 100) : 0;
+      return { regular, finalPrice: special, discount, pct };
+    }
+    if (draft.packPricingMode === 'porcentaje') {
+      const pct = Math.min(100, Math.max(0, Number(draft.discountValue) || 0));
+      let discount = regular > 0 ? +((regular * pct) / 100).toFixed(2) : 0;
+      if (draft.showMaxCap && Number(draft.maxDiscountCap) > 0) {
+        discount = Math.min(discount, Number(draft.maxDiscountCap));
+      }
+      const finalPrice = Math.max(0, +(regular - discount).toFixed(2));
+      return { regular, finalPrice, discount, pct };
+    }
+    const val = Math.max(0, Number(draft.discountValue) || 0);
+    const discount = regular > 0 ? Math.min(regular, val) : val;
+    const finalPrice = Math.max(0, +(regular - discount).toFixed(2));
+    const pct = regular > 0 && discount > 0 ? Math.round((discount / regular) * 100) : 0;
+    return { regular, finalPrice, discount, pct };
+  }, [
+    draft.discountValue,
+    draft.maxDiscountCap,
+    draft.packPricingMode,
+    draft.packSpecialPrice,
+    draft.showMaxCap,
+    packRegularTotal,
+  ]);
+
   const computedAutoName = useMemo(() => {
     if (draft.type === 'descuento') {
       const val = Number(draft.discountValue) || 0;
@@ -328,8 +381,26 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       const min = Number(draft.minPurchase) || 0;
       return min > 0 ? `Regalo en pedidos desde S/ ${formatPriceNumber(min, { trimZeroDecimals: true })}` : 'Regalo con compra';
     }
+    if (draft.type === 'pack') {
+      const count = selectedPackProducts.length;
+      if (draft.packPricingMode === 'precio_pack' && packComputedPricing.finalPrice > 0) {
+        return count >= 2
+          ? `Combo ${count} productos a S/ ${formatPriceNumber(packComputedPricing.finalPrice)}`
+          : `Pack / Combo a S/ ${formatPriceNumber(packComputedPricing.finalPrice)}`;
+      }
+      const val = Number(draft.discountValue) || 0;
+      if (draft.packPricingMode === 'porcentaje' && val > 0) {
+        return count >= 2 ? `Combo ${count} productos (${val}% dto.)` : `Pack con ${val}% de descuento`;
+      }
+      if (draft.packPricingMode === 'monto_fijo' && val > 0) {
+        return count >= 2
+          ? `Combo ${count} productos (-S/ ${formatPriceNumber(val)})`
+          : `Pack con S/ ${formatPriceNumber(val)} de descuento`;
+      }
+      return count >= 2 ? `Pack / Combo (${count} productos)` : 'Pack / Combo';
+    }
     return 'Promoción especial';
-  }, [draft]);
+  }, [draft, packComputedPricing.finalPrice, selectedPackProducts.length]);
 
   const resolvedPromoName = draft.name.trim() || computedAutoName;
 
@@ -354,6 +425,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
   const scopeSummaryLabel = useMemo(() => {
     const prodLabel = `${affectedCount} ${affectedCount === 1 ? 'producto' : 'productos'}`;
+    if (draft.type === 'pack') {
+      return `Combo de ${prodLabel}`;
+    }
     if (draft.scope === 'todo_catalogo' && draft.tagFilterMode === 'todos') {
       return `Toda la tienda · ${prodLabel}`;
     }
@@ -361,15 +435,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       return `Categorías (${draft.categoryNames.join(', ')}) · ${prodLabel}`;
     }
     return `Selección · ${prodLabel}`;
-  }, [affectedCount, draft.categoryNames, draft.scope, draft.tagFilterMode]);
+  }, [affectedCount, draft.categoryNames, draft.scope, draft.tagFilterMode, draft.type]);
 
   const reviewHeadline = useMemo(() => {
     const prodLabel = `${affectedCount} ${affectedCount === 1 ? 'producto' : 'productos'}`;
-    if (draft.scope === 'todo_catalogo' && draft.tagFilterMode === 'todos') {
+    if (draft.scope === 'todo_catalogo' && draft.tagFilterMode === 'todos' && draft.type !== 'pack') {
       return `${resolvedPromoName} en toda la tienda (${prodLabel})`;
     }
     return `${resolvedPromoName} (${prodLabel})`;
-  }, [affectedCount, draft.scope, draft.tagFilterMode, resolvedPromoName]);
+  }, [affectedCount, draft.scope, draft.tagFilterMode, draft.type, resolvedPromoName]);
 
   const previewMessageText = useMemo(() => {
     const scopeText =
@@ -390,6 +464,23 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       const buy = Math.max(2, Number(draft.buyQuantity) || 2);
       const pay = Math.max(1, Number(draft.payQuantity) || 1);
       mainLine = `¡Aprovecha ${buy}x${pay} ${scopeText}! Llevas ${buy} y pagas solo ${pay}.`;
+    } else if (draft.type === 'pack') {
+      const names = selectedPackProducts.slice(0, 4).map((p) => p.name);
+      const extraCount = selectedPackProducts.length > 4 ? ` y ${selectedPackProducts.length - 4} más` : '';
+      const comboLabel = names.length > 0 ? `${names.join(' + ')}${extraCount}` : 'los productos del combo';
+      if (draft.packPricingMode === 'precio_pack' && packComputedPricing.finalPrice > 0) {
+        const regularNote =
+          packComputedPricing.regular > packComputedPricing.finalPrice
+            ? ` (antes S/ ${formatPriceNumber(packComputedPricing.regular)})`
+            : '';
+        mainLine = `¡Llévate el combo ${comboLabel} por solo S/ ${formatPriceNumber(packComputedPricing.finalPrice)}${regularNote}!`;
+      } else if (draft.packPricingMode === 'porcentaje') {
+        const val = Number(draft.discountValue) || 0;
+        mainLine = `¡Llévate el pack ${comboLabel} con ${val}% de descuento!`;
+      } else {
+        const val = Number(draft.discountValue) || 0;
+        mainLine = `¡Llévate el pack ${comboLabel} con S/ ${formatPriceNumber(val)} de descuento!`;
+      }
     } else {
       const min = Number(draft.minPurchase) || 0;
       const gift = draft.giftDescription.trim() || 'un regalo sorpresa';
@@ -411,7 +502,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     }
     extras.push('No acumulable con otras promociones.');
     return `${mainLine}\n\n${extras.join(' ')}`;
-  }, [draft]);
+  }, [draft, packComputedPricing.finalPrice, packComputedPricing.regular, selectedPackProducts]);
 
   const closeToList = (opts?: { skipRouteSync?: boolean }) => {
     setEditingPromoId(null);
@@ -452,7 +543,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     }
   };
 
-  const openTemplate = (templateKey: 'first_10' | 'two_for_one' | 'gift_150') => {
+  const openTemplate = (templateKey: 'first_10' | 'two_for_one' | 'gift_150' | 'pack_combo') => {
     if (!canManagePromotions) {
       notifyAction('Solo los administradores pueden crear promociones.', 'error');
       return;
@@ -484,6 +575,19 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       );
       return;
     }
+    if (templateKey === 'pack_combo') {
+      resetFormState(
+        {
+          ...createEmptyDraft('pack'),
+          packPricingMode: 'porcentaje',
+          discountMode: 'porcentaje',
+          discountValue: '15',
+          scope: 'productos_especificos',
+        },
+        'step2'
+      );
+      return;
+    }
     resetFormState(
       {
         ...createEmptyDraft('regalo_compra'),
@@ -501,13 +605,40 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       notifyAction('Solo los administradores pueden editar promociones.', 'error');
       return;
     }
+    const promoProductIds = promo.productIds || [];
+    const regularSum = promoProductIds.reduce((sum, pid) => {
+      const prod = products.find((p) => p.id === pid);
+      return sum + Math.max(0, Number(prod?.price) || 0);
+    }, 0);
+    const promoMode = promo.discountMode || 'porcentaje';
+    const promoVal = promo.discountValue != null ? Number(promo.discountValue) : 0;
+    const isPackSpecialPrice =
+      promo.type === 'pack' &&
+      promoMode === 'monto_fijo' &&
+      regularSum > 0 &&
+      promoVal > 0 &&
+      promoVal < regularSum;
+    const packPricingMode: PackPricingMode =
+      promo.type === 'pack'
+        ? promoMode === 'porcentaje'
+          ? 'porcentaje'
+          : isPackSpecialPrice
+            ? 'precio_pack'
+            : 'monto_fijo'
+        : 'precio_pack';
+    const packSpecialPrice = isPackSpecialPrice
+      ? String(+(regularSum - promoVal).toFixed(2))
+      : '';
+
     resetFormState(
       {
         id: promo.id,
         name: promo.name,
         type: promo.type,
-        discountMode: promo.discountMode || 'porcentaje',
+        discountMode: promoMode,
         discountValue: promo.discountValue != null ? String(promo.discountValue) : '15',
+        packPricingMode,
+        packSpecialPrice,
         showMinPurchase: promo.minPurchase != null && promo.minPurchase > 0,
         minPurchase: promo.minPurchase != null ? String(promo.minPurchase) : '',
         showMaxCap: promo.maxDiscountCap != null && promo.maxDiscountCap > 0,
@@ -515,8 +646,8 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         buyQuantity: promo.buyQuantity != null ? String(promo.buyQuantity) : '2',
         payQuantity: promo.payQuantity != null ? String(promo.payQuantity) : '1',
         giftDescription: promo.giftDescription || '',
-        scope: promo.scope || 'todo_catalogo',
-        productIds: promo.productIds || [],
+        scope: promo.type === 'pack' ? 'productos_especificos' : promo.scope || 'todo_catalogo',
+        productIds: promoProductIds,
         tagFilterMode: promo.tagFilterMode || 'todos',
         categoryNames: promo.categoryNames || [],
         excludedProductIds: promo.excludedProductIds || [],
@@ -590,7 +721,44 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         return false;
       }
     }
-    if (draft.scope === 'productos_especificos' && draft.productIds.length === 0) {
+    if (draft.type === 'pack') {
+      if (draft.productIds.length < 2) {
+        notifyAction('Selecciona al menos 2 productos para armar el Pack / Combo.', 'error');
+        return false;
+      }
+      if (draft.packPricingMode === 'precio_pack') {
+        const specialPrice = Number(draft.packSpecialPrice);
+        if (!Number.isFinite(specialPrice) || specialPrice <= 0) {
+          notifyAction('Ingresa un precio especial válido para el Pack / Combo.', 'error');
+          return false;
+        }
+        if (packRegularTotal > 0 && specialPrice >= packRegularTotal) {
+          notifyAction(
+            `El precio especial debe ser menor al precio regular combinado (S/ ${formatPriceNumber(packRegularTotal)}).`,
+            'error'
+          );
+          return false;
+        }
+      } else {
+        const val = Number(draft.discountValue);
+        if (!Number.isFinite(val) || val <= 0) {
+          notifyAction('Ingresa un valor de descuento mayor a 0 para el Pack / Combo.', 'error');
+          return false;
+        }
+        if (draft.packPricingMode === 'porcentaje' && val > 100) {
+          notifyAction('El porcentaje no puede ser mayor a 100%.', 'error');
+          return false;
+        }
+        if (draft.packPricingMode === 'monto_fijo' && packRegularTotal > 0 && val >= packRegularTotal) {
+          notifyAction(
+            `El descuento fijo debe ser menor al precio regular combinado (S/ ${formatPriceNumber(packRegularTotal)}).`,
+            'error'
+          );
+          return false;
+        }
+      }
+    }
+    if (draft.type !== 'pack' && draft.scope === 'productos_especificos' && draft.productIds.length === 0) {
       notifyAction('Selecciona al menos un producto o cambia a "Todo el catálogo".', 'error');
       return false;
     }
@@ -617,28 +785,48 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     const isEditing = Boolean(editingPromoId);
     const existing = isEditing ? promotions.find((p) => p.id === editingPromoId) : undefined;
 
+    const resolvedDiscountMode: PromotionDiscountMode =
+      draft.type === 'pack'
+        ? draft.packPricingMode === 'porcentaje'
+          ? 'porcentaje'
+          : 'monto_fijo'
+        : draft.discountMode;
+
+    const resolvedDiscountValue =
+      draft.type === 'descuento'
+        ? Number(draft.discountValue) || 0
+        : draft.type === 'pack'
+          ? draft.packPricingMode === 'precio_pack'
+            ? Math.max(0, +(packRegularTotal - (Number(draft.packSpecialPrice) || 0)).toFixed(2))
+            : Number(draft.discountValue) || 0
+          : 0;
+
+    const resolvedScope: PromotionScope =
+      draft.type === 'pack' ? 'productos_especificos' : draft.scope;
+
     const payload: Promotion = {
       id: editingPromoId || `promo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: resolvedPromoName,
       type: draft.type,
-      discountMode: draft.discountMode,
-      discountValue: draft.type === 'descuento' ? Number(draft.discountValue) || 0 : 0,
+      discountMode: resolvedDiscountMode,
+      discountValue: resolvedDiscountValue,
       minPurchase:
         (draft.showMinPurchase || draft.type === 'regalo_compra') && Number(draft.minPurchase) > 0
           ? Number(draft.minPurchase)
           : null,
       maxDiscountCap:
-        draft.showMaxCap && draft.discountMode === 'porcentaje' && Number(draft.maxDiscountCap) > 0
+        draft.showMaxCap && resolvedDiscountMode === 'porcentaje' && Number(draft.maxDiscountCap) > 0
           ? Number(draft.maxDiscountCap)
           : null,
       buyQuantity: draft.type === 'por_cantidad' ? Number(draft.buyQuantity) || 2 : undefined,
       payQuantity: draft.type === 'por_cantidad' ? Number(draft.payQuantity) || 1 : undefined,
       giftDescription: draft.type === 'regalo_compra' ? draft.giftDescription.trim() : undefined,
-      scope: draft.scope,
-      productIds: draft.scope === 'productos_especificos' ? draft.productIds : [],
-      tagFilterMode: draft.tagFilterMode,
-      categoryNames: draft.tagFilterMode === 'por_categoria' ? draft.categoryNames : [],
-      excludedProductIds: draft.tagFilterMode === 'excluir_productos' ? draft.excludedProductIds : [],
+      scope: resolvedScope,
+      productIds: resolvedScope === 'productos_especificos' ? draft.productIds : [],
+      tagFilterMode: draft.type === 'pack' ? 'todos' : draft.tagFilterMode,
+      categoryNames: draft.type !== 'pack' && draft.tagFilterMode === 'por_categoria' ? draft.categoryNames : [],
+      excludedProductIds:
+        draft.type !== 'pack' && draft.tagFilterMode === 'excluir_productos' ? draft.excludedProductIds : [],
       firstPurchaseOnly: draft.firstPurchaseOnly,
       code: draft.code.trim() ? draft.code.trim().toUpperCase() : null,
       startDate: draft.startDate || null,
@@ -854,6 +1042,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   }, [shouldVirtualizePromos, filteredPromotions.length, statusTab, typeFilter, sortMode]);
 
   const getRowScopeLabel = (p: Promotion) => {
+    if (p.type === 'pack') {
+      const n = p.productIds?.length || 0;
+      return n > 0 ? `Combo · ${n} ${n === 1 ? 'producto' : 'productos'}` : 'Pack / Combo';
+    }
     if (p.scope === 'todo_catalogo' && p.tagFilterMode === 'todos') {
       return 'todos los productos';
     }
@@ -1015,23 +1207,18 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
             <button
               type="button"
-              onClick={() => notifyAction('"Pack / Combo" estará disponible pronto', 'pronto')}
-              className="text-left rounded-xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 p-3 transition-colors cursor-pointer"
+              onClick={() => resetFormState(createEmptyDraft('pack'), 'step2')}
+              className="group text-left rounded-xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-3 transition-all cursor-pointer"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
-                    <IoCubeOutline className="w-4 h-4" />
-                  </span>
-                  <span className="font-bold text-sm text-slate-500 leading-tight">
-                    Pack / Combo
-                  </span>
-                </div>
-                <Badge variant="success" className="text-xs md:text-[0.625rem] shrink-0">
-                  Pronto
-                </Badge>
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-[#f0fdf4] text-[#164e43] flex items-center justify-center shrink-0">
+                  <IoCubeOutline className="w-4 h-4" />
+                </span>
+                <span className="font-bold text-sm text-slate-900">
+                  Pack / Combo
+                </span>
               </div>
-              <p className="text-xs text-slate-400 mt-1.5 leading-snug">
+              <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                 Combina productos con un precio especial
               </p>
             </button>
@@ -1327,37 +1514,270 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 </div>
               </div>
             )}
+            {draft.type === 'pack' && (
+              <div className="space-y-3">
+                <RadioGroup
+                  value={draft.packPricingMode}
+                  onValueChange={(val) => {
+                    const nextMode = val as PackPricingMode;
+                    setDraft((prev) => ({
+                      ...prev,
+                      packPricingMode: nextMode,
+                      discountMode: nextMode === 'porcentaje' ? 'porcentaje' : 'monto_fijo',
+                      discountValue:
+                        nextMode === 'porcentaje'
+                          ? prev.discountValue && Number(prev.discountValue) <= 100
+                            ? prev.discountValue
+                            : '15'
+                          : prev.discountValue || '10',
+                    }));
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+                >
+                  <label
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
+                      draft.packPricingMode === 'precio_pack'
+                        ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <RadioGroupItem value="precio_pack" />
+                    <span>Precio especial del pack</span>
+                  </label>
+
+                  <label
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
+                      draft.packPricingMode === 'porcentaje'
+                        ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <RadioGroupItem value="porcentaje" />
+                    <span>Porcentaje (%)</span>
+                  </label>
+
+                  <label
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
+                      draft.packPricingMode === 'monto_fijo'
+                        ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <RadioGroupItem value="monto_fijo" />
+                    <span>Descuento fijo (S/)</span>
+                  </label>
+                </RadioGroup>
+
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                  <div>
+                    <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                      {draft.packPricingMode === 'precio_pack'
+                        ? 'Precio final del Pack / Combo'
+                        : draft.packPricingMode === 'porcentaje'
+                          ? 'Porcentaje de descuento del combo'
+                          : 'Monto de descuento del combo'}
+                    </Label>
+                    {draft.packPricingMode === 'precio_pack' ? (
+                      <InputGroup className="w-full sm:w-64 bg-slate-50/60 focus-within:bg-white">
+                        <InputGroupAddon align="inline-start">
+                          <InputGroupText className="font-mono text-xs">S/</InputGroupText>
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          value={draft.packSpecialPrice}
+                          onChange={(e) => setDraft({ ...draft, packSpecialPrice: e.target.value })}
+                          placeholder={
+                            packRegularTotal > 0
+                              ? String(Math.max(1, +(packRegularTotal * 0.85).toFixed(2)))
+                              : '49.00'
+                          }
+                        />
+                      </InputGroup>
+                    ) : (
+                      <InputGroup className="w-full sm:w-64 bg-slate-50/60 focus-within:bg-white">
+                        {draft.packPricingMode === 'monto_fijo' && (
+                          <InputGroupAddon align="inline-start">
+                            <InputGroupText className="font-mono text-xs">S/</InputGroupText>
+                          </InputGroupAddon>
+                        )}
+                        <InputGroupInput
+                          type="number"
+                          min="0"
+                          step={draft.packPricingMode === 'porcentaje' ? '1' : '0.5'}
+                          max={draft.packPricingMode === 'porcentaje' ? '100' : undefined}
+                          value={draft.discountValue}
+                          onChange={(e) => setDraft({ ...draft, discountValue: e.target.value })}
+                          placeholder={draft.packPricingMode === 'porcentaje' ? '15' : '10'}
+                        />
+                        {draft.packPricingMode === 'porcentaje' && (
+                          <InputGroupAddon align="inline-end">
+                            <InputGroupText className="font-mono text-xs">%</InputGroupText>
+                          </InputGroupAddon>
+                        )}
+                      </InputGroup>
+                    )}
+                  </div>
+
+                  {selectedPackProducts.length >= 2 && packRegularTotal > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs tabular-nums">
+                      <span className="text-slate-500">
+                        Regular: <strong className="text-slate-800">S/ {formatPriceNumber(packRegularTotal)}</strong>
+                      </span>
+                      {packComputedPricing.discount > 0 && packComputedPricing.finalPrice < packRegularTotal && (
+                        <>
+                          <span className="text-slate-300">→</span>
+                          <span className="text-[#164e43] font-bold">
+                            Combo: S/ {formatPriceNumber(packComputedPricing.finalPrice)}
+                          </span>
+                          <Badge variant="success" className="text-[0.6875rem] px-1.5 py-0">
+                            Ahorra S/ {formatPriceNumber(packComputedPricing.discount)} ({packComputedPricing.pct}%)
+                          </Badge>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        showMinPurchase: !prev.showMinPurchase,
+                        minPurchase: prev.showMinPurchase ? '' : prev.minPurchase,
+                      }))
+                    }
+                    className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                  >
+                    {draft.showMinPurchase ? '− Quitar compra mínima' : '+ Compra mínima'}
+                  </button>
+
+                  {draft.packPricingMode === 'porcentaje' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          showMaxCap: !prev.showMaxCap,
+                          maxDiscountCap: prev.showMaxCap ? '' : prev.maxDiscountCap,
+                        }))
+                      }
+                      className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    >
+                      {draft.showMaxCap ? '− Quitar tope del descuento' : '+ Tope del descuento'}
+                    </button>
+                  )}
+                </div>
+
+                {(draft.showMinPurchase || (draft.showMaxCap && draft.packPricingMode === 'porcentaje')) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {draft.showMinPurchase && (
+                      <div>
+                        <Label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Compra mínima (S/)
+                        </Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={draft.minPurchase}
+                          onChange={(e) => setDraft({ ...draft, minPurchase: e.target.value })}
+                          placeholder="Ej: 100"
+                          className="h-9 bg-slate-50/60 focus:bg-white"
+                        />
+                      </div>
+                    )}
+                    {draft.showMaxCap && draft.packPricingMode === 'porcentaje' && (
+                      <div>
+                        <Label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Tope máximo de descuento (S/)
+                        </Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={draft.maxDiscountCap}
+                          onChange={(e) => setDraft({ ...draft, maxDiscountCap: e.target.value })}
+                          placeholder="Ej: 50"
+                          className="h-9 bg-slate-50/60 focus:bg-white"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* ¿A qué aplica? */}
           <div className="space-y-2.5">
-            <label className="block text-sm font-semibold text-slate-900">
-              ¿A qué aplica?
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setDraft({ ...draft, scope: 'todo_catalogo' })}
-                className={`px-3 py-2 rounded-xl border text-sm text-left transition-all cursor-pointer ${
-                  draft.scope === 'todo_catalogo'
-                    ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
-                }`}
-              >
-                Todo el catálogo
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraft({ ...draft, scope: 'productos_especificos' })}
-                className={`px-3 py-2 rounded-xl border text-sm text-left transition-all cursor-pointer ${
-                  draft.scope === 'productos_especificos'
-                    ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
-                }`}
-              >
-                Elegir productos
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm font-semibold text-slate-900">
+                {draft.type === 'pack'
+                  ? 'Productos incluidos en el Pack / Combo'
+                  : '¿A qué aplica?'}
+              </label>
+              {draft.type === 'pack' && (
+                <span className="text-xs text-slate-500">Mínimo 2 productos</span>
+              )}
             </div>
+
+            {draft.type !== 'pack' ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, scope: 'todo_catalogo' })}
+                  className={`px-3 py-2 rounded-xl border text-sm text-left transition-all cursor-pointer ${
+                    draft.scope === 'todo_catalogo'
+                      ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  Todo el catálogo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, scope: 'productos_especificos' })}
+                  className={`px-3 py-2 rounded-xl border text-sm text-left transition-all cursor-pointer ${
+                    draft.scope === 'productos_especificos'
+                      ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  Elegir productos
+                </button>
+              </div>
+            ) : selectedPackProducts.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedPackProducts.map((prod) => (
+                  <span
+                    key={prod.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#164e43]/30 bg-[#f0fdf4]/70 px-2.5 py-1 text-xs font-medium text-slate-800"
+                  >
+                    <span className="truncate max-w-[12rem]">{prod.name}</span>
+                    <span className="text-slate-500 tabular-nums">
+                      S/ {formatPriceNumber(prod.price || 0)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          productIds: prev.productIds.filter((id) => id !== prod.id),
+                        }))
+                      }
+                      aria-label={`Quitar ${prod.name}`}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <IoCloseOutline className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
 
             {draft.scope === 'productos_especificos' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
@@ -1481,6 +1901,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             )}
 
             {/* Etiquetas y exclusiones */}
+            {draft.type !== 'pack' && (
             <Collapsible
               open={showTagsSection}
               onOpenChange={setShowTagsSection}
@@ -1636,6 +2057,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   )}
                 </CollapsibleContent>
               </Collapsible>
+            )}
           </div>
 
           <div className="border-t border-slate-100" />
@@ -1871,6 +2293,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       badgeText = `${buy}x${pay}`;
     } else if (draft.type === 'regalo_compra') {
       badgeText = '+ Regalo';
+    } else if (draft.type === 'pack') {
+      badgeText =
+        packComputedPricing.pct > 0
+          ? `-${packComputedPricing.pct}%`
+          : `S/ ${formatPriceNumber(packComputedPricing.finalPrice)}`;
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -1934,7 +2361,36 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               )}
             </div>
 
-            {sampleProduct && (
+            {draft.type === 'pack' && selectedPackProducts.length > 0 ? (
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-4 py-3 space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Productos del Pack / Combo
+                </div>
+                <div className="space-y-1">
+                  {selectedPackProducts.map((prod) => (
+                    <div key={prod.id} className="flex items-center justify-between text-xs text-slate-700">
+                      <span className="truncate pr-2">{prod.name}</span>
+                      <span className="font-medium tabular-nums shrink-0">
+                        S/ {formatPriceNumber(prod.price || 0)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-slate-200/80 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500">Precio total del combo</span>
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 line-through font-medium">
+                      S/ {formatPriceNumber(packComputedPricing.regular)}
+                    </span>
+                    <span className="text-slate-400">→</span>
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold">
+                      S/ {formatPriceNumber(packComputedPricing.finalPrice)}
+                    </span>
+                    <span className="text-slate-500 font-semibold">{badgeText}</span>
+                  </div>
+                </div>
+              </div>
+            ) : sampleProduct && (
               <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-4 py-3 space-y-1.5">
                 <div className="text-sm font-semibold text-slate-800">{sampleProduct.name}</div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2075,7 +2531,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {canManagePromotions && (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 max-w-5xl mx-auto mt-4 text-left">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 max-w-5xl mx-auto mt-4 text-left">
                 <button
                   type="button"
                   onClick={() => openTemplate('first_10')}
@@ -2099,6 +2555,19 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   </div>
                   <p className="hidden md:block text-xs text-slate-500 mt-1.5 leading-snug">
                     Lleva dos, paga uno. Eliges a qué productos aplica.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openTemplate('pack_combo')}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-3 transition-all cursor-pointer"
+                >
+                  <div className="font-bold text-sm text-slate-900 leading-snug">
+                    Pack / Combo de productos
+                  </div>
+                  <p className="hidden md:block text-xs text-slate-500 mt-1.5 leading-snug">
+                    Combina 2 o más productos con un precio especial.
                   </p>
                 </button>
 
@@ -2202,7 +2671,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     { id: 'descuento', label: 'Descuento' },
                     { id: 'por_cantidad', label: 'Por cantidad' },
                     { id: 'regalo_compra', label: 'Regalo con compra' },
-                    { id: 'pack', label: 'Pack' },
+                    { id: 'pack', label: 'Pack / Combo' },
                     { id: 'envio_gratis', label: 'Envío gratis' },
                   ] as const
                 ).map((opt) => {
@@ -2531,6 +3000,12 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               <div className="font-bold text-slate-900">Regalo con compra</div>
               <p className="hidden md:block text-slate-600 mt-0.5">
                 Premia los pedidos que superan un monto mínimo para elevar el valor por compra.
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="font-bold text-slate-900">Pack / Combo</div>
+              <p className="hidden md:block text-slate-600 mt-0.5">
+                Agrupa 2 o más productos con un precio especial o descuento al llevarlos juntos.
               </p>
             </div>
           </div>

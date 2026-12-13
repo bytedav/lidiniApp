@@ -951,6 +951,143 @@ async function ensureStoreVisitsSchema(db: PrismaClient): Promise<void> {
   }
 }
 
+async function ensureAdminContentSchema(db: PrismaClient): Promise<void> {
+  if (!normalizedDatabaseUrl || process.env.SKIP_STARTUP_DDL === 'true') return;
+  try {
+    const checkRows = await db.$queryRawUnsafe<
+      Array<{
+        has_news_ver: boolean;
+        has_ann_tbl: boolean;
+        has_blog_tbl: boolean;
+        has_tut_tbl: boolean;
+      }>
+    >(
+      `SELECT
+         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'news' AND column_name = 'version') AS has_news_ver,
+         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'admin_announcements') AS has_ann_tbl,
+         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'blog_posts') AS has_blog_tbl,
+         EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'tutorials') AS has_tut_tbl`
+    );
+    const status = checkRows?.[0];
+    if (status?.has_news_ver && status?.has_ann_tbl && status?.has_blog_tbl && status?.has_tut_tbl) {
+      return;
+    }
+
+    const enumStatements = [
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'CREAR_ANUNCIO';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'EDITAR_ANUNCIO';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'ELIMINAR_ANUNCIO';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'CREAR_BLOG';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'EDITAR_BLOG';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'ELIMINAR_BLOG';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'CREAR_TUTORIAL';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'EDITAR_TUTORIAL';`,
+      `ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'ELIMINAR_TUTORIAL';`,
+      `ALTER TYPE "AdminAuditTargetEntity" ADD VALUE IF NOT EXISTS 'Announcement';`,
+      `ALTER TYPE "AdminAuditTargetEntity" ADD VALUE IF NOT EXISTS 'BlogPost';`,
+      `ALTER TYPE "AdminAuditTargetEntity" ADD VALUE IF NOT EXISTS 'Tutorial';`,
+    ];
+    for (const stmt of enumStatements) {
+      await db.$executeRawUnsafe(stmt).catch(() => {});
+    }
+
+    await db.$transaction(async (tx: any) => {
+      const lockRows = await tx.$queryRawUnsafe(
+        `SELECT pg_try_advisory_xact_lock(hashtext('lidini:ddl:admin_content_v1')) AS locked`
+      );
+      if (!lockRows?.[0]?.locked) return;
+
+      const statements = [
+        `ALTER TABLE public.news ADD COLUMN IF NOT EXISTS "version" TEXT, ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT 'SOFTWARE';`,
+        `CREATE TABLE IF NOT EXISTS public.admin_announcements (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "badge" "NewsBadge" NOT NULL DEFAULT 'AVISO',
+          "title" TEXT NOT NULL,
+          "description" TEXT NOT NULL,
+          "targetAudience" TEXT NOT NULL DEFAULT 'todos',
+          "ctaLabel" TEXT,
+          "ctaUrl" TEXT,
+          "expiresAt" TIMESTAMPTZ(6),
+          "isPublished" BOOLEAN NOT NULL DEFAULT true,
+          "authorId" TEXT,
+          "storeId" TEXT,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "admin_announcements_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "admin_announcements_storeId_fkey" FOREIGN KEY ("storeId") REFERENCES public.stores("id") ON DELETE CASCADE ON UPDATE CASCADE,
+          CONSTRAINT "admin_announcements_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES public.users("id") ON DELETE SET NULL ON UPDATE CASCADE
+        );`,
+        `CREATE INDEX IF NOT EXISTS "admin_announcements_authorId_idx" ON public.admin_announcements ("authorId");`,
+        `CREATE INDEX IF NOT EXISTS "admin_announcements_storeId_idx" ON public.admin_announcements ("storeId");`,
+        `CREATE INDEX IF NOT EXISTS "admin_announcements_isPublished_createdAt_idx" ON public.admin_announcements ("isPublished", "createdAt");`,
+        `CREATE TABLE IF NOT EXISTS public.blog_posts (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "title" TEXT NOT NULL,
+          "slug" TEXT NOT NULL,
+          "excerpt" TEXT NOT NULL DEFAULT '',
+          "content" TEXT NOT NULL,
+          "coverImageUrl" TEXT,
+          "category" TEXT NOT NULL DEFAULT 'General',
+          "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+          "authorName" TEXT NOT NULL DEFAULT 'Equipo Lidini',
+          "authorId" TEXT,
+          "isPublished" BOOLEAN NOT NULL DEFAULT false,
+          "publishedAt" TIMESTAMPTZ(6),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "blog_posts_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "blog_posts_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES public.users("id") ON DELETE SET NULL ON UPDATE CASCADE
+        );`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "blog_posts_slug_key" ON public.blog_posts ("slug");`,
+        `CREATE INDEX IF NOT EXISTS "blog_posts_authorId_idx" ON public.blog_posts ("authorId");`,
+        `CREATE INDEX IF NOT EXISTS "blog_posts_isPublished_publishedAt_idx" ON public.blog_posts ("isPublished", "publishedAt");`,
+        `CREATE INDEX IF NOT EXISTS "blog_posts_category_idx" ON public.blog_posts ("category");`,
+        `CREATE TABLE IF NOT EXISTS public.tutorials (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "title" TEXT NOT NULL,
+          "description" TEXT NOT NULL DEFAULT '',
+          "category" TEXT NOT NULL DEFAULT 'Primeros pasos',
+          "videoUrl" TEXT NOT NULL,
+          "thumbnailUrl" TEXT,
+          "durationLabel" TEXT,
+          "level" TEXT NOT NULL DEFAULT 'Básico',
+          "sortOrder" INTEGER NOT NULL DEFAULT 0,
+          "isPublished" BOOLEAN NOT NULL DEFAULT true,
+          "authorId" TEXT,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "tutorials_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "tutorials_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES public.users("id") ON DELETE SET NULL ON UPDATE CASCADE
+        );`,
+        `CREATE INDEX IF NOT EXISTS "tutorials_authorId_idx" ON public.tutorials ("authorId");`,
+        `CREATE INDEX IF NOT EXISTS "tutorials_isPublished_sortOrder_createdAt_idx" ON public.tutorials ("isPublished", "sortOrder", "createdAt");`,
+        `CREATE INDEX IF NOT EXISTS "tutorials_category_idx" ON public.tutorials ("category");`,
+      ];
+      for (const stmt of statements) {
+        await tx.$executeRawUnsafe(stmt);
+      }
+
+      // Migrate legacy per-store / PROMO / AVISO items into admin_announcements on first initialization
+      await tx.$executeRawUnsafe(`
+        INSERT INTO public.admin_announcements ("id", "badge", "title", "description", "targetAudience", "isPublished", "authorId", "storeId", "createdAt", "updatedAt")
+        SELECT "id", "badge", "title", "description", "targetAudience", "isPublished", "authorId", "storeId", "createdAt", "updatedAt"
+        FROM public.news
+        WHERE "storeId" IS NOT NULL OR "badge"::text IN ('PROMO', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO')
+        ON CONFLICT ("id") DO NOTHING;
+      `).catch(() => {});
+
+      await tx.$executeRawUnsafe(`
+        DELETE FROM public.news
+        WHERE "storeId" IS NOT NULL OR "badge"::text IN ('PROMO', 'AVISO', 'IMPORTANTE', 'MANTENIMIENTO');
+      `).catch(() => {});
+
+      console.log('[DB] Esquema de novedades, anuncios, blog y tutoriales verificado/creado.');
+    });
+  } catch (err: any) {
+    console.warn('[DB] No se pudo verificar/aplicar esquema de contenido admin en arranque:', err?.message || err);
+  }
+}
+
 // Vite Middleware & SPA serving
 async function startServer() {
   if (isProductionEnv) {
@@ -958,6 +1095,7 @@ async function startServer() {
   }
   await ensureWholesaleSchema(prisma);
   await ensureStoreVisitsSchema(prisma);
+  await ensureAdminContentSchema(prisma);
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {});

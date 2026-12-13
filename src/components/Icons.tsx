@@ -67,16 +67,20 @@ import {
   Mic,
   Minus,
   Moon,
+  Newspaper,
   Package,
   Palette,
   Paperclip,
   Pencil,
   Phone,
+  Play,
+  PlayCircle,
   Plus,
   PlusCircle,
   Printer,
   QrCode,
   RefreshCw,
+  Rocket,
   Search,
   Send,
   Server,
@@ -100,6 +104,7 @@ import {
   User,
   UserCircle,
   UserPlus,
+  Video,
   Volume2,
   Wallet,
   X,
@@ -524,3 +529,8 @@ export const IoTableRowsOutline = wrapLucide(TableProperties);
 export const IoPhonePortraitOutline = wrapLucide(Smartphone);
 export const IoBookOutline = wrapLucide(BookOpen);
 export const IoEllipsisVerticalOutline = wrapLucide(EllipsisVertical);
+export const IoPlayOutline = wrapLucide(Play);
+export const IoPlayCircleOutline = wrapLucide(PlayCircle);
+export const IoVideocamOutline = wrapLucide(Video);
+export const IoNewspaperOutline = wrapLucide(Newspaper);
+export const IoRocketOutline = wrapLucide(Rocket);

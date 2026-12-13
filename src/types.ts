@@ -1,16 +1,18 @@
-export type MainTab = 
-  | 'inicio' 
+export type MainTab =
+  | 'inicio'
   | 'caja'
-  | 'productos' 
+  | 'productos'
   | 'promociones'
   | 'contactos'
   | 'mi-web'
   | 'planes'
-  | 'reportes' 
-  | 'configuracion' 
+  | 'reportes'
+  | 'configuracion'
   | 'promocionar'
   | 'chatbot'
-  | 'integraciones';
+  | 'integraciones'
+  | 'tutoriales'
+  | 'blog';
 
 export type AppScreen = 
   | 'dashboard' 

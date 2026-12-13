@@ -276,6 +276,12 @@ const CatalogoVisualView = React.lazy(() =>
 const CajaView = React.lazy(() =>
   import('./views/CajaView').then((m) => ({ default: m.CajaView }))
 );
+const TutorialesView = React.lazy(() =>
+  import('./views/TutorialesView').then((m) => ({ default: m.TutorialesView }))
+);
+const BlogView = React.lazy(() =>
+  import('./views/BlogView').then((m) => ({ default: m.BlogView }))
+);
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
@@ -547,6 +553,12 @@ export default function App() {
     initialDash?.tab === 'integraciones' ? initialDash.integrationSection ?? null : null
   );
   const [plansCompare, setPlansCompare] = useState<boolean>(Boolean(initialDash?.plansCompare));
+  const [tutorialId, setTutorialId] = useState<string | null>(
+    initialDash?.tab === 'tutoriales' ? initialDash.tutorialId ?? null : null
+  );
+  const [blogSlug, setBlogSlug] = useState<string | null>(
+    initialDash?.tab === 'blog' ? initialDash.blogSlug ?? null : null
+  );
   const initialAdminState =
     typeof window !== 'undefined' && initialScreen === 'admin'
       ? adminStateFromPath(window.location.pathname).state
@@ -651,6 +663,8 @@ export default function App() {
     integrationId,
     integrationSection,
     plansCompare,
+    tutorialId,
+    blogSlug,
   });
 
   const applyDashboardState = (nextState: DashboardRouteState) => {
@@ -755,6 +769,16 @@ export default function App() {
       setPlansCompare(Boolean(nextState.plansCompare));
     } else {
       setPlansCompare(false);
+    }
+    if (safeTab === 'tutoriales') {
+      setTutorialId(nextState.tutorialId ?? null);
+    } else {
+      setTutorialId(null);
+    }
+    if (safeTab === 'blog') {
+      setBlogSlug(nextState.blogSlug ?? null);
+    } else {
+      setBlogSlug(null);
     }
   };
 
@@ -4436,6 +4460,12 @@ export default function App() {
     if (tab === 'planes') {
       return { tab: 'planes', plansCompare };
     }
+    if (tab === 'tutoriales') {
+      return { tab: 'tutoriales', tutorialId: null };
+    }
+    if (tab === 'blog') {
+      return { tab: 'blog', blogSlug: null };
+    }
     return { tab };
   };
 
@@ -5868,6 +5898,22 @@ export default function App() {
                         'gratuito'
                   }
                   onOpenHelp={() => setIsHelpModalOpen(true)}
+                />
+              )}
+              {activeTab === 'tutoriales' && (
+                <TutorialesView
+                  selectedTutorialId={tutorialId}
+                  onSelectTutorial={(id) =>
+                    navigateDashboardRoute({ tab: 'tutoriales', tutorialId: id }, 'push')
+                  }
+                />
+              )}
+              {activeTab === 'blog' && (
+                <BlogView
+                  selectedSlug={blogSlug}
+                  onSelectSlug={(slug) =>
+                    navigateDashboardRoute({ tab: 'blog', blogSlug: slug }, 'push')
+                  }
                 />
               )}
             </Suspense>

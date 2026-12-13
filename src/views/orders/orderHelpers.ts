@@ -561,11 +561,43 @@ export function computePromotionDiscount(
     }
   } else if (promo.type === 'pack') {
     const val = Number(promo.discountValue || 0);
-    if (val > 0 && eligibleUnits >= 2) {
-      if (promo.discountMode === 'porcentaje') {
-        discount = (eligibleSubtotal * Math.min(100, val)) / 100;
-      } else {
-        discount = Math.min(eligibleSubtotal, val);
+    if (val > 0) {
+      const requiredProductIds =
+        promo.scope === 'productos_especificos' && Array.isArray(promo.productIds)
+          ? promo.productIds.filter(Boolean)
+          : [];
+      if (requiredProductIds.length >= 2) {
+        const qtyByProd = new Map<string, number>();
+        const sumByProd = new Map<string, number>();
+        for (const it of eligibleItems) {
+          if (!it.productId) continue;
+          const q = Math.max(1, Number(it.quantity) || 1);
+          const p = Math.max(0, Number(it.price) || 0);
+          qtyByProd.set(it.productId, (qtyByProd.get(it.productId) || 0) + q);
+          sumByProd.set(it.productId, (sumByProd.get(it.productId) || 0) + p * q);
+        }
+        const comboCount = Math.min(
+          ...requiredProductIds.map((pid) => qtyByProd.get(pid) || 0)
+        );
+        if (comboCount >= 1) {
+          const comboUnitSum = requiredProductIds.reduce((acc, pid) => {
+            const q = qtyByProd.get(pid) || 1;
+            const total = sumByProd.get(pid) || 0;
+            return acc + total / q;
+          }, 0);
+          const comboBase = comboUnitSum * comboCount;
+          if (promo.discountMode === 'porcentaje') {
+            discount = (comboBase * Math.min(100, val)) / 100;
+          } else {
+            discount = Math.min(comboBase, val * comboCount);
+          }
+        }
+      } else if (eligibleUnits >= 2) {
+        if (promo.discountMode === 'porcentaje') {
+          discount = (eligibleSubtotal * Math.min(100, val)) / 100;
+        } else {
+          discount = Math.min(eligibleSubtotal, val);
+        }
       }
     }
   }
