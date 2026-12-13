@@ -246,7 +246,13 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     ],
     onSync: () => {
       if (document.visibilityState !== 'visible') return;
-      if (subTab === 'cobros' && !configDirtyRef.current && !savingConfig) {
+      if (
+        subTab === 'cobros' &&
+        !configDirtyRef.current &&
+        !mpDirtyRef.current &&
+        !savingConfig &&
+        !savingMpConfig
+      ) {
         void loadConfig(true);
       } else if (subTab === 'rubros' && !showRubroForm && !savingRubro) {
         void loadRubros(true);
@@ -310,13 +316,34 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   const handleTestMpConnection = async () => {
     setTestingMpConfig(true);
     const res = await testPlatformMpConfig(mpAccessToken.trim() || undefined);
-    setTestingMpConfig(false);
-    if (res.config) {
-      setMpConfig(res.config);
-    }
     if (res.success) {
+      let latestConfig = res.config || mpConfig;
+      const hasUnsavedMp =
+        mpDirtyRef.current || Boolean(mpAccessToken.trim()) || Boolean(mpWebhookSecret.trim());
+      if (hasUnsavedMp) {
+        const saved = await savePlatformMpConfig({
+          enabled: mpEnabled,
+          environment: mpEnvironment,
+          publicKey: mpPublicKey,
+          ...(mpAccessToken.trim() ? { accessToken: mpAccessToken.trim() } : {}),
+          ...(mpWebhookSecret.trim() ? { webhookSecret: mpWebhookSecret.trim() } : {}),
+        });
+        if (saved.success && saved.config) {
+          mpDirtyRef.current = false;
+          setMpAccessToken('');
+          setMpWebhookSecret('');
+          const verified = await testPlatformMpConfig();
+          latestConfig = verified.config || saved.config;
+        }
+      }
+      setTestingMpConfig(false);
+      if (latestConfig) applyLoadedMpConfig(latestConfig);
       onToast(`Conexión verificada · ${res.accountLabel || res.collectorId}`);
     } else {
+      setTestingMpConfig(false);
+      if (res.config) {
+        setMpConfig(res.config);
+      }
       onToast(res.error || 'No se pudo verificar la cuenta de Mercado Pago', 'error');
     }
   };
@@ -337,7 +364,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     setSavingConfig(true);
     const res = await updateSaasConfig(config);
     let mpOk = true;
-    if (mpDirtyRef.current) {
+    if (mpDirtyRef.current || mpAccessToken.trim() || mpWebhookSecret.trim()) {
       mpOk = await handleSaveMpCredentials(true);
     }
     setSavingConfig(false);
@@ -747,8 +774,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="production">Producción (Cobros reales PEN)</SelectItem>
-                              <SelectItem value="sandbox">Sandbox (Pruebas)</SelectItem>
+                              <SelectItem value="production">Producción</SelectItem>
+                              <SelectItem value="sandbox">Sandbox</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -771,15 +798,22 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       </div>
 
                       <div>
-                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
-                          Access Token (Credencial privada):
-                        </Label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <Label className="text-xs font-bold text-slate-700">
+                            Access Token:
+                          </Label>
+                          {mpConfig?.hasAccessToken && (
+                            <span className="text-[0.6875rem] font-semibold text-emerald-700 tabular-nums">
+                              Guardado ({mpConfig.accessTokenPreview})
+                            </span>
+                          )}
+                        </div>
                         <Input
                           type="password"
-                          autoComplete="off"
+                          autoComplete="new-password"
                           placeholder={
                             mpConfig?.hasAccessToken
-                              ? `Configurado (${mpConfig.accessTokenPreview}) · escribe para actualizar`
+                              ? `${mpConfig.accessTokenPreview} · pega uno nuevo para reemplazar`
                               : 'APP_USR-... o TEST-...'
                           }
                           value={mpAccessToken}
@@ -792,16 +826,23 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       </div>
 
                       <div>
-                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
-                          Secret Firma Webhook (x-signature):
-                        </Label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <Label className="text-xs font-bold text-slate-700">
+                            Clave secreta del webhook:
+                          </Label>
+                          {mpConfig?.hasWebhookSecret && (
+                            <span className="text-[0.6875rem] font-semibold text-emerald-700 tabular-nums">
+                              Guardado ({mpConfig.webhookSecretPreview})
+                            </span>
+                          )}
+                        </div>
                         <Input
                           type="password"
-                          autoComplete="off"
+                          autoComplete="new-password"
                           placeholder={
                             mpConfig?.hasWebhookSecret
-                              ? `Configurado (${mpConfig.webhookSecretPreview}) · escribe para actualizar`
-                              : 'Clave secreta del webhook en Mercado Pago Developers'
+                              ? `${mpConfig.webhookSecretPreview} · pega una nueva para reemplazar`
+                              : 'Clave secreta de Webhooks en Mercado Pago'
                           }
                           value={mpWebhookSecret}
                           onChange={(e) => {
@@ -814,7 +855,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
                       <div>
                         <Label className="block text-xs font-bold mb-1.5 text-slate-700">
-                          URL de Notificación Webhook (IPN / Suscripciones):
+                          URL de Webhook:
                         </Label>
                         <InputGroup className="bg-[#edf2f7] border-transparent">
                           <InputGroupInput
@@ -844,8 +885,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                           </InputGroupAddon>
                         </InputGroup>
                         <p className="text-[0.6875rem] text-slate-500 mt-1">
-                          Activa los tópicos <strong>subscription_preapproval</strong> y{' '}
-                          <strong>subscription_authorized_payment</strong> en Mercado Pago Developers.
+                          Configúrala en Webhooks de Mercado Pago Developers (evento Planes y suscripciones).
                         </p>
                       </div>
 

@@ -1825,6 +1825,7 @@ export async function fetchPlatformMpConfig(): Promise<PlatformMercadoPagoConfig
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/admin/platform-mercadopago', {
       credentials: 'include',
+      cache: 'no-store',
       headers,
     });
     if (res.ok) {

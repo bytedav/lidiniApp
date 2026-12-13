@@ -197,6 +197,7 @@ export function registerAdminPlansBillingRoutes(router: express.Router, ctx: Adm
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
       const config = await getAdminPlatformMpConfig(prisma);
+      res.set('Cache-Control', 'private, no-store');
       return res.json({ success: true, config });
     } catch (err: any) {
       console.error('Error in GET /api/admin/platform-mercadopago:', err);

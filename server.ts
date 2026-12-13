@@ -1218,6 +1218,7 @@ async function ensureAdminContentSchema(db: PrismaClient): Promise<void> {
               ADD CONSTRAINT "blog_posts_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES public.blog_categories("id") ON DELETE RESTRICT ON UPDATE CASCADE;
           END IF;
         END $$;`,
+        `ALTER TABLE public.blog_posts ALTER COLUMN "categoryId" SET DEFAULT 'general';`,
         `ALTER TABLE public.blog_posts ALTER COLUMN "categoryId" SET NOT NULL;`,
         `DROP INDEX IF EXISTS "blog_posts_isPublished_publishedAt_idx";`,
         `DROP INDEX IF EXISTS "blog_posts_category_idx";`,
@@ -1283,6 +1284,7 @@ async function ensureAdminContentSchema(db: PrismaClient): Promise<void> {
               ADD CONSTRAINT "tutorials_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES public.tutorial_categories("id") ON DELETE RESTRICT ON UPDATE CASCADE;
           END IF;
         END $$;`,
+        `ALTER TABLE public.tutorials ALTER COLUMN "categoryId" SET DEFAULT 'primeros-pasos';`,
         `ALTER TABLE public.tutorials ALTER COLUMN "categoryId" SET NOT NULL;`,
         `DROP INDEX IF EXISTS "tutorials_isPublished_sortOrder_createdAt_idx";`,
         `DROP INDEX IF EXISTS "tutorials_category_idx";`,
@@ -1344,7 +1346,8 @@ async function ensurePlatformSubscriptionsSchema(client: PrismaClient): Promise<
          FROM public.plans p
          WHERE s."planConfigId" = p.id AND s."paymentProvider" = 'free' AND p."planKey" <> 'gratuito' AND s."isCancelled" = false;`,
 
-        `CREATE UNIQUE INDEX IF NOT EXISTS "subscriptions_mpPreapprovalId_key" ON public.subscriptions ("mpPreapprovalId") WHERE "mpPreapprovalId" IS NOT NULL;`,
+        `DROP INDEX IF EXISTS "subscriptions_mpPreapprovalId_key";`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "subscriptions_mpPreapprovalId_key" ON public.subscriptions ("mpPreapprovalId");`,
         `CREATE INDEX IF NOT EXISTS "subscriptions_paymentProvider_idx" ON public.subscriptions ("paymentProvider");`,
 
         `CREATE TABLE IF NOT EXISTS public.subscription_payments (
@@ -1372,7 +1375,8 @@ async function ensurePlatformSubscriptionsSchema(client: PrismaClient): Promise<
         );`,
 
         `CREATE UNIQUE INDEX IF NOT EXISTS "subscription_payments_externalReference_key" ON public.subscription_payments ("externalReference");`,
-        `CREATE UNIQUE INDEX IF NOT EXISTS "subscription_payments_mpAuthorizedPaymentId_key" ON public.subscription_payments ("mpAuthorizedPaymentId") WHERE "mpAuthorizedPaymentId" IS NOT NULL;`,
+        `DROP INDEX IF EXISTS "subscription_payments_mpAuthorizedPaymentId_key";`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "subscription_payments_mpAuthorizedPaymentId_key" ON public.subscription_payments ("mpAuthorizedPaymentId");`,
         `CREATE INDEX IF NOT EXISTS "subscription_payments_storeId_createdAt_idx" ON public.subscription_payments ("storeId", "createdAt");`,
         `CREATE INDEX IF NOT EXISTS "subscription_payments_subscriptionId_createdAt_idx" ON public.subscription_payments ("subscriptionId", "createdAt");`,
         `CREATE INDEX IF NOT EXISTS "subscription_payments_mpPreapprovalId_idx" ON public.subscription_payments ("mpPreapprovalId");`,
