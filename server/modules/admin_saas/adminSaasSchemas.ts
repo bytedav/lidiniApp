@@ -130,6 +130,12 @@ export const deleteAdminTutorialRequestSchema = z.object({
   tutorialId: z.string().trim().min(1, 'Falta tutorialId'),
 });
 
+export const upsertAdminContentCategoryRequestSchema = z.object({
+  id: z.string().trim().max(120).optional().nullable(),
+  name: z.string().trim().min(1, 'El nombre de la categoría es obligatorio').max(80, 'Máximo 80 caracteres'),
+  sortOrder: z.coerce.number().optional(),
+});
+
 export const updateAdminUserRoleRequestSchema = z.object({
   userId: z.string().trim().min(1, 'Falta userId'),
   role: z.string().optional(),
@@ -182,5 +188,19 @@ export const updateAdminStoreModulesRequestSchema = z.object({
   showMiWebModule: z.boolean().optional(),
   moduleMayoristas: z.boolean().optional(),
   moduleAsesores: z.boolean().optional(),
+});
+
+export const updateAdminPlatformMpConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  environment: z.enum(['production', 'sandbox']).optional(),
+  publicKey: z.string().trim().max(250).optional(),
+  accessToken: z.string().trim().max(500).optional(),
+  webhookSecret: z.string().trim().max(500).optional(),
+  clearAccessToken: z.boolean().optional(),
+  clearWebhookSecret: z.boolean().optional(),
+});
+
+export const testAdminPlatformMpConfigSchema = z.object({
+  accessToken: z.string().trim().max(500).optional(),
 });
 

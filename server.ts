@@ -23,7 +23,10 @@ import { createOrdersRouter } from './server/modules/orders';
 import { createCajaRouter } from './server/modules/caja';
 import { createMiWebRouter } from './server/modules/mi_web';
 import { createReportsRouter } from './server/modules/reports';
-import { createPlansBillingRouter } from './server/modules/plans_billing';
+import {
+  createPlansBillingRouter,
+  createPlatformMpSubscriptionWebhookHandler,
+} from './server/modules/plans_billing';
 import { createAdminSaasRouter } from './server/modules/admin_saas';
 import {
   SELF_PAUSE_REASON,
@@ -400,6 +403,14 @@ app.post(
     invalidateStoreLookupCache,
     notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) =>
       chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus),
+  })
+);
+app.post(
+  '/api/webhooks/mercadopago/subscriptions',
+  mpWebhookJsonParser,
+  createPlatformMpSubscriptionWebhookHandler({
+    prisma,
+    invalidateStoreLookupCache,
   })
 );
 
@@ -1291,6 +1302,94 @@ async function ensureAdminContentSchema(db: PrismaClient): Promise<void> {
   }
 }
 
+async function ensurePlatformSubscriptionsSchema(client: PrismaClient): Promise<void> {
+  if (!normalizedDatabaseUrl) return;
+  try {
+    await client.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(78349203);`);
+
+      const statements = [
+        `CREATE TABLE IF NOT EXISTS public.platform_mercadopago_config (
+          "id" TEXT NOT NULL DEFAULT 'default',
+          "enabled" BOOLEAN NOT NULL DEFAULT false,
+          "environment" TEXT NOT NULL DEFAULT 'production',
+          "publicKey" TEXT NOT NULL DEFAULT '',
+          "accessTokenEnc" TEXT,
+          "webhookSecretEnc" TEXT,
+          "keyVersion" INTEGER NOT NULL DEFAULT 1,
+          "collectorId" TEXT,
+          "accountLabel" TEXT NOT NULL DEFAULT '',
+          "lastVerifiedAt" TIMESTAMPTZ(6),
+          "lastError" TEXT,
+          "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "platform_mercadopago_config_pkey" PRIMARY KEY ("id")
+        );`,
+
+        `ALTER TABLE public.subscriptions
+          ADD COLUMN IF NOT EXISTS "paymentProvider" TEXT NOT NULL DEFAULT 'free',
+          ADD COLUMN IF NOT EXISTS "mpPreapprovalId" TEXT,
+          ADD COLUMN IF NOT EXISTS "mpStatus" TEXT,
+          ADD COLUMN IF NOT EXISTS "mpPayerEmail" TEXT,
+          ADD COLUMN IF NOT EXISTS "mpNextPaymentDate" TIMESTAMPTZ(6),
+          ADD COLUMN IF NOT EXISTS "autoRenew" BOOLEAN NOT NULL DEFAULT false,
+          ADD COLUMN IF NOT EXISTS "lastPaymentAt" TIMESTAMPTZ(6),
+          ADD COLUMN IF NOT EXISTS "cancelledAt" TIMESTAMPTZ(6);`,
+
+        `UPDATE public.subscriptions s
+         SET "paymentProvider" = CASE
+           WHEN p."planKey" = 'gratuito' OR s."isCancelled" = true OR s."planIsActive" = false THEN 'free'
+           ELSE 'balance'
+         END
+         FROM public.plans p
+         WHERE s."planConfigId" = p.id AND s."paymentProvider" = 'free' AND p."planKey" <> 'gratuito' AND s."isCancelled" = false;`,
+
+        `CREATE UNIQUE INDEX IF NOT EXISTS "subscriptions_mpPreapprovalId_key" ON public.subscriptions ("mpPreapprovalId") WHERE "mpPreapprovalId" IS NOT NULL;`,
+        `CREATE INDEX IF NOT EXISTS "subscriptions_paymentProvider_idx" ON public.subscriptions ("paymentProvider");`,
+
+        `CREATE TABLE IF NOT EXISTS public.subscription_payments (
+          "id" TEXT NOT NULL DEFAULT (gen_random_uuid())::text,
+          "storeId" TEXT NOT NULL,
+          "subscriptionId" TEXT NOT NULL,
+          "planConfigId" TEXT NOT NULL,
+          "billingCycle" "BillingCycle" NOT NULL DEFAULT 'mensual',
+          "provider" TEXT NOT NULL DEFAULT 'mercadopago',
+          "externalReference" TEXT NOT NULL,
+          "mpPreapprovalId" TEXT,
+          "mpAuthorizedPaymentId" TEXT,
+          "checkoutUrl" TEXT,
+          "amount" DECIMAL(10, 2) NOT NULL,
+          "currency" TEXT NOT NULL DEFAULT 'PEN',
+          "status" TEXT NOT NULL DEFAULT 'pending',
+          "statusDetail" TEXT,
+          "paidAt" TIMESTAMPTZ(6),
+          "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "subscription_payments_pkey" PRIMARY KEY ("id"),
+          CONSTRAINT "subscription_payments_storeId_fkey" FOREIGN KEY ("storeId") REFERENCES public.stores("id") ON DELETE CASCADE ON UPDATE CASCADE,
+          CONSTRAINT "subscription_payments_subscriptionId_fkey" FOREIGN KEY ("subscriptionId") REFERENCES public.subscriptions("id") ON DELETE CASCADE ON UPDATE CASCADE,
+          CONSTRAINT "subscription_payments_planConfigId_fkey" FOREIGN KEY ("planConfigId") REFERENCES public.plans("id") ON DELETE RESTRICT ON UPDATE CASCADE
+        );`,
+
+        `CREATE UNIQUE INDEX IF NOT EXISTS "subscription_payments_externalReference_key" ON public.subscription_payments ("externalReference");`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "subscription_payments_mpAuthorizedPaymentId_key" ON public.subscription_payments ("mpAuthorizedPaymentId") WHERE "mpAuthorizedPaymentId" IS NOT NULL;`,
+        `CREATE INDEX IF NOT EXISTS "subscription_payments_storeId_createdAt_idx" ON public.subscription_payments ("storeId", "createdAt");`,
+        `CREATE INDEX IF NOT EXISTS "subscription_payments_subscriptionId_createdAt_idx" ON public.subscription_payments ("subscriptionId", "createdAt");`,
+        `CREATE INDEX IF NOT EXISTS "subscription_payments_mpPreapprovalId_idx" ON public.subscription_payments ("mpPreapprovalId");`,
+        `CREATE INDEX IF NOT EXISTS "subscription_payments_status_idx" ON public.subscription_payments ("status");`,
+      ];
+
+      for (const stmt of statements) {
+        await tx.$executeRawUnsafe(stmt);
+      }
+
+      console.log('[DB] Esquema de suscripciones y Mercado Pago plataforma verificado/creado.');
+    });
+  } catch (err: any) {
+    console.warn('[DB] No se pudo verificar/aplicar esquema de suscripciones en arranque:', err?.message || err);
+  }
+}
+
 // Vite Middleware & SPA serving
 async function startServer() {
   if (isProductionEnv) {
@@ -1299,6 +1398,7 @@ async function startServer() {
   await ensureWholesaleSchema(prisma);
   await ensureStoreVisitsSchema(prisma);
   await ensureAdminContentSchema(prisma);
+  await ensurePlatformSubscriptionsSchema(prisma);
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {});

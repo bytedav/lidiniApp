@@ -46,6 +46,10 @@ export interface AdminStoreItem {
   billingCycle?: string;
   planExpiryDate?: string;
   planIsActive?: boolean;
+  paymentProvider?: string;
+  mpPreapprovalId?: string | null;
+  mpStatus?: string | null;
+  autoRenew?: boolean;
   productLimit?: number | null;
   productCount: number;
   orderCount: number;
@@ -179,20 +183,28 @@ export interface AdminPlanItem {
   sortOrder: number;
 }
 
+export interface AdminContentCategory {
+  id: string;
+  slug: string;
+  name: string;
+  sortOrder?: number;
+}
+
+export interface AdminAnnouncementRecipient {
+  storeId: string;
+  storeName?: string;
+  storeUsername?: string;
+}
+
 export interface AdminNewsItem {
   id: string;
   badge: string;
   version?: string | null;
-  category?: string | null;
   dateStr: string;
   title: string;
   description: string;
-  targetAudience: string;
   isPublished: boolean;
   authorId?: string;
-  storeId?: string | null;
-  storeName?: string;
-  storeUsername?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -202,10 +214,9 @@ export interface AdminAnnouncementItem {
   badge: string;
   title: string;
   description: string;
-  targetAudience: string;
-  ctaLabel?: string | null;
   ctaUrl?: string | null;
-  expiresAt?: string | null;
+  isGlobal?: boolean;
+  recipients?: AdminAnnouncementRecipient[];
   isPublished: boolean;
   authorId?: string | null;
   storeId?: string | null;
@@ -220,15 +231,12 @@ export interface AdminBlogPost {
   id: string;
   slug: string;
   title: string;
-  excerpt: string;
   content: string;
   coverImageUrl?: string | null;
+  categoryId: string;
   category: string;
-  tags: string[];
-  authorName: string;
   authorId?: string | null;
   isPublished: boolean;
-  publishedAt?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -237,12 +245,9 @@ export interface AdminTutorialItem {
   id: string;
   title: string;
   description: string;
+  categoryId: string;
   category: string;
   videoUrl: string;
-  thumbnailUrl?: string | null;
-  durationLabel?: string | null;
-  level: string;
-  sortOrder: number;
   authorId?: string | null;
   isPublished: boolean;
   createdAt: string;
@@ -1293,22 +1298,19 @@ export async function fetchAdminNews(): Promise<AdminNewsItem[]> {
   try {
     const { data, error } = await supabase
       .from('news')
-      .select('*, stores(username, businessName)')
+      .select('*')
       .order('createdAt', { ascending: false });
 
     if (error || !data) return [];
     return data.map((n: any) => ({
       id: n.id,
       badge: n.badge || 'NUEVO',
+      version: n.version ?? null,
       dateStr: n.dateStr || (n.createdAt ? new Date(n.createdAt).toLocaleDateString('es-PE') : ''),
       title: n.title,
       description: n.description,
-      targetAudience: n.targetAudience || 'todos',
       isPublished: n.isPublished ?? true,
       authorId: n.authorId,
-      storeId: n.storeId || null,
-      storeName: n.stores?.businessName || (n.stores?.username ? `/${n.stores.username}` : undefined),
-      storeUsername: n.stores?.username,
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
     }));
@@ -1322,12 +1324,10 @@ export async function createAdminNews(
   newsData: {
     badge: string;
     version?: string | null;
-    category?: string | null;
     title: string;
     description: string;
     dateStr?: string;
-    targetAudience?: string;
-    storeId?: string;
+    isPublished?: boolean;
   },
   _adminUserId?: string
 ): Promise<{ success: boolean; news?: AdminNewsItem; error?: string }> {
@@ -1341,12 +1341,9 @@ export async function createAdminNews(
         body: JSON.stringify({
           badge: newsData.badge || 'NUEVO',
           version: newsData.version || null,
-          category: newsData.category || 'SOFTWARE',
           title: newsData.title.trim(),
           description: newsData.description.trim(),
-          targetAudience: newsData.targetAudience || 'todos',
-          isPublished: true,
-          storeId: null,
+          isPublished: newsData.isPublished ?? true,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -1365,10 +1362,8 @@ export async function createAdminNews(
       p_badge: newsData.badge || 'NUEVO',
       p_title: newsData.title.trim(),
       p_description: newsData.description.trim(),
-      p_target_audience: newsData.targetAudience || 'todos',
-      p_is_published: true,
+      p_is_published: newsData.isPublished ?? true,
       p_user_agent: userAgent,
-      p_store_id: null,
     });
 
     if (error || !data?.success) {
@@ -1381,13 +1376,10 @@ export async function createAdminNews(
         id: data.id,
         badge: newsData.badge || 'NUEVO',
         version: newsData.version || null,
-        category: newsData.category || 'SOFTWARE',
         title: newsData.title.trim(),
         description: newsData.description.trim(),
         dateStr: newsData.dateStr || new Date().toLocaleDateString('es-PE'),
-        targetAudience: newsData.targetAudience || 'todos',
-        isPublished: true,
-        storeId: null,
+        isPublished: newsData.isPublished ?? true,
         createdAt: new Date().toISOString(),
       },
     };
@@ -1412,12 +1404,9 @@ export async function updateAdminNews(
           id,
           badge: updated.badge || 'NUEVO',
           version: updated.version ?? null,
-          category: updated.category ?? 'SOFTWARE',
           title: updated.title?.trim() || '',
           description: updated.description?.trim() || '',
-          targetAudience: updated.targetAudience || 'todos',
           isPublished: updated.isPublished ?? true,
-          storeId: null,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -1436,10 +1425,8 @@ export async function updateAdminNews(
       p_badge: updated.badge || 'NUEVO',
       p_title: updated.title?.trim() || '',
       p_description: updated.description?.trim() || '',
-      p_target_audience: updated.targetAudience || 'todos',
       p_is_published: updated.isPublished ?? true,
       p_user_agent: userAgent,
-      p_store_id: null,
     });
 
     if (error || !data?.success) {
@@ -1815,6 +1802,112 @@ export async function updateSaasConfig(
     return { success: false, error: json?.error || 'Error al guardar configuración' };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al guardar configuración' };
+  }
+}
+
+export interface PlatformMercadoPagoConfigDTO {
+  enabled: boolean;
+  environment: 'production' | 'sandbox';
+  publicKey: string;
+  hasAccessToken: boolean;
+  accessTokenPreview: string;
+  hasWebhookSecret: boolean;
+  webhookSecretPreview: string;
+  collectorId: string | null;
+  accountLabel: string;
+  lastVerifiedAt: string | null;
+  lastError: string | null;
+  updatedAt: string | null;
+}
+
+export async function fetchPlatformMpConfig(): Promise<PlatformMercadoPagoConfigDTO | null> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/platform-mercadopago', {
+      credentials: 'include',
+      headers,
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success && json.config) return json.config;
+    }
+  } catch (err) {
+    console.warn('Error fetching platform Mercado Pago config:', err);
+  }
+  return null;
+}
+
+export async function savePlatformMpConfig(payload: {
+  enabled?: boolean;
+  environment?: 'production' | 'sandbox';
+  publicKey?: string;
+  accessToken?: string;
+  webhookSecret?: string;
+  clearAccessToken?: boolean;
+  clearWebhookSecret?: boolean;
+}): Promise<{ success: boolean; config?: PlatformMercadoPagoConfigDTO; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/platform-mercadopago', {
+      method: 'PUT',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return { success: true, config: json.config };
+    }
+    return {
+      success: false,
+      error: json?.error || 'No se pudieron guardar las credenciales de Mercado Pago',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error al guardar credenciales de Mercado Pago',
+    };
+  }
+}
+
+export async function testPlatformMpConfig(
+  accessToken?: string
+): Promise<{
+  success: boolean;
+  collectorId?: string;
+  accountLabel?: string;
+  siteId?: string;
+  config?: PlatformMercadoPagoConfigDTO;
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/platform-mercadopago/test', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(accessToken ? { accessToken } : {}),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        collectorId: json.collectorId,
+        accountLabel: json.accountLabel,
+        siteId: json.siteId,
+        config: json.config,
+      };
+    }
+    return {
+      success: false,
+      config: json?.config,
+      error: json?.error || 'No se pudo validar la conexión con Mercado Pago',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al validar Mercado Pago',
+    };
   }
 }
 
@@ -2280,12 +2373,11 @@ export async function saveAdminAnnouncement(payload: {
   badge: string;
   title: string;
   description: string;
-  targetAudience?: string;
-  ctaLabel?: string | null;
   ctaUrl?: string | null;
-  expiresAt?: string | null;
+  isGlobal?: boolean;
   isPublished?: boolean;
   storeId?: string | null;
+  storeIds?: string[];
 }): Promise<{ success: boolean; announcement?: AdminAnnouncementItem; error?: string }> {
   try {
     const headers = await getAdminAuthHeaders();
@@ -2327,10 +2419,13 @@ export async function deleteAdminAnnouncement(
 }
 
 // ----------------------------------------------------------------------------
-// BLOG DEL SUPERADMINISTRADOR (tabla blog_posts)
+// BLOG DEL SUPERADMINISTRADOR (tablas blog_posts y blog_categories)
 // ----------------------------------------------------------------------------
 
-export async function fetchAdminBlogPosts(): Promise<AdminBlogPost[]> {
+export async function fetchAdminBlogData(): Promise<{
+  posts: AdminBlogPost[];
+  categories: AdminContentCategory[];
+}> {
   try {
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/admin/blog', {
@@ -2340,26 +2435,31 @@ export async function fetchAdminBlogPosts(): Promise<AdminBlogPost[]> {
     });
     if (res.ok) {
       const json = await res.json();
-      if (json?.success && Array.isArray(json.posts)) {
-        return json.posts;
+      if (json?.success) {
+        return {
+          posts: Array.isArray(json.posts) ? json.posts : [],
+          categories: Array.isArray(json.categories) ? json.categories : [],
+        };
       }
     }
   } catch (err) {
     console.warn('Error fetching /api/admin/blog:', err);
   }
-  return [];
+  return { posts: [], categories: [] };
+}
+
+export async function fetchAdminBlogPosts(): Promise<AdminBlogPost[]> {
+  const data = await fetchAdminBlogData();
+  return data.posts;
 }
 
 export async function saveAdminBlogPost(payload: {
   id?: string;
   title: string;
-  slug?: string | null;
-  excerpt?: string | null;
   content: string;
   coverImageUrl?: string | null;
+  categoryId?: string | null;
   category?: string | null;
-  tags?: string[];
-  authorName?: string | null;
   isPublished?: boolean;
 }): Promise<{ success: boolean; post?: AdminBlogPost; error?: string }> {
   try {
@@ -2401,11 +2501,71 @@ export async function deleteAdminBlogPost(
   }
 }
 
+export async function saveAdminBlogCategory(payload: {
+  id?: string;
+  name: string;
+  sortOrder?: number;
+}): Promise<{
+  success: boolean;
+  category?: AdminContentCategory;
+  categories?: AdminContentCategory[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/blog/categories', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.category) {
+      return {
+        success: true,
+        category: json.category,
+        categories: Array.isArray(json.categories) ? json.categories : undefined,
+      };
+    }
+    return { success: false, error: json?.error || 'Error al guardar categoría' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar categoría' };
+  }
+}
+
+export async function deleteAdminBlogCategory(categoryId: string): Promise<{
+  success: boolean;
+  categories?: AdminContentCategory[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/blog/categories/${encodeURIComponent(categoryId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers,
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        categories: Array.isArray(json.categories) ? json.categories : undefined,
+      };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar categoría' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar categoría' };
+  }
+}
+
 // ----------------------------------------------------------------------------
-// TUTORIALES EN VIDEO DEL SUPERADMINISTRADOR (tabla tutorials)
+// TUTORIALES EN VIDEO DEL SUPERADMINISTRADOR (tablas tutorials y tutorial_categories)
 // ----------------------------------------------------------------------------
 
-export async function fetchAdminTutorials(): Promise<AdminTutorialItem[]> {
+export async function fetchAdminTutorialsData(): Promise<{
+  tutorials: AdminTutorialItem[];
+  categories: AdminContentCategory[];
+}> {
   try {
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/admin/tutorials', {
@@ -2415,26 +2575,31 @@ export async function fetchAdminTutorials(): Promise<AdminTutorialItem[]> {
     });
     if (res.ok) {
       const json = await res.json();
-      if (json?.success && Array.isArray(json.tutorials)) {
-        return json.tutorials;
+      if (json?.success) {
+        return {
+          tutorials: Array.isArray(json.tutorials) ? json.tutorials : [],
+          categories: Array.isArray(json.categories) ? json.categories : [],
+        };
       }
     }
   } catch (err) {
     console.warn('Error fetching /api/admin/tutorials:', err);
   }
-  return [];
+  return { tutorials: [], categories: [] };
+}
+
+export async function fetchAdminTutorials(): Promise<AdminTutorialItem[]> {
+  const data = await fetchAdminTutorialsData();
+  return data.tutorials;
 }
 
 export async function saveAdminTutorial(payload: {
   id?: string;
   title: string;
   description?: string | null;
+  categoryId?: string | null;
   category?: string | null;
   videoUrl: string;
-  thumbnailUrl?: string | null;
-  durationLabel?: string | null;
-  level?: string | null;
-  sortOrder?: number;
   isPublished?: boolean;
 }): Promise<{ success: boolean; tutorial?: AdminTutorialItem; error?: string }> {
   try {
@@ -2473,6 +2638,63 @@ export async function deleteAdminTutorial(
     return { success: false, error: json?.error || 'Error al eliminar tutorial' };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al eliminar tutorial' };
+  }
+}
+
+export async function saveAdminTutorialCategory(payload: {
+  id?: string;
+  name: string;
+  sortOrder?: number;
+}): Promise<{
+  success: boolean;
+  category?: AdminContentCategory;
+  categories?: AdminContentCategory[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch('/api/admin/tutorials/categories', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.category) {
+      return {
+        success: true,
+        category: json.category,
+        categories: Array.isArray(json.categories) ? json.categories : undefined,
+      };
+    }
+    return { success: false, error: json?.error || 'Error al guardar categoría' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar categoría' };
+  }
+}
+
+export async function deleteAdminTutorialCategory(categoryId: string): Promise<{
+  success: boolean;
+  categories?: AdminContentCategory[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/tutorials/categories/${encodeURIComponent(categoryId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers,
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        categories: Array.isArray(json.categories) ? json.categories : undefined,
+      };
+    }
+    return { success: false, error: json?.error || 'Error al eliminar categoría' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al eliminar categoría' };
   }
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BalanceTransaction,
@@ -10,8 +10,12 @@ import {
 import {
   atomicPayPlanWithBalance,
   cancelAndDowngradeToFreePlan,
+  createMercadoPagoSubscriptionCheckout,
+  fetchSubscriptionDetails,
+  SubscriptionPaymentItem,
+  syncMercadoPagoSubscription,
 } from '../services/storeService';
-import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
+import { usePublicPlansQuery, useSaasConfigQuery } from '../hooks/usePlatformQueries';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
 import { formatPriceNumber } from '../utils/formatMoney';
 import { notifyAction } from '../components/ActionToast';
@@ -48,21 +52,18 @@ import {
 import {
   IoArrowBackOutline,
   IoArrowForwardOutline,
+  IoCardOutline,
   IoCheckmarkCircle,
   IoCheckmarkOutline,
   IoChevronDownOutline,
   IoCloseOutline,
   IoHelpCircleOutline,
   IoInformationCircleOutline,
-  IoLogoInstagram,
-  IoLogoTiktok,
-  IoLogoWhatsapp,
+  IoOpenOutline,
+  IoShieldCheckmarkOutline,
   IoSparklesOutline,
-  IoStar,
   IoWalletOutline,
-  MenuMessengerIcon,
 } from '../components/Icons';
-
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 
@@ -82,13 +83,77 @@ export interface PlansViewProps {
 
 type PlanKey = 'inicial' | 'comercial' | 'premium';
 type BillingCycle = 'mensual' | 'trimestral' | 'anual';
+type CheckoutPaymentMethod = 'mercadopago' | 'saldo';
 
 interface PlanFeatureItem {
   label: string;
   info: string;
-  pronto?: boolean;
-  isStar?: boolean;
-  icons?: 'channels';
+}
+
+function cycleLabel(cycle: string | undefined): string {
+  if (cycle === 'anual') return 'Anual';
+  if (cycle === 'trimestral') return 'Trimestral';
+  return 'Mensual';
+}
+
+function cyclePeriodNote(cycle: BillingCycle): string {
+  if (cycle === 'anual') return 'cada 12 meses';
+  if (cycle === 'trimestral') return 'cada 3 meses';
+  return 'cada mes';
+}
+
+function formatShortDate(raw: string | null | undefined): string {
+  if (!raw) return 'Sin vencimiento';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleDateString('es-PE', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function providerDisplayLabel(sub: any, isFree: boolean): { title: string; subtitle: string } {
+  if (isFree) {
+    return { title: 'Plan gratuito', subtitle: 'Sin cobros recurrentes' };
+  }
+  const provider = String(sub?.paymentProvider || 'balance').toLowerCase();
+  if (provider === 'mercadopago') {
+    return {
+      title: 'Mercado Pago',
+      subtitle: sub?.autoRenew ? 'Débito automático activo' : 'Suscripción vinculada',
+    };
+  }
+  if (provider === 'admin') {
+    return { title: 'Asignación directa', subtitle: 'Gestionado por plataforma' };
+  }
+  return { title: 'Saldo LIDINI', subtitle: 'Pago único del período' };
+}
+
+function paymentStatusLabel(status: string): { label: string; className: string } {
+  const s = String(status || '').toLowerCase();
+  if (s === 'approved') {
+    return {
+      label: 'Aprobado',
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    };
+  }
+  if (s === 'rejected') {
+    return {
+      label: 'Rechazado',
+      className: 'bg-rose-50 text-rose-700 border-rose-200',
+    };
+  }
+  if (s === 'cancelled' || s === 'refunded') {
+    return {
+      label: s === 'refunded' ? 'Reembolsado' : 'Cancelado',
+      className: 'bg-slate-100 text-slate-600 border-slate-200',
+    };
+  }
+  return {
+    label: 'Pendiente',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  };
 }
 
 export const PlansView: React.FC<PlansViewProps> = ({
@@ -106,6 +171,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 }) => {
   const perms = resolveStorePermissions(settings);
   const canManageBilling = perms.canManageBilling;
+
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('trimestral');
   const [internalShowComparison, setInternalShowComparison] = useState<boolean>(
     Boolean(controlledShowComparison)
@@ -121,12 +187,22 @@ export const PlansView: React.FC<PlansViewProps> = ({
       setInternalShowComparison(controlledShowComparison);
     }
   }, [controlledShowComparison]);
+
   const [activeInfoKey, setActiveInfoKey] = useState<string | null>(null);
+  const [showPaymentHistory, setShowPaymentHistory] = useState(false);
+
+  const [subDetails, setSubDetails] = useState<{
+    subscription: any;
+    payments: SubscriptionPaymentItem[];
+    mpSubscriptionsEnabled: boolean;
+    mpEnvironment: 'production' | 'sandbox';
+  } | null>(null);
+  const [isSyncingMp, setIsSyncingMp] = useState(false);
 
   // Checkout drawer state
   const [checkoutPlan, setCheckoutPlan] = useState<{
     id: PlanKey;
-    name: 'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
+    name: 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
     monthlyRate: number;
     totalPrice: number;
     originalPrice: number;
@@ -137,23 +213,109 @@ export const PlansView: React.FC<PlansViewProps> = ({
     badgeBg: string;
     badgeText: string;
   } | null>(null);
+  const [checkoutMethod, setCheckoutMethod] = useState<CheckoutPaymentMethod>('mercadopago');
   const [checkoutError, setCheckoutError] = useState<string>('');
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
   const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false);
   const [paymentTxnId, setPaymentTxnId] = useState<string>('');
+  const [paymentSuccessLabel, setPaymentSuccessLabel] = useState<string>('Saldo LIDINI');
 
   // Cancel plan modal state
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
   const [isCancellingPlan, setIsCancellingPlan] = useState<boolean>(false);
   const [cancelPlanError, setCancelPlanError] = useState<string>('');
-  const [expandedPlanFeatures, setExpandedPlanFeatures] = useState<Record<string, boolean>>({});
 
   const { data: publicPlansRows = [] } = usePublicPlansQuery(true);
+  const { data: saasConfig } = useSaasConfigQuery(true);
 
-  const { plansConfig, freePlanLimit, freePlanStoreLimit, freePlanName } = useMemo(() => {
+  const mpSubscriptionsEnabled = Boolean(
+    subDetails?.mpSubscriptionsEnabled ?? saasConfig?.mpSubscriptionsEnabled
+  );
+  const mpEnvironment =
+    subDetails?.mpEnvironment || saasConfig?.mpEnvironment || 'production';
+
+  const loadSubscriptionDetails = useCallback(async () => {
+    if (!canManageBilling || !settings.username) return;
+    const details = await fetchSubscriptionDetails(settings.username);
+    if (details) {
+      setSubDetails(details);
+    }
+  }, [canManageBilling, settings.username]);
+
+  useEffect(() => {
+    void loadSubscriptionDetails();
+  }, [loadSubscriptionDetails]);
+
+  // Automatic verification after returning from Mercado Pago Preapproval checkout
+  const mpReturnHandledRef = useRef(false);
+  useEffect(() => {
+    if (mpReturnHandledRef.current || !canManageBilling || !settings.username) return;
+    if (typeof window === 'undefined') return;
+
+    const params = new URLSearchParams(window.location.search);
+    const mpSubRef = params.get('mp_sub_ref')?.trim() || '';
+    const preapprovalId = params.get('preapproval_id')?.trim() || '';
+    if (!mpSubRef && !preapprovalId) return;
+
+    mpReturnHandledRef.current = true;
+    setIsSyncingMp(true);
+
+    // Strip return parameters from URL immediately
+    params.delete('mp_sub_ref');
+    params.delete('preapproval_id');
+    const qs = params.toString();
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    void syncMercadoPagoSubscription({
+      storeSlug: settings.username,
+      ...(preapprovalId ? { preapprovalId } : {}),
+      ...(mpSubRef ? { externalReference: mpSubRef } : {}),
+    })
+      .then((res) => {
+        if (!res.success) {
+          notifyAction(
+            res.error || 'No se pudo verificar el estado de Mercado Pago aún.',
+            'error'
+          );
+          return;
+        }
+        if (res.subscription) {
+          onUpdateSubscription?.(res.subscription);
+        }
+        if (res.payments) {
+          setSubDetails((prev) => ({
+            subscription: res.subscription || prev?.subscription,
+            payments: res.payments || prev?.payments || [],
+            mpSubscriptionsEnabled: prev?.mpSubscriptionsEnabled ?? mpSubscriptionsEnabled,
+            mpEnvironment: prev?.mpEnvironment ?? mpEnvironment,
+          }));
+        }
+        if (res.action === 'activated') {
+          notifyAction('Suscripción activada con Mercado Pago', 'success');
+        } else if (res.mpStatus === 'pending') {
+          notifyAction(
+            'Tu suscripción está pendiente de autorización en Mercado Pago. Se activará al confirmarse.',
+            'info'
+          );
+        } else {
+          notifyAction(`Estado de suscripción: ${res.mpStatus || 'actualizado'}`, 'info');
+        }
+      })
+      .finally(() => {
+        setIsSyncingMp(false);
+      });
+  }, [
+    canManageBilling,
+    mpEnvironment,
+    mpSubscriptionsEnabled,
+    onUpdateSubscription,
+    settings.username,
+  ]);
+
+  const { plansConfig, freePlanLimit, freePlanName } = useMemo(() => {
     let resolvedFreeLimit: number | null = 25;
-    let resolvedFreeStoreLimit: number | null = 1;
-    let resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
+    const resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
 
     const nextConfig: Record<PlanKey, PlanDefinition> = {
       inicial: { ...PLANS_CONFIG.inicial },
@@ -165,8 +327,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
       const rawKey = String(p.planKey || '').toLowerCase();
       if (rawKey === 'gratuito') {
         resolvedFreeLimit = p.productLimit ?? null;
-        resolvedFreeStoreLimit = p.storeLimit !== undefined ? (p.storeLimit ?? null) : 1;
-        resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
         return;
       }
       const key = rawKey as PlanKey;
@@ -212,8 +372,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
         maxProducts:
           p.maxProducts ||
           (p.productLimit !== null && p.productLimit !== undefined
-            ? `Hasta ${p.productLimit} productos.`
-            : 'Sin límite.'),
+            ? `Hasta ${p.productLimit} productos`
+            : 'Productos ilimitados'),
         features: p.features && p.features.length > 0 ? p.features : nextConfig[key].features,
         pricing: {
           mensual: {
@@ -252,20 +412,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
     return {
       plansConfig: nextConfig,
       freePlanLimit: resolvedFreeLimit,
-      freePlanStoreLimit: resolvedFreeStoreLimit,
       freePlanName: resolvedFreeName,
     };
   }, [publicPlansRows]);
 
-
-
-  // Resolve current plan status cleanly from subscription
-  const rawSubPlanName = String(subscription?.planName || '').toUpperCase();
-  const isCancelled = Boolean(subscription?.isCancelled);
-  const isFreePlan =
-    !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO' || isCancelled;
-  const isStorePlanDeactivated =
-    !isFreePlan && subscription?.planIsActive === false;
+  const effectiveSubscription = subDetails?.subscription || subscription;
+  const rawSubPlanName = String(effectiveSubscription?.planName || '').toUpperCase();
+  const isCancelled = Boolean(effectiveSubscription?.isCancelled);
+  const isFreePlan = !rawSubPlanName || rawSubPlanName === 'PLAN_GRATUITO' || isCancelled;
+  const isStorePlanDeactivated = !isFreePlan && effectiveSubscription?.planIsActive === false;
 
   const currentPlanKey: 'gratuito' | PlanKey = useMemo(() => {
     if (isFreePlan) return 'gratuito';
@@ -275,46 +430,40 @@ export const PlansView: React.FC<PlansViewProps> = ({
     return 'gratuito';
   }, [isFreePlan, rawSubPlanName]);
 
-  const currentPlanBadgeLabel = useMemo(() => {
-    if (isStorePlanDeactivated) return 'PLAN INACTIVO';
-    return CANONICAL_PLAN_META[currentPlanKey].name;
-  }, [isStorePlanDeactivated, currentPlanKey]);
-
   const activeProductLimit: number | null = useMemo(() => {
-    if (subscription && 'productLimit' in subscription && subscription.productLimit !== undefined) {
-      return subscription.productLimit;
+    if (
+      effectiveSubscription &&
+      'productLimit' in effectiveSubscription &&
+      effectiveSubscription.productLimit !== undefined
+    ) {
+      return effectiveSubscription.productLimit;
     }
     if (currentPlanKey === 'gratuito') return freePlanLimit;
     return plansConfig[currentPlanKey]?.productLimit ?? null;
-  }, [subscription, currentPlanKey, freePlanLimit, plansConfig]);
+  }, [effectiveSubscription, currentPlanKey, freePlanLimit, plansConfig]);
 
   const activeProductsCount = useMemo(
     () => products.filter((p) => !p.isArchived).length,
     [products]
   );
 
-  const formattedExpirySentence = useMemo(() => {
-    if (isStorePlanDeactivated) {
-      return 'Suscripción inactiva · Actualiza tu plan para reactivar la tienda';
-    }
-    if (currentPlanKey === 'gratuito') {
-      return isCancelled
-        ? 'Suscripción cancelada · Plan gratuito activo'
-        : 'Plan gratuito permanente · Sin fecha de vencimiento';
-    }
-    if (!subscription?.planExpiryDate) {
-      return 'Suscripción activa con renovación automática';
-    }
-    const d = new Date(subscription.planExpiryDate);
-    if (isNaN(d.getTime())) {
-      return `Tu próximo pago es el ${String(subscription.planExpiryDate)}`;
-    }
-    const label = d.toLocaleDateString('es-PE', {
-      day: 'numeric',
-      month: 'long',
-    });
-    return `Tu próximo pago es el ${label}`;
-  }, [isStorePlanDeactivated, currentPlanKey, isCancelled, subscription?.planExpiryDate]);
+  const capacityPercent = useMemo(() => {
+    if (activeProductLimit === null || activeProductLimit <= 0) return 0;
+    return Math.min(100, Math.round((activeProductsCount / activeProductLimit) * 100));
+  }, [activeProductsCount, activeProductLimit]);
+
+  const providerSummary = useMemo(
+    () => providerDisplayLabel(effectiveSubscription, currentPlanKey === 'gratuito'),
+    [effectiveSubscription, currentPlanKey]
+  );
+
+  const hasPendingMpAttempt = useMemo(
+    () =>
+      (subDetails?.payments || []).some(
+        (p) => p.provider === 'mercadopago' && p.status === 'pending'
+      ),
+    [subDetails?.payments]
+  );
 
   const maxTrimestralDiscount = Math.max(
     plansConfig.inicial.pricing.trimestral.discountPercent,
@@ -327,8 +476,24 @@ export const PlansView: React.FC<PlansViewProps> = ({
     plansConfig.premium.pricing.anual.discountPercent
   );
 
-  const triggerPronto = (label: string) => {
-    notifyAction(`"${label}" estará disponible pronto`, 'pronto');
+  const handleManualSyncMp = async () => {
+    if (!canManageBilling || isSyncingMp) return;
+    setIsSyncingMp(true);
+    const res = await syncMercadoPagoSubscription({ storeSlug: settings.username });
+    setIsSyncingMp(false);
+    if (!res.success) {
+      notifyAction(res.error || 'No se pudo sincronizar con Mercado Pago', 'error');
+      return;
+    }
+    if (res.subscription) {
+      onUpdateSubscription?.(res.subscription);
+    }
+    await loadSubscriptionDetails();
+    if (res.action === 'activated') {
+      notifyAction('Suscripción confirmada y activada', 'success');
+    } else {
+      notifyAction(`Estado actual en Mercado Pago: ${res.mpStatus || 'pendiente'}`, 'info');
+    }
   };
 
   const handleStartCheckout = (planId: PlanKey) => {
@@ -341,7 +506,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
     setCheckoutPlan({
       id: planId,
-      name: plan.name,
+      name: plan.name as 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM',
       monthlyRate: pricing.monthlyRatePEN,
       totalPrice: pricing.totalPricePEN,
       originalPrice: pricing.originalPricePEN,
@@ -352,14 +517,38 @@ export const PlansView: React.FC<PlansViewProps> = ({
       badgeBg: plan.badgeBg,
       badgeText: plan.badgeText,
     });
+    setCheckoutMethod(mpSubscriptionsEnabled ? 'mercadopago' : 'saldo');
     setCheckoutError('');
     setPaymentSuccess(false);
     setIsProcessingPayment(false);
   };
 
-  const handleConfirmPayment = async () => {
-    if (!canManageBilling) return;
-    if (!checkoutPlan || isProcessingPayment) return;
+  const handleConfirmMercadoPagoCheckout = async () => {
+    if (!canManageBilling || !checkoutPlan || isProcessingPayment) return;
+    setIsProcessingPayment(true);
+    setCheckoutError('');
+    try {
+      const res = await createMercadoPagoSubscriptionCheckout({
+        storeSlug: settings.username,
+        planName: checkoutPlan.name,
+        billingCycle: checkoutPlan.billingCycle,
+      });
+      if (!res.success || !res.initPoint) {
+        setCheckoutError(
+          res.error || 'No se pudo iniciar la suscripción con Mercado Pago.'
+        );
+        setIsProcessingPayment(false);
+        return;
+      }
+      window.location.assign(res.initPoint);
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'Error conectando con Mercado Pago.');
+      setIsProcessingPayment(false);
+    }
+  };
+
+  const handleConfirmBalancePayment = async () => {
+    if (!canManageBilling || !checkoutPlan || isProcessingPayment) return;
 
     const totalPEN = checkoutPlan.totalPrice;
     if (userBalance < totalPEN) {
@@ -386,6 +575,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
       const txnId = res.txId || 'SALDO-' + Math.floor(100000 + Math.random() * 900000);
       setPaymentTxnId(txnId);
+      setPaymentSuccessLabel('Saldo LIDINI');
       setPaymentSuccess(true);
 
       const newSubObj = {
@@ -395,6 +585,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
           res.expiryDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
         planIsActive: true,
         isCancelled: false,
+        paymentProvider: 'balance',
+        autoRenew: false,
         productLimit: checkoutPlan.productLimit ?? null,
         planConfigName: checkoutPlan.name,
       };
@@ -413,6 +605,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
         },
         { localOnly: true }
       );
+      void loadSubscriptionDetails();
       notifyAction(`${checkoutPlan.name} activado con éxito`, 'success');
     } catch (err: any) {
       setCheckoutError(err?.message || 'Error procesando el débito de saldo.');
@@ -422,8 +615,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   const handleConfirmCancelPlan = async () => {
-    if (!canManageBilling) return;
-    if (isCancellingPlan) return;
+    if (!canManageBilling || isCancellingPlan) return;
     setIsCancellingPlan(true);
     setCancelPlanError('');
     try {
@@ -443,16 +635,19 @@ export const PlansView: React.FC<PlansViewProps> = ({
         billingCycle: 'mensual',
         productLimit: resolvedFreeLimit,
         planMaxProducts:
-          resolvedFreeLimit === null ? 'Sin límite.' : `Hasta ${resolvedFreeLimit} productos.`,
+          resolvedFreeLimit === null ? 'Sin límite' : `Hasta ${resolvedFreeLimit} productos`,
         planConfigName: freePlanName,
         planConfigId: res.subscription?.planConfigId || 'plan_gratuito',
         planExpiryDate: null,
         planIsActive: true,
         isCancelled: false,
+        paymentProvider: 'free',
+        autoRenew: false,
       });
 
       setShowCancelModal(false);
-      notifyAction('Suscripción dada de baja · Pasaste al PLAN GRATUITO', 'success');
+      void loadSubscriptionDetails();
+      notifyAction('Suscripción cancelada · Pasaste al PLAN GRATUITO', 'success');
     } catch (err: any) {
       setCancelPlanError(err?.message || 'Error procesando la baja del plan.');
     } finally {
@@ -462,190 +657,71 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
   const inicialFeatures: PlanFeatureItem[] = [
     {
-      label: 'Vendedor de IA en WhatsApp',
-      info: 'Chatbot de WhatsApp conectado con inteligencia artificial para atender clientes y tomar pedidos 24/7.',
-      isStar: true,
-      icons: 'channels',
+      label: 'Vendedor IA en WhatsApp 24/7',
+      info: 'Chatbot conectado a tu catálogo para responder consultas y registrar pedidos por WhatsApp.',
     },
     {
-      label: 'Tienda web + inventario en línea',
-      info: `Catálogo público conectado en tiempo real. Capacidad del plan: ${plansConfig.inicial.maxProducts}`,
-      isStar: true,
+      label: `Catálogo web · ${plansConfig.inicial.maxProducts}`,
+      info: 'Tienda web y panel administrativo sincronizados en tiempo real con variantes y precios.',
     },
     {
       label: 'Pedidos ilimitados y seguimiento',
-      info: 'Recepción de pedidos en tu panel con estados en vivo y enlace de seguimiento para tus clientes.',
-      isStar: true,
+      info: 'Recepción ilimitada de pedidos en caja y link de seguimiento en vivo para clientes.',
     },
     {
-      label: 'Promociones y pagos',
-      info: 'Descuentos con código, promociones 2x1, regalos con compra y configuración de Yape/Plin o transferencia.',
-      isStar: true,
+      label: 'Promociones, cupones y pagos',
+      info: 'Cupones de descuento, packs promocionales, Yape/Plin y transferencias bancarias.',
     },
   ];
 
   const comercialFeatures: PlanFeatureItem[] = [
     {
-      label: `Capacidad ampliada: ${plansConfig.comercial.maxProducts.replace(/\.$/, '')}`,
-      info: 'Publica y administra más productos con variantes y control de stock.',
-      isStar: true,
+      label: `Catálogo ampliado · ${plansConfig.comercial.maxProducts}`,
+      info: 'Mayor capacidad de productos activos con stock, categorías múltiples y SKUs.',
     },
     {
-      label: 'Planilla Excel y carga masiva CSV',
-      info: 'Actualiza precios, stocks, dimensiones e importa todo tu catálogo en segundos.',
-      isStar: true,
+      label: 'Carga masiva Excel / CSV',
+      info: 'Importa y actualiza precios, variantes y existencias masivamente desde plantillas.',
     },
     {
       label: 'Reportes completos y exportación',
-      info: 'Analítica de ventas por producto, categoría, método de pago y descarga en PDF/comanda.',
-      isStar: true,
+      info: 'Analítica por producto, categoría, método de pago, envío y descarga en PDF.',
     },
     {
-      label: 'Implementación presencial',
-      info: 'Acompañamiento presencial de puesta en marcha.',
-      isStar: true,
-      pronto: true,
-    },
-    {
-      label: '4 h al mes de consultoría 1:1',
-      info: 'Sesiones mensuales personalizadas con especialistas.',
-      isStar: true,
-      pronto: true,
-    },
-    {
-      label: 'Módulo de asesores',
-      info: 'Gestión multiagente para asignar conversaciones a tu equipo de ventas.',
-      isStar: true,
-      pronto: true,
-    },
-    {
-      label: 'Módulo de facturación',
-      info: 'Emisión de comprobantes electrónicos conectada a tus pedidos.',
-      pronto: true,
-    },
-    {
-      label: 'Números de WhatsApp ilimitados',
-      info: 'Conecta múltiples líneas de WhatsApp en una sola cuenta.',
-      pronto: true,
+      label: 'Dominio personalizado (según plan)',
+      info: 'Conecta tu dominio propio directamente a tu tienda web con SSL automático.',
     },
   ];
 
   const premiumFeatures: PlanFeatureItem[] = [
     {
-      label: 'Productos ilimitados en el catálogo',
-      info: 'Sin restricción en la cantidad de productos publicados en tu tienda.',
-      isStar: true,
+      label: 'Catálogo ilimitado de productos',
+      info: 'Publica productos, variantes y listas mayoristas sin restricción de cantidad.',
     },
     {
-      label: 'Prioridad en soporte técnico',
-      info: 'Atención prioritaria vía canal directo de WhatsApp de soporte.',
-      isStar: true,
+      label: 'Dominios y métricas avanzadas',
+      info: 'Capacidad máxima para dominios propios, reportes y operaciones de alto volumen.',
     },
     {
-      label: 'Acompañamiento estratégico dedicado',
-      info: 'Seguimiento semanal dedicado para escalar tus ventas.',
-      isStar: true,
-      pronto: true,
+      label: 'Soporte técnico prioritario',
+      info: 'Atención preferente directa por WhatsApp para resolver incidencias operativas.',
     },
   ];
 
-  const renderProntoPill = (dark = false) => (
-    <Badge
-      variant="primary"
-      appearance="light"
-      size="xs"
-      className={
-        dark
-          ? 'bg-emerald-400/15 text-emerald-200 border-emerald-400/30 rounded-full px-2'
-          : 'rounded-full px-2'
-      }
-    >
-      Pronto
-    </Badge>
-  );
-
-  const renderFeatureRow = (
-    item: PlanFeatureItem,
-    keyId: string,
-    dark = false
-  ) => {
+  const renderFeatureRow = (item: PlanFeatureItem, keyId: string, dark = false) => {
     const isInfoOpen = activeInfoKey === keyId;
     return (
       <div key={keyId} className="space-y-1">
-        <div className="flex items-start justify-between gap-2 text-[0.875rem] md:text-[0.8125rem] leading-snug">
+        <div className="flex items-start justify-between gap-2 text-xs leading-snug">
           <div className="flex items-start gap-2 min-w-0 flex-1">
-            {item.isStar ? (
-              <IoStar
-                className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
-                  item.pronto
-                    ? dark
-                      ? 'text-emerald-300/45'
-                      : 'text-slate-400'
-                    : dark
-                      ? 'text-[#34d399]'
-                      : 'text-[#164e43]'
-                }`}
-              />
-            ) : (
-              <IoCheckmarkOutline
-                className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
-                  item.pronto
-                    ? dark
-                      ? 'text-emerald-300/45'
-                      : 'text-slate-400'
-                    : dark
-                      ? 'text-[#34d399]'
-                      : 'text-[#164e43]'
-                }`}
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  className={
-                    item.pronto
-                      ? dark
-                        ? 'text-white/60'
-                        : 'text-slate-400'
-                      : dark
-                        ? 'text-white font-medium'
-                        : 'text-slate-700 font-medium'
-                  }
-                >
-                  {item.label}
-                </span>
-                {item.pronto && renderProntoPill(dark)}
-              </div>
-
-              {item.icons === 'channels' && (
-                <div className="flex items-center gap-1.5 mt-1.5">
-                  <span
-                    title="WhatsApp activo"
-                    className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200 text-[#16a34a] flex items-center justify-center"
-                  >
-                    <IoLogoWhatsapp className="w-3 h-3" />
-                  </span>
-                  <span
-                    title="Instagram (Pronto)"
-                    className="w-5 h-5 rounded-full bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center"
-                  >
-                    <IoLogoInstagram className="w-3 h-3" />
-                  </span>
-                  <span
-                    title="Messenger (Pronto)"
-                    className="w-5 h-5 rounded-full bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center"
-                  >
-                    <MenuMessengerIcon className="w-3 h-3" />
-                  </span>
-                  <span
-                    title="TikTok (Pronto)"
-                    className="w-5 h-5 rounded-full bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center"
-                  >
-                    <IoLogoTiktok className="w-3 h-3" />
-                  </span>
-                </div>
-              )}
-            </div>
+            <IoCheckmarkOutline
+              className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
+                dark ? 'text-[#34d399]' : 'text-[#164e43]'
+              }`}
+            />
+            <span className={dark ? 'text-white/95 font-medium' : 'text-slate-700 font-medium'}>
+              {item.label}
+            </span>
           </div>
 
           <Tooltip>
@@ -658,11 +734,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 aria-label={`Más información sobre ${item.label}`}
                 className={`p-0.5 rounded-full shrink-0 ${
                   dark
-                    ? 'text-white/40 hover:text-white/80 hover:bg-white/10'
+                    ? 'text-white/45 hover:text-white/85 hover:bg-white/10'
                     : 'text-slate-400 hover:text-slate-700'
                 }`}
               >
-                <IoInformationCircleOutline className="w-4 h-4" />
+                <IoInformationCircleOutline className="w-3.5 h-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{item.info}</TooltipContent>
@@ -671,7 +747,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
         {isInfoOpen && (
           <div
-            className={`ml-5 px-2.5 py-1.5 rounded-lg text-xs md:text-[0.71875rem] leading-relaxed ${
+            className={`ml-5 px-2.5 py-1.5 rounded-lg text-[0.71875rem] leading-relaxed ${
               dark
                 ? 'bg-white/10 text-emerald-100 border border-white/10'
                 : 'bg-slate-50 text-slate-600 border border-slate-200/80'
@@ -687,32 +763,35 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const getBillingSubline = (key: PlanKey) => {
     const p = plansConfig[key].pricing[billingCycle];
     if (billingCycle === 'mensual') {
-      return `1 pago de S/ ${formatPriceNumber(p.totalPricePEN)}`;
+      return `Cobro de S/ ${formatPriceNumber(p.totalPricePEN)} cada mes`;
     }
     if (billingCycle === 'trimestral') {
-      return `Pago trimestral · total S/ ${formatPriceNumber(p.totalPricePEN)}`;
+      return `Total S/ ${formatPriceNumber(p.totalPricePEN)} cada 3 meses`;
     }
-    return `Pago anual · total S/ ${formatPriceNumber(p.totalPricePEN)}`;
+    return `Total S/ ${formatPriceNumber(p.totalPricePEN)} al año`;
   };
 
+  const paymentsList = subDetails?.payments || [];
+
   return (
-    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-3 space-y-2.5 sm:space-y-3 animate-fade-in">
-      {/* Top Header */}
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-6 space-y-4 animate-fade-in">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-900 tracking-tight leading-[1.25]">Planes</h1>
+        <div>
+          <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-900 tracking-tight leading-[1.2]">
+            Suscripción y Planes
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Administra tu plan activo, pagos recurrentes con Mercado Pago o débitos con Saldo LIDINI.
+          </p>
+        </div>
 
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          onClick={() => {
-            if (onOpenHelp) {
-              onOpenHelp();
-            } else {
-              triggerPronto('Centro de ayuda');
-            }
-          }}
-          className="rounded-xl text-sm md:text-xs font-semibold whitespace-nowrap shrink-0 h-10 md:h-8"
+          onClick={() => onOpenHelp?.()}
+          className="rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 h-9 md:h-8"
         >
           <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
           <span>¿Necesitas ayuda?</span>
@@ -723,74 +802,229 @@ export const PlansView: React.FC<PlansViewProps> = ({
         <Alert className="bg-amber-50/90 border-amber-200 text-amber-900 rounded-xl p-2.5">
           <IoInformationCircleOutline className="w-4 h-4 text-amber-700" />
           <AlertDescription className="text-xs font-medium text-amber-900">
-            Solo lectura · Rol Usuario. Únicamente el propietario o un administrador puede activar, cambiar o dar de baja planes de suscripción.
+            Solo lectura · Rol Usuario. Únicamente el propietario o un administrador puede activar, cambiar o cancelar suscripciones.
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Section 1: Plan actual */}
-      <Card className="rounded-2xl border-slate-200/90 py-3 px-4 sm:px-5 shadow-2xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {isSyncingMp && (
+        <Alert className="bg-emerald-50 border-emerald-200 text-emerald-900 rounded-xl p-2.5">
+          <Spinner />
+          <AlertDescription className="text-xs font-medium text-emerald-900">
+            Verificando autorización de suscripción con Mercado Pago...
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Section 1: Subscription Summary Card */}
+      <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">Plan actual</h2>
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Suscripción actual
+            </span>
             <Badge
               variant={isStorePlanDeactivated ? 'destructive' : 'secondary'}
               appearance="solid"
               size="sm"
-              className={`px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase whitespace-nowrap border-transparent ${
+              className={`px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase whitespace-nowrap border-transparent ${
                 isStorePlanDeactivated
                   ? 'bg-rose-600 text-white'
                   : CANONICAL_PLAN_META[currentPlanKey].badgeClass
               }`}
             >
-              {currentPlanBadgeLabel}
+              {isStorePlanDeactivated ? 'PLAN INACTIVO' : CANONICAL_PLAN_META[currentPlanKey].name}
             </Badge>
-            <span className="text-xs text-slate-500">{formattedExpirySentence}</span>
+            {!isFreePlan && !isStorePlanDeactivated && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.6875rem] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                <IoCheckmarkCircle className="w-3.5 h-3.5" />
+                <span>{effectiveSubscription?.autoRenew ? 'Renovación automática' : 'Activa'}</span>
+              </span>
+            )}
           </div>
 
-          {canManageBilling && currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
+          {canManageBilling && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setCancelPlanError('');
-                  setShowCancelModal(true);
-                }}
-                className="rounded-xl text-sm md:text-xs font-semibold whitespace-nowrap h-10 md:h-8"
-              >
-                Dar de baja
-              </Button>
+              {hasPendingMpAttempt && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSyncingMp}
+                  onClick={handleManualSyncMp}
+                  className="rounded-xl text-xs font-semibold whitespace-nowrap h-9 md:h-8"
+                >
+                  {isSyncingMp ? 'Verificando...' : 'Verificar pago MP'}
+                </Button>
+              )}
+              {currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCancelPlanError('');
+                    setShowCancelModal(true);
+                  }}
+                  className="rounded-xl text-xs font-semibold whitespace-nowrap h-9 md:h-8 text-slate-700 hover:text-rose-700 hover:border-rose-200"
+                >
+                  Dar de baja
+                </Button>
+              )}
             </div>
           )}
         </div>
 
-        {/* Active Catalog Limit Metric */}
-        <div className="pt-0.5">
-          <div className="space-y-0.5">
-            <div className="text-xs font-medium text-slate-500">Productos</div>
-            <div className="text-base sm:text-lg font-bold text-slate-900 tabular-nums">
-              {activeProductsCount}
-              <span className="text-xs sm:text-sm font-medium text-slate-400">
-                {' '}
-                / {activeProductLimit === null ? 'Sin límite' : activeProductLimit}
-              </span>
+        {/* 3-metric KPI Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          <div className="px-4 sm:px-5 py-3.5 space-y-1">
+            <div className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
+              Ciclo y próximo cobro
             </div>
-            <div className="flex items-center gap-1 text-xs md:text-[0.71875rem] text-slate-500">
-              <span>Productos registrados en el catálogo</span>
-              <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
+              {currentPlanKey === 'gratuito'
+                ? 'Sin vencimiento'
+                : `${cycleLabel(effectiveSubscription?.billingCycle)} · ${formatShortDate(
+                    effectiveSubscription?.mpNextPaymentDate || effectiveSubscription?.planExpiryDate
+                  )}`}
+            </div>
+            <div className="text-xs text-slate-500">
+              {isStorePlanDeactivated
+                ? 'Actualiza tu plan para reactivar tu tienda'
+                : currentPlanKey === 'gratuito'
+                  ? 'Plan gratuito permanente'
+                  : effectiveSubscription?.autoRenew
+                    ? 'Se renovará automáticamente al vencer el período'
+                    : 'Fecha de vencimiento del período vigente'}
             </div>
           </div>
+
+          <div className="px-4 sm:px-5 py-3.5 space-y-1">
+            <div className="text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
+              Método de cobro
+            </div>
+            <div className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-1.5">
+              {effectiveSubscription?.paymentProvider === 'mercadopago' ? (
+                <IoCardOutline className="w-4 h-4 text-[#009ee3] shrink-0" />
+              ) : (
+                <IoWalletOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+              )}
+              <span>{providerSummary.title}</span>
+            </div>
+            <div className="text-xs text-slate-500">{providerSummary.subtitle}</div>
+          </div>
+
+          <div className="px-4 sm:px-5 py-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
+              <span>Capacidad de catálogo</span>
+              {activeProductLimit !== null && (
+                <span className="tabular-nums text-slate-600">{capacityPercent}%</span>
+              )}
+            </div>
+            <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
+              {activeProductsCount}{' '}
+              <span className="text-xs font-medium text-slate-400">
+                / {activeProductLimit === null ? 'Ilimitados' : `${activeProductLimit} productos`}
+              </span>
+            </div>
+            {activeProductLimit !== null ? (
+              <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    capacityPercent >= 95
+                      ? 'bg-rose-600'
+                      : capacityPercent >= 80
+                        ? 'bg-amber-500'
+                        : 'bg-[#164e43]'
+                  }`}
+                  style={{ width: `${capacityPercent}%` }}
+                />
+              </div>
+            ) : (
+              <div className="text-xs text-emerald-700 font-medium">
+                Sin tope de productos activos
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* Collapsible Payment History */}
+        {paymentsList.length > 0 && (
+          <Collapsible
+            open={showPaymentHistory}
+            onOpenChange={setShowPaymentHistory}
+            className="border-t border-slate-100"
+          >
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="w-full px-4 sm:px-5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-600 hover:bg-slate-50/70 transition-colors cursor-pointer"
+              >
+                <span>Historial de cobros y suscripciones ({paymentsList.length})</span>
+                <IoChevronDownOutline
+                  className={`w-4 h-4 text-slate-400 transition-transform ${
+                    showPaymentHistory ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="border-t border-slate-100 overflow-x-auto">
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow className="bg-slate-50/70 hover:bg-slate-50/70">
+                    <TableHead className="py-2 px-4">Fecha</TableHead>
+                    <TableHead className="py-2 px-4">Plan</TableHead>
+                    <TableHead className="py-2 px-4">Medio</TableHead>
+                    <TableHead className="py-2 px-4 text-right">Importe</TableHead>
+                    <TableHead className="py-2 px-4 text-right">Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="tabular-nums">
+                  {paymentsList.map((p) => {
+                    const st = paymentStatusLabel(p.status);
+                    return (
+                      <TableRow key={p.id}>
+                        <TableCell className="py-2 px-4 text-slate-600 whitespace-nowrap">
+                          {formatShortDate(p.paidAt || p.createdAt)}
+                        </TableCell>
+                        <TableCell className="py-2 px-4 font-medium text-slate-900 whitespace-nowrap">
+                          {p.planName} · {cycleLabel(p.billingCycle)}
+                        </TableCell>
+                        <TableCell className="py-2 px-4 text-slate-600 whitespace-nowrap">
+                          {p.provider === 'mercadopago' ? 'Mercado Pago' : 'Saldo LIDINI'}
+                        </TableCell>
+                        <TableCell className="py-2 px-4 text-right font-semibold text-slate-900 whitespace-nowrap">
+                          S/ {formatPriceNumber(p.amount)} {p.currency}
+                        </TableCell>
+                        <TableCell className="py-2 px-4 text-right whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[0.6875rem] font-semibold ${st.className}`}
+                          >
+                            {st.label}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
       </Card>
 
-      {/* Section 2: Todos los planes */}
-      <section className="space-y-2.5 pt-0">
+      {/* Section 2: Available Plans */}
+      <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <h2 className="text-base sm:text-lg font-bold text-slate-900">Todos los planes</h2>
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">Planes disponibles</h2>
+            <p className="text-xs text-slate-500">
+              {mpSubscriptionsEnabled
+                ? 'Elige tu ciclo y suscríbete con débito automático en Mercado Pago o paga con Saldo LIDINI.'
+                : 'Elige tu ciclo de facturación y activa de inmediato con tu Saldo LIDINI.'}
+            </p>
+          </div>
 
-          {/* Billing Cycle Segmented Control (Radix Tabs) */}
           <Tabs
             value={billingCycle}
             onValueChange={(v) => setBillingCycle(v as BillingCycle)}
@@ -799,19 +1033,19 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <TabsList className="inline-flex items-center p-1 rounded-full bg-white border border-slate-200/90 shadow-2xs max-w-full overflow-x-auto no-scrollbar h-auto">
               <TabsTrigger
                 value="mensual"
-                className="px-3.5 md:px-4 py-2 md:py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
+                className="px-3.5 md:px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
               >
                 Mensual
               </TabsTrigger>
 
               <TabsTrigger
                 value="trimestral"
-                className="inline-flex items-center gap-1.5 px-3.5 md:px-4 py-2 md:py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
+                className="inline-flex items-center gap-1.5 px-3.5 md:px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
               >
                 <span>Trimestral</span>
                 {maxTrimestralDiscount > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-xs md:text-[0.625rem] font-bold leading-none tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-full text-[0.625rem] font-bold leading-none tabular-nums ${
                       billingCycle === 'trimestral'
                         ? 'bg-[#10b981] text-[#062019]'
                         : 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200'
@@ -824,12 +1058,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
               <TabsTrigger
                 value="anual"
-                className="inline-flex items-center gap-1.5 px-4 py-2 md:py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
               >
                 <span>Anual</span>
                 {maxAnualDiscount > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-xs md:text-[0.625rem] font-bold leading-none tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-full text-[0.625rem] font-bold leading-none tabular-nums ${
                       billingCycle === 'anual'
                         ? 'bg-[#10b981] text-[#062019]'
                         : 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200'
@@ -847,212 +1081,145 @@ export const PlansView: React.FC<PlansViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 rounded-2xl border border-slate-200/90 overflow-hidden bg-white shadow-2xs divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
           {/* Card 1: Inicial */}
           <div className="p-4 sm:p-5 flex flex-col justify-between bg-white">
-            <div className="space-y-3.5">
+            <div className="space-y-4">
               <div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}
+                >
                   {CANONICAL_PLAN_META.inicial.name}
                 </span>
-                <p className="hidden md:block text-xs text-slate-500 mt-2 leading-snug">
-                  Para perfiles digitales y negocios que recién empiezan.
+                <p className="text-xs text-slate-500 mt-2 leading-snug">
+                  Para emprendimientos que inician sus ventas digitales por WhatsApp y catálogo web.
                 </p>
               </div>
 
-              <div className="text-center space-y-1 py-0.5">
-                <div className="flex items-baseline justify-center gap-1 tabular-nums">
-                  <span className="text-2xl sm:text-3xl font-bold text-slate-900">
+              <div className="space-y-1 py-1">
+                <div className="flex items-baseline gap-1 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900">
                     S/ {formatPriceNumber(plansConfig.inicial.pricing[billingCycle].monthlyRatePEN)}
                   </span>
-                  <span className="text-xs text-slate-500">/por mes</span>
+                  <span className="text-xs text-slate-500">/mes</span>
                 </div>
-                <div className="text-xs text-slate-400 tabular-nums">
+                <div className="text-xs text-slate-500 tabular-nums">
                   {getBillingSubline('inicial')}
                 </div>
-                <div className="text-xs font-semibold text-slate-800 pt-0.5">
+                <div className="text-xs font-semibold text-[#164e43] pt-0.5">
                   {plansConfig.inicial.maxProducts}
                 </div>
               </div>
 
-              <div>
-                <Button
-                  type="button"
-                  disabled={!canManageBilling}
-                  onClick={() => handleStartCheckout('inicial')}
-                  className="w-full h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-sm md:text-xs font-bold disabled:opacity-50"
-                >
-                  <span>
-                    {currentPlanKey === 'inicial' && !isStorePlanDeactivated
-                      ? 'Seguir en PLAN INICIAL'
-                      : 'Elegir PLAN INICIAL'}
-                  </span>
-                  <IoArrowForwardOutline className="w-3.5 h-3.5" />
-                </Button>
-                <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
-                  Cancela o cambia de plan cuando quieras.
-                </p>
-              </div>
+              <Button
+                type="button"
+                disabled={!canManageBilling}
+                onClick={() => handleStartCheckout('inicial')}
+                variant={currentPlanKey === 'inicial' && !isStorePlanDeactivated ? 'outline' : 'default'}
+                className="w-full h-10 rounded-xl text-xs font-bold"
+              >
+                <span>
+                  {currentPlanKey === 'inicial' && !isStorePlanDeactivated
+                    ? 'Cambiar ciclo o medio de pago'
+                    : 'Elegir PLAN INICIAL'}
+                </span>
+                <IoArrowForwardOutline className="w-3.5 h-3.5" />
+              </Button>
 
-              <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
-                <div className="px-3 py-1.5 rounded-lg bg-[#f0fdf4] text-[#164e43] text-xs font-semibold flex items-center gap-1.5">
-                  <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
-                  <span>Todo lo que necesitas para vender por chat:</span>
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400">
+                  Incluye
                 </div>
-                <div className="space-y-2.5">
-                  {inicialFeatures.slice(0, 4).map((item, idx) =>
+                <div className="space-y-2">
+                  {inicialFeatures.map((item, idx) =>
                     renderFeatureRow(item, `inicial-${idx}`, false)
                   )}
                 </div>
-                {inicialFeatures.length > 4 && (
-                  <Collapsible
-                    open={Boolean(expandedPlanFeatures.inicial)}
-                    onOpenChange={(open) =>
-                      setExpandedPlanFeatures((prev) => ({ ...prev, inicial: open }))
-                    }
-                  >
-                    <CollapsibleContent className="space-y-2.5 pb-2 animate-fade-in">
-                      {inicialFeatures.slice(4).map((item, idx) =>
-                        renderFeatureRow(item, `inicial-extra-${idx}`, false)
-                      )}
-                    </CollapsibleContent>
-                    <CollapsibleTrigger asChild>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
-                      >
-                        <span>
-                          {expandedPlanFeatures.inicial
-                            ? 'Ocultar funciones'
-                            : `Ver ${inicialFeatures.length - 4} funciones más`}
-                        </span>
-                        <IoChevronDownOutline
-                          className={`w-3.5 h-3.5 transition-transform ${
-                            expandedPlanFeatures.inicial ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                    </CollapsibleTrigger>
-                  </Collapsible>
-                )}
               </div>
             </div>
           </div>
 
-          {/* Card 2: Comercial (Más popular) */}
-          <div className="p-4 sm:p-5 flex flex-col justify-between bg-white">
-            <div className="space-y-3.5">
+          {/* Card 2: Comercial */}
+          <div className="p-4 sm:p-5 flex flex-col justify-between bg-emerald-50/20">
+            <div className="space-y-4">
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}
+                  >
                     {CANONICAL_PLAN_META.comercial.name}
                   </span>
-                  <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
-                    Más popular
-                  </Badge>
+                  <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-[#164e43]">
+                    Recomendado
+                  </span>
                 </div>
-                <p className="hidden md:block text-xs text-slate-500 mt-2 leading-snug">
-                  Para negocios que quieren consolidar sus ventas y catálogo en línea.
+                <p className="text-xs text-slate-500 mt-2 leading-snug">
+                  Para negocios en crecimiento que requieren mayor catálogo, carga masiva y reportes.
                 </p>
               </div>
 
-              <div className="text-center space-y-1 py-0.5">
-                <div className="flex items-baseline justify-center gap-1 tabular-nums">
-                  <span className="text-2xl sm:text-3xl font-bold text-slate-900">
+              <div className="space-y-1 py-1">
+                <div className="flex items-baseline gap-1 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900">
                     S/ {formatPriceNumber(plansConfig.comercial.pricing[billingCycle].monthlyRatePEN)}
                   </span>
-                  <span className="text-xs text-slate-500">/por mes</span>
+                  <span className="text-xs text-slate-500">/mes</span>
                 </div>
-                <div className="text-xs text-slate-400 tabular-nums">
+                <div className="text-xs text-slate-500 tabular-nums">
                   {getBillingSubline('comercial')}
                 </div>
-                <div className="text-xs font-semibold text-slate-800 pt-0.5">
+                <div className="text-xs font-semibold text-[#164e43] pt-0.5">
                   {plansConfig.comercial.maxProducts}
                 </div>
               </div>
 
-              <div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={!canManageBilling}
-                  onClick={() => handleStartCheckout('comercial')}
-                  className="w-full h-11 md:h-9 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-sm md:text-xs font-bold disabled:opacity-50"
-                >
-                  <span>
-                    {currentPlanKey === 'comercial' && !isStorePlanDeactivated
-                      ? 'Seguir en PLAN COMERCIAL'
-                      : 'Elegir PLAN COMERCIAL'}
-                  </span>
-                  <IoArrowForwardOutline className="w-3.5 h-3.5" />
-                </Button>
-                <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
-                  Activación inmediata con tu Saldo LIDINI.
-                </p>
-              </div>
+              <Button
+                type="button"
+                disabled={!canManageBilling}
+                onClick={() => handleStartCheckout('comercial')}
+                className="w-full h-10 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold"
+              >
+                <span>
+                  {currentPlanKey === 'comercial' && !isStorePlanDeactivated
+                    ? 'Cambiar ciclo o medio de pago'
+                    : 'Elegir PLAN COMERCIAL'}
+                </span>
+                <IoArrowForwardOutline className="w-3.5 h-3.5" />
+              </Button>
 
-              <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
-                <div className="px-3 py-1.5 rounded-lg bg-[#f0fdf4] text-[#164e43] text-xs font-semibold flex items-center gap-1.5">
+              <div className="pt-3 border-t border-slate-200/70 space-y-2.5">
+                <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-[#164e43] flex items-center gap-1.5">
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
-                  <span>Todo lo de PLAN INICIAL, y además:</span>
+                  <span>Todo lo de PLAN INICIAL, más:</span>
                 </div>
-                <div className="space-y-2.5">
-                  {comercialFeatures.slice(0, 4).map((item, idx) =>
+                <div className="space-y-2">
+                  {comercialFeatures.map((item, idx) =>
                     renderFeatureRow(item, `comercial-${idx}`, false)
                   )}
                 </div>
-                {comercialFeatures.length > 4 && (
-                  <Collapsible
-                    open={Boolean(expandedPlanFeatures.comercial)}
-                    onOpenChange={(open) =>
-                      setExpandedPlanFeatures((prev) => ({ ...prev, comercial: open }))
-                    }
-                  >
-                    <CollapsibleContent className="space-y-2.5 pb-2 animate-fade-in">
-                      {comercialFeatures.slice(4).map((item, idx) =>
-                        renderFeatureRow(item, `comercial-extra-${idx}`, false)
-                      )}
-                    </CollapsibleContent>
-                    <CollapsibleTrigger asChild>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
-                      >
-                        <span>
-                          {expandedPlanFeatures.comercial
-                            ? 'Ocultar funciones'
-                            : `Ver ${comercialFeatures.length - 4} funciones más`}
-                        </span>
-                        <IoChevronDownOutline
-                          className={`w-3.5 h-3.5 transition-transform ${
-                            expandedPlanFeatures.comercial ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                    </CollapsibleTrigger>
-                  </Collapsible>
-                )}
               </div>
             </div>
           </div>
 
           {/* Card 3: Premium */}
           <div className="p-4 sm:p-5 flex flex-col justify-between bg-[#062019] text-white">
-            <div className="space-y-3.5">
+            <div className="space-y-4">
               <div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}
+                >
                   {CANONICAL_PLAN_META.premium.name}
                 </span>
-                <p className="hidden md:block text-xs text-emerald-100/75 mt-2 leading-snug">
-                  Para negocios que quieren escalar sin límites de catálogo.
+                <p className="text-xs text-emerald-100/75 mt-2 leading-snug">
+                  Para marcas y mayoristas con catálogos extensos sin límite de productos.
                 </p>
               </div>
 
-              <div className="text-center space-y-1 py-0.5">
-                <div className="flex items-baseline justify-center gap-1 tabular-nums">
-                  <span className="text-2xl sm:text-3xl font-bold text-white">
+              <div className="space-y-1 py-1">
+                <div className="flex items-baseline gap-1 tabular-nums">
+                  <span className="text-3xl font-bold text-white">
                     S/ {formatPriceNumber(plansConfig.premium.pricing[billingCycle].monthlyRatePEN)}
                   </span>
-                  <span className="text-xs text-emerald-100/70">/por mes</span>
+                  <span className="text-xs text-emerald-100/70">/mes</span>
                 </div>
-                <div className="text-xs text-emerald-100/60 tabular-nums">
+                <div className="text-xs text-emerald-100/70 tabular-nums">
                   {getBillingSubline('premium')}
                 </div>
                 <div className="text-xs font-semibold text-[#34d399] pt-0.5">
@@ -1060,74 +1227,38 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               </div>
 
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!canManageBilling}
-                  onClick={() => handleStartCheckout('premium')}
-                  className="w-full h-11 md:h-9 rounded-xl bg-white/10 hover:bg-[#a855f7] text-white hover:text-white border-white/20 text-sm md:text-xs font-bold disabled:opacity-50"
-                >
-                  <span>
-                    {currentPlanKey === 'premium' && !isStorePlanDeactivated
-                      ? 'Seguir en PLAN PREMIUM'
-                      : 'Elegir PLAN PREMIUM'}
-                  </span>
-                  <IoArrowForwardOutline className="w-3.5 h-3.5" />
-                </Button>
-                <p className="hidden md:block text-xs md:text-[0.6875rem] text-emerald-100/50 text-center mt-1.5">
-                  Catálogo sin tope de productos ni variantes.
-                </p>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canManageBilling}
+                onClick={() => handleStartCheckout('premium')}
+                className="w-full h-10 rounded-xl bg-white/10 hover:bg-[#a855f7] text-white hover:text-white border-white/20 text-xs font-bold"
+              >
+                <span>
+                  {currentPlanKey === 'premium' && !isStorePlanDeactivated
+                    ? 'Cambiar ciclo o medio de pago'
+                    : 'Elegir PLAN PREMIUM'}
+                </span>
+                <IoArrowForwardOutline className="w-3.5 h-3.5" />
+              </Button>
 
-              <div className="pt-2.5 border-t border-white/10 space-y-2.5">
-                <div className="px-3 py-1.5 rounded-lg bg-white/10 text-emerald-200 text-xs font-semibold flex items-center gap-1.5">
+              <div className="pt-3 border-t border-white/10 space-y-2.5">
+                <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-1.5">
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
-                  <span>Todo lo de PLAN COMERCIAL, y además:</span>
+                  <span>Todo lo de PLAN COMERCIAL, más:</span>
                 </div>
-                <div className="space-y-2.5">
-                  {premiumFeatures.slice(0, 4).map((item, idx) =>
+                <div className="space-y-2">
+                  {premiumFeatures.map((item, idx) =>
                     renderFeatureRow(item, `premium-${idx}`, true)
                   )}
                 </div>
-                {premiumFeatures.length > 4 && (
-                  <Collapsible
-                    open={Boolean(expandedPlanFeatures.premium)}
-                    onOpenChange={(open) =>
-                      setExpandedPlanFeatures((prev) => ({ ...prev, premium: open }))
-                    }
-                  >
-                    <CollapsibleContent className="space-y-2.5 pb-2 animate-fade-in">
-                      {premiumFeatures.slice(4).map((item, idx) =>
-                        renderFeatureRow(item, `premium-extra-${idx}`, true)
-                      )}
-                    </CollapsibleContent>
-                    <CollapsibleTrigger asChild>
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#34d399] hover:underline cursor-pointer"
-                      >
-                        <span>
-                          {expandedPlanFeatures.premium
-                            ? 'Ocultar funciones'
-                            : `Ver ${premiumFeatures.length - 4} funciones más`}
-                        </span>
-                        <IoChevronDownOutline
-                          className={`w-3.5 h-3.5 transition-transform ${
-                            expandedPlanFeatures.premium ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                    </CollapsibleTrigger>
-                  </Collapsible>
-                )}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Comparison Accordion Button */}
-        <div className="flex flex-col items-center gap-2.5 pt-0.5">
+        {/* Comparison Table Toggle */}
+        <div className="flex flex-col items-center gap-3 pt-1">
           <Button
             asChild
             variant="outline"
@@ -1141,7 +1272,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 setShowComparison(!showComparison);
               }}
             >
-              <span>¿Quieres ver el detalle comparativo entre planes? Míralo aquí</span>
+              <span>
+                {showComparison ? 'Ocultar detalle comparativo' : 'Ver tabla comparativa de planes'}
+              </span>
               <IoChevronDownOutline
                 className={`w-4 h-4 text-slate-500 transition-transform ${
                   showComparison ? 'rotate-180' : ''
@@ -1163,24 +1296,32 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <Table className="text-xs">
                   <TableHeader>
                     <TableRow className="border-b border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
-                      <TableHead className="py-2 px-3 font-semibold text-slate-600 normal-case tracking-normal">Característica</TableHead>
-                      <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+                      <TableHead className="py-2.5 px-4 font-semibold text-slate-600">Característica</TableHead>
+                      <TableHead className="py-2.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}
+                        >
                           {CANONICAL_PLAN_META.gratuito.name}
                         </span>
                       </TableHead>
-                      <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                      <TableHead className="py-2.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}
+                        >
                           {CANONICAL_PLAN_META.inicial.name}
                         </span>
                       </TableHead>
-                      <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                      <TableHead className="py-2.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}
+                        >
                           {CANONICAL_PLAN_META.comercial.name}
                         </span>
                       </TableHead>
-                      <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                      <TableHead className="py-2.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}
+                        >
                           {CANONICAL_PLAN_META.premium.name}
                         </span>
                       </TableHead>
@@ -1188,51 +1329,63 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </TableHeader>
                   <TableBody className="tabular-nums">
                     <TableRow>
-                      <TableCell className="py-2 px-3 font-medium text-slate-700">Precio ({billingCycle})</TableCell>
-                      <TableCell className="py-2 px-3 text-slate-500">S/ 0.00</TableCell>
-                      <TableCell className="py-2 px-3 font-bold text-slate-900">
+                      <TableCell className="py-2.5 px-4 font-medium text-slate-700">
+                        Tarifa ({cycleLabel(billingCycle)})
+                      </TableCell>
+                      <TableCell className="py-2.5 px-4 text-slate-500">S/ 0.00</TableCell>
+                      <TableCell className="py-2.5 px-4 font-bold text-slate-900">
                         S/ {formatPriceNumber(plansConfig.inicial.pricing[billingCycle].monthlyRatePEN)}/mes
                       </TableCell>
-                      <TableCell className="py-2 px-3 font-bold text-slate-900">
+                      <TableCell className="py-2.5 px-4 font-bold text-slate-900">
                         S/ {formatPriceNumber(plansConfig.comercial.pricing[billingCycle].monthlyRatePEN)}/mes
                       </TableCell>
-                      <TableCell className="py-2 px-3 font-bold text-slate-900">
+                      <TableCell className="py-2.5 px-4 font-bold text-slate-900">
                         S/ {formatPriceNumber(plansConfig.premium.pricing[billingCycle].monthlyRatePEN)}/mes
                       </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell className="py-2 px-3 font-medium text-slate-700">Productos en catálogo</TableCell>
-                      <TableCell className="py-2 px-3 text-slate-600">
+                      <TableCell className="py-2.5 px-4 font-medium text-slate-700">
+                        Productos en catálogo
+                      </TableCell>
+                      <TableCell className="py-2.5 px-4 text-slate-600">
                         {freePlanLimit === null ? 'Sin límite' : `Hasta ${freePlanLimit}`}
                       </TableCell>
-                      <TableCell className="py-2 px-3 text-slate-700">{plansConfig.inicial.maxProducts}</TableCell>
-                      <TableCell className="py-2 px-3 text-slate-700">{plansConfig.comercial.maxProducts}</TableCell>
-                      <TableCell className="py-2 px-3 font-semibold text-[#164e43]">
+                      <TableCell className="py-2.5 px-4 text-slate-700">
+                        {plansConfig.inicial.maxProducts}
+                      </TableCell>
+                      <TableCell className="py-2.5 px-4 text-slate-700">
+                        {plansConfig.comercial.maxProducts}
+                      </TableCell>
+                      <TableCell className="py-2.5 px-4 font-semibold text-[#164e43]">
                         {plansConfig.premium.maxProducts}
                       </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell className="py-2 px-3 font-medium text-slate-700">Chatbot WhatsApp con IA</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="py-2 px-3 font-medium text-slate-700">Promociones y descuentos</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                      <TableCell className="py-2 px-3 text-[#164e43] font-semibold">Incluido</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="py-2 px-3 font-medium text-slate-700">
-                        Módulo de asesores / Facturación
+                      <TableCell className="py-2.5 px-4 font-medium text-slate-700">
+                        Vendedor IA en WhatsApp y Tienda web
                       </TableCell>
-                      <TableCell className="py-2 px-3 text-slate-400">Pronto</TableCell>
-                      <TableCell className="py-2 px-3 text-slate-400">Pronto</TableCell>
-                      <TableCell className="py-2 px-3 text-slate-400">Pronto</TableCell>
-                      <TableCell className="py-2 px-3 text-slate-400">Pronto</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="py-2.5 px-4 font-medium text-slate-700">
+                        Carga masiva CSV/Excel y reportes
+                      </TableCell>
+                      <TableCell className="py-2.5 px-4 text-slate-400">Básico</TableCell>
+                      <TableCell className="py-2.5 px-4 text-slate-600">Estándar</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Completo</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Completo</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="py-2.5 px-4 font-medium text-slate-700">
+                        Suscripción automática Mercado Pago
+                      </TableCell>
+                      <TableCell className="py-2.5 px-4 text-slate-400">No aplica</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Disponible</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Disponible</TableCell>
+                      <TableCell className="py-2.5 px-4 text-[#164e43] font-semibold">Disponible</TableCell>
                     </TableRow>
                   </TableBody>
                 </Table>
@@ -1240,76 +1393,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
             )}
           </AnimatePresence>
         </div>
-      </section>
-
-      {/* Section 5: Asesoría con un experto */}
-      <section className="space-y-2 pt-1">
-        <div>
-          <h2 className="text-base sm:text-lg font-bold text-slate-900">Asesoría con un experto</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Configúralo con alguien de nuestro equipo y sal a vender hoy.
-          </p>
-        </div>
-
-        <Card className="rounded-2xl border-slate-200/90 p-3.5 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2 flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="w-6 h-6 rounded-lg bg-[#062019] text-white text-xs md:text-[0.625rem] font-black flex items-center justify-center shrink-0">
-                L!
-              </div>
-              <span className="text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-[#164e43]">
-                EXPERTO CERTIFICADO LIDINI
-              </span>
-              {renderProntoPill()}
-            </div>
-
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Asesoría de implementación de tu vendedor IA
-              </h3>
-              <p className="hidden md:block text-xs text-slate-500 mt-0.5">
-                Una hora por videollamada con un experto de LIDINI para dejar tu catálogo y vendedor listos para vender.
-              </p>
-            </div>
-
-            <div className="space-y-1 pt-0.5 text-xs text-slate-700">
-              <div className="flex items-center gap-2">
-                <IoCheckmarkOutline className="w-3.5 h-3.5 text-[#16a34a] shrink-0" />
-                <span>Tu catálogo y variantes listos para vender</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <IoCheckmarkOutline className="w-3.5 h-3.5 text-[#16a34a] shrink-0" />
-                <span>Reglas de venta y tono de tu vendedor ajustados</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <IoCheckmarkOutline className="w-3.5 h-3.5 text-[#16a34a] shrink-0" />
-                <span>WhatsApp conectado y una venta de prueba hecha</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:w-60 lg:pl-5 lg:border-l border-slate-100 space-y-2 shrink-0">
-            <div className="tabular-nums">
-              <div className="text-xl sm:text-2xl font-bold text-slate-900">US$ 50</div>
-              <div className="text-xs text-slate-400">1 hora · pago único</div>
-            </div>
-
-            <Button
-              type="button"
-              onClick={() => triggerPronto('Asesoría con un experto')}
-              className="w-full h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-sm md:text-xs font-bold gap-2"
-            >
-              <span>Agendar asesoría</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-xs md:text-[0.625rem] font-semibold">
-                Pronto
-              </span>
-            </Button>
-
-            <p className="hidden md:block text-xs md:text-[0.6875rem] text-slate-400 text-center">
-              Eliges el día y pagas al reservar
-            </p>
-          </div>
-        </Card>
       </section>
 
       {/* Checkout Drawer (Radix Sheet) */}
@@ -1326,14 +1409,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <SheetContent
             side="right"
             showCloseButton={false}
-            className="w-full sm:w-[28.75rem] sm:max-w-full p-0 flex flex-col overflow-hidden z-[111]"
+            className="w-full sm:w-[29rem] sm:max-w-full p-0 flex flex-col overflow-hidden z-[111]"
           >
-            <SheetTitle className="sr-only">
-              Activar {checkoutPlan.name}
-            </SheetTitle>
+            <SheetTitle className="sr-only">Activar {checkoutPlan.name}</SheetTitle>
             <SheetDescription className="sr-only">
-              Resumen de suscripción y pago con tu saldo LIDINI
+              Resumen de suscripción y elección de método de pago
             </SheetDescription>
+
             {!paymentSuccess ? (
               <>
                 <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
@@ -1361,16 +1443,17 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </Button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                  {/* Order Summary */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span
                         className={`px-2 py-0.5 text-xs font-bold rounded-lg ${checkoutPlan.badgeBg} ${checkoutPlan.badgeText}`}
                       >
                         {checkoutPlan.name}
                       </span>
-                      <span className="text-xs font-bold text-slate-800 uppercase">
-                        Facturación {checkoutPlan.billingCycle}
+                      <span className="text-xs font-bold text-slate-700 uppercase">
+                        Ciclo {checkoutPlan.billingCycle}
                       </span>
                     </div>
 
@@ -1403,74 +1486,174 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-2">
+                  {/* Payment Method Selection */}
+                  <div className="space-y-2.5">
                     <Label className="block text-xs font-bold text-slate-800">
-                      Método de pago
+                      Elige cómo pagar
                     </Label>
 
-                    <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    {mpSubscriptionsEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCheckoutMethod('mercadopago');
+                          setCheckoutError('');
+                        }}
+                        className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                          checkoutMethod === 'mercadopago'
+                            ? 'border-[#009ee3] bg-sky-50/40'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                checkoutMethod === 'mercadopago'
+                                  ? 'border-[#009ee3] bg-[#009ee3]'
+                                  : 'border-slate-300'
+                              }`}
+                            >
+                              {checkoutMethod === 'mercadopago' && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                              )}
+                            </span>
+                            <IoCardOutline className="w-4 h-4 text-[#009ee3]" />
+                            <span>Mercado Pago · Suscripción automática</span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[0.6875rem] font-semibold">
+                            Recurrente
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed pl-6">
+                          Cobro automático de{' '}
+                          <strong className="font-semibold text-slate-800 tabular-nums">
+                            S/ {formatPriceNumber(checkoutPlan.totalPrice)} PEN
+                          </strong>{' '}
+                          {cyclePeriodNote(checkoutPlan.billingCycle)} con tarjeta o saldo Mercado Pago. Cancela cuando quieras.
+                        </p>
+                        {mpEnvironment === 'sandbox' && (
+                          <p className="text-[0.6875rem] font-semibold text-amber-700 pl-6">
+                            Entorno de pruebas (Sandbox) habilitado.
+                          </p>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCheckoutMethod('saldo');
+                        setCheckoutError('');
+                      }}
+                      className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                        checkoutMethod === 'saldo'
+                          ? 'border-[#164e43] bg-emerald-50/40'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                          <span
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                              checkoutMethod === 'saldo'
+                                ? 'border-[#164e43] bg-[#164e43]'
+                                : 'border-slate-300'
+                            }`}
+                          >
+                            {checkoutMethod === 'saldo' && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                            )}
+                          </span>
                           <IoWalletOutline className="w-4 h-4 text-[#164e43]" />
-                          Mi Saldo
+                          <span>Saldo LIDINI (Pago único del período)</span>
                         </span>
-                        <span className="text-sm font-bold text-slate-900 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 tabular-nums">
+                        <span className="text-xs font-bold text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200 tabular-nums">
                           S/ {formatPriceNumber(userBalance)}
                         </span>
                       </div>
 
-                      {userBalance >= checkoutPlan.totalPrice ? (
-                        <Alert className="p-2.5 bg-white border-emerald-200 text-xs text-emerald-900">
-                          <IoCheckmarkCircle className="w-4 h-4 text-[#16a34a]" />
-                          <AlertDescription className="text-xs text-emerald-900 font-medium">
-                            Saldo suficiente disponible para activación inmediata.
-                          </AlertDescription>
-                        </Alert>
-                      ) : (
-                        <Alert className="p-2.5 bg-amber-50 border-amber-200 text-xs text-amber-900">
-                          <AlertDescription className="col-span-full text-xs text-amber-900 space-y-1.5 w-full">
-                            <p className="font-bold text-amber-950">
-                              Saldo insuficiente para esta compra
-                            </p>
+                      <div className="pl-6">
+                        {userBalance >= checkoutPlan.totalPrice ? (
+                          <p className="text-xs text-emerald-700 font-medium">
+                            Saldo disponible para activación inmediata por {cycleLabel(checkoutPlan.billingCycle).toLowerCase()}.
+                          </p>
+                        ) : (
+                          <div className="space-y-1.5">
                             <p className="text-xs text-amber-800 leading-snug tabular-nums">
                               Te faltan{' '}
                               <strong>
                                 S/ {formatPriceNumber(checkoutPlan.totalPrice - userBalance)} PEN
-                              </strong>
-                              . Puedes recargar saldo en tu cuenta para activar este plan.
+                              </strong>{' '}
+                              en tu saldo.
                             </p>
-                            {onOpenBalanceModal && (
+                            {onOpenBalanceModal && checkoutMethod === 'saldo' && (
                               <Button
                                 type="button"
-                                size="sm"
-                                onClick={onOpenBalanceModal}
+                                size="xs"
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenBalanceModal();
+                                }}
+                                className="h-8 text-xs font-semibold"
                               >
                                 <IoWalletOutline className="w-3.5 h-3.5" />
-                                <span>Recargar mi saldo ahora</span>
+                                <span>Recargar mi saldo</span>
                               </Button>
                             )}
-                          </AlertDescription>
-                        </Alert>
-                      )}
-                    </div>
+                          </div>
+                        )}
+                      </div>
+                    </button>
 
                     {checkoutError && (
-                      <Alert variant="destructive" className="p-2.5 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
+                      <Alert
+                        variant="destructive"
+                        className="p-2.5 bg-rose-50 border-rose-200 rounded-xl text-rose-800"
+                      >
                         <IoCloseOutline className="w-4 h-4 text-rose-600" />
                         <AlertDescription className="text-xs text-rose-800 font-medium leading-snug">
                           {checkoutError}
                         </AlertDescription>
                       </Alert>
                     )}
+
+                    <div className="flex items-center gap-2 text-[0.6875rem] text-slate-400 pt-1">
+                      <IoShieldCheckmarkOutline className="w-4 h-4 shrink-0 text-slate-400" />
+                      <span>
+                        Precios autorizados directamente en servidor y verificación segura por webhook.
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 <div className="p-3.5 sm:p-4 border-t border-slate-200 bg-white shrink-0">
-                  {userBalance >= checkoutPlan.totalPrice ? (
+                  {checkoutMethod === 'mercadopago' && mpSubscriptionsEnabled ? (
                     <Button
                       type="button"
                       size="default"
-                      onClick={handleConfirmPayment}
+                      onClick={handleConfirmMercadoPagoCheckout}
+                      disabled={isProcessingPayment}
+                      className="w-full h-10 rounded-xl bg-[#009ee3] hover:bg-[#0086c3] text-white font-bold text-sm"
+                    >
+                      {isProcessingPayment ? (
+                        <>
+                          <Spinner />
+                          <span>Preparando checkout de Mercado Pago...</span>
+                        </>
+                      ) : (
+                        <>
+                          <IoOpenOutline className="w-4 h-4" />
+                          <span>Suscribirme con Mercado Pago</span>
+                        </>
+                      )}
+                    </Button>
+                  ) : userBalance >= checkoutPlan.totalPrice ? (
+                    <Button
+                      type="button"
+                      size="default"
+                      onClick={handleConfirmBalancePayment}
                       disabled={isProcessingPayment}
                       className="w-full h-10 rounded-xl font-bold text-sm"
                     >
@@ -1482,7 +1665,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       ) : (
                         <>
                           <IoWalletOutline className="w-4 h-4" />
-                          <span>Activar Plan</span>
+                          <span>Activar con Saldo LIDINI</span>
                         </>
                       )}
                     </Button>
@@ -1511,9 +1694,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
 
                 <div>
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">¡Pago realizado con éxito!</h3>
+                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                    ¡Suscripción activada con éxito!
+                  </h3>
                   <p className="text-xs text-slate-600 mt-1">
-                    Tu suscripción a <strong className="font-bold text-slate-900">{checkoutPlan.name}</strong> ya se encuentra activa.
+                    Tu plan <strong className="font-bold text-slate-900">{checkoutPlan.name}</strong> ya se encuentra activo.
                   </p>
                 </div>
 
@@ -1527,7 +1712,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <span className="font-bold text-slate-900">{checkoutPlan.name}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Importe pagado:</span>
+                    <span className="text-slate-500">Medio de pago:</span>
+                    <span className="font-bold text-slate-800">{paymentSuccessLabel}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Importe:</span>
                     <span className="font-bold text-[#164e43]">
                       S/ {formatPriceNumber(checkoutPlan.totalPrice)} PEN
                     </span>
@@ -1551,7 +1740,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
         )}
       </Sheet>
 
-      {/* Cancel Subscription Modal (Radix AlertDialog) */}
+      {/* Cancel Subscription Modal */}
       <AlertDialog
         open={showCancelModal}
         onOpenChange={(open) => {
@@ -1575,12 +1764,19 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <IoCloseOutline className="w-5 h-5" />
             </Button>
           </div>
-          <AlertDialogDescription className="text-xs text-slate-600 leading-snug">
-            Al dar de baja tu suscripción pasarás al{' '}
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
-              {freePlanName}
+          <AlertDialogDescription className="text-xs text-slate-600 leading-snug space-y-2">
+            <span>
+              Al confirmar, pasarás al{' '}
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[0.6875rem] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}
+              >
+                {freePlanName}
+              </span>
+              .
+              {effectiveSubscription?.paymentProvider === 'mercadopago'
+                ? ' También cancelaremos el débito automático recurrente en Mercado Pago para que no se generen próximos cobros.'
+                : ' Los productos que excedan el límite gratuito quedarán archivados automáticamente hasta que vuelvas a mejorar tu plan.'}
             </span>
-            . Los productos que excedan el límite gratuito quedarán archivados automáticamente hasta que vuelvas a mejorar tu plan.
           </AlertDialogDescription>
           {cancelPlanError && (
             <Alert variant="destructive" className="p-2.5 rounded-xl bg-rose-50 border-rose-200 text-rose-700">
@@ -1608,7 +1804,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               onClick={handleConfirmCancelPlan}
               className="rounded-xl"
             >
-              {isCancellingPlan ? 'Procesando...' : 'Confirmar baja'}
+              {isCancellingPlan ? 'Cancelando...' : 'Confirmar baja'}
             </Button>
           </div>
         </AlertDialogContent>

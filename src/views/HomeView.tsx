@@ -17,7 +17,8 @@ import {
   deleteOrderFromSupabase, 
   submitFeedbackToSupabase,
   atomicPayPlanWithBalance,
-  cancelAndDowngradeToFreePlan
+  cancelAndDowngradeToFreePlan,
+  createMercadoPagoSubscriptionCheckout,
 } from '../services/storeService';
 import { formatOrderDate, getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderTableTab } from './orders/orderHelpers';
 import { OrdersSplitSkeleton } from '../components/Skeleton';
@@ -26,9 +27,8 @@ import {
   type OrderRouteSection,
   pathFromState,
 } from '../routing/dashboardRoutes';
-import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePrimaryStoreLink } from '../services/domainService';
-import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
+import { usePublicPlansQuery, useSaasConfigQuery } from '../hooks/usePlatformQueries';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
 import { formatPriceNumber } from '../utils/formatMoney';
@@ -101,6 +101,8 @@ import {
   IoHappyOutline,
   IoCheckmarkCircle,
   IoWalletOutline,
+  IoCardOutline,
+  IoOpenOutline,
 } from '../components/Icons';
 
 export type { OrderStatus, Order, OrderItem };
@@ -242,6 +244,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   const { data: publicPlansRows = [] } = usePublicPlansQuery(true);
+  const { data: saasConfig } = useSaasConfigQuery(true);
+  const mpSubscriptionsEnabled = Boolean(saasConfig?.mpSubscriptionsEnabled);
 
   const [currentPlan, setCurrentPlan] = useState<'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
     if (subscription?.planName && !subscription?.isCancelled && subscription?.planIsActive !== false) {
@@ -486,7 +490,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return [capacityText, ...standardFeatures];
   };
 
-  // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
+  // Checkout & Payment State (Mercado Pago Suscripciones / Saldo LIDINI)
   const [checkoutPlan, setCheckoutPlan] = useState<{
     id: 'inicial' | 'comercial' | 'premium';
     name: 'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
@@ -504,12 +508,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     badgeText: string;
   } | null>(null);
 
-  const [paymentMethod, setPaymentMethod] = useState<'yape' | 'transferencia' | 'saldo'>('saldo');
-  const [operationCode, setOperationCode] = useState('');
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'mercadopago' | 'saldo'>('saldo');
   const [receiptError, setReceiptError] = useState('');
-  const [copiedBankField, setCopiedBankField] = useState<string | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [paymentTxnId, setPaymentTxnId] = useState('');
@@ -550,161 +550,114 @@ export const HomeView: React.FC<HomeViewProps> = ({
       badgeText: plan.badgeText,
     });
     setPaymentSuccess(false);
-    setOperationCode('');
-    setReceiptFile(null);
-    setReceiptPreview(null);
     setReceiptError('');
-    setPaymentMethod('saldo');
+    setIsProcessingPayment(false);
+    setPaymentMethod(mpSubscriptionsEnabled ? 'mercadopago' : 'saldo');
   };
 
-  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setReceiptFile(file);
+  const handleConfirmPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!checkoutPlan || !perms.canManageBilling || isProcessingPayment) return;
+
+    if (paymentMethod === 'mercadopago') {
+      setIsProcessingPayment(true);
       setReceiptError('');
       try {
-        const res = await uploadImageToR2(file, 'receipts', receiptPreview || undefined);
-        if (res?.url) {
-          setReceiptPreview(res.url);
+        const res = await createMercadoPagoSubscriptionCheckout({
+          storeSlug: settings.username,
+          planName: checkoutPlan.name,
+          billingCycle: checkoutPlan.billingCycle,
+        });
+        if (!res.success || !res.initPoint) {
+          setReceiptError(
+            res.error || 'No se pudo iniciar la suscripción con Mercado Pago.'
+          );
+          setIsProcessingPayment(false);
+          return;
         }
-      } catch (err) {
-        console.error('Error al subir comprobante a R2:', err);
+        window.location.assign(res.initPoint);
+      } catch (err: any) {
+        setIsProcessingPayment(false);
+        setReceiptError(err?.message || 'Error conectando con Mercado Pago.');
       }
+      return;
     }
-  };
-
-  const handleRemoveReceipt = () => {
-    if (receiptPreview) {
-      deleteImageFromR2(receiptPreview);
-    }
-    setReceiptFile(null);
-    setReceiptPreview(null);
-  };
-
-  const discardPendingReceipt = () => {
-    if (!paymentSuccess && receiptPreview) {
-      deleteImageFromR2(receiptPreview);
-    }
-    setReceiptFile(null);
-    setReceiptPreview(null);
-  };
-
-  const copyBankToClipboard = (text: string, field: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedBankField(field);
-    setTimeout(() => setCopiedBankField(null), 2000);
-  };
-
-  const handleConfirmPayment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!checkoutPlan || !perms.canManageBilling) return;
 
     // Precio fijo en soles (PEN) sin conversiones
     const totalPEN = checkoutPlan.totalPrice;
 
     // Flujo de débito atómico de saldo (previene saldos negativos con WHERE balance >= totalPEN)
-    if (paymentMethod === 'saldo') {
-      if (userBalance < totalPEN) {
-        setReceiptError(`Saldo insuficiente. Tu saldo es S/ ${formatPriceNumber(userBalance)} y el plan cuesta S/ ${formatPriceNumber(totalPEN)}.`);
-        return;
-      }
-      setIsProcessingPayment(true);
-      setReceiptError('');
+    if (userBalance < totalPEN) {
+      setReceiptError(`Saldo insuficiente. Tu saldo es S/ ${formatPriceNumber(userBalance)} y el plan cuesta S/ ${formatPriceNumber(totalPEN)}.`);
+      return;
+    }
+    setIsProcessingPayment(true);
+    setReceiptError('');
 
-      atomicPayPlanWithBalance(
+    try {
+      const res = await atomicPayPlanWithBalance(
         settings.username,
         totalPEN,
         checkoutPlan.name,
         checkoutPlan.billingCycle
-      ).then((res) => {
-        setIsProcessingPayment(false);
-        if (!res.success) {
-          setReceiptError(res.error || 'Saldo insuficiente o no se pudo debitar del saldo.');
-          return;
-        }
+      );
+      setIsProcessingPayment(false);
+      if (!res.success) {
+        setReceiptError(res.error || 'Saldo insuficiente o no se pudo debitar del saldo.');
+        return;
+      }
 
-        setPaymentSuccess(true);
-        const txnId = res.txId || ('SALDO-' + Math.floor(100000 + Math.random() * 900000));
-        setPaymentTxnId(txnId);
+      setPaymentSuccess(true);
+      const txnId = res.txId || ('SALDO-' + Math.floor(100000 + Math.random() * 900000));
+      setPaymentTxnId(txnId);
 
-        let finalExpiryDate = '';
-        if (res.expiryDate) {
-          const d = new Date(res.expiryDate);
-          finalExpiryDate = isNaN(d.getTime()) ? res.expiryDate : d.toLocaleDateString('es-PE');
-          setPlanExpiryDate(finalExpiryDate);
-        }
+      if (res.expiryDate) {
+        const d = new Date(res.expiryDate);
+        setPlanExpiryDate(isNaN(d.getTime()) ? res.expiryDate : d.toLocaleDateString('es-PE'));
+      }
 
-        setCurrentPlan(checkoutPlan.name);
-        setPlanMaxProducts(
-          checkoutPlan.productLimit !== null && checkoutPlan.productLimit !== undefined
-            ? String(checkoutPlan.productLimit)
-            : checkoutPlan.maxProducts
-        );
-        setPlanIsActive(true);
+      setCurrentPlan(checkoutPlan.name);
+      setPlanMaxProducts(
+        checkoutPlan.productLimit !== null && checkoutPlan.productLimit !== undefined
+          ? String(checkoutPlan.productLimit)
+          : checkoutPlan.maxProducts
+      );
+      setPlanIsActive(true);
 
-        const newSubObj = {
-          planName: checkoutPlan.name.toUpperCase().replace(/\s+/g, '_'),
-          billingCycle: checkoutPlan.billingCycle,
-          planExpiryDate: res.expiryDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
-          planIsActive: true,
-          isCancelled: false,
-          productLimit: checkoutPlan.productLimit ?? null,
-          planConfigName: checkoutPlan.name,
-        };
+      const newSubObj = {
+        planName: checkoutPlan.name.toUpperCase().replace(/\s+/g, '_'),
+        billingCycle: checkoutPlan.billingCycle,
+        planExpiryDate: res.expiryDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+        planIsActive: true,
+        isCancelled: false,
+        productLimit: checkoutPlan.productLimit ?? null,
+        planConfigName: checkoutPlan.name,
+        paymentProvider: 'saldo_lidini',
+        autoRenew: false,
+      };
 
-        if (onUpdateSubscription) {
-          onUpdateSubscription(newSubObj);
-        }
+      if (onUpdateSubscription) {
+        onUpdateSubscription(newSubObj);
+      }
 
-        if (onDeductBalance) {
-          onDeductBalance(totalPEN);
-        }
-        if (onAddTransaction) {
-          onAddTransaction({
-            id: txnId,
-            date: new Date(),
-            type: 'pago_plan',
-            title: `Pago ${checkoutPlan.name} (Saldo)`,
-            amount: -totalPEN,
-            status: 'completado',
-            planName: checkoutPlan.name
-          }, { localOnly: true });
-        }
-      }).catch((err) => {
-        setIsProcessingPayment(false);
-        setReceiptError(err?.message || 'Error procesando el débito de saldo.');
-      });
-      return;
+      if (onDeductBalance) {
+        onDeductBalance(totalPEN);
+      }
+      if (onAddTransaction) {
+        onAddTransaction({
+          id: txnId,
+          date: new Date(),
+          type: 'pago_plan',
+          title: `Pago ${checkoutPlan.name} (Saldo)`,
+          amount: -totalPEN,
+          status: 'completado',
+          planName: checkoutPlan.name
+        }, { localOnly: true });
+      }
+    } catch (err: any) {
+      setIsProcessingPayment(false);
+      setReceiptError(err?.message || 'Error procesando el débito de saldo.');
     }
-
-    // Validación de comprobante manual (Yape o Transferencia)
-    if (!receiptPreview && !operationCode.trim()) {
-      setReceiptError('Por favor ingresa el número de operación o sube el comprobante de pago.');
-      return;
-    }
-
-    const prefix = paymentMethod === 'yape' ? 'YAP-' : 'TRF-';
-    const randomCode = prefix + (operationCode.trim() || Math.floor(100000 + Math.random() * 900000));
-    setIsProcessingPayment(false);
-    setPaymentSuccess(true);
-    setPaymentTxnId(randomCode);
-
-    if (onAddTransaction) {
-      onAddTransaction({
-        id: 'TX-' + Date.now(),
-        date: 'Hoy, ' + new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
-        type: 'pago_plan',
-        title: `Pago ${checkoutPlan.name} (${paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia'})`,
-        amount: -totalPEN,
-        status: 'pendiente_verificacion',
-        operationCode: operationCode.trim() || undefined,
-        receiptUrl: receiptPreview || undefined,
-        receiptName: receiptFile?.name || 'comprobante.jpg',
-        planName: checkoutPlan.name
-      });
-    }
-    setReceiptFile(null);
-    setReceiptPreview(null);
   };
 
   const handleFinishUpgrade = () => {
@@ -957,7 +910,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         open={showPlanModal}
         onOpenChange={(next) => {
           if (!next) {
-            discardPendingReceipt();
             setShowPlanModal(false);
             setCheckoutPlan(null);
             setPaymentSuccess(false);
@@ -971,7 +923,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           <SheetTitle className="sr-only">Planes y actualización de suscripción</SheetTitle>
           <SheetDescription className="sr-only">
-            Selecciona un plan y realiza el pago con tu saldo
+            Selecciona un plan y realiza el pago con Mercado Pago o Saldo LIDINI
           </SheetDescription>
 
           {/* Top Close Button (for plan selection view) */}
@@ -1439,8 +1391,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      discardPendingReceipt();
                       setCheckoutPlan(null);
+                      setReceiptError('');
                     }}
                     className="h-auto px-2 py-1 text-xs font-bold text-slate-600 hover:text-slate-900"
                   >
@@ -1452,10 +1404,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     variant="ghost"
                     size="icon-sm"
                     onClick={() => {
-                      discardPendingReceipt();
                       setShowPlanModal(false);
                       setCheckoutPlan(null);
                       setPaymentSuccess(false);
+                      setReceiptError('');
                     }}
                     className="text-slate-400 hover:text-slate-700"
                     title="Cerrar"
@@ -1503,53 +1455,122 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Payment with Saldo */}
-                  <div className="space-y-2">
+                  {/* Payment methods: Mercado Pago Suscripciones / Saldo LIDINI */}
+                  <div className="space-y-2.5">
                     <Label className="block text-xs font-bold text-slate-800">
                       Método de pago
                     </Label>
 
-                    <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
-                      <div className="flex items-center justify-between">
+                    {mpSubscriptionsEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentMethod('mercadopago');
+                          setReceiptError('');
+                        }}
+                        className={`w-full text-left p-3 rounded-xl border transition-colors ${
+                          paymentMethod === 'mercadopago'
+                            ? 'border-[#1b4d3e] bg-emerald-50/40'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                              <IoCardOutline className="w-4 h-4 text-sky-700" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold text-slate-900">
+                                Mercado Pago · Suscripción automática
+                              </p>
+                              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                                Cobro recurrente en Soles (PEN) con renovación {checkoutPlan.billingCycle} y activación inmediata al aprobarse.
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 shrink-0 mt-0.5 flex items-center justify-center ${
+                              paymentMethod === 'mercadopago'
+                                ? 'border-[#1b4d3e] bg-[#1b4d3e]'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {paymentMethod === 'mercadopago' && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                            )}
+                          </span>
+                        </div>
+                      </button>
+                    )}
+
+                    <div
+                      onClick={() => {
+                        setPaymentMethod('saldo');
+                        setReceiptError('');
+                      }}
+                      className={`p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                        paymentMethod === 'saldo'
+                          ? 'border-[#1b4d3e] bg-emerald-50/40'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                           <IoWalletOutline className="w-4 h-4 text-emerald-700" />
-                          Mi Saldo
+                          Saldo LIDINI
                         </span>
-                        <span className="text-sm font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 shadow-2xs">
-                          S/ {formatPriceNumber(userBalance)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
+                            S/ {formatPriceNumber(userBalance)}
+                          </span>
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                              paymentMethod === 'saldo'
+                                ? 'border-[#1b4d3e] bg-[#1b4d3e]'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {paymentMethod === 'saldo' && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                            )}
+                          </span>
+                        </div>
                       </div>
 
-                      {userBalance >= checkoutPlan.totalPrice ? (
-                        <Alert className="p-2.5 bg-white border-emerald-200 text-xs text-emerald-900">
-                          <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
-                          <AlertDescription className="text-xs text-emerald-900 font-medium">
-                            Saldo suficiente disponible para activación inmediata.
-                          </AlertDescription>
-                        </Alert>
-                      ) : (
-                        <Alert className="p-3 bg-amber-50 border-amber-200 text-xs text-amber-900">
-                          <AlertDescription className="col-span-full text-xs text-amber-900 space-y-2 w-full">
-                            <p className="font-bold text-amber-950">
-                              Saldo insuficiente para esta compra
-                            </p>
-                            <p className="text-xs text-amber-800 leading-relaxed">
-                              Te faltan <strong>S/ {formatPriceNumber(checkoutPlan.totalPrice - userBalance)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
-                            </p>
-                            {onOpenBalanceModal && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={onOpenBalanceModal}
-                                className="h-auto px-3 py-1.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-bold rounded-lg shadow-xs"
-                              >
-                                <IoWalletOutline className="w-3.5 h-3.5" />
-                                <span>Recargar mi saldo ahora</span>
-                              </Button>
-                            )}
-                          </AlertDescription>
-                        </Alert>
-                      )}
+                      {paymentMethod === 'saldo' &&
+                        (userBalance >= checkoutPlan.totalPrice ? (
+                          <Alert className="p-2.5 bg-white border-emerald-200 text-xs text-emerald-900">
+                            <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
+                            <AlertDescription className="text-xs text-emerald-900 font-medium">
+                              Saldo suficiente disponible para activación inmediata.
+                            </AlertDescription>
+                          </Alert>
+                        ) : (
+                          <Alert className="p-3 bg-amber-50 border-amber-200 text-xs text-amber-900">
+                            <AlertDescription className="col-span-full text-xs text-amber-900 space-y-2 w-full">
+                              <p className="font-bold text-amber-950">
+                                Saldo insuficiente para esta compra
+                              </p>
+                              <p className="text-xs text-amber-800 leading-relaxed">
+                                Te faltan <strong className="tabular-nums">S/ {formatPriceNumber(checkoutPlan.totalPrice - userBalance)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
+                              </p>
+                              {onOpenBalanceModal && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    onOpenBalanceModal();
+                                  }}
+                                  className="h-auto px-3 py-1.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-bold rounded-lg shadow-xs"
+                                >
+                                  <IoWalletOutline className="w-3.5 h-3.5" />
+                                  <span>Recargar mi saldo ahora</span>
+                                </Button>
+                              )}
+                            </AlertDescription>
+                          </Alert>
+                        ))}
                     </div>
 
                     {receiptError && (
@@ -1565,7 +1586,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Footer action button */}
                 <div className="px-4 py-3 border-t border-slate-200 bg-white shrink-0">
-                  {userBalance >= checkoutPlan.totalPrice ? (
+                  {paymentMethod === 'mercadopago' && mpSubscriptionsEnabled ? (
+                    <Button
+                      type="button"
+                      onClick={() => handleConfirmPayment({ preventDefault: () => {} } as any)}
+                      disabled={isProcessingPayment}
+                      className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
+                    >
+                      {isProcessingPayment ? (
+                        <>
+                          <Spinner />
+                          <span>Conectando con Mercado Pago...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Continuar en Mercado Pago</span>
+                          <IoOpenOutline className="w-4 h-4" />
+                        </>
+                      )}
+                    </Button>
+                  ) : userBalance >= checkoutPlan.totalPrice ? (
                     <Button
                       type="button"
                       onClick={() => handleConfirmPayment({ preventDefault: () => {} } as any)}
@@ -1631,12 +1671,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Método de pago:</span>
                     <span className="font-bold text-slate-800">
-                      {paymentMethod === 'saldo' ? 'Mi Saldo' : paymentMethod === 'yape' ? 'Yape / Plin' : 'Transferencia'}
+                      {paymentMethod === 'mercadopago' ? 'Mercado Pago Suscripciones' : 'Saldo LIDINI'}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Importe pagado:</span>
-                    <span className="font-bold text-[#1b4d3e]">
+                    <span className="font-bold text-[#1b4d3e] tabular-nums">
                       S/ {formatPriceNumber(checkoutPlan?.totalPrice || 0)} PEN
                     </span>
                   </div>

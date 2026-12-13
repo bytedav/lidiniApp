@@ -10,6 +10,10 @@ import {
   IoStar,
   IoChevronDownOutline,
   IoChevronUpOutline,
+  IoCopyOutline,
+  IoFlashOutline,
+  IoCheckmarkOutline,
+  IoWarningOutline,
 } from '../../components/Icons';
 import { SubTabsNav } from '../../components/SubTabsNav';
 import {
@@ -17,8 +21,12 @@ import {
   SaasRechargeTier,
   AdminBusinessCategory,
   AdminUserItem,
+  PlatformMercadoPagoConfigDTO,
   fetchSaasConfig,
   updateSaasConfig,
+  fetchPlatformMpConfig,
+  savePlatformMpConfig,
+  testPlatformMpConfig,
   fetchAdminRubros,
   saveAdminRubro,
   deleteAdminRubro,
@@ -103,7 +111,17 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   const [config, setConfig] = useState<SaasConfig>(() => cachedData?.config ?? DEFAULT_CONFIG);
   const [loadingConfig, setLoadingConfig] = useState(() => !cachedData?.config);
   const [savingConfig, setSavingConfig] = useState(false);
-  const [openSection, setOpenSection] = useState<'yape' | 'transfer' | 'bonos' | 'paquetes'>('yape');
+  const [openSection, setOpenSection] = useState<'yape' | 'transfer' | 'mercadopago' | 'bonos' | 'paquetes'>('yape');
+  const [mpConfig, setMpConfig] = useState<PlatformMercadoPagoConfigDTO | null>(null);
+  const [mpEnabled, setMpEnabled] = useState(false);
+  const [mpEnvironment, setMpEnvironment] = useState<'production' | 'sandbox'>('production');
+  const [mpPublicKey, setMpPublicKey] = useState('');
+  const [mpAccessToken, setMpAccessToken] = useState('');
+  const [mpWebhookSecret, setMpWebhookSecret] = useState('');
+  const [savingMpConfig, setSavingMpConfig] = useState(false);
+  const [testingMpConfig, setTestingMpConfig] = useState(false);
+  const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
+  const mpDirtyRef = React.useRef(false);
 
   // --- Sub-tab 2: Rubros (carga bajo demanda al abrir sub-tab) ---
   const [rubros, setRubros] = useState<AdminBusinessCategory[]>(() => cachedData?.rubros ?? []);
@@ -131,15 +149,28 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     setConfig(updater);
   };
 
+  const applyLoadedMpConfig = (loaded: PlatformMercadoPagoConfigDTO | null) => {
+    if (!loaded) return;
+    setMpConfig(loaded);
+    if (!mpDirtyRef.current) {
+      setMpEnabled(Boolean(loaded.enabled));
+      setMpEnvironment(loaded.environment === 'sandbox' ? 'sandbox' : 'production');
+      setMpPublicKey(loaded.publicKey || '');
+    }
+  };
+
   const loadConfig = async (silent = false) => {
     if (!silent) setLoadingConfig(true);
-    const cfg = await fetchSaasConfig();
+    const [cfg, mp] = await Promise.all([fetchSaasConfig(), fetchPlatformMpConfig()]);
     if (cfg && (!silent || (!configDirtyRef.current && !savingConfig))) {
       setConfig(cfg);
       adminConfigSwrCache.set('default', {
         ...adminConfigSwrCache.get('default'),
         config: cfg,
       });
+    }
+    if (mp) {
+      applyLoadedMpConfig(mp);
     }
     if (!silent) setLoadingConfig(false);
   };
@@ -229,15 +260,93 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     debounceMs: 500,
   });
 
+  const handleSaveMpCredentials = async (silentToast = false): Promise<boolean> => {
+    setSavingMpConfig(true);
+    const res = await savePlatformMpConfig({
+      enabled: mpEnabled,
+      environment: mpEnvironment,
+      publicKey: mpPublicKey,
+      ...(mpAccessToken.trim() ? { accessToken: mpAccessToken.trim() } : {}),
+      ...(mpWebhookSecret.trim() ? { webhookSecret: mpWebhookSecret.trim() } : {}),
+    });
+    setSavingMpConfig(false);
+    if (res.success && res.config) {
+      mpDirtyRef.current = false;
+      setMpAccessToken('');
+      setMpWebhookSecret('');
+      applyLoadedMpConfig(res.config);
+      if (!silentToast) {
+        onToast('Credenciales de Mercado Pago Suscripciones guardadas');
+      }
+      return true;
+    }
+    onToast(res.error || 'No se pudieron guardar las credenciales de Mercado Pago', 'error');
+    return false;
+  };
+
+  const handleToggleMpEnabled = async (next: boolean) => {
+    const prev = mpEnabled;
+    setMpEnabled(next);
+    const res = await savePlatformMpConfig({
+      enabled: next,
+      environment: mpEnvironment,
+      publicKey: mpPublicKey,
+      ...(mpAccessToken.trim() ? { accessToken: mpAccessToken.trim() } : {}),
+      ...(mpWebhookSecret.trim() ? { webhookSecret: mpWebhookSecret.trim() } : {}),
+    });
+    if (res.success && res.config) {
+      mpDirtyRef.current = false;
+      setMpAccessToken('');
+      setMpWebhookSecret('');
+      applyLoadedMpConfig(res.config);
+      onToast(`Mercado Pago Suscripciones ${next ? 'activado' : 'desactivado'}`);
+    } else {
+      setMpEnabled(prev);
+      setOpenSection('mercadopago');
+      onToast(res.error || 'Configura primero el Access Token de Mercado Pago', 'error');
+    }
+  };
+
+  const handleTestMpConnection = async () => {
+    setTestingMpConfig(true);
+    const res = await testPlatformMpConfig(mpAccessToken.trim() || undefined);
+    setTestingMpConfig(false);
+    if (res.config) {
+      setMpConfig(res.config);
+    }
+    if (res.success) {
+      onToast(`Conexión verificada · ${res.accountLabel || res.collectorId}`);
+    } else {
+      onToast(res.error || 'No se pudo verificar la cuenta de Mercado Pago', 'error');
+    }
+  };
+
+  const mpWebhookUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/api/webhooks/mercadopago/subscriptions`
+      : '/api/webhooks/mercadopago/subscriptions';
+
+  const handleCopyWebhookUrl = () => {
+    navigator.clipboard?.writeText(mpWebhookUrl);
+    setCopiedWebhookUrl(true);
+    window.setTimeout(() => setCopiedWebhookUrl(false), 1800);
+  };
+
   const handleSaveConfig = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setSavingConfig(true);
     const res = await updateSaasConfig(config);
+    let mpOk = true;
+    if (mpDirtyRef.current) {
+      mpOk = await handleSaveMpCredentials(true);
+    }
     setSavingConfig(false);
     if (res.success && res.config) {
       configDirtyRef.current = false;
       setConfig(res.config);
-      onToast('Configuración guardada correctamente');
+      if (mpOk) {
+        onToast('Configuración guardada correctamente');
+      }
     } else {
       onToast(res.error || 'Error al guardar configuración', 'error');
     }
@@ -578,7 +687,204 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   </Collapsible>
                 </Card>
 
-                {/* Tarjeta 3: Bono de Bienvenida y Soporte */}
+                {/* Tarjeta 3: Mercado Pago Suscripciones */}
+                <Card
+                  className={`rounded-xl transition-colors border overflow-hidden shadow-2xs ${
+                    mpEnabled ? 'border-emerald-200/90' : 'border-slate-200/80'
+                  }`}
+                >
+                  <Collapsible
+                    open={openSection === 'mercadopago'}
+                    onOpenChange={(isOpen) => setOpenSection(isOpen ? 'mercadopago' : 'yape')}
+                  >
+                    <div className="p-3 flex flex-wrap items-center justify-between gap-2">
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-auto min-h-11 md:min-h-0 p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
+                        >
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-base text-slate-900">
+                              Mercado Pago Suscripciones
+                            </h3>
+                            {mpConfig?.accountLabel && (
+                              <span className="block text-[0.6875rem] font-medium text-emerald-700 truncate">
+                                Conectado: {mpConfig.accountLabel}
+                              </span>
+                            )}
+                          </div>
+                          {openSection === 'mercadopago' ? (
+                            <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          ) : (
+                            <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                        </Button>
+                      </CollapsibleTrigger>
+                      <Label className="flex items-center gap-2 cursor-pointer select-none font-normal">
+                        <Checkbox
+                          checked={mpEnabled}
+                          onCheckedChange={(checked) => handleToggleMpEnabled(Boolean(checked))}
+                        />
+                        <span className="text-xs font-medium text-slate-800">Activar</span>
+                      </Label>
+                    </div>
+
+                    <CollapsibleContent className="px-3 pb-3 pt-2.5 border-t border-slate-100 space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <Label className="block text-xs font-bold mb-1.5 text-slate-700">
+                            Ambiente:
+                          </Label>
+                          <Select
+                            value={mpEnvironment}
+                            onValueChange={(val) => {
+                              mpDirtyRef.current = true;
+                              setMpEnvironment(val === 'sandbox' ? 'sandbox' : 'production');
+                            }}
+                          >
+                            <SelectTrigger className="bg-[#edf2f7] border-transparent focus:bg-white text-xs font-medium">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="production">Producción (Cobros reales PEN)</SelectItem>
+                              <SelectItem value="sandbox">Sandbox (Pruebas)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <Label className="block text-xs font-bold mb-1.5 text-slate-700">
+                            Public Key:
+                          </Label>
+                          <Input
+                            type="text"
+                            placeholder="APP_USR-... o TEST-..."
+                            value={mpPublicKey}
+                            onChange={(e) => {
+                              mpDirtyRef.current = true;
+                              setMpPublicKey(e.target.value);
+                            }}
+                            className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
+                          Access Token (Credencial privada):
+                        </Label>
+                        <Input
+                          type="password"
+                          autoComplete="off"
+                          placeholder={
+                            mpConfig?.hasAccessToken
+                              ? `Configurado (${mpConfig.accessTokenPreview}) · escribe para actualizar`
+                              : 'APP_USR-... o TEST-...'
+                          }
+                          value={mpAccessToken}
+                          onChange={(e) => {
+                            mpDirtyRef.current = true;
+                            setMpAccessToken(e.target.value);
+                          }}
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
+                          Secret Firma Webhook (x-signature):
+                        </Label>
+                        <Input
+                          type="password"
+                          autoComplete="off"
+                          placeholder={
+                            mpConfig?.hasWebhookSecret
+                              ? `Configurado (${mpConfig.webhookSecretPreview}) · escribe para actualizar`
+                              : 'Clave secreta del webhook en Mercado Pago Developers'
+                          }
+                          value={mpWebhookSecret}
+                          onChange={(e) => {
+                            mpDirtyRef.current = true;
+                            setMpWebhookSecret(e.target.value);
+                          }}
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-base md:text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
+                          URL de Notificación Webhook (IPN / Suscripciones):
+                        </Label>
+                        <InputGroup className="bg-[#edf2f7] border-transparent">
+                          <InputGroupInput
+                            readOnly
+                            value={mpWebhookUrl}
+                            className="font-mono text-xs text-slate-600"
+                          />
+                          <InputGroupAddon align="inline-end">
+                            <InputGroupButton
+                              type="button"
+                              size="xs"
+                              onClick={handleCopyWebhookUrl}
+                              className="text-xs font-semibold"
+                            >
+                              {copiedWebhookUrl ? (
+                                <>
+                                  <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-700" />
+                                  <span>Copiada</span>
+                                </>
+                              ) : (
+                                <>
+                                  <IoCopyOutline className="w-3.5 h-3.5" />
+                                  <span>Copiar</span>
+                                </>
+                              )}
+                            </InputGroupButton>
+                          </InputGroupAddon>
+                        </InputGroup>
+                        <p className="text-[0.6875rem] text-slate-500 mt-1">
+                          Activa los tópicos <strong>subscription_preapproval</strong> y{' '}
+                          <strong>subscription_authorized_payment</strong> en Mercado Pago Developers.
+                        </p>
+                      </div>
+
+                      {mpConfig?.lastError && (
+                        <Alert variant="destructive" className="p-2.5 bg-rose-50 border-rose-200 rounded-lg">
+                          <IoWarningOutline className="w-4 h-4 text-rose-600" />
+                          <AlertDescription className="text-xs text-rose-800">
+                            {mpConfig.lastError}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={testingMpConfig || savingMpConfig}
+                          onClick={handleTestMpConnection}
+                          className="h-9 md:h-8 text-xs font-semibold"
+                        >
+                          <IoFlashOutline className="w-3.5 h-3.5" />
+                          <span>{testingMpConfig ? 'Probando...' : 'Probar conexión'}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={savingMpConfig}
+                          onClick={() => void handleSaveMpCredentials(false)}
+                          className="h-9 md:h-8 text-xs font-semibold"
+                        >
+                          {savingMpConfig ? 'Guardando...' : 'Guardar credenciales'}
+                        </Button>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </Card>
+
+                {/* Tarjeta 4: Bono de Bienvenida y Soporte */}
                 <Card className="border-slate-200/80 shadow-2xs rounded-xl overflow-hidden">
                   <Collapsible
                     open={openSection === 'bonos'}

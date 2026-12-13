@@ -12,7 +12,6 @@ import {
   IoEyeOffOutline,
 } from '../../components/Icons';
 import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
-import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -134,31 +133,6 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
             <div className="text-xs text-slate-500 truncate mt-0.5">{row.original.description}</div>
           </div>
         ),
-      },
-      {
-        id: 'audience',
-        accessorFn: (row) => row.targetAudience || 'todos',
-        header: 'Alcance',
-        meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
-        cell: ({ row }) => {
-          const item = row.original;
-          if (!item.targetAudience || item.targetAudience === 'todos') {
-            return (
-              <Badge variant="secondary" appearance="light" size="xs">
-                Toda la plataforma
-              </Badge>
-            );
-          }
-          const planMeta = getCanonicalPlanMeta(item.targetAudience);
-          return (
-            <Badge
-              appearance="solid"
-              className={`px-2 py-0.5 rounded-md text-xs md:text-[0.625rem] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
-            >
-              {planMeta.name}
-            </Badge>
-          );
-        },
       },
       {
         id: 'estado',

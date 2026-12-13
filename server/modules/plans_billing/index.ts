@@ -20,22 +20,42 @@ import {
   createPlansBillingRouter,
   type PlansBillingRouterDeps,
 } from './plansBillingRouter';
+import {
+  cancelActivePlatformMpPreapproval,
+  createPlatformMpSubscription,
+  createPlatformMpSubscriptionWebhookHandler,
+  getAdminPlatformMpConfig,
+  getPublicPlatformMpStatus,
+  getStoreSubscriptionDetails,
+  syncPlatformMpSubscriptionForStore,
+  testAdminPlatformMpConnection,
+  upsertAdminPlatformMpConfig,
+} from './platformMercadoPagoService';
 
 export {
   billingGetPlanAndBalanceToolArgsSchema,
   billingSyncProductLimitsToolArgsSchema,
+  cancelActivePlatformMpPreapproval,
   cancelSubscriptionToFreePlan,
   createBalanceTransaction,
   createBalanceTransactionRequestSchema,
   createPlansBillingRouter,
+  createPlatformMpSubscription,
+  createPlatformMpSubscriptionWebhookHandler,
+  getAdminPlatformMpConfig,
+  getPublicPlatformMpStatus,
   getStoreBalanceAndTransactions,
   getStorePlanAndBalanceForAgent,
+  getStoreSubscriptionDetails,
   invalidatePlansCache,
   listActivePlans,
   payPlanWithBalance,
   payPlanWithBalanceRequestSchema,
   storeSlugActionRequestSchema,
+  syncPlatformMpSubscriptionForStore,
   syncStoreProductLimits,
+  testAdminPlatformMpConnection,
+  upsertAdminPlatformMpConfig,
   type PlansBillingRouterDeps,
 };
 

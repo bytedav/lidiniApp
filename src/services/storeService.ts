@@ -2048,6 +2048,11 @@ function mapRawSubscription(rawSubscription: any) {
       subscription.planExpiryDate = null;
       subscription.isCancelled = false;
       subscription.planIsActive = true;
+      subscription.paymentProvider = 'free';
+      subscription.autoRenew = false;
+    } else {
+      subscription.paymentProvider = subscription.paymentProvider || 'balance';
+      subscription.autoRenew = Boolean(subscription.autoRenew);
     }
     if (subscription.productLimit === undefined && subscription.planConfig) {
       subscription.productLimit = subscription.planConfig.productLimit ?? null;
@@ -2063,6 +2068,8 @@ function mapRawSubscription(rawSubscription: any) {
       planExpiryDate: null,
       planIsActive: true,
       isCancelled: false,
+      paymentProvider: 'free',
+      autoRenew: false,
     };
   }
   return subscription;
@@ -4535,6 +4542,149 @@ export async function atomicPayPlanWithBalance(
   }
 }
 
+export interface SubscriptionPaymentItem {
+  id: string;
+  planKey: string;
+  planName: string;
+  billingCycle: 'mensual' | 'trimestral' | 'anual';
+  provider: string;
+  externalReference: string;
+  mpPreapprovalId?: string | null;
+  mpAuthorizedPaymentId?: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  statusDetail?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+}
+
+export interface StoreSubscriptionDetailsDTO {
+  subscription: any;
+  payments: SubscriptionPaymentItem[];
+  mpSubscriptionsEnabled: boolean;
+  mpEnvironment: 'production' | 'sandbox';
+}
+
+export async function fetchSubscriptionDetails(
+  storeSlug: string
+): Promise<StoreSubscriptionDetailsDTO | null> {
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug) return null;
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/plans/subscription-details?storeSlug=${encodeURIComponent(cleanSlug)}`
+    );
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.success) {
+        return {
+          subscription: json.subscription,
+          payments: Array.isArray(json.payments) ? json.payments : [],
+          mpSubscriptionsEnabled: Boolean(json.mpSubscriptionsEnabled),
+          mpEnvironment: json.mpEnvironment === 'sandbox' ? 'sandbox' : 'production',
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Error fetching subscription details:', err);
+  }
+  return null;
+}
+
+export async function createMercadoPagoSubscriptionCheckout(params: {
+  storeSlug: string;
+  planName: string;
+  billingCycle: 'mensual' | 'trimestral' | 'anual';
+}): Promise<{
+  success: boolean;
+  initPoint?: string;
+  preapprovalId?: string;
+  externalReference?: string;
+  environment?: 'production' | 'sandbox';
+  error?: string;
+}> {
+  const cleanSlug = (params.storeSlug || '').toLowerCase().trim();
+  try {
+    const returnOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const res = await fetchWithAuthRetry('/api/plans/mercadopago/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        planName: params.planName,
+        billingCycle: params.billingCycle,
+        returnOrigin,
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && json.initPoint) {
+      return {
+        success: true,
+        initPoint: json.initPoint,
+        preapprovalId: json.preapprovalId,
+        externalReference: json.externalReference,
+        environment: json.environment,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || 'No se pudo generar el enlace de suscripción en Mercado Pago.',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión con Mercado Pago Suscripciones.',
+    };
+  }
+}
+
+export async function syncMercadoPagoSubscription(params: {
+  storeSlug: string;
+  preapprovalId?: string;
+  externalReference?: string;
+}): Promise<{
+  success: boolean;
+  mpStatus?: string;
+  action?: string;
+  subscription?: any;
+  payments?: SubscriptionPaymentItem[];
+  error?: string;
+}> {
+  const cleanSlug = (params.storeSlug || '').toLowerCase().trim();
+  try {
+    const res = await fetchWithAuthRetry('/api/plans/mercadopago/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        ...(params.preapprovalId ? { preapprovalId: params.preapprovalId } : {}),
+        ...(params.externalReference ? { externalReference: params.externalReference } : {}),
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      invalidateResolvedStoreCache(cleanSlug);
+      return {
+        success: true,
+        mpStatus: json.mpStatus,
+        action: json.action,
+        subscription: json.subscription,
+        payments: Array.isArray(json.payments) ? json.payments : [],
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || 'No se pudo verificar el estado de la suscripción.',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error verificando suscripción con Mercado Pago.',
+    };
+  }
+}
+
 export async function submitFeedbackToSupabase(storeSlug: string, message: string): Promise<boolean> {
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
   const cleanMsg = message.trim();
@@ -4620,13 +4770,11 @@ export async function fetchNewsFromSupabase(
 
     // 2. Consulta a Supabase
     try {
-      let query = supabase.from('news').select('*').eq('isPublished', true);
-      if (storeId) {
-        query = query.or(`storeId.is.null,storeId.eq.${storeId}`);
-      } else {
-        query = query.is('storeId', null);
-      }
-      const { data, error } = await query.order('createdAt', { ascending: false });
+      const { data, error } = await supabase
+        .from('news')
+        .select('*')
+        .eq('isPublished', true)
+        .order('createdAt', { ascending: false });
       if (!error && Array.isArray(data)) {
         return data;
       }
@@ -4685,16 +4833,17 @@ export async function fetchAnnouncementsFromSupabase(
     }
 
     try {
-      let query = supabase.from('admin_announcements').select('*').eq('isPublished', true);
-      if (storeId) {
-        query = query.or(`storeId.is.null,storeId.eq.${storeId}`);
-      } else {
-        query = query.is('storeId', null);
-      }
-      const { data, error } = await query.order('createdAt', { ascending: false });
+      const { data, error } = await supabase
+        .from('admin_announcements')
+        .select('*, recipients:admin_announcement_recipients(storeId)')
+        .eq('isPublished', true)
+        .order('createdAt', { ascending: false });
       if (!error && Array.isArray(data)) {
-        const now = Date.now();
-        return data.filter((a: any) => !a.expiresAt || new Date(a.expiresAt).getTime() > now);
+        return data.filter((a: any) => {
+          const recips = Array.isArray(a.recipients) ? a.recipients : [];
+          if (a.isGlobal !== false && recips.length === 0) return true;
+          return Boolean(storeId && recips.some((r: any) => r.storeId === storeId));
+        });
       }
     } catch {
       /* fallback empty */

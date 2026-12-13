@@ -230,7 +230,7 @@ export async function executePayPlanWithBalanceRpc(
       },
     });
 
-    await tx.subscription.upsert({
+    const sub = await tx.subscription.upsert({
       where: { storeId: params.storeId },
       update: {
         planConfigId: params.planConfigId,
@@ -238,6 +238,14 @@ export async function executePayPlanWithBalanceRpc(
         planExpiryDate: expiryDateObj,
         planIsActive: true,
         isCancelled: false,
+        paymentProvider: safeAmount > 0 ? 'balance' : 'free',
+        mpPreapprovalId: null,
+        mpStatus: null,
+        mpPayerEmail: null,
+        mpNextPaymentDate: null,
+        autoRenew: false,
+        lastPaymentAt: now,
+        cancelledAt: null,
       },
       create: {
         storeId: params.storeId,
@@ -246,8 +254,29 @@ export async function executePayPlanWithBalanceRpc(
         planExpiryDate: expiryDateObj,
         planIsActive: true,
         isCancelled: false,
+        paymentProvider: safeAmount > 0 ? 'balance' : 'free',
+        autoRenew: false,
+        lastPaymentAt: now,
       },
     });
+
+    if (safeAmount > 0) {
+      await tx.subscriptionPayment.create({
+        data: {
+          storeId: params.storeId,
+          subscriptionId: sub.id,
+          planConfigId: params.planConfigId,
+          billingCycle: params.billingCycle as any,
+          provider: 'balance',
+          externalReference: `LIDINI_BAL_${params.storeId}_${params.txId}`,
+          amount: Number(safeAmount.toFixed(2)),
+          currency: 'PEN',
+          status: 'approved',
+          statusDetail: 'balance_debit',
+          paidAt: now,
+        },
+      });
+    }
 
     await syncStoreProductLimitsInTx(tx, params.storeId);
 
@@ -270,6 +299,7 @@ export async function executeCancelAndDowngradeRpc(
       select: { id: true, name: true, productLimit: true },
     });
     const freePlanId = freePlan?.id || 'plan_gratuito';
+    const now = new Date();
 
     const subscription = await tx.subscription.upsert({
       where: { storeId },
@@ -279,6 +309,11 @@ export async function executeCancelAndDowngradeRpc(
         planExpiryDate: null,
         planIsActive: true,
         isCancelled: true,
+        paymentProvider: 'free',
+        mpStatus: 'cancelled',
+        mpNextPaymentDate: null,
+        autoRenew: false,
+        cancelledAt: now,
       },
       create: {
         storeId,
@@ -287,7 +322,15 @@ export async function executeCancelAndDowngradeRpc(
         planExpiryDate: null,
         planIsActive: true,
         isCancelled: true,
+        paymentProvider: 'free',
+        autoRenew: false,
+        cancelledAt: now,
       },
+    });
+
+    await tx.subscriptionPayment.updateMany({
+      where: { storeId, status: 'pending' },
+      data: { status: 'cancelled', statusDetail: 'store_cancelled' },
     });
 
     await syncStoreProductLimitsInTx(tx, storeId);

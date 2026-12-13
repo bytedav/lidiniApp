@@ -23,6 +23,19 @@ export const storeSlugActionRequestSchema = z
   })
   .passthrough();
 
+export const createMercadoPagoSubscriptionSchema = z.object({
+  storeSlug: z.string().trim().min(1, 'Falta storeSlug'),
+  planName: z.string().trim().min(1, 'Falta planName'),
+  billingCycle: z.enum(['mensual', 'trimestral', 'anual']).default('trimestral'),
+  returnOrigin: z.string().trim().max(300).optional(),
+});
+
+export const syncMercadoPagoSubscriptionSchema = z.object({
+  storeSlug: z.string().trim().min(1, 'Falta storeSlug'),
+  preapprovalId: z.string().trim().max(120).optional(),
+  externalReference: z.string().trim().max(180).optional(),
+});
+
 // Tool schemas (ModuleTools)
 
 export const billingGetPlanAndBalanceToolArgsSchema = z.object({});

@@ -1699,8 +1699,15 @@ export async function runDatabaseOrphansAudit(
     ),
     countSql(
       deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.news n
-       WHERE n."storeId" IS NOT NULL AND ${remainingStoreCheck('n')}`,
+      `SELECT (
+         (SELECT COUNT(*) FROM public.admin_announcement_recipients aar WHERE ${remainingStoreCheck('aar')}) +
+         (SELECT COUNT(*) FROM public.admin_announcements aa
+          WHERE aa."isGlobal" = false
+            AND NOT EXISTS (
+              SELECT 1 FROM public.admin_announcement_recipients aar
+              WHERE aar."announcementId" = aa.id AND NOT (${remainingStoreCheck('aar')})
+            ))
+       )::bigint AS cnt`,
       ...paramArr
     ),
     countSql(
@@ -1763,10 +1770,20 @@ export async function runDatabaseOrphansAudit(
     ),
     countSql(
       deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.news n
-       WHERE n."authorId" IS NOT NULL
-         AND n."storeId" IS NULL
-         AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = n."authorId")`
+      `SELECT (
+         (SELECT COUNT(*) FROM public.news n
+          WHERE n."authorId" IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = n."authorId")) +
+         (SELECT COUNT(*) FROM public.admin_announcements aa
+          WHERE aa."authorId" IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = aa."authorId")) +
+         (SELECT COUNT(*) FROM public.blog_posts bp
+          WHERE bp."authorId" IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = bp."authorId")) +
+         (SELECT COUNT(*) FROM public.tutorials t
+          WHERE t."authorId" IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = t."authorId"))
+       )::bigint AS cnt`
     ),
     countSql(
       deps.prisma,
@@ -2532,6 +2549,27 @@ export async function runDatabaseOrphansAudit(
          SET "authorId" = NULL
          WHERE n."authorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = n."authorId")`
       );
+      fkPointersRepaired += await tx
+        .$executeRawUnsafe(
+          `UPDATE public.admin_announcements aa
+           SET "authorId" = NULL
+           WHERE aa."authorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = aa."authorId")`
+        )
+        .catch(() => 0);
+      fkPointersRepaired += await tx
+        .$executeRawUnsafe(
+          `UPDATE public.blog_posts bp
+           SET "authorId" = NULL
+           WHERE bp."authorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = bp."authorId")`
+        )
+        .catch(() => 0);
+      fkPointersRepaired += await tx
+        .$executeRawUnsafe(
+          `UPDATE public.tutorials t
+           SET "authorId" = NULL
+           WHERE t."authorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = t."authorId")`
+        )
+        .catch(() => 0);
       fkPointersRepaired += await tx.$executeRawUnsafe(
         `UPDATE public.feedbacks f
          SET "userId" = NULL

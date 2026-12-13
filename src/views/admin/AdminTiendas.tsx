@@ -925,13 +925,24 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       {getPlanLabel(selectedStore.planName)}
                     </Badge>
                   </div>
-                  <div className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
+                  <div className="text-xs text-slate-500 mt-1 font-mono tabular-nums space-y-0.5">
                     {selectedStore.planName === 'PLAN_GRATUITO' ? (
                       <span className="text-emerald-700 font-semibold font-sans">Permanente</span>
-                    ) : selectedStore.planExpiryDate && !isNaN(new Date(selectedStore.planExpiryDate).getTime()) ? (
-                      <span>Vence: {new Date(selectedStore.planExpiryDate).toLocaleDateString('es-PE')}</span>
                     ) : (
-                      <span>Ciclo: {selectedStore.billingCycle || 'mensual'}</span>
+                      <>
+                        <div>
+                          {selectedStore.planExpiryDate && !isNaN(new Date(selectedStore.planExpiryDate).getTime())
+                            ? `Vence: ${new Date(selectedStore.planExpiryDate).toLocaleDateString('es-PE')}`
+                            : `Ciclo: ${selectedStore.billingCycle || 'mensual'}`}
+                        </div>
+                        <div className="font-sans text-[0.6875rem] text-slate-500">
+                          {selectedStore.paymentProvider === 'mercadopago'
+                            ? `Mercado Pago${selectedStore.autoRenew ? ' · Renovación automática' : ''}`
+                            : selectedStore.paymentProvider === 'admin'
+                              ? 'Asignado manualmente'
+                              : 'Pagado con Saldo LIDINI'}
+                        </div>
+                      </>
                     )}
                   </div>
                 </div>

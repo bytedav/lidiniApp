@@ -3,13 +3,13 @@ import {
   IoVideocamOutline,
   IoPlayCircleOutline,
   IoSearchOutline,
-  IoTimeOutline,
   IoRefreshOutline,
   IoArrowForwardOutline,
   IoSchoolOutline,
 } from '../components/Icons';
 import {
-  fetchPublicTutorials,
+  fetchPublicTutorialsData,
+  type PublicContentCategory,
   type PublicTutorialItem,
 } from '../services/saasPublicService';
 import { Badge } from '../components/ui/badge';
@@ -30,13 +30,6 @@ import {
   EmptyTitle,
 } from '../components/ui/empty';
 import { Input } from '../components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
 import { Skeleton } from '../components/Skeleton';
 
 interface TutorialesViewProps {
@@ -62,23 +55,16 @@ function getEmbedInfo(rawUrl: string): {
   return { type: 'video', src: url };
 }
 
-function getLevelBadgeClass(level: string): string {
-  const norm = level.toLowerCase();
-  if (norm.includes('avanzado')) return 'bg-purple-50 text-purple-800 border-purple-200';
-  if (norm.includes('intermedio')) return 'bg-sky-50 text-sky-800 border-sky-200';
-  return 'bg-emerald-50 text-[#164e43] border-emerald-200';
-}
-
 export const TutorialesView: React.FC<TutorialesViewProps> = ({
   selectedTutorialId,
   onSelectTutorial,
 }) => {
   const [tutorials, setTutorials] = useState<PublicTutorialItem[]>([]);
+  const [categoryList, setCategoryList] = useState<PublicContentCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todas');
-  const [selectedLevel, setSelectedLevel] = useState<string>('todos');
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
 
   const activeId = selectedTutorialId !== undefined ? selectedTutorialId : internalSelectedId;
@@ -90,8 +76,9 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
   const loadData = useCallback(async (silent = false, forceFresh = false) => {
     if (!silent) setIsLoading(true);
     else setIsRefreshing(true);
-    const list = await fetchPublicTutorials(forceFresh);
-    setTutorials(list);
+    const data = await fetchPublicTutorialsData(forceFresh);
+    setTutorials(data.tutorials);
+    setCategoryList(data.categories);
     setIsLoading(false);
     setIsRefreshing(false);
   }, []);
@@ -113,26 +100,27 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
 
   const categories = useMemo(() => {
     const set = new Set<string>(['Todas']);
+    categoryList.forEach((c) => {
+      if (c.name) set.add(c.name);
+    });
     tutorials.forEach((t) => {
       if (t.category) set.add(t.category);
     });
     return Array.from(set);
-  }, [tutorials]);
+  }, [categoryList, tutorials]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tutorials.filter((item) => {
       if (selectedCategory !== 'Todas' && item.category !== selectedCategory) return false;
-      if (selectedLevel !== 'todos' && item.level !== selectedLevel) return false;
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
         (item.description || '').toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q) ||
-        item.level.toLowerCase().includes(q)
+        item.category.toLowerCase().includes(q)
       );
     });
-  }, [tutorials, searchQuery, selectedCategory, selectedLevel]);
+  }, [tutorials, searchQuery, selectedCategory]);
 
   const activeTutorial = useMemo(
     () => (activeId ? tutorials.find((t) => t.id === activeId) || null : null),
@@ -151,7 +139,6 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header Banner */}
       <Card className="p-4 sm:p-5 rounded-2xl border-slate-200/80 bg-gradient-to-br from-white via-white to-emerald-50/40 shadow-2xs space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -186,8 +173,7 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
           </Button>
         </div>
 
-        {/* Search & Filters */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-slate-100">
+        <div className="pt-2 border-t border-slate-100">
           <div className="relative flex-1 min-w-0">
             <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
             <Input
@@ -198,18 +184,6 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
               className="h-11 md:h-9 pl-9 text-base md:text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
             />
           </div>
-
-          <Select value={selectedLevel} onValueChange={setSelectedLevel}>
-            <SelectTrigger className="w-full sm:w-40 h-11 md:h-9 text-base md:text-xs bg-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos los niveles</SelectItem>
-              <SelectItem value="Básico">Básico</SelectItem>
-              <SelectItem value="Intermedio">Intermedio</SelectItem>
-              <SelectItem value="Avanzado">Avanzado</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
 
         {categories.length > 1 && (
@@ -235,7 +209,6 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
         )}
       </Card>
 
-      {/* Grid */}
       {isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, idx) => (
@@ -278,31 +251,15 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
               className="group overflow-hidden rounded-2xl border-slate-200/80 hover:border-[#164e43]/40 hover:shadow-md transition-all cursor-pointer p-0 flex flex-col bg-white"
             >
               <div className="relative aspect-video bg-slate-900 overflow-hidden">
-                {item.thumbnailUrl ? (
-                  <img
-                    src={item.thumbnailUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-[#164e43] via-[#1b4d3e] to-slate-900 flex items-center justify-center">
-                    <IoVideocamOutline className="w-10 h-10 text-emerald-200/70" />
-                  </div>
-                )}
+                <div className="w-full h-full bg-gradient-to-br from-[#164e43] via-[#1b4d3e] to-slate-900 flex items-center justify-center">
+                  <IoVideocamOutline className="w-10 h-10 text-emerald-200/70" />
+                </div>
 
                 <div className="absolute inset-0 bg-slate-950/20 group-hover:bg-slate-950/35 transition-colors flex items-center justify-center">
                   <div className="w-12 h-12 rounded-full bg-white/95 text-[#164e43] shadow-lg flex items-center justify-center group-hover:scale-110 transition-transform">
                     <IoPlayCircleOutline className="w-7 h-7" />
                   </div>
                 </div>
-
-                {item.durationLabel && (
-                  <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/80 text-white text-[0.7rem] font-mono font-semibold">
-                    <IoTimeOutline className="w-3 h-3" />
-                    {item.durationLabel}
-                  </span>
-                )}
               </div>
 
               <div className="p-4 flex-1 flex flex-col justify-between gap-2.5">
@@ -310,13 +267,6 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-700 border-slate-200">
                       {item.category}
-                    </Badge>
-                    <Badge
-                      variant="outline"
-                      size="xs"
-                      className={getLevelBadgeClass(item.level)}
-                    >
-                      {item.level}
                     </Badge>
                   </div>
                   <h3 className="font-bold text-slate-900 text-sm sm:text-[0.9375rem] leading-snug group-hover:text-[#164e43] transition-colors line-clamp-2">
@@ -339,7 +289,6 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
         </div>
       )}
 
-      {/* Theater Video Player Modal */}
       <Dialog open={Boolean(activeTutorial)} onOpenChange={(open) => !open && setActiveId(null)}>
         <DialogContent className="md:max-w-4xl p-0 gap-0 overflow-hidden">
           {activeTutorial && activeMedia && (
@@ -372,19 +321,6 @@ export const TutorialesView: React.FC<TutorialesViewProps> = ({
                     <Badge variant="outline" size="xs" className="bg-slate-50 text-slate-700 border-slate-200">
                       {activeTutorial.category}
                     </Badge>
-                    <Badge
-                      variant="outline"
-                      size="xs"
-                      className={getLevelBadgeClass(activeTutorial.level)}
-                    >
-                      {activeTutorial.level}
-                    </Badge>
-                    {activeTutorial.durationLabel && (
-                      <span className="inline-flex items-center gap-1 text-xs font-mono text-slate-500">
-                        <IoTimeOutline className="w-3.5 h-3.5" />
-                        {activeTutorial.durationLabel}
-                      </span>
-                    )}
                   </div>
                   <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
                     {activeTutorial.title}

@@ -3,11 +3,13 @@ import { sendWithConditionalEtag } from '../../core';
 import {
   createStoreFeedback,
   deleteAdminAnnouncement,
+  deleteAdminBlogCategory,
   deleteAdminBlogPost,
   deleteAdminFeedback,
   deleteAdminNews,
   deleteAdminRubro,
   deleteAdminTutorial,
+  deleteAdminTutorialCategory,
   getPublicAnnouncements,
   getPublicBlogPostBySlug,
   getPublicNews,
@@ -17,13 +19,17 @@ import {
   listAdminNews,
   listAdminRubros,
   listAdminTutorials,
+  listBlogCategories,
   listPublicBlogPosts,
   listPublicTutorials,
+  listTutorialCategories,
   upsertAdminAnnouncement,
+  upsertAdminBlogCategory,
   upsertAdminBlogPost,
   upsertAdminNews,
   upsertAdminRubro,
   upsertAdminTutorial,
+  upsertAdminTutorialCategory,
 } from './adminSaasService';
 import {
   createFeedbackRequestSchema,
@@ -33,6 +39,7 @@ import {
   deleteAdminTutorialRequestSchema,
   upsertAdminAnnouncementRequestSchema,
   upsertAdminBlogRequestSchema,
+  upsertAdminContentCategoryRequestSchema,
   upsertAdminNewsRequestSchema,
   upsertAdminRubroRequestSchema,
   upsertAdminTutorialRequestSchema,
@@ -386,11 +393,14 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
   router.get('/api/blog', async (req, res) => {
     try {
       const forceFresh = req.query.fresh === '1';
-      const posts = await listPublicBlogPosts(prisma, forceFresh);
+      const [posts, categories] = await Promise.all([
+        listPublicBlogPosts(prisma, forceFresh),
+        listBlogCategories(prisma),
+      ]);
       return sendWithConditionalEtag(
         req,
         res,
-        { success: true, posts },
+        { success: true, posts, categories },
         {
           cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=60',
           vary: 'Accept-Encoding',
@@ -429,11 +439,14 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
       if (!adminCheck.authorized) {
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
-      const posts = await listAdminBlogPosts(prisma);
+      const [posts, categories] = await Promise.all([
+        listAdminBlogPosts(prisma),
+        listBlogCategories(prisma),
+      ]);
       return sendWithConditionalEtag(
         req,
         res,
-        { success: true, posts },
+        { success: true, posts, categories },
         {
           cacheControl: 'private, no-cache',
           vary: 'Authorization, Cookie, Accept-Encoding',
@@ -514,17 +527,73 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
     }
   });
 
+  router.post('/api/admin/blog/categories', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = upsertAdminContentCategoryRequestSchema.safeParse({
+        id: req.body?.id,
+        name: typeof req.body?.name === 'string' ? req.body.name : String(req.body?.name || ''),
+        sortOrder: req.body?.sortOrder,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'El nombre de la categoría es obligatorio',
+        });
+      }
+      const result = await upsertAdminBlogCategory(
+        prisma,
+        parsed.data,
+        buildAuditContext(req, adminCheck.user)
+      );
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, category: result.category, categories: result.categories });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/blog/categories:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al guardar categoría' });
+    }
+  });
+
+  router.delete('/api/admin/blog/categories/:id', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const result = await deleteAdminBlogCategory(
+        prisma,
+        req.params.id,
+        buildAuditContext(req, adminCheck.user)
+      );
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, categories: result.categories });
+    } catch (err: any) {
+      console.error('Error in DELETE /api/admin/blog/categories/:id:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar categoría' });
+    }
+  });
+
   // -------------------------------------------------------------------------
   // Tutoriales en Video del Superadministrador
   // -------------------------------------------------------------------------
   router.get('/api/tutorials', async (req, res) => {
     try {
       const forceFresh = req.query.fresh === '1';
-      const tutorials = await listPublicTutorials(prisma, forceFresh);
+      const [tutorials, categories] = await Promise.all([
+        listPublicTutorials(prisma, forceFresh),
+        listTutorialCategories(prisma),
+      ]);
       return sendWithConditionalEtag(
         req,
         res,
-        { success: true, tutorials },
+        { success: true, tutorials, categories },
         {
           cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=60',
           vary: 'Accept-Encoding',
@@ -542,11 +611,14 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
       if (!adminCheck.authorized) {
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
-      const tutorials = await listAdminTutorials(prisma);
+      const [tutorials, categories] = await Promise.all([
+        listAdminTutorials(prisma),
+        listTutorialCategories(prisma),
+      ]);
       return sendWithConditionalEtag(
         req,
         res,
-        { success: true, tutorials },
+        { success: true, tutorials, categories },
         {
           cacheControl: 'private, no-cache',
           vary: 'Authorization, Cookie, Accept-Encoding',
@@ -627,6 +699,59 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
     } catch (err: any) {
       console.error('Error in POST /api/admin/tutorials/delete:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar tutorial' });
+    }
+  });
+
+  router.post('/api/admin/tutorials/categories', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = upsertAdminContentCategoryRequestSchema.safeParse({
+        id: req.body?.id,
+        name: typeof req.body?.name === 'string' ? req.body.name : String(req.body?.name || ''),
+        sortOrder: req.body?.sortOrder,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'El nombre de la categoría es obligatorio',
+        });
+      }
+      const result = await upsertAdminTutorialCategory(
+        prisma,
+        parsed.data,
+        buildAuditContext(req, adminCheck.user)
+      );
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, category: result.category, categories: result.categories });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/tutorials/categories:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al guardar categoría' });
+    }
+  });
+
+  router.delete('/api/admin/tutorials/categories/:id', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const result = await deleteAdminTutorialCategory(
+        prisma,
+        req.params.id,
+        buildAuditContext(req, adminCheck.user)
+      );
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, categories: result.categories });
+    } catch (err: any) {
+      console.error('Error in DELETE /api/admin/tutorials/categories/:id:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar categoría' });
     }
   });
 

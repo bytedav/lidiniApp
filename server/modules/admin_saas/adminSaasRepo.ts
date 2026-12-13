@@ -377,6 +377,10 @@ export async function findAdminStoresWithPlanCounts(
             planExpiryDate: true,
             planIsActive: true,
             isCancelled: true,
+            paymentProvider: true,
+            mpPreapprovalId: true,
+            mpStatus: true,
+            autoRenew: true,
             planConfig: {
               select: {
                 planKey: true,
@@ -578,6 +582,12 @@ export async function upsertStoreSubscription(
       planIsActive: params.isFree ? true : Boolean(params.planIsActive),
       isCancelled: false,
       planConfigId: resolvedConfigId,
+      paymentProvider: params.isFree ? 'free' : 'admin',
+      mpPreapprovalId: null,
+      mpStatus: null,
+      mpNextPaymentDate: null,
+      autoRenew: false,
+      cancelledAt: null,
     },
     create: {
       id: `sub_${params.storeId}`,
@@ -587,6 +597,8 @@ export async function upsertStoreSubscription(
       planIsActive: params.isFree ? true : Boolean(params.planIsActive),
       isCancelled: false,
       planConfigId: resolvedConfigId,
+      paymentProvider: params.isFree ? 'free' : 'admin',
+      autoRenew: false,
     },
     include: {
       planConfig: { select: { id: true, planKey: true, name: true, productLimit: true } },
@@ -1563,6 +1575,30 @@ function isTableOrDbUnavailable(err: any): boolean {
 const memoryAnnouncements = new Map<string, any>();
 const memoryBlogPosts = new Map<string, any>();
 const memoryTutorials = new Map<string, any>();
+const DEFAULT_BLOG_CATEGORIES_SEED = [
+  { id: 'general', slug: 'general', name: 'General', sortOrder: 0 },
+  { id: 'guias', slug: 'guias', name: 'Guías', sortOrder: 1 },
+  { id: 'estrategia', slug: 'estrategia', name: 'Estrategia', sortOrder: 2 },
+  { id: 'operaciones', slug: 'operaciones', name: 'Operaciones', sortOrder: 3 },
+  { id: 'casos-de-exito', slug: 'casos-de-exito', name: 'Casos de éxito', sortOrder: 4 },
+  { id: 'novedades', slug: 'novedades', name: 'Novedades', sortOrder: 5 },
+  { id: 'comunidad', slug: 'comunidad', name: 'Comunidad', sortOrder: 6 },
+];
+const DEFAULT_TUTORIAL_CATEGORIES_SEED = [
+  { id: 'primeros-pasos', slug: 'primeros-pasos', name: 'Primeros pasos', sortOrder: 0 },
+  { id: 'catalogo-y-productos', slug: 'catalogo-y-productos', name: 'Catálogo y Productos', sortOrder: 1 },
+  { id: 'ventas-y-caja', slug: 'ventas-y-caja', name: 'Ventas y Caja', sortOrder: 2 },
+  { id: 'vendedor-ai', slug: 'vendedor-ai', name: 'Vendedor AI', sortOrder: 3 },
+  { id: 'mi-web', slug: 'mi-web', name: 'Mi Web', sortOrder: 4 },
+  { id: 'pagos-y-envios', slug: 'pagos-y-envios', name: 'Pagos y Envíos', sortOrder: 5 },
+  { id: 'otros', slug: 'otros', name: 'Otros', sortOrder: 6 },
+];
+const memoryBlogCategories = new Map<string, { id: string; slug: string; name: string; sortOrder: number }>(
+  DEFAULT_BLOG_CATEGORIES_SEED.map((c) => [c.id, { ...c }])
+);
+const memoryTutorialCategories = new Map<string, { id: string; slug: string; name: string; sortOrder: number }>(
+  DEFAULT_TUTORIAL_CATEGORIES_SEED.map((c) => [c.id, { ...c }])
+);
 
 function generateMemId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -1766,20 +1802,121 @@ export async function deleteAdminAnnouncementById(prisma: PrismaClient, id: stri
 
 export async function findAllBlogCategories(prisma: PrismaClient) {
   try {
+    const rows = await prisma.blogCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    if (rows.length > 0) return rows;
+    await prisma.blogCategory.createMany({
+      data: DEFAULT_BLOG_CATEGORIES_SEED,
+      skipDuplicates: true,
+    });
     return await prisma.blogCategory.findMany({
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
-    return [
-      { id: 'general', slug: 'general', name: 'General', sortOrder: 0 },
-      { id: 'guias', slug: 'guias', name: 'Guías', sortOrder: 1 },
-      { id: 'estrategia', slug: 'estrategia', name: 'Estrategia', sortOrder: 2 },
-      { id: 'operaciones', slug: 'operaciones', name: 'Operaciones', sortOrder: 3 },
-      { id: 'casos-de-exito', slug: 'casos-de-exito', name: 'Casos de éxito', sortOrder: 4 },
-      { id: 'novedades', slug: 'novedades', name: 'Novedades', sortOrder: 5 },
-      { id: 'comunidad', slug: 'comunidad', name: 'Comunidad', sortOrder: 6 },
-    ];
+    return Array.from(memoryBlogCategories.values()).sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+    );
+  }
+}
+
+export async function findDuplicateBlogCategory(
+  prisma: PrismaClient,
+  cleanName: string,
+  excludeId?: string
+) {
+  try {
+    return await prisma.blogCategory.findFirst({
+      where: {
+        name: { equals: cleanName, mode: 'insensitive' },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const norm = cleanName.toLowerCase();
+    return (
+      Array.from(memoryBlogCategories.values()).find(
+        (c) => c.name.toLowerCase() === norm && (!excludeId || c.id !== excludeId)
+      ) || null
+    );
+  }
+}
+
+export async function upsertBlogCategoryRecord(
+  prisma: PrismaClient,
+  params: { id?: string; name: string; sortOrder?: number }
+) {
+  const cleanName = params.name.trim();
+  const baseSlug = slugifyCategoryLabel(cleanName);
+  const existingId = params.id?.trim() || '';
+  try {
+    if (existingId) {
+      const existing = await prisma.blogCategory.findUnique({ where: { id: existingId } });
+      if (existing) {
+        return await prisma.blogCategory.update({
+          where: { id: existingId },
+          data: {
+            name: cleanName,
+            ...(params.sortOrder !== undefined ? { sortOrder: Number(params.sortOrder) || 0 } : {}),
+          },
+        });
+      }
+    }
+    const slugConflict = await prisma.blogCategory.findUnique({ where: { slug: baseSlug } });
+    const nextSlug = slugConflict ? `${baseSlug}-${Date.now().toString(36).slice(-4)}` : baseSlug;
+    const count = await prisma.blogCategory.count();
+    return await prisma.blogCategory.create({
+      data: {
+        id: nextSlug,
+        slug: nextSlug,
+        name: cleanName,
+        sortOrder: params.sortOrder !== undefined ? Number(params.sortOrder) || 0 : count,
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    if (existingId && memoryBlogCategories.has(existingId)) {
+      const prev = memoryBlogCategories.get(existingId)!;
+      const updated = {
+        ...prev,
+        name: cleanName,
+        sortOrder: params.sortOrder !== undefined ? Number(params.sortOrder) || 0 : prev.sortOrder,
+      };
+      memoryBlogCategories.set(existingId, updated);
+      return updated;
+    }
+    const slugConflict = Array.from(memoryBlogCategories.values()).some((c) => c.slug === baseSlug);
+    const nextSlug = slugConflict ? `${baseSlug}-${Date.now().toString(36).slice(-4)}` : baseSlug;
+    const created = {
+      id: nextSlug,
+      slug: nextSlug,
+      name: cleanName,
+      sortOrder: params.sortOrder !== undefined ? Number(params.sortOrder) || 0 : memoryBlogCategories.size,
+    };
+    memoryBlogCategories.set(created.id, created);
+    return created;
+  }
+}
+
+export async function countBlogPostsByCategoryId(prisma: PrismaClient, categoryId: string): Promise<number> {
+  try {
+    return await prisma.blogPost.count({ where: { categoryId } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryBlogPosts.values()).filter((p) => p.categoryId === categoryId).length;
+  }
+}
+
+export async function deleteBlogCategoryById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.blogCategory.delete({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryBlogCategories.get(id) || null;
+    memoryBlogCategories.delete(id);
+    return existing;
   }
 }
 
@@ -1814,9 +1951,23 @@ export async function ensureBlogCategoryId(
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
-    const fallbackName = cleanName || 'General';
-    const fallbackSlug = slugifyCategoryLabel(fallbackName);
-    return { id: cleanId || fallbackSlug, slug: fallbackSlug, name: fallbackName };
+    if (cleanId && memoryBlogCategories.has(cleanId)) {
+      return memoryBlogCategories.get(cleanId)!;
+    }
+    const targetName = cleanName || 'General';
+    const targetSlug = slugifyCategoryLabel(targetName);
+    const existing = Array.from(memoryBlogCategories.values()).find(
+      (c) => c.name.toLowerCase() === targetName.toLowerCase() || c.slug === targetSlug
+    );
+    if (existing) return existing;
+    const created = {
+      id: targetSlug,
+      slug: targetSlug,
+      name: targetName,
+      sortOrder: memoryBlogCategories.size,
+    };
+    memoryBlogCategories.set(created.id, created);
+    return created;
   }
 }
 
@@ -1871,7 +2022,15 @@ export async function createBlogPostRecord(prisma: PrismaClient, data: any) {
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const now = new Date();
-    const record = { id: generateMemId('blog'), ...data, createdAt: now, updatedAt: now };
+    const cats = await findAllBlogCategories(prisma).catch(() => []);
+    const matchedCat = cats.find((c: any) => c.id === data.categoryId) || null;
+    const record = {
+      id: generateMemId('blog'),
+      ...data,
+      categoryRef: matchedCat,
+      createdAt: now,
+      updatedAt: now,
+    };
     memoryBlogPosts.set(record.id, record);
     return record;
   }
@@ -1884,7 +2043,9 @@ export async function updateBlogPostRecord(prisma: PrismaClient, id: string, dat
     if (!isTableOrDbUnavailable(err)) throw err;
     const existing = memoryBlogPosts.get(id);
     if (!existing) throw err;
-    const updated = { ...existing, ...data, updatedAt: new Date() };
+    const cats = await findAllBlogCategories(prisma).catch(() => []);
+    const matchedCat = data.categoryId ? cats.find((c: any) => c.id === data.categoryId) || null : existing.categoryRef;
+    const updated = { ...existing, ...data, categoryRef: matchedCat, updatedAt: new Date() };
     memoryBlogPosts.set(id, updated);
     return updated;
   }
@@ -1921,20 +2082,121 @@ export async function deleteBlogPostById(prisma: PrismaClient, id: string) {
 
 export async function findAllTutorialCategories(prisma: PrismaClient) {
   try {
+    const rows = await prisma.tutorialCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    if (rows.length > 0) return rows;
+    await prisma.tutorialCategory.createMany({
+      data: DEFAULT_TUTORIAL_CATEGORIES_SEED,
+      skipDuplicates: true,
+    });
     return await prisma.tutorialCategory.findMany({
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
-    return [
-      { id: 'primeros-pasos', slug: 'primeros-pasos', name: 'Primeros pasos', sortOrder: 0 },
-      { id: 'catalogo-y-productos', slug: 'catalogo-y-productos', name: 'Catálogo y Productos', sortOrder: 1 },
-      { id: 'ventas-y-caja', slug: 'ventas-y-caja', name: 'Ventas y Caja', sortOrder: 2 },
-      { id: 'vendedor-ai', slug: 'vendedor-ai', name: 'Vendedor AI', sortOrder: 3 },
-      { id: 'mi-web', slug: 'mi-web', name: 'Mi Web', sortOrder: 4 },
-      { id: 'pagos-y-envios', slug: 'pagos-y-envios', name: 'Pagos y Envíos', sortOrder: 5 },
-      { id: 'otros', slug: 'otros', name: 'Otros', sortOrder: 6 },
-    ];
+    return Array.from(memoryTutorialCategories.values()).sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+    );
+  }
+}
+
+export async function findDuplicateTutorialCategory(
+  prisma: PrismaClient,
+  cleanName: string,
+  excludeId?: string
+) {
+  try {
+    return await prisma.tutorialCategory.findFirst({
+      where: {
+        name: { equals: cleanName, mode: 'insensitive' },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const norm = cleanName.toLowerCase();
+    return (
+      Array.from(memoryTutorialCategories.values()).find(
+        (c) => c.name.toLowerCase() === norm && (!excludeId || c.id !== excludeId)
+      ) || null
+    );
+  }
+}
+
+export async function upsertTutorialCategoryRecord(
+  prisma: PrismaClient,
+  params: { id?: string; name: string; sortOrder?: number }
+) {
+  const cleanName = params.name.trim();
+  const baseSlug = slugifyCategoryLabel(cleanName);
+  const existingId = params.id?.trim() || '';
+  try {
+    if (existingId) {
+      const existing = await prisma.tutorialCategory.findUnique({ where: { id: existingId } });
+      if (existing) {
+        return await prisma.tutorialCategory.update({
+          where: { id: existingId },
+          data: {
+            name: cleanName,
+            ...(params.sortOrder !== undefined ? { sortOrder: Number(params.sortOrder) || 0 } : {}),
+          },
+        });
+      }
+    }
+    const slugConflict = await prisma.tutorialCategory.findUnique({ where: { slug: baseSlug } });
+    const nextSlug = slugConflict ? `${baseSlug}-${Date.now().toString(36).slice(-4)}` : baseSlug;
+    const count = await prisma.tutorialCategory.count();
+    return await prisma.tutorialCategory.create({
+      data: {
+        id: nextSlug,
+        slug: nextSlug,
+        name: cleanName,
+        sortOrder: params.sortOrder !== undefined ? Number(params.sortOrder) || 0 : count,
+      },
+    });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    if (existingId && memoryTutorialCategories.has(existingId)) {
+      const prev = memoryTutorialCategories.get(existingId)!;
+      const updated = {
+        ...prev,
+        name: cleanName,
+        sortOrder: params.sortOrder !== undefined ? Number(params.sortOrder) || 0 : prev.sortOrder,
+      };
+      memoryTutorialCategories.set(existingId, updated);
+      return updated;
+    }
+    const slugConflict = Array.from(memoryTutorialCategories.values()).some((c) => c.slug === baseSlug);
+    const nextSlug = slugConflict ? `${baseSlug}-${Date.now().toString(36).slice(-4)}` : baseSlug;
+    const created = {
+      id: nextSlug,
+      slug: nextSlug,
+      name: cleanName,
+      sortOrder: params.sortOrder !== undefined ? Number(params.sortOrder) || 0 : memoryTutorialCategories.size,
+    };
+    memoryTutorialCategories.set(created.id, created);
+    return created;
+  }
+}
+
+export async function countTutorialsByCategoryId(prisma: PrismaClient, categoryId: string): Promise<number> {
+  try {
+    return await prisma.tutorialItem.count({ where: { categoryId } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    return Array.from(memoryTutorials.values()).filter((t) => t.categoryId === categoryId).length;
+  }
+}
+
+export async function deleteTutorialCategoryById(prisma: PrismaClient, id: string) {
+  try {
+    return await prisma.tutorialCategory.delete({ where: { id } });
+  } catch (err) {
+    if (!isTableOrDbUnavailable(err)) throw err;
+    const existing = memoryTutorialCategories.get(id) || null;
+    memoryTutorialCategories.delete(id);
+    return existing;
   }
 }
 
@@ -1969,9 +2231,23 @@ export async function ensureTutorialCategoryId(
     });
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
-    const fallbackName = cleanName || 'Primeros pasos';
-    const fallbackSlug = slugifyCategoryLabel(fallbackName);
-    return { id: cleanId || fallbackSlug, slug: fallbackSlug, name: fallbackName };
+    if (cleanId && memoryTutorialCategories.has(cleanId)) {
+      return memoryTutorialCategories.get(cleanId)!;
+    }
+    const targetName = cleanName || 'Primeros pasos';
+    const targetSlug = slugifyCategoryLabel(targetName);
+    const existing = Array.from(memoryTutorialCategories.values()).find(
+      (c) => c.name.toLowerCase() === targetName.toLowerCase() || c.slug === targetSlug
+    );
+    if (existing) return existing;
+    const created = {
+      id: targetSlug,
+      slug: targetSlug,
+      name: targetName,
+      sortOrder: memoryTutorialCategories.size,
+    };
+    memoryTutorialCategories.set(created.id, created);
+    return created;
   }
 }
 
@@ -2014,7 +2290,15 @@ export async function createTutorialRecord(prisma: PrismaClient, data: any) {
   } catch (err) {
     if (!isTableOrDbUnavailable(err)) throw err;
     const now = new Date();
-    const record = { id: generateMemId('tut'), ...data, createdAt: now, updatedAt: now };
+    const cats = await findAllTutorialCategories(prisma).catch(() => []);
+    const matchedCat = cats.find((c: any) => c.id === data.categoryId) || null;
+    const record = {
+      id: generateMemId('tut'),
+      ...data,
+      categoryRef: matchedCat,
+      createdAt: now,
+      updatedAt: now,
+    };
     memoryTutorials.set(record.id, record);
     return record;
   }
@@ -2027,7 +2311,9 @@ export async function updateTutorialRecord(prisma: PrismaClient, id: string, dat
     if (!isTableOrDbUnavailable(err)) throw err;
     const existing = memoryTutorials.get(id);
     if (!existing) throw err;
-    const updated = { ...existing, ...data, updatedAt: new Date() };
+    const cats = await findAllTutorialCategories(prisma).catch(() => []);
+    const matchedCat = data.categoryId ? cats.find((c: any) => c.id === data.categoryId) || null : existing.categoryRef;
+    const updated = { ...existing, ...data, categoryRef: matchedCat, updatedAt: new Date() };
     memoryTutorials.set(id, updated);
     return updated;
   }

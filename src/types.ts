@@ -11,8 +11,7 @@ export type MainTab =
   | 'promocionar'
   | 'chatbot'
   | 'integraciones'
-  | 'tutoriales'
-  | 'blog';
+  | 'tutoriales';
 
 export type AppScreen = 
   | 'dashboard' 

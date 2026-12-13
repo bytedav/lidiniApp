@@ -117,8 +117,8 @@ model Store {
   user                       User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
   businessCategory           BusinessCategory?           @relation(fields: [businessCategoryId], references: [id], onDelete: SetNull)
   subscription               Subscription?
-  news                       NewsItem[]
-  announcements              AdminAnnouncement[]
+  subscriptionPayments       SubscriptionPayment[]
+  announcementRecipients     AdminAnnouncementRecipient[]
   chatbotConfig              ChatbotConfig?
   chatbotAgentConfig         ChatbotAgentConfig?
   chatbotAgentConfigVersions ChatbotAgentConfigVersion[]
@@ -158,19 +158,59 @@ model Store {
 
 /// TENANT (lectura por la empresa; escritura solo por RPC).
 model Subscription {
-  id             String       @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId        String       @unique
-  billingCycle   BillingCycle @default(trimestral)
-  planExpiryDate DateTime?    @db.Timestamptz(6)
-  planIsActive   Boolean      @default(true)
-  isCancelled    Boolean      @default(false)
-  planConfigId   String       @default("plan_gratuito")
-  planConfig     PlanConfig   @relation(fields: [planConfigId], references: [id], onDelete: Restrict)
-  store          Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  id                String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId           String                @unique
+  billingCycle      BillingCycle          @default(trimestral)
+  planExpiryDate    DateTime?             @db.Timestamptz(6)
+  planIsActive      Boolean               @default(true)
+  isCancelled       Boolean               @default(false)
+  planConfigId      String                @default("plan_gratuito")
+  paymentProvider   String                @default("free")
+  mpPreapprovalId   String?               @unique
+  mpStatus          String?
+  mpPayerEmail      String?
+  mpNextPaymentDate DateTime?             @db.Timestamptz(6)
+  autoRenew         Boolean               @default(false)
+  lastPaymentAt     DateTime?             @db.Timestamptz(6)
+  cancelledAt       DateTime?             @db.Timestamptz(6)
+  planConfig        PlanConfig            @relation(fields: [planConfigId], references: [id], onDelete: Restrict)
+  store             Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  payments          SubscriptionPayment[]
 
   @@index([planExpiryDate])
   @@index([planIsActive])
+  @@index([paymentProvider])
   @@map("subscriptions")
+}
+
+/// TENANT + HISTORIAL DE SUSCRIPCIONES: registro normalizado de pagos/cobros recurrentes de suscripción.
+model SubscriptionPayment {
+  id                    String       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId               String
+  subscriptionId        String
+  planConfigId          String
+  billingCycle          BillingCycle @default(mensual)
+  provider              String       @default("mercadopago")
+  externalReference     String       @unique
+  mpPreapprovalId       String?
+  mpAuthorizedPaymentId String?      @unique
+  checkoutUrl           String?
+  amount                Decimal      @db.Decimal(10, 2)
+  currency              String       @default("PEN")
+  status                String       @default("pending")
+  statusDetail          String?
+  paidAt                DateTime?    @db.Timestamptz(6)
+  createdAt             DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  store                 Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  subscription          Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  planConfig            PlanConfig   @relation(fields: [planConfigId], references: [id], onDelete: Restrict)
+
+  @@index([storeId, createdAt])
+  @@index([subscriptionId, createdAt])
+  @@index([mpPreapprovalId])
+  @@index([status])
+  @@map("subscription_payments")
 }
 
 /// TENANT
@@ -751,95 +791,117 @@ model Feedback {
 
 /// GLOBAL: actualizaciones del software (changelog); solo el admin publica.
 model NewsItem {
-  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  badge          NewsBadge @default(NUEVO)
-  version        String?
-  category       String    @default("SOFTWARE")
-  title          String
-  description    String
-  createdAt      DateTime  @default(now())
-  authorId       String?
-  isPublished    Boolean   @default(true)
-  targetAudience String    @default("todos")
-  updatedAt      DateTime  @default(now()) @updatedAt
-  storeId        String?
-  store          Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  author         User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  badge       NewsBadge @default(NUEVO)
+  version     String?
+  title       String
+  description String
+  createdAt   DateTime  @default(now())
+  authorId    String?
+  isPublished Boolean   @default(true)
+  updatedAt   DateTime  @default(now()) @updatedAt
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([authorId])
-  @@index([storeId])
   @@index([isPublished, createdAt])
   @@map("news")
 }
 
 /// GLOBAL o POR EMPRESA: anuncios, promociones y notificaciones del superadmin hacia los comercios.
 model AdminAnnouncement {
-  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  badge          NewsBadge @default(AVISO)
-  title          String
-  description    String
-  targetAudience String    @default("todos")
-  ctaLabel       String?
-  ctaUrl         String?
-  expiresAt      DateTime? @db.Timestamptz(6)
-  isPublished    Boolean   @default(true)
-  authorId       String?
-  storeId        String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @default(now()) @updatedAt
-  store          Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  author         User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  id          String                       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  badge       NewsBadge                    @default(AVISO)
+  title       String
+  description String
+  ctaUrl      String?
+  isGlobal    Boolean                      @default(true)
+  isPublished Boolean                      @default(true)
+  authorId    String?
+  createdAt   DateTime                     @default(now())
+  updatedAt   DateTime                     @default(now()) @updatedAt
+  author      User?                        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  recipients  AdminAnnouncementRecipient[]
 
   @@index([authorId])
-  @@index([storeId])
-  @@index([isPublished, createdAt])
+  @@index([isPublished, isGlobal, createdAt])
   @@map("admin_announcements")
+}
+
+model AdminAnnouncementRecipient {
+  id             String            @id @default(dbgenerated("(gen_random_uuid())::text"))
+  announcementId String
+  storeId        String
+  createdAt      DateTime          @default(now())
+  announcement   AdminAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  store          Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, storeId])
+  @@index([storeId])
+  @@map("admin_announcement_recipients")
+}
+
+model BlogCategory {
+  id        String     @id @default(dbgenerated("(gen_random_uuid())::text"))
+  slug      String     @unique
+  name      String     @unique
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @default(now()) @updatedAt
+  posts     BlogPost[]
+
+  @@map("blog_categories")
 }
 
 /// GLOBAL: artículos del blog oficial gestionado por el superadministrador.
 model BlogPost {
-  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id            String       @id @default(dbgenerated("(gen_random_uuid())::text"))
   title         String
-  slug          String    @unique
-  excerpt       String    @default("")
+  slug          String       @unique
   content       String
   coverImageUrl String?
-  category      String    @default("General")
-  tags          String[]  @default([])
-  authorName    String    @default("Equipo Lidini")
+  categoryId    String       @default("general")
   authorId      String?
-  isPublished   Boolean   @default(false)
-  publishedAt   DateTime? @db.Timestamptz(6)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
-  author        User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  isPublished   Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @default(now()) @updatedAt
+  categoryRef   BlogCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author        User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
+  @@index([categoryId])
   @@index([authorId])
-  @@index([isPublished, publishedAt])
-  @@index([category])
+  @@index([isPublished, createdAt])
   @@map("blog_posts")
+}
+
+model TutorialCategory {
+  id        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  slug      String         @unique
+  name      String         @unique
+  sortOrder Int            @default(0)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @default(now()) @updatedAt
+  tutorials TutorialItem[]
+
+  @@map("tutorial_categories")
 }
 
 /// GLOBAL: videotutoriales y guías subidas por el superadministrador.
 model TutorialItem {
-  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  title         String
-  description   String   @default("")
-  category      String   @default("Primeros pasos")
-  videoUrl      String
-  thumbnailUrl  String?
-  durationLabel String?
-  level         String   @default("Básico")
-  sortOrder     Int      @default(0)
-  isPublished   Boolean  @default(true)
-  authorId      String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @default(now()) @updatedAt
-  author        User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  id          String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  title       String
+  description String           @default("")
+  categoryId  String           @default("primeros-pasos")
+  videoUrl    String
+  isPublished Boolean          @default(true)
+  authorId    String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @default(now()) @updatedAt
+  categoryRef TutorialCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author      User?            @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
+  @@index([categoryId])
   @@index([authorId])
-  @@index([isPublished, sortOrder, createdAt])
-  @@index([category])
+  @@index([isPublished, createdAt])
   @@map("tutorials")
 }
 
@@ -866,6 +928,7 @@ model PlanConfig {
   createdAt                  DateTime             @default(now())
   updatedAt                  DateTime             @default(now()) @updatedAt
   subscriptions              Subscription[]
+  subscriptionPayments       SubscriptionPayment[]
   balanceTransactions        BalanceTransaction[]
 
   @@map("plans")
@@ -904,6 +967,25 @@ model SaasSetting {
   updatedAt         DateTime @default(now()) @updatedAt
 
   @@map("saas_settings")
+}
+
+/// GLOBAL (acceso exclusivo backend): credenciales cifradas de Mercado Pago de la plataforma LIDINI para suscripciones.
+model PlatformMercadoPagoConfig {
+  id               String    @id @default("default")
+  enabled          Boolean   @default(false)
+  environment      String    @default("production")
+  publicKey        String    @default("")
+  accessTokenEnc   String?
+  webhookSecretEnc String?
+  keyVersion       Int       @default(1)
+  collectorId      String?
+  accountLabel     String    @default("")
+  lastVerifiedAt   DateTime? @db.Timestamptz(6)
+  lastError        String?
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("platform_mercadopago_config")
 }
 
 /// GLOBAL, solo administradores; inmutable.

@@ -5,6 +5,10 @@ import { broadcastGlobalRealtimeEvent, publishStoreInvalidate } from '../../chat
 import { deletedProductIds } from '../catalog';
 import { enforceCustomDomainPlanEntitlementForStore } from '../domains';
 import { invalidatePlansCache } from '../plans_billing';
+import {
+  cancelActivePlatformMpPreapproval,
+  getPublicPlatformMpStatus,
+} from '../plans_billing/platformMercadoPagoService';
 import { invalidateStoreLookupCache } from '../store_settings';
 import {
   deleteEvolutionInstance,
@@ -23,6 +27,8 @@ import {
   adjustStoreBalanceInTransaction,
   approveRechargeTransaction,
   bulkUpdateStoresDisabledStatus,
+  countBlogPostsByCategoryId,
+  countTutorialsByCategoryId,
   createAdminAnnouncementRecord,
   createBlogPostRecord,
   createFeedbackRecord,
@@ -30,12 +36,14 @@ import {
   createTargetedNewsBatch,
   createTutorialRecord,
   deleteAdminAnnouncementById,
+  deleteBlogCategoryById,
   deleteBlogPostById,
   deleteBusinessCategoryById,
   deleteFeedbackRecord,
   deleteNewsItemById,
   deleteStoreMemberByAdmin,
   deleteTutorialById,
+  deleteTutorialCategoryById,
   ensureBlogCategoryId,
   ensureTutorialCategoryId,
   findAdminAnnouncementById,
@@ -49,13 +57,17 @@ import {
   findAllAdminBlogPosts,
   findAllAdminNewsItems,
   findAllAdminTutorials,
+  findAllBlogCategories,
   findAllBusinessCategories,
   findAllPlanConfigs,
+  findAllTutorialCategories,
   findBlogPostById,
   findBlogPostBySlug,
   findBusinessCategoryById,
   findChatbotMessagesMediaByStore,
+  findDuplicateBlogCategory,
   findDuplicateBusinessCategory,
+  findDuplicateTutorialCategory,
   findFeedbackById,
   findNewsItemById,
   findPlanConfigByKey,
@@ -87,10 +99,12 @@ import {
   updateStoreModulesRecord,
   updateTutorialRecord,
   updateUserRoleRecord,
+  upsertBlogCategoryRecord,
   upsertBusinessCategory,
   upsertSaasSettingDefault,
   upsertStoreMemberByAdmin,
   upsertStoreSubscription,
+  upsertTutorialCategoryRecord,
 } from './adminSaasRepo';
 
 export {
@@ -171,6 +185,9 @@ export const DEFAULT_SAAS_CONFIG = {
   customTier50Bonus: 3,
   customTier100Pct: 10,
   supportWhatsapp: '',
+  mpSubscriptionsEnabled: false,
+  mpEnvironment: 'production' as 'production' | 'sandbox',
+  mpPublicKey: '',
 };
 
 export function serializeSaasConfig(row: any) {
@@ -235,9 +252,15 @@ export async function getPublicSaasConfig(prisma: PrismaClient, forceFresh = fal
     if (!forceFresh && saasConfigInFlight) {
       return saasConfigInFlight;
     }
-    const task = findSaasSettingDefault(prisma)
-      .then((row) => {
-        const serialized = serializeSaasConfig(row);
+    const task = Promise.all([
+      findSaasSettingDefault(prisma),
+      getPublicPlatformMpStatus(prisma),
+    ])
+      .then(([row, mpStatus]) => {
+        const serialized = {
+          ...serializeSaasConfig(row),
+          ...mpStatus,
+        };
         saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
         return serialized;
       })
@@ -285,9 +308,15 @@ export async function updateAdminSaasConfig(
     supportWhatsapp: String(body?.supportWhatsapp ?? '').trim(),
   };
 
-  const saved = await upsertSaasSettingDefault(prisma, data);
+  const [saved, mpStatus] = await Promise.all([
+    upsertSaasSettingDefault(prisma, data),
+    getPublicPlatformMpStatus(prisma),
+  ]);
 
-  const serialized = serializeSaasConfig(saved);
+  const serialized = {
+    ...serializeSaasConfig(saved),
+    ...mpStatus,
+  };
   saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
   invalidateStoreFeatureFlagsCache();
   broadcastGlobalRealtimeEvent('saas_config');
@@ -685,6 +714,89 @@ export async function getPublicBlogPostBySlug(prisma: PrismaClient, slug: string
   return row ? serializeBlogPostRow(row) : null;
 }
 
+export async function listBlogCategories(prisma: PrismaClient) {
+  const rows = await findAllBlogCategories(prisma);
+  return rows.map((c: any) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    sortOrder: Number(c.sortOrder ?? 0),
+  }));
+}
+
+export async function upsertAdminBlogCategory(
+  prisma: PrismaClient,
+  body: { id?: string | null; name: string; sortOrder?: number },
+  audit?: AdminAuditContext
+): Promise<{ ok: true; category: any; categories: any[] } | { ok: false; status: number; error: string }> {
+  const cleanName = String(body.name || '').trim();
+  if (!cleanName) {
+    return { ok: false, status: 400, error: 'El nombre de la categoría es obligatorio' };
+  }
+  const cleanId = body.id ? String(body.id).trim() : undefined;
+  const duplicate = await findDuplicateBlogCategory(prisma, cleanName, cleanId);
+  if (duplicate) {
+    return { ok: false, status: 400, error: `Ya existe una categoría llamada "${duplicate.name}"` };
+  }
+  const saved = await upsertBlogCategoryRecord(prisma, {
+    id: cleanId,
+    name: cleanName,
+    sortOrder: body.sortOrder,
+  });
+  blogGlobalCache = null;
+  broadcastGlobalRealtimeEvent('blog');
+  recordAdminAuditLog(prisma, {
+    audit,
+    action: cleanId ? 'EDITAR_BLOG' : 'CREAR_BLOG',
+    targetEntity: 'BlogPost',
+    targetId: saved.id,
+    targetName: saved.name,
+    details: { categoryOperation: cleanId ? 'update' : 'create', category: saved },
+  });
+  const categories = await listBlogCategories(prisma);
+  return {
+    ok: true,
+    category: {
+      id: saved.id,
+      slug: saved.slug,
+      name: saved.name,
+      sortOrder: Number(saved.sortOrder ?? 0),
+    },
+    categories,
+  };
+}
+
+export async function deleteAdminBlogCategory(
+  prisma: PrismaClient,
+  categoryId: string,
+  audit?: AdminAuditContext
+): Promise<{ ok: true; categories: any[] } | { ok: false; status: number; error: string }> {
+  const inUseCount = await countBlogPostsByCategoryId(prisma, categoryId);
+  if (inUseCount > 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: `No puedes eliminar esta categoría porque tiene ${inUseCount} artículo(s) asignado(s).`,
+    };
+  }
+  const deleted = await deleteBlogCategoryById(prisma, categoryId);
+  if (!deleted) {
+    return { ok: false, status: 404, error: 'Categoría no encontrada' };
+  }
+  blogGlobalCache = null;
+  broadcastGlobalRealtimeEvent('blog');
+  recordAdminAuditLog(prisma, {
+    audit,
+    action: 'ELIMINAR_BLOG',
+    targetEntity: 'BlogPost',
+    targetId: categoryId,
+    targetName: deleted.name,
+    details: { categoryOperation: 'delete', deletedId: categoryId },
+  });
+  const categories = await listBlogCategories(prisma);
+  return { ok: true, categories };
+}
+
 export async function listAdminBlogPosts(prisma: PrismaClient) {
   const rows = await findAllAdminBlogPosts(prisma);
   return rows.map(serializeBlogPostRow);
@@ -808,6 +920,89 @@ export async function listPublicTutorials(prisma: PrismaClient, forceFresh = fal
     });
   tutorialsGlobalInFlight = task;
   return task;
+}
+
+export async function listTutorialCategories(prisma: PrismaClient) {
+  const rows = await findAllTutorialCategories(prisma);
+  return rows.map((c: any) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    sortOrder: Number(c.sortOrder ?? 0),
+  }));
+}
+
+export async function upsertAdminTutorialCategory(
+  prisma: PrismaClient,
+  body: { id?: string | null; name: string; sortOrder?: number },
+  audit?: AdminAuditContext
+): Promise<{ ok: true; category: any; categories: any[] } | { ok: false; status: number; error: string }> {
+  const cleanName = String(body.name || '').trim();
+  if (!cleanName) {
+    return { ok: false, status: 400, error: 'El nombre de la categoría es obligatorio' };
+  }
+  const cleanId = body.id ? String(body.id).trim() : undefined;
+  const duplicate = await findDuplicateTutorialCategory(prisma, cleanName, cleanId);
+  if (duplicate) {
+    return { ok: false, status: 400, error: `Ya existe una categoría llamada "${duplicate.name}"` };
+  }
+  const saved = await upsertTutorialCategoryRecord(prisma, {
+    id: cleanId,
+    name: cleanName,
+    sortOrder: body.sortOrder,
+  });
+  tutorialsGlobalCache = null;
+  broadcastGlobalRealtimeEvent('tutorials');
+  recordAdminAuditLog(prisma, {
+    audit,
+    action: cleanId ? 'EDITAR_TUTORIAL' : 'CREAR_TUTORIAL',
+    targetEntity: 'Tutorial',
+    targetId: saved.id,
+    targetName: saved.name,
+    details: { categoryOperation: cleanId ? 'update' : 'create', category: saved },
+  });
+  const categories = await listTutorialCategories(prisma);
+  return {
+    ok: true,
+    category: {
+      id: saved.id,
+      slug: saved.slug,
+      name: saved.name,
+      sortOrder: Number(saved.sortOrder ?? 0),
+    },
+    categories,
+  };
+}
+
+export async function deleteAdminTutorialCategory(
+  prisma: PrismaClient,
+  categoryId: string,
+  audit?: AdminAuditContext
+): Promise<{ ok: true; categories: any[] } | { ok: false; status: number; error: string }> {
+  const inUseCount = await countTutorialsByCategoryId(prisma, categoryId);
+  if (inUseCount > 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: `No puedes eliminar esta categoría porque tiene ${inUseCount} tutorial(es) asignado(s).`,
+    };
+  }
+  const deleted = await deleteTutorialCategoryById(prisma, categoryId);
+  if (!deleted) {
+    return { ok: false, status: 404, error: 'Categoría no encontrada' };
+  }
+  tutorialsGlobalCache = null;
+  broadcastGlobalRealtimeEvent('tutorials');
+  recordAdminAuditLog(prisma, {
+    audit,
+    action: 'ELIMINAR_TUTORIAL',
+    targetEntity: 'Tutorial',
+    targetId: categoryId,
+    targetName: deleted.name,
+    details: { categoryOperation: 'delete', deletedId: categoryId },
+  });
+  const categories = await listTutorialCategories(prisma);
+  return { ok: true, categories };
 }
 
 export async function listAdminTutorials(prisma: PrismaClient) {
@@ -1334,6 +1529,12 @@ export async function listAdminStores(
             ? sub.planExpiryDate.toISOString()
             : String(sub.planExpiryDate),
       planIsActive: sub?.planIsActive ?? true,
+      paymentProvider: isFree
+        ? 'free'
+        : (sub as any)?.paymentProvider || 'balance',
+      mpPreapprovalId: (sub as any)?.mpPreapprovalId || null,
+      mpStatus: (sub as any)?.mpStatus || null,
+      autoRenew: Boolean((sub as any)?.autoRenew),
       productLimit: resolvedLimit,
       productCount: st._count?.products ?? 0,
       orderCount: st._count?.orders ?? 0,
@@ -1520,6 +1721,8 @@ export async function updateAdminStoreSubscription(
       params.normalizedCycle === 'anual' ? 365 : params.normalizedCycle === 'trimestral' ? 90 : 30;
     normalizedExpiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   }
+
+  await cancelActivePlatformMpPreapproval(prisma, params.storeId).catch(() => {});
 
   const sub = await upsertStoreSubscription(prisma, {
     storeId: params.storeId,
@@ -2595,7 +2798,7 @@ export async function notifyAdminStores(
     audit?: AdminAuditContext;
   }
 ) {
-  const created = await createTargetedNewsBatch(prisma, {
+  const { announcement, stores } = await createTargetedNewsBatch(prisma, {
     storeIds: params.storeIds,
     badge: params.badge,
     title: params.title,
@@ -2605,27 +2808,27 @@ export async function notifyAdminStores(
 
   announcementsGlobalCache = null;
   invalidateAdminMetricsCache();
-  for (const item of created) {
-    broadcastGlobalRealtimeEvent('announcements', item.store.id);
+  for (const store of stores) {
+    broadcastGlobalRealtimeEvent('announcements', store.id);
   }
 
-  if (created.length > 0) {
+  if (announcement && stores.length > 0) {
     recordAdminAuditLog(prisma, {
       audit: params.audit,
       action: 'CREAR_ANUNCIO',
       targetEntity: 'Announcement',
-      targetId: created[0].newsItem.id,
-      targetName: `${params.title} (${created.length} empresa${created.length === 1 ? '' : 's'})`,
+      targetId: announcement.id,
+      targetName: `${params.title} (${stores.length} empresa${stores.length === 1 ? '' : 's'})`,
       details: {
         targetedNotice: true,
         badge: params.badge,
-        count: created.length,
-        storeUsernames: created.map((c) => c.store.username).slice(0, 25),
+        count: stores.length,
+        storeUsernames: stores.map((s) => s.username).slice(0, 25),
       },
     });
   }
 
-  return { count: created.length };
+  return { count: stores.length };
 }
 
 export async function updateAdminStoreModules(

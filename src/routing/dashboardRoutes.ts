@@ -100,7 +100,6 @@ export interface DashboardRouteState {
   integrationSection?: IntegrationRouteSection | null;
   plansCompare?: boolean;
   tutorialId?: string | null;
-  blogSlug?: string | null;
 }
 
 export interface RouteBreadcrumb {
@@ -128,7 +127,6 @@ const VALID_MAIN_TABS = new Set<MainTab>([
   'chatbot',
   'integraciones',
   'tutoriales',
-  'blog',
 ]);
 
 const VALID_ORDERS_TABLE_TABS = new Set<OrderTableTab>([
@@ -476,9 +474,6 @@ export const DASHBOARD_ROUTE_TABLE: Record<MainTab, TabRouteMeta> = {
   },
   tutoriales: {
     title: 'Tutoriales',
-  },
-  blog: {
-    title: 'Blog',
   },
 };
 
@@ -1459,18 +1454,6 @@ const DASHBOARD_ROUTES: RouteDefinition<DashboardRouteState>[] = [
     pattern: '/dashboard/tutoriales/:tutorialId',
     parse: (p) => ({ tab: 'tutoriales', tutorialId: p.tutorialId || null }),
   },
-
-  // --- Blog ---
-  {
-    id: 'blog.root',
-    pattern: '/dashboard/blog',
-    parse: () => ({ tab: 'blog', blogSlug: null }),
-  },
-  {
-    id: 'blog.post',
-    pattern: '/dashboard/blog/:slug',
-    parse: (p) => ({ tab: 'blog', blogSlug: p.slug || null }),
-  },
 ];
 
 const dashboardPatternRouter = new PatternRouter<DashboardRouteState>(DASHBOARD_ROUTES);
@@ -1887,15 +1870,6 @@ export function pathFromState(state: DashboardRouteState): string {
       return `${DASHBOARD_BASE}/tutoriales`;
     }
 
-    case 'blog': {
-      if (state.blogSlug?.trim()) {
-        return buildPatternPath('/dashboard/blog/:slug', {
-          slug: state.blogSlug.trim(),
-        });
-      }
-      return `${DASHBOARD_BASE}/blog`;
-    }
-
     default:
       return `${DASHBOARD_BASE}/inicio`;
   }
@@ -2057,8 +2031,6 @@ export function isDashboardStateAllowedForRole(
     case 'contactos':
       return true;
     case 'tutoriales':
-      return true;
-    case 'blog':
       return true;
     default:
       return false;
@@ -2310,22 +2282,6 @@ export function getDashboardBreadcrumbs(state: DashboardRouteState): RouteBreadc
     return crumbs;
   }
 
-  if (state.tab === 'blog') {
-    crumbs.push({
-      label: 'Blog',
-      path: pathFromState({ tab: 'blog' }),
-      state: { tab: 'blog' },
-    });
-    if (state.blogSlug) {
-      crumbs.push({
-        label: 'Artículo',
-        path: pathFromState(state),
-        state,
-      });
-    }
-    return crumbs;
-  }
-
   const meta = DASHBOARD_ROUTE_TABLE[state.tab];
   if (meta) {
     crumbs.push({
@@ -2394,9 +2350,6 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
   }
   if (state.tab === 'tutoriales') {
     return 'Tutoriales · Lidini';
-  }
-  if (state.tab === 'blog') {
-    return 'Blog · Lidini';
   }
   if (state.tab === 'configuracion' && (state.subtab === 'cuenta' || state.subtab === 'cuenta-api-keys')) {
     const bcTab = state.subtab === 'cuenta-api-keys' ? 'api_keys' : state.businessConfigTab || 'cuenta';

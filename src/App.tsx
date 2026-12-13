@@ -279,9 +279,6 @@ const CajaView = React.lazy(() =>
 const TutorialesView = React.lazy(() =>
   import('./views/TutorialesView').then((m) => ({ default: m.TutorialesView }))
 );
-const BlogView = React.lazy(() =>
-  import('./views/BlogView').then((m) => ({ default: m.BlogView }))
-);
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
@@ -556,9 +553,6 @@ export default function App() {
   const [tutorialId, setTutorialId] = useState<string | null>(
     initialDash?.tab === 'tutoriales' ? initialDash.tutorialId ?? null : null
   );
-  const [blogSlug, setBlogSlug] = useState<string | null>(
-    initialDash?.tab === 'blog' ? initialDash.blogSlug ?? null : null
-  );
   const initialAdminState =
     typeof window !== 'undefined' && initialScreen === 'admin'
       ? adminStateFromPath(window.location.pathname).state
@@ -664,7 +658,6 @@ export default function App() {
     integrationSection,
     plansCompare,
     tutorialId,
-    blogSlug,
   });
 
   const applyDashboardState = (nextState: DashboardRouteState) => {
@@ -774,11 +767,6 @@ export default function App() {
       setTutorialId(nextState.tutorialId ?? null);
     } else {
       setTutorialId(null);
-    }
-    if (safeTab === 'blog') {
-      setBlogSlug(nextState.blogSlug ?? null);
-    } else {
-      setBlogSlug(null);
     }
   };
 
@@ -4463,9 +4451,6 @@ export default function App() {
     if (tab === 'tutoriales') {
       return { tab: 'tutoriales', tutorialId: null };
     }
-    if (tab === 'blog') {
-      return { tab: 'blog', blogSlug: null };
-    }
     return { tab };
   };
 
@@ -5905,14 +5890,6 @@ export default function App() {
                   selectedTutorialId={tutorialId}
                   onSelectTutorial={(id) =>
                     navigateDashboardRoute({ tab: 'tutoriales', tutorialId: id }, 'push')
-                  }
-                />
-              )}
-              {activeTab === 'blog' && (
-                <BlogView
-                  selectedSlug={blogSlug}
-                  onSelectSlug={(slug) =>
-                    navigateDashboardRoute({ tab: 'blog', blogSlug: slug }, 'push')
                   }
                 />
               )}

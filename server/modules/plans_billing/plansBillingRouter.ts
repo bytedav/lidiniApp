@@ -11,9 +11,17 @@ import {
 } from './plansBillingService';
 import {
   createBalanceTransactionRequestSchema,
+  createMercadoPagoSubscriptionSchema,
   payPlanWithBalanceRequestSchema,
   storeSlugActionRequestSchema,
+  syncMercadoPagoSubscriptionSchema,
 } from './plansBillingSchemas';
+import {
+  createPlatformMpSubscription,
+  getStoreSubscriptionDetails,
+  syncPlatformMpSubscriptionForStore,
+} from './platformMercadoPagoService';
+import { invalidateStoreLookupCache } from '../store_settings';
 
 export interface PlansBillingRouterDeps {
   prisma: PrismaClient;
@@ -313,6 +321,130 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
     } catch (err: any) {
       console.error('Error in POST /api/store/sync-limits:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar límites' });
+    }
+  });
+
+  // API: Estado actual de suscripción + historial de pagos de suscripción
+  router.get('/api/plans/subscription-details', async (req: Request, res: Response) => {
+    try {
+      const ctx = await resolveStoreAndAuth(req, res, req.query.storeSlug, {
+        requireManager: true,
+      });
+      if (!ctx) return;
+
+      const details = await getStoreSubscriptionDetails(prisma, ctx.store.id);
+      return res.json({
+        success: true,
+        ...details,
+      });
+    } catch (err: any) {
+      console.error('Error in GET /api/plans/subscription-details:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al consultar el detalle de suscripción',
+      });
+    }
+  });
+
+  // API: Iniciar checkout de suscripción recurrente en Mercado Pago de la plataforma LIDINI
+  router.post('/api/plans/mercadopago/subscribe', async (req: Request, res: Response) => {
+    try {
+      const ctx = await resolveStoreAndAuth(req, res, req.body?.storeSlug, {
+        checkSuspension: true,
+        requireManager: true,
+      });
+      if (!ctx) return;
+
+      const parsed = createMercadoPagoSubscriptionSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Parámetros de suscripción inválidos',
+        });
+      }
+
+      const headerOrigin =
+        typeof req.headers.origin === 'string' && req.headers.origin.trim()
+          ? req.headers.origin.trim()
+          : req.get('host')
+            ? `${req.protocol}://${req.get('host')}`
+            : '';
+
+      const result = await createPlatformMpSubscription(prisma, {
+        storeId: ctx.store.id,
+        storeSlug: ctx.cleanSlug,
+        userEmail: ctx.auth.user?.email,
+        planName: parsed.data.planName,
+        billingCycle: parsed.data.billingCycle,
+        returnOrigin: parsed.data.returnOrigin || headerOrigin,
+      });
+
+      if (!result.ok) {
+        return res.status(result.statusCode).json({
+          success: false,
+          error: result.error,
+        });
+      }
+
+      return res.json({
+        success: true,
+        initPoint: result.initPoint,
+        preapprovalId: result.preapprovalId,
+        externalReference: result.externalReference,
+        paymentId: result.paymentId,
+        environment: result.environment,
+      });
+    } catch (err: any) {
+      console.error('Error in POST /api/plans/mercadopago/subscribe:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al iniciar la suscripción con Mercado Pago',
+      });
+    }
+  });
+
+  // API: Verificar y sincronizar estado de suscripción de Mercado Pago al volver del checkout
+  router.post('/api/plans/mercadopago/sync', async (req: Request, res: Response) => {
+    try {
+      const ctx = await resolveStoreAndAuth(req, res, req.body?.storeSlug, {
+        requireManager: true,
+      });
+      if (!ctx) return;
+
+      const parsed = syncMercadoPagoSubscriptionSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Parámetros de verificación inválidos',
+        });
+      }
+
+      const result = await syncPlatformMpSubscriptionForStore(prisma, {
+        storeId: ctx.store.id,
+        preapprovalId: parsed.data.preapprovalId,
+        externalReference: parsed.data.externalReference,
+        invalidateStoreLookupCache,
+      });
+
+      if (!result.ok) {
+        return res.status(result.statusCode).json({
+          success: false,
+          error: result.error,
+        });
+      }
+
+      return res.json({
+        success: true,
+        mpStatus: result.mpStatus,
+        action: result.action,
+        ...result.details,
+      });
+    } catch (err: any) {
+      console.error('Error in POST /api/plans/mercadopago/sync:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al verificar la suscripción con Mercado Pago',
+      });
     }
   });
 

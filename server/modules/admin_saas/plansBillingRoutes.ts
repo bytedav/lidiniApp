@@ -3,15 +3,25 @@ import { sendWithConditionalEtag } from '../../core';
 import {
   DEFAULT_SAAS_CONFIG,
   getPublicSaasConfig,
+  invalidateSaasConfigCache,
   listAdminPlans,
   listAdminRecharges,
+  recordAdminAuditLog,
   reviewAdminRecharge,
   updateAdminPlan,
   updateAdminSaasConfig,
 } from './adminSaasService';
+import { broadcastGlobalRealtimeEvent } from '../../chatbot/chatbotRealtime';
+import {
+  getAdminPlatformMpConfig,
+  testAdminPlatformMpConnection,
+  upsertAdminPlatformMpConfig,
+} from '../plans_billing/platformMercadoPagoService';
 import {
   reviewAdminRechargeRequestSchema,
+  testAdminPlatformMpConfigSchema,
   updateAdminPlanRequestSchema,
+  updateAdminPlatformMpConfigSchema,
   updateAdminSaasConfigRequestSchema,
 } from './adminSaasSchemas';
 import type { AdminSubRouterContext } from './adminSaasRouter';
@@ -177,6 +187,94 @@ export function registerAdminPlansBillingRoutes(router: express.Router, ctx: Adm
     } catch (err: any) {
       console.error('Error in POST /api/admin/plans/update:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar plan' });
+    }
+  });
+
+  router.get('/api/admin/platform-mercadopago', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const config = await getAdminPlatformMpConfig(prisma);
+      return res.json({ success: true, config });
+    } catch (err: any) {
+      console.error('Error in GET /api/admin/platform-mercadopago:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al cargar credenciales de Mercado Pago Suscripciones',
+      });
+    }
+  });
+
+  router.put('/api/admin/platform-mercadopago', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = updateAdminPlatformMpConfigSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Datos inválidos para Mercado Pago Suscripciones',
+        });
+      }
+
+      const config = await upsertAdminPlatformMpConfig(prisma, parsed.data);
+      invalidateSaasConfigCache();
+      broadcastGlobalRealtimeEvent('saas_config');
+
+      recordAdminAuditLog(prisma, {
+        audit: buildAuditContext(req, adminCheck.user),
+        action: 'EDITAR_CONFIG_SAAS',
+        targetEntity: 'SaasSetting',
+        targetId: 'platform_mercadopago',
+        targetName: 'Mercado Pago Suscripciones',
+        details: {
+          enabled: config.enabled,
+          environment: config.environment,
+          publicKeyConfigured: Boolean(config.publicKey),
+          accessTokenUpdated: Boolean(parsed.data.accessToken || parsed.data.clearAccessToken),
+          webhookSecretUpdated: Boolean(parsed.data.webhookSecret || parsed.data.clearWebhookSecret),
+        },
+      });
+
+      return res.json({ success: true, config });
+    } catch (err: any) {
+      console.error('Error in PUT /api/admin/platform-mercadopago:', err);
+      return res.status(400).json({
+        success: false,
+        error: err?.message || 'No se pudieron guardar las credenciales de Mercado Pago',
+      });
+    }
+  });
+
+  router.post('/api/admin/platform-mercadopago/test', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = testAdminPlatformMpConfigSchema.safeParse(req.body || {});
+      const result = await testAdminPlatformMpConnection(
+        prisma,
+        parsed.success ? parsed.data.accessToken : undefined
+      );
+      return res.status(result.ok ? 200 : 400).json({
+        success: result.ok,
+        collectorId: result.collectorId,
+        accountLabel: result.accountLabel,
+        siteId: result.siteId,
+        error: result.error,
+        config: result.config,
+      });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/platform-mercadopago/test:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al probar conexión con Mercado Pago',
+      });
     }
   });
 }

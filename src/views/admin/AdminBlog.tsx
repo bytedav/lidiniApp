@@ -11,8 +11,10 @@ import {
   IoCloudUploadOutline,
   IoImagesOutline,
   IoCloseOutline,
+  IoPricetagOutline,
+  IoCheckmarkOutline,
 } from '../../components/Icons';
-import { AdminBlogPost } from '../../services/adminService';
+import { AdminBlogPost, AdminContentCategory } from '../../services/adminService';
 import { uploadImageToR2 } from '../../services/r2Service';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -56,42 +58,45 @@ import { Textarea } from '../../components/ui/textarea';
 
 interface AdminBlogProps {
   posts: AdminBlogPost[];
+  categories?: AdminContentCategory[];
   isLoading: boolean;
   onRefresh: () => void;
   onSavePost: (payload: {
     id?: string;
     title: string;
-    slug?: string | null;
-    excerpt?: string | null;
     content: string;
     coverImageUrl?: string | null;
+    categoryId?: string | null;
     category?: string | null;
-    tags?: string[];
-    authorName?: string | null;
     isPublished?: boolean;
   }) => Promise<{ success: boolean; post?: AdminBlogPost; error?: string }>;
   onDeletePost: (postId: string) => Promise<{ success: boolean; error?: string }>;
+  onSaveCategory?: (payload: {
+    id?: string;
+    name: string;
+  }) => Promise<{
+    success: boolean;
+    category?: AdminContentCategory;
+    categories?: AdminContentCategory[];
+    error?: string;
+  }>;
+  onDeleteCategory?: (categoryId: string) => Promise<{
+    success: boolean;
+    categories?: AdminContentCategory[];
+    error?: string;
+  }>;
   onToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const BLOG_CATEGORIES = [
-  'Guías',
-  'Estrategia',
-  'Operaciones',
-  'Casos de éxito',
-  'Novedades',
-  'Comunidad',
+const DEFAULT_BLOG_CATEGORIES: AdminContentCategory[] = [
+  { id: 'general', slug: 'general', name: 'General', sortOrder: 0 },
+  { id: 'guias', slug: 'guias', name: 'Guías', sortOrder: 1 },
+  { id: 'estrategia', slug: 'estrategia', name: 'Estrategia', sortOrder: 2 },
+  { id: 'operaciones', slug: 'operaciones', name: 'Operaciones', sortOrder: 3 },
+  { id: 'casos-de-exito', slug: 'casos-de-exito', name: 'Casos de éxito', sortOrder: 4 },
+  { id: 'novedades', slug: 'novedades', name: 'Novedades', sortOrder: 5 },
+  { id: 'comunidad', slug: 'comunidad', name: 'Comunidad', sortOrder: 6 },
 ];
-
-function slugifyTitle(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-}
 
 function renderFormattedPreview(text: string): React.ReactNode {
   const lines = text.split('\n');
@@ -137,10 +142,13 @@ function renderFormattedPreview(text: string): React.ReactNode {
 
 export const AdminBlog: React.FC<AdminBlogProps> = ({
   posts,
+  categories,
   isLoading,
   onRefresh,
   onSavePost,
   onDeletePost,
+  onSaveCategory,
+  onDeleteCategory,
   onToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -151,18 +159,26 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<AdminBlogPost | null>(null);
   const [title, setTitle] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugTouched, setSlugTouched] = useState(false);
-  const [category, setCategory] = useState('Guías');
-  const [authorName, setAuthorName] = useState('Equipo LIDINI');
-  const [tagsInput, setTagsInput] = useState('');
-  const [excerpt, setExcerpt] = useState('');
+  const [categoryId, setCategoryId] = useState('guias');
   const [coverImageUrl, setCoverImageUrl] = useState('');
   const [content, setContent] = useState('');
   const [isPublished, setIsPublished] = useState(true);
   const [editorTab, setEditorTab] = useState<'edit' | 'preview'>('edit');
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Inline new category inside editor modal
+  const [isAddingInlineCat, setIsAddingInlineCat] = useState(false);
+  const [inlineCatName, setInlineCatName] = useState('');
+  const [isSavingInlineCat, setIsSavingInlineCat] = useState(false);
+
+  // Categories manager modal
+  const [isCatManagerOpen, setIsCatManagerOpen] = useState(false);
+  const [newManagerCatName, setNewManagerCatName] = useState('');
+  const [isSavingManagerCat, setIsSavingManagerCat] = useState(false);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState('');
+  const [deletingCatId, setDeletingCatId] = useState<string | null>(null);
 
   // Delete dialog state
   const [postToDelete, setPostToDelete] = useState<AdminBlogPost | null>(null);
@@ -171,11 +187,26 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const availableCategories = useMemo(() => {
-    const set = new Set<string>(BLOG_CATEGORIES);
-    posts.forEach((p) => {
-      if (p.category) set.add(p.category);
+    const map = new Map<string, AdminContentCategory>();
+    const base = categories && categories.length > 0 ? categories : DEFAULT_BLOG_CATEGORIES;
+    base.forEach((cat) => {
+      if (cat?.id && cat?.name) map.set(cat.id, cat);
     });
-    return Array.from(set);
+    posts.forEach((p) => {
+      if (p.categoryId && p.category && !map.has(p.categoryId)) {
+        map.set(p.categoryId, { id: p.categoryId, slug: p.categoryId, name: p.category });
+      }
+    });
+    return Array.from(map.values());
+  }, [categories, posts]);
+
+  const postCountByCategory = useMemo(() => {
+    const counts = new Map<string, number>();
+    posts.forEach((p) => {
+      const key = p.categoryId || '';
+      if (key) counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
   }, [posts]);
 
   const filteredPosts = useMemo(() => {
@@ -184,14 +215,14 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
       const isPub = post.isPublished !== false;
       if (publishFilter === 'publicados' && !isPub) return false;
       if (publishFilter === 'borradores' && isPub) return false;
-      if (categoryFilter !== 'todas' && post.category !== categoryFilter) return false;
+      if (categoryFilter !== 'todas' && post.categoryId !== categoryFilter && post.category !== categoryFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         post.title.toLowerCase().includes(q) ||
         post.slug.toLowerCase().includes(q) ||
-        (post.excerpt || '').toLowerCase().includes(q) ||
-        post.category.toLowerCase().includes(q) ||
-        (post.tags || []).some((t) => t.toLowerCase().includes(q))
+        post.category.toLowerCase().includes(q)
       );
     });
   }, [posts, searchQuery, categoryFilter, publishFilter]);
@@ -199,33 +230,96 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
   const openCreateModal = () => {
     setEditingPost(null);
     setTitle('');
-    setSlug('');
-    setSlugTouched(false);
-    setCategory('Guías');
-    setAuthorName('Equipo LIDINI');
-    setTagsInput('');
-    setExcerpt('');
+    setCategoryId(availableCategories[1]?.id || availableCategories[0]?.id || 'guias');
     setCoverImageUrl('');
     setContent('');
     setIsPublished(true);
     setEditorTab('edit');
+    setIsAddingInlineCat(false);
+    setInlineCatName('');
     setIsModalOpen(true);
   };
 
   const openEditModal = (post: AdminBlogPost) => {
+    const matchedCat =
+      availableCategories.find((c) => c.id === post.categoryId || c.name === post.category) ||
+      availableCategories[0];
     setEditingPost(post);
     setTitle(post.title || '');
-    setSlug(post.slug || '');
-    setSlugTouched(true);
-    setCategory(post.category || 'Guías');
-    setAuthorName(post.authorName || 'Equipo LIDINI');
-    setTagsInput(Array.isArray(post.tags) ? post.tags.join(', ') : '');
-    setExcerpt(post.excerpt || '');
+    setCategoryId(post.categoryId || matchedCat?.id || 'guias');
     setCoverImageUrl(post.coverImageUrl || '');
     setContent(post.content || '');
     setIsPublished(post.isPublished !== false);
     setEditorTab('edit');
+    setIsAddingInlineCat(false);
+    setInlineCatName('');
     setIsModalOpen(true);
+  };
+
+  const handleCreateInlineCategory = async () => {
+    const clean = inlineCatName.trim();
+    if (!clean) {
+      onToast('Ingresa un nombre para la nueva categoría', 'error');
+      return;
+    }
+    const existing = availableCategories.find(
+      (c) => c.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (existing) {
+      setCategoryId(existing.id);
+      setIsAddingInlineCat(false);
+      setInlineCatName('');
+      onToast(`Categoría "${existing.name}" seleccionada`);
+      return;
+    }
+    if (!onSaveCategory) return;
+    setIsSavingInlineCat(true);
+    const res = await onSaveCategory({ name: clean });
+    setIsSavingInlineCat(false);
+    if (res.success && res.category) {
+      setCategoryId(res.category.id);
+      setIsAddingInlineCat(false);
+      setInlineCatName('');
+    }
+  };
+
+  const handleCreateManagerCategory = async () => {
+    const clean = newManagerCatName.trim();
+    if (!clean || !onSaveCategory) {
+      onToast('Ingresa el nombre de la categoría', 'error');
+      return;
+    }
+    setIsSavingManagerCat(true);
+    const res = await onSaveCategory({ name: clean });
+    setIsSavingManagerCat(false);
+    if (res.success) {
+      setNewManagerCatName('');
+    }
+  };
+
+  const handleSaveEditedCategory = async (cat: AdminContentCategory) => {
+    const clean = editingCatName.trim();
+    if (!clean || !onSaveCategory) return;
+    if (clean === cat.name) {
+      setEditingCatId(null);
+      return;
+    }
+    setIsSavingManagerCat(true);
+    const res = await onSaveCategory({ id: cat.id, name: clean });
+    setIsSavingManagerCat(false);
+    if (res.success) {
+      setEditingCatId(null);
+    }
+  };
+
+  const handleDeleteCategoryItem = async (catId: string) => {
+    if (!onDeleteCategory) return;
+    setDeletingCatId(catId);
+    const res = await onDeleteCategory(catId);
+    setDeletingCatId(null);
+    if (res.success && categoryFilter === catId) {
+      setCategoryFilter('todas');
+    }
   };
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -252,22 +346,16 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
       onToast('Completa el título y el contenido del artículo', 'error');
       return;
     }
-    const parsedTags = tagsInput
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
 
+    const selectedCat = availableCategories.find((c) => c.id === categoryId);
     setIsSaving(true);
     const res = await onSavePost({
       ...(editingPost ? { id: editingPost.id } : {}),
       title: title.trim(),
-      slug: slug.trim() || slugifyTitle(title.trim()) || null,
-      excerpt: excerpt.trim() || null,
       content: content.trim(),
       coverImageUrl: coverImageUrl.trim() || null,
-      category: category || 'Guías',
-      tags: parsedTags,
-      authorName: authorName.trim() || 'Equipo LIDINI',
+      categoryId: selectedCat?.id || categoryId || null,
+      category: selectedCat?.name || null,
       isPublished,
     });
     setIsSaving(false);
@@ -283,13 +371,10 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
     await onSavePost({
       id: post.id,
       title: post.title,
-      slug: post.slug,
-      excerpt: post.excerpt,
       content: post.content,
       coverImageUrl: post.coverImageUrl,
+      categoryId: post.categoryId,
       category: post.category,
-      tags: post.tags,
-      authorName: post.authorName,
       isPublished: nextPublished,
     });
   };
@@ -345,14 +430,6 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
         ),
       },
       {
-        accessorKey: 'authorName',
-        header: 'Autor',
-        meta: {
-          headerClassName: 'whitespace-nowrap',
-          cellClassName: 'whitespace-nowrap text-xs text-slate-600',
-        },
-      },
-      {
         id: 'estado',
         accessorFn: (row) => (row.isPublished !== false ? 'publicado' : 'borrador'),
         header: 'Estado',
@@ -368,14 +445,14 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
       },
       {
         id: 'fecha',
-        accessorFn: (row) => row.publishedAt || row.createdAt || '',
+        accessorFn: (row) => row.createdAt || '',
         header: 'Fecha',
         meta: {
           headerClassName: 'whitespace-nowrap',
           cellClassName: 'whitespace-nowrap text-xs font-mono tabular-nums text-slate-500',
         },
         cell: ({ row }) => {
-          const dt = row.original.publishedAt || row.original.createdAt;
+          const dt = row.original.createdAt;
           return dt ? new Date(dt).toLocaleDateString('es-PE') : '-';
         },
       },
@@ -436,7 +513,7 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
         },
       },
     ],
-    []
+    [availableCategories]
   );
 
   return (
@@ -452,11 +529,24 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
               </Badge>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Publica guías prácticas, estrategias de venta y novedades editoriales visibles en el portal de los comercios.
+              Publica guías prácticas y artículos editoriales disponibles para el portal de landing de LIDINI.
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {onSaveCategory && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsCatManagerOpen(true)}
+                className="h-11 md:h-8 whitespace-nowrap"
+              >
+                <IoPricetagOutline className="w-4 h-4 shrink-0 text-[#164e43]" />
+                <span className="hidden sm:inline">Categorías</span>
+              </Button>
+            )}
+
             <Button
               type="button"
               variant="secondary"
@@ -483,7 +573,7 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar artículo por título, slug, tag o categoría..."
+              placeholder="Buscar artículo por título o categoría..."
               className="h-11 md:h-8 pl-9 text-base md:text-xs bg-[#edf2f7] border-transparent focus-visible:bg-white"
             />
           </div>
@@ -507,8 +597,8 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
               <SelectContent>
                 <SelectItem value="todas">Todas categorías</SelectItem>
                 {availableCategories.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
+                  <SelectItem key={cat.id} value={cat.id}>
+                    {cat.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -564,8 +654,8 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
           </DialogHeader>
 
           <div className="p-4 space-y-3 flex-1 min-h-0 overflow-y-auto">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
                 <Label className="text-xs font-bold text-slate-700 block mb-1">
                   Título del Artículo *
                 </Label>
@@ -573,73 +663,69 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
                   type="text"
                   placeholder="Ej: Cómo vender más por WhatsApp con tu catálogo"
                   value={title}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setTitle(next);
-                    if (!slugTouched) {
-                      setSlug(slugifyTitle(next));
-                    }
-                  }}
+                  onChange={(e) => setTitle(e.target.value)}
                   className="h-11 md:h-9 bg-slate-50 text-base md:text-xs"
                 />
               </div>
 
               <div>
-                <Label className="text-xs font-bold text-slate-700 block mb-1">
-                  Slug URL
-                </Label>
-                <Input
-                  type="text"
-                  placeholder="como-vender-mas-por-whatsapp"
-                  value={slug}
-                  onChange={(e) => {
-                    setSlugTouched(true);
-                    setSlug(slugifyTitle(e.target.value));
-                  }}
-                  className="h-11 md:h-9 bg-slate-50 font-mono text-base md:text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <Label className="text-xs font-bold text-slate-700 block mb-1">Categoría</Label>
-                <Select value={category} onValueChange={setCategory}>
-                  <SelectTrigger className="h-11 md:h-9 bg-slate-50 text-base md:text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableCategories.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {cat}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="text-xs font-bold text-slate-700 block mb-1">Autor</Label>
-                <Input
-                  type="text"
-                  placeholder="Equipo LIDINI"
-                  value={authorName}
-                  onChange={(e) => setAuthorName(e.target.value)}
-                  className="h-11 md:h-9 bg-slate-50 text-base md:text-xs"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-bold text-slate-700 block mb-1">
-                  Etiquetas (separadas por coma)
-                </Label>
-                <Input
-                  type="text"
-                  placeholder="ventas, whatsapp, catálogo"
-                  value={tagsInput}
-                  onChange={(e) => setTagsInput(e.target.value)}
-                  className="h-11 md:h-9 bg-slate-50 text-base md:text-xs"
-                />
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <Label className="text-xs font-bold text-slate-700">Categoría</Label>
+                  {onSaveCategory && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingInlineCat((v) => !v);
+                        setInlineCatName('');
+                      }}
+                      className="inline-flex items-center gap-0.5 text-[0.7rem] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    >
+                      <IoAddCircleOutline className="w-3.5 h-3.5" />
+                      <span>{isAddingInlineCat ? 'Cancelar' : 'Nueva'}</span>
+                    </button>
+                  )}
+                </div>
+                {isAddingInlineCat ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="text"
+                      autoFocus
+                      placeholder="Nombre de categoría..."
+                      value={inlineCatName}
+                      onChange={(e) => setInlineCatName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleCreateInlineCategory();
+                        }
+                      }}
+                      className="h-11 md:h-9 bg-slate-50 text-base md:text-xs flex-1"
+                    />
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      disabled={isSavingInlineCat || !inlineCatName.trim()}
+                      onClick={handleCreateInlineCategory}
+                      title="Crear categoría"
+                      className="size-11 md:size-9 shrink-0"
+                    >
+                      {isSavingInlineCat ? <Spinner className="size-3.5" /> : <IoCheckmarkOutline className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                ) : (
+                  <Select value={categoryId} onValueChange={setCategoryId}>
+                    <SelectTrigger className="h-11 md:h-9 bg-slate-50 text-base md:text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableCategories.map((cat) => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
             </div>
 
@@ -709,19 +795,6 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
                   <span>Recomendado: 1200×630 px en formato JPG o WebP.</span>
                 </div>
               )}
-            </div>
-
-            <div>
-              <Label className="text-xs font-bold text-slate-700 block mb-1">
-                Resumen / Extracto
-              </Label>
-              <Textarea
-                rows={2}
-                placeholder="Breve introducción que aparecerá en la tarjeta del blog..."
-                value={excerpt}
-                onChange={(e) => setExcerpt(e.target.value)}
-                className="bg-slate-50 text-base md:text-xs"
-              />
             </div>
 
             {/* Contenido + Vista previa */}
@@ -821,6 +894,165 @@ export const AdminBlog: React.FC<AdminBlogProps> = ({
               ) : (
                 'Guardar Borrador'
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Gestionar Categorías del Blog */}
+      <Dialog
+        open={isCatManagerOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsCatManagerOpen(false);
+            setEditingCatId(null);
+          }
+        }}
+      >
+        <DialogContent className="md:max-w-md md:max-h-[86dvh] flex flex-col p-0 gap-0 overflow-hidden">
+          <DialogHeader className="px-4 py-3 pr-10 border-b border-slate-100 bg-slate-50 shrink-0">
+            <DialogTitle className="text-sm flex items-center gap-2">
+              <IoPricetagOutline className="w-5 h-5 text-[#164e43]" />
+              <span>Categorías del Blog</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Crea, renombra o elimina categorías para organizar los artículos del blog.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-4 space-y-3 flex-1 min-h-0 overflow-y-auto">
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                placeholder="Ej: Marketing, Casos reales, Guías..."
+                value={newManagerCatName}
+                onChange={(e) => setNewManagerCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleCreateManagerCategory();
+                  }
+                }}
+                className="h-10 md:h-9 bg-slate-50 text-base md:text-xs flex-1"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={isSavingManagerCat || !newManagerCatName.trim()}
+                onClick={handleCreateManagerCategory}
+                className="h-10 md:h-9 shrink-0"
+              >
+                {isSavingManagerCat ? <Spinner className="size-3.5" /> : <IoAddCircleOutline className="w-4 h-4" />}
+                <span>Agregar</span>
+              </Button>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              {availableCategories.map((cat) => {
+                const count = postCountByCategory.get(cat.id) || 0;
+                const isEditingThis = editingCatId === cat.id;
+                return (
+                  <div
+                    key={cat.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200/80 bg-white"
+                  >
+                    {isEditingThis ? (
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <Input
+                          type="text"
+                          autoFocus
+                          value={editingCatName}
+                          onChange={(e) => setEditingCatName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleSaveEditedCategory(cat);
+                            } else if (e.key === 'Escape') {
+                              setEditingCatId(null);
+                            }
+                          }}
+                          className="h-8 text-xs bg-slate-50 flex-1"
+                        />
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          disabled={isSavingManagerCat || !editingCatName.trim()}
+                          onClick={() => void handleSaveEditedCategory(cat)}
+                          className="size-8 shrink-0"
+                        >
+                          <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => setEditingCatId(null)}
+                          className="size-8 shrink-0 text-slate-400"
+                        >
+                          <IoCloseOutline className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-800 truncate">{cat.name}</div>
+                          <div className="text-[0.68rem] text-slate-400">
+                            {count} artículo{count === 1 ? '' : 's'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => {
+                              setEditingCatId(cat.id);
+                              setEditingCatName(cat.name);
+                            }}
+                            title="Renombrar categoría"
+                            className="size-8 text-slate-500 hover:text-[#164e43]"
+                          >
+                            <IoCreateOutline className="w-3.5 h-3.5" />
+                          </Button>
+                          {onDeleteCategory && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={deletingCatId === cat.id || count > 0}
+                              onClick={() => void handleDeleteCategoryItem(cat.id)}
+                              title={
+                                count > 0
+                                  ? 'No se puede eliminar porque tiene artículos asignados'
+                                  : 'Eliminar categoría'
+                              }
+                              className="size-8 text-slate-400 hover:text-rose-600 disabled:opacity-40"
+                            >
+                              {deletingCatId === cat.id ? (
+                                <Spinner className="size-3.5" />
+                              ) : (
+                                <IoTrashOutline className="w-3.5 h-3.5" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <DialogFooter className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsCatManagerOpen(false)}
+              className="w-full sm:w-auto h-10 md:h-8"
+            >
+              Cerrar
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -14,6 +14,7 @@ import {
   findDuplicateBalanceTransactionByOpCode,
   queryStoreBalanceAndTransactionsRow,
 } from './plansBillingRepo';
+import { cancelActivePlatformMpPreapproval } from './platformMercadoPagoService';
 
 const PUBLIC_CACHE_TTL_MS = 20_000;
 let plansCache: { data: any[]; expiresAt: number } | null = null;
@@ -228,6 +229,8 @@ export async function payPlanWithBalance(
       ? txId.trim()
       : `TX-${Date.now()}`;
 
+  await cancelActivePlatformMpPreapproval(prisma, storeId).catch(() => {});
+
   const rpcRes = await executePayPlanWithBalanceRpc(prisma, {
     storeId,
     planConfigId: resolvedPlanConfigId,
@@ -268,6 +271,7 @@ export async function cancelSubscriptionToFreePlan(
   storeId: string,
   _verifiedCallerId: string
 ) {
+  await cancelActivePlatformMpPreapproval(prisma, storeId).catch(() => {});
   const result = await executeCancelAndDowngradeRpc(prisma, storeId);
   await enforceCustomDomainPlanEntitlementForStore(prisma, storeId).catch((err) => {
     console.warn('[PlansBilling] Error enforcing custom domain entitlement after cancel:', err?.message || err);

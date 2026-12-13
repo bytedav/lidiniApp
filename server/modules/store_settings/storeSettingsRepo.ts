@@ -72,7 +72,13 @@ const STORE_CORE_ROW_SQL = `
       'productLimit', p."productLimit",
       'planConfigId', COALESCE(p.id, sub."planConfigId"),
       'planConfigName', p.name,
-      'planKey', p."planKey"
+      'planKey', p."planKey",
+      'paymentProvider', COALESCE(sub."paymentProvider", CASE WHEN LOWER(COALESCE(p."planKey", 'gratuito')) = 'gratuito' THEN 'free' ELSE 'balance' END),
+      'mpPreapprovalId', sub."mpPreapprovalId",
+      'mpStatus', sub."mpStatus",
+      'mpNextPaymentDate', CASE WHEN sub."mpNextPaymentDate" IS NOT NULL THEN to_char(sub."mpNextPaymentDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+      'autoRenew', COALESCE(sub."autoRenew", false),
+      'lastPaymentAt', CASE WHEN sub."lastPaymentAt" IS NOT NULL THEN to_char(sub."lastPaymentAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
     )
     FROM subscriptions sub
     LEFT JOIN plans p ON p.id = sub."planConfigId"
@@ -840,7 +846,13 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
       'productLimit', p."productLimit",
       'planConfigId', COALESCE(p.id, sub."planConfigId"),
       'planConfigName', p.name,
-      'planKey', p."planKey"
+      'planKey', p."planKey",
+      'paymentProvider', COALESCE(sub."paymentProvider", CASE WHEN LOWER(COALESCE(p."planKey", 'gratuito')) = 'gratuito' THEN 'free' ELSE 'balance' END),
+      'mpPreapprovalId', sub."mpPreapprovalId",
+      'mpStatus', sub."mpStatus",
+      'mpNextPaymentDate', CASE WHEN sub."mpNextPaymentDate" IS NOT NULL THEN to_char(sub."mpNextPaymentDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+      'autoRenew', COALESCE(sub."autoRenew", false),
+      'lastPaymentAt', CASE WHEN sub."lastPaymentAt" IS NOT NULL THEN to_char(sub."lastPaymentAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
     )
     FROM subscriptions sub
     LEFT JOIN plans p ON p.id = sub."planConfigId"

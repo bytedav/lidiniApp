@@ -12,10 +12,8 @@ import {
   IoEyeOffOutline,
   IoStorefrontOutline,
   IoOpenOutline,
-  IoTimeOutline,
 } from '../../components/Icons';
 import { AdminAnnouncementItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
-import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -56,10 +54,20 @@ interface AdminAnunciosProps {
 
 const ANNOUNCEMENT_BADGES = ['AVISO', 'PROMO', 'IMPORTANTE', 'MANTENIMIENTO'];
 
-function isAnnouncementExpired(item: AdminAnnouncementItem): boolean {
-  if (!item.expiresAt) return false;
-  const ts = new Date(item.expiresAt).getTime();
-  return Number.isFinite(ts) && ts < Date.now();
+function getAnnouncementRecipients(item: AdminAnnouncementItem) {
+  if (Array.isArray(item.recipients) && item.recipients.length > 0) {
+    return item.recipients;
+  }
+  if (item.storeId) {
+    return [
+      {
+        storeId: item.storeId,
+        storeName: item.storeName,
+        storeUsername: item.storeUsername,
+      },
+    ];
+  }
+  return [];
 }
 
 export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
@@ -73,7 +81,7 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'activos' | 'borradores' | 'vencidos'>('todos');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'activos' | 'borradores'>('todos');
   const [badgeFilter, setBadgeFilter] = useState<string>('todos');
 
   const selectedAnnouncement = selectedId
@@ -92,19 +100,20 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return announcements.filter((item) => {
       const isPub = item.isPublished !== false;
-      const expired = isAnnouncementExpired(item);
-      if (statusFilter === 'activos' && (!isPub || expired)) return false;
+      if (statusFilter === 'activos' && !isPub) return false;
       if (statusFilter === 'borradores' && isPub) return false;
-      if (statusFilter === 'vencidos' && !expired) return false;
       if (badgeFilter !== 'todos' && item.badge !== badgeFilter) return false;
       if (!q) return true;
+      const recipients = getAnnouncementRecipients(item);
       return (
         item.title.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
         item.badge.toLowerCase().includes(q) ||
-        (item.storeName || '').toLowerCase().includes(q) ||
-        (item.storeUsername || '').toLowerCase().includes(q) ||
-        (item.ctaLabel || '').toLowerCase().includes(q)
+        recipients.some(
+          (r) =>
+            (r.storeName || '').toLowerCase().includes(q) ||
+            (r.storeUsername || '').toLowerCase().includes(q)
+        )
       );
     });
   }, [announcements, searchQuery, statusFilter, badgeFilter]);
@@ -151,12 +160,26 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
       },
       {
         id: 'audience',
-        accessorFn: (row) => row.storeName || row.targetAudience || 'todos',
+        accessorFn: (row) => {
+          const recips = getAnnouncementRecipients(row);
+          if (recips.length === 0) return 'todas';
+          if (recips.length === 1) return recips[0].storeName || recips[0].storeUsername || recips[0].storeId;
+          return `${recips.length} empresas`;
+        },
         header: 'Destinatario',
         meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
           const item = row.original;
-          if (item.storeId) {
+          const recips = getAnnouncementRecipients(item);
+          if (item.isGlobal !== false && recips.length === 0) {
+            return (
+              <Badge variant="secondary" appearance="light" size="xs">
+                Todas las empresas
+              </Badge>
+            );
+          }
+          if (recips.length === 1) {
+            const first = recips[0];
             return (
               <Badge
                 variant="outline"
@@ -165,47 +188,31 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
               >
                 <IoStorefrontOutline className="w-3 h-3 shrink-0" />
                 <span className="truncate">
-                  {item.storeName ||
-                    (item.storeUsername ? `/${item.storeUsername}` : item.storeId.slice(0, 8))}
+                  {first.storeName ||
+                    (first.storeUsername ? `/${first.storeUsername}` : first.storeId.slice(0, 8))}
                 </span>
               </Badge>
             );
           }
-          if (!item.targetAudience || item.targetAudience === 'todos') {
-            return (
-              <Badge variant="secondary" appearance="light" size="xs">
-                Todas las empresas
-              </Badge>
-            );
-          }
-          const planMeta = getCanonicalPlanMeta(item.targetAudience);
           return (
             <Badge
-              appearance="solid"
-              className={`px-2 py-0.5 rounded-md text-xs md:text-[0.625rem] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+              variant="outline"
+              size="xs"
+              className="bg-amber-50 text-amber-800 border-amber-200"
             >
-              {planMeta.name}
+              <IoStorefrontOutline className="w-3 h-3 shrink-0" />
+              <span>{recips.length} empresas seleccionadas</span>
             </Badge>
           );
         },
       },
       {
         id: 'estado',
-        accessorFn: (row) =>
-          isAnnouncementExpired(row) ? 'vencido' : row.isPublished !== false ? 'activo' : 'borrador',
+        accessorFn: (row) => (row.isPublished !== false ? 'activo' : 'borrador'),
         header: 'Estado',
         meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
-          const item = row.original;
-          const expired = isAnnouncementExpired(item);
-          const isPub = item.isPublished !== false;
-          if (expired) {
-            return (
-              <Badge variant="outline" size="xs" className="bg-amber-50 text-amber-800 border-amber-200">
-                Expirado
-              </Badge>
-            );
-          }
+          const isPub = row.original.isPublished !== false;
           return (
             <Badge variant={isPub ? 'success' : 'secondary'} appearance="light" size="xs">
               {isPub ? 'Activo' : 'Borrador'}
@@ -346,7 +353,6 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
                 <SelectItem value="todos">Todos estados</SelectItem>
                 <SelectItem value="activos">Activos</SelectItem>
                 <SelectItem value="borradores">Borradores</SelectItem>
-                <SelectItem value="vencidos">Expirados</SelectItem>
               </SelectContent>
             </Select>
 
@@ -420,37 +426,42 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
                         </Badge>
                       );
                     })()}
-                    {isAnnouncementExpired(selectedAnnouncement) ? (
-                      <Badge variant="outline" size="sm" className="bg-amber-50 text-amber-800 border-amber-200">
-                        Expirado
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant={selectedAnnouncement.isPublished !== false ? 'success' : 'secondary'}
-                        appearance="light"
-                        size="sm"
-                      >
-                        {selectedAnnouncement.isPublished !== false ? 'Activo' : 'Borrador'}
-                      </Badge>
-                    )}
-                    {selectedAnnouncement.storeId ? (
-                      <Badge variant="outline" size="sm" className="bg-amber-50 text-amber-800 border-amber-200">
-                        <IoStorefrontOutline className="w-3.5 h-3.5" />
-                        <span>
-                          Exclusivo:{' '}
-                          {selectedAnnouncement.storeName ||
-                            (selectedAnnouncement.storeUsername
-                              ? `/${selectedAnnouncement.storeUsername}`
-                              : selectedAnnouncement.storeId)}
-                        </span>
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" appearance="light" size="sm">
-                        {selectedAnnouncement.targetAudience === 'todos'
-                          ? 'Todas las empresas'
-                          : `Plan ${getCanonicalPlanMeta(selectedAnnouncement.targetAudience).name}`}
-                      </Badge>
-                    )}
+                    <Badge
+                      variant={selectedAnnouncement.isPublished !== false ? 'success' : 'secondary'}
+                      appearance="light"
+                      size="sm"
+                    >
+                      {selectedAnnouncement.isPublished !== false ? 'Activo' : 'Borrador'}
+                    </Badge>
+                    {(() => {
+                      const recips = getAnnouncementRecipients(selectedAnnouncement);
+                      if (selectedAnnouncement.isGlobal !== false && recips.length === 0) {
+                        return (
+                          <Badge variant="secondary" appearance="light" size="sm">
+                            Todas las empresas
+                          </Badge>
+                        );
+                      }
+                      if (recips.length === 1) {
+                        const first = recips[0];
+                        return (
+                          <Badge variant="outline" size="sm" className="bg-amber-50 text-amber-800 border-amber-200">
+                            <IoStorefrontOutline className="w-3.5 h-3.5" />
+                            <span>
+                              Exclusivo:{' '}
+                              {first.storeName ||
+                                (first.storeUsername ? `/${first.storeUsername}` : first.storeId)}
+                            </span>
+                          </Badge>
+                        );
+                      }
+                      return (
+                        <Badge variant="outline" size="sm" className="bg-amber-50 text-amber-800 border-amber-200">
+                          <IoStorefrontOutline className="w-3.5 h-3.5" />
+                          <span>{recips.length} empresas seleccionadas</span>
+                        </Badge>
+                      );
+                    })()}
                   </div>
 
                   <div>
@@ -468,20 +479,33 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
                             : selectedAnnouncement.dateStr}
                         </span>
                       </span>
-                      {selectedAnnouncement.expiresAt ? (
-                        <span className="inline-flex items-center gap-1.5 text-amber-700">
-                          <IoTimeOutline className="w-3.5 h-3.5" />
-                          <span>
-                            Vence:{' '}
-                            {new Date(selectedAnnouncement.expiresAt).toLocaleDateString('es-PE', {
-                              timeZone: 'America/Lima',
-                            })}
-                          </span>
-                        </span>
-                      ) : null}
                     </div>
                   </div>
                 </div>
+
+                {(() => {
+                  const recips = getAnnouncementRecipients(selectedAnnouncement);
+                  if (recips.length <= 1) return null;
+                  return (
+                    <div className="py-3 space-y-1.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                        Empresas destinatarias ({recips.length})
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {recips.map((r) => (
+                          <Badge
+                            key={r.storeId}
+                            variant="outline"
+                            size="xs"
+                            className="bg-amber-50 text-amber-800 border-amber-200"
+                          >
+                            {r.storeName || (r.storeUsername ? `/${r.storeUsername}` : r.storeId)}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="py-3">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
@@ -492,33 +516,27 @@ export const AdminAnuncios: React.FC<AdminAnunciosProps> = ({
                   </p>
                 </div>
 
-                {(selectedAnnouncement.ctaLabel || selectedAnnouncement.ctaUrl) && (
+                {selectedAnnouncement.ctaUrl && (
                   <div className="pt-3 space-y-1.5">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
-                      Botón de Acción (CTA)
+                      Enlace de Acción
                     </span>
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 truncate">
-                          {selectedAnnouncement.ctaLabel || 'Ver más'}
+                        <div className="font-semibold text-slate-900 truncate">Ver más</div>
+                        <div className="text-[0.7rem] font-mono text-slate-500 truncate">
+                          {selectedAnnouncement.ctaUrl}
                         </div>
-                        {selectedAnnouncement.ctaUrl && (
-                          <div className="text-[0.7rem] font-mono text-slate-500 truncate">
-                            {selectedAnnouncement.ctaUrl}
-                          </div>
-                        )}
                       </div>
-                      {selectedAnnouncement.ctaUrl && (
-                        <a
-                          href={selectedAnnouncement.ctaUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#164e43] text-white text-xs font-semibold shrink-0 hover:bg-[#123f36]"
-                        >
-                          <span>Abrir</span>
-                          <IoOpenOutline className="w-3.5 h-3.5" />
-                        </a>
-                      )}
+                      <a
+                        href={selectedAnnouncement.ctaUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#164e43] text-white text-xs font-semibold shrink-0 hover:bg-[#123f36]"
+                      >
+                        <span>Abrir enlace</span>
+                        <IoOpenOutline className="w-3.5 h-3.5" />
+                      </a>
                     </div>
                   </div>
                 )}
